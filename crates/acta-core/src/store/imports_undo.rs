@@ -1,0 +1,665 @@
+//! The undo of an import by Claude Code (ADR 0020, section 5; data.md
+//! request 29): what it would do, counted, then the same in one
+//! transaction.
+//!
+//! It is the person's: no tool and no code under `agent/` calls it, and the
+//! store refuses it to Claude Code. What it puts in the trash is one delete
+//! batch whose id is the import's UUID; the import's own rows (items, link,
+//! settings) stay as they were written, so a restore can bind the keys and
+//! link the folder again.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::imports::{Field, ImportAction, ImportKind, Known, PlanValue, field_hash};
+use super::people::{follow_merges, place_of, uses_in};
+use super::trash::{cascade, table_of};
+use super::{Import, KbEdit, KbUpdate, KbWriteCtx, Store};
+use crate::claude_settings::{self, Restore};
+use crate::error::{Error, Result};
+use crate::folder_path;
+use crate::model::{
+    Author, ContactId, ContactLevel, FolderId, ImportId, KbId, KbState, ProjectId, Record, visible,
+};
+use crate::paths::Os;
+use crate::snapshots::SnapshotKind;
+use crate::time::now_ms;
+
+/// Why an import cannot be undone now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UndoBlocked {
+    /// It already was.
+    Undone,
+    /// Its project is in the trash: restore it first.
+    ProjectInTrash(ProjectId),
+    /// This one is the project's newest: undo it first.
+    Newer(ImportId),
+}
+
+impl UndoBlocked {
+    fn reason(self, id: ImportId) -> String {
+        match self {
+            UndoBlocked::Undone => format!("{id} was already undone"),
+            UndoBlocked::ProjectInTrash(p) => format!("restore {p} from the trash first"),
+            UndoBlocked::Newer(n) => format!("undo {n} first: it is newer than {id}"),
+        }
+    }
+}
+
+/// The link of an import and Acta's entries in the folder's settings file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UndoLink {
+    /// The folder, where it is now.
+    pub path: String,
+    /// Its record goes to the trash; false when the person removed it
+    /// before.
+    pub unlinked: bool,
+    /// The folder is attached elsewhere in Acta too: its settings serve
+    /// that link and stay.
+    pub shared: bool,
+    /// Entries taken out of the settings file, and those that stay because
+    /// they were changed since.
+    pub settings: usize,
+    pub settings_kept: usize,
+    /// The file cannot be read or written now: the folder keeps them.
+    pub unreachable: bool,
+}
+
+/// What undoing an import does (the numbers of its confirmation).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UndoPreview {
+    /// Set: it cannot be undone, and nothing else here is counted.
+    pub blocked: Option<UndoBlocked>,
+    /// The project the import created, which goes with everything in it.
+    pub project: Option<(ProjectId, String)>,
+    /// Records that go to the trash. The link's folder is counted in
+    /// [`UndoPreview::link`]; Acta's own timeline events are not records.
+    pub records: usize,
+    /// Those of them the import did not create.
+    pub added: usize,
+    /// Values put back, a memory made live again included.
+    pub values: usize,
+    /// Values left alone: changed since, on a record deleted since, or
+    /// naming a person who is gone.
+    pub values_kept: usize,
+    /// Contacts it created that stay: something outside it names them.
+    pub contacts_kept: usize,
+    pub link: Option<UndoLink>,
+}
+
+/// What came of [`Store::undo_import`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UndoOutcome {
+    /// Done. `settings_left`: the folder's settings file could not be
+    /// written, so it keeps Acta's entries.
+    Undone { settings_left: bool },
+    /// Nothing was done: the numbers are not the expected ones any more.
+    Changed(UndoPreview),
+}
+
+/// A row of `import_items`, as the undo reads it.
+struct Item {
+    kind: ImportKind,
+    id: i64,
+    action: ImportAction,
+    key: Option<String>,
+    bound: bool,
+    previous: Option<i64>,
+    fields: BTreeMap<String, Known>,
+}
+
+impl Item {
+    fn record(&self) -> Record {
+        self.kind.record(self.id)
+    }
+}
+
+/// The values of one record that go back.
+struct Revert {
+    kind: ImportKind,
+    id: i64,
+    fields: Vec<(Field, String)>,
+}
+
+type Rows = BTreeMap<&'static str, BTreeSet<i64>>;
+
+/// The whole undo, computed and not written.
+struct Plan {
+    preview: UndoPreview,
+    items: Vec<Item>,
+    reverts: Vec<Revert>,
+    /// The records whose cascades go to the trash.
+    roots: Vec<Record>,
+}
+
+/// The live rows under `roots`, by table: what a delete of each would take.
+fn rows_under(conn: &Connection, roots: &[Record]) -> Result<Rows> {
+    let mut rows = Rows::new();
+    for &root in roots {
+        let (table, id) = table_of(root);
+        // Already under an earlier root, and all it holds with it.
+        if rows.get(table).is_some_and(|s| s.contains(&id)) {
+            continue;
+        }
+        for (t, cond) in cascade(root) {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT id FROM {t} WHERE ({cond}) AND deleted_at IS NULL"
+            ))?;
+            let found = stmt
+                .query_map([], |r| r.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            rows.entry(t).or_default().extend(found);
+        }
+    }
+    Ok(rows)
+}
+
+/// Row ids for an `IN (...)` (integers only, so inlined).
+fn list(ids: &BTreeSet<i64>) -> String {
+    let parts: Vec<String> = ids.iter().map(i64::to_string).collect();
+    parts.join(",")
+}
+
+fn holds(rows: &Rows, record: Record) -> bool {
+    let (table, id) = table_of(record);
+    rows.get(table).is_some_and(|s| s.contains(&id))
+}
+
+fn is_live(conn: &Connection, record: Record) -> Result<bool> {
+    let (table, id) = table_of(record);
+    Ok(conn.query_row(
+        &format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1 AND deleted_at IS NULL)"),
+        [id],
+        |r| r.get(0),
+    )?)
+}
+
+impl Store {
+    /// What undoing an import would do now, or why it cannot be undone.
+    /// Reads the linked folder's settings file: call it off the UI thread.
+    pub fn undo_import_preview(&self, id: ImportId) -> Result<UndoPreview> {
+        let mut p = self.undo_plan(id)?.preview;
+        let added = self.import_record(id)?.settings;
+        if let Some(link) = &mut p.link {
+            if !link.shared {
+                match claude_settings::removal(self, Path::new(&link.path), &added) {
+                    Ok(r) => {
+                        link.settings = r.removed.len();
+                        link.settings_kept = r.kept.len();
+                    }
+                    Err(_) => link.unreachable = true,
+                }
+            }
+            if !link.unlinked && link.settings == 0 {
+                // Unlinked by the person before, and nothing of it is left.
+                p.link = None;
+            }
+        }
+        Ok(p)
+    }
+
+    /// Undoes an import after a snapshot, if it still does what `expected`
+    /// says. The records, values and keys change in one transaction; the
+    /// settings file follows it, since a file cannot roll back (what fails
+    /// there stays in the ledger, and is tried again when Acta syncs it).
+    pub fn undo_import(
+        &mut self,
+        id: ImportId,
+        expected: &UndoPreview,
+        author: Author,
+    ) -> Result<UndoOutcome> {
+        if author == Author::Claude {
+            return Err(Error::Invalid("only the user undoes an import".into()));
+        }
+        let now = self.undo_import_preview(id)?;
+        if now != *expected {
+            return Ok(UndoOutcome::Changed(now));
+        }
+        if let Some(b) = now.blocked {
+            return Err(Error::Invalid(b.reason(id)));
+        }
+        // Of the kind of a restore: the snapshot from before the import is
+        // of the other kind, of which only the newest is kept.
+        self.snapshot(SnapshotKind::Restore)?;
+        let done = self.atomically(|s| s.undo_in(id, expected, author));
+        // Written from what was committed, or not.
+        let _ = self.refresh_link_index();
+        if !done? {
+            return Ok(UndoOutcome::Changed(self.undo_import_preview(id)?));
+        }
+        let settings_left = match &expected.link {
+            Some(l) if !l.shared => matches!(
+                claude_settings::remove(self, Path::new(&l.path)),
+                Ok(Restore::Kept) | Err(_)
+            ),
+            _ => false,
+        };
+        Ok(UndoOutcome::Undone { settings_left })
+    }
+
+    /// Inside the transaction: false when the numbers moved, with nothing
+    /// written.
+    pub(super) fn undo_in(
+        &mut self,
+        id: ImportId,
+        expected: &UndoPreview,
+        author: Author,
+    ) -> Result<bool> {
+        let mut plan = self.undo_plan(id)?;
+        // The settings file was read before the lock and is checked again,
+        // entry by entry, when it is written.
+        match (&mut plan.preview.link, &expected.link) {
+            (Some(now), Some(then)) => {
+                now.settings = then.settings;
+                now.settings_kept = then.settings_kept;
+                now.unreachable = then.unreachable;
+            }
+            (now @ Some(_), None) if now.as_ref().is_some_and(|l| !l.unlinked) => *now = None,
+            _ => {}
+        }
+        if plan.preview != *expected {
+            return Ok(false);
+        }
+        for r in &plan.reverts {
+            self.put_back(r, author)?;
+        }
+        let import = self.import_record(id)?;
+        let tx = self.write()?;
+        let now = now_ms();
+        // Read again: the values put back left events in the timelines.
+        for (table, ids) in rows_under(&tx, &plan.roots)? {
+            if ids.is_empty() {
+                continue;
+            }
+            tx.execute(
+                &format!(
+                    "UPDATE {table} SET deleted_at = ?1, deleted_by = ?2, deleted_batch = ?3
+                     WHERE id IN ({}) AND deleted_at IS NULL",
+                    list(&ids)
+                ),
+                params![now, author, import.uuid],
+            )?;
+        }
+        for i in &plan.items {
+            release_key(&tx, &import, i)?;
+        }
+        tx.execute(
+            "UPDATE imports SET undone_at = ?2, undone_by = ?3, seen_at = ?2 WHERE id = ?1",
+            params![id.0, now, author],
+        )?;
+        tx.commit()?;
+        // The notice offers the undo: it closes with it (components-app.md 5).
+        self.close_import_notice(id)?;
+        Ok(true)
+    }
+
+    fn undo_items(&self, id: ImportId) -> Result<Vec<Item>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT kind, record_id, action, key, bound, previous_import, fields
+             FROM import_items WHERE import_id = ?1 ORDER BY kind, record_id",
+        )?;
+        let rows = stmt.query_map([id.0], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(6)?,
+                (r.get(1)?, r.get(3)?, r.get(4)?, r.get(5)?),
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (kind, action, fields, (id, key, bound, previous)) = row?;
+            // A wrong guess here would trash or rewrite the wrong thing:
+            // what cannot be read refuses the whole undo.
+            let broken = || Error::Invalid("this import's record cannot be read".into());
+            out.push(Item {
+                kind: ImportKind::parse(&kind).ok_or_else(broken)?,
+                id,
+                action: ImportAction::parse(&action),
+                key,
+                bound,
+                previous,
+                fields: serde_json::from_str(&fields).map_err(|_| broken())?,
+            });
+        }
+        Ok(out)
+    }
+
+    fn undo_plan(&self, id: ImportId) -> Result<Plan> {
+        let import = self.import_record(id)?;
+        let mut plan = Plan {
+            preview: UndoPreview {
+                blocked: self.undo_blocked(&import)?,
+                ..UndoPreview::default()
+            },
+            items: Vec::new(),
+            reverts: Vec::new(),
+            roots: Vec::new(),
+        };
+        if plan.preview.blocked.is_some() {
+            return Ok(plan);
+        }
+        plan.items = self.undo_items(id)?;
+        let p = &mut plan.preview;
+
+        for i in &plan.items {
+            if i.action == ImportAction::Created {
+                continue;
+            }
+            let (fields, kept) = self.undo_values(i)?;
+            p.values += fields.len();
+            p.values_kept += kept;
+            if !fields.is_empty() {
+                plan.reverts.push(Revert {
+                    kind: i.kind,
+                    id: i.id,
+                    fields,
+                });
+            }
+        }
+
+        // What it created and nobody deleted since, containers first so that
+        // what they hold is read once. Contacts wait for the rest.
+        let mut created: Vec<Record> = Vec::new();
+        let mut contacts: Vec<ContactId> = Vec::new();
+        for i in &plan.items {
+            if i.action != ImportAction::Created || !is_live(&self.conn, i.record())? {
+                continue;
+            }
+            match i.record() {
+                Record::Contact(c) => contacts.push(c),
+                r => created.push(r),
+            }
+        }
+        created.sort_by_key(|r| match r {
+            Record::Project(_) => 0,
+            Record::Epic(_) => 1,
+            Record::Topic(_) => 2,
+            _ => 3,
+        });
+        plan.roots = created;
+        let folder = match import.folder {
+            Some(f) => Some((f, self.folder_row(f)?)),
+            None => None,
+        };
+        if let Some((f, (_, true))) = &folder {
+            plan.roots.push(Record::Folder(*f));
+        }
+        let mut rows = rows_under(&self.conn, &plan.roots)?;
+        for c in contacts {
+            if self.named_outside(c, &rows, &plan)? {
+                plan.preview.contacts_kept += 1;
+            } else {
+                plan.roots.push(Record::Contact(c));
+                rows.entry("contacts").or_default().insert(c.0);
+            }
+        }
+
+        let p = &mut plan.preview;
+        for i in &plan.items {
+            if let (ImportKind::Project, ImportAction::Created) = (i.kind, i.action)
+                && holds(&rows, i.record())
+            {
+                let project = self.project(ProjectId(i.id))?;
+                p.project = Some((project.id, project.title));
+            }
+        }
+        for (table, ids) in &rows {
+            p.records += match *table {
+                "entries" if !ids.is_empty() => self.conn.query_row(
+                    &format!(
+                        "SELECT count(*) FROM entries WHERE kind <> 'system' AND id IN ({})",
+                        list(ids)
+                    ),
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )? as usize,
+                _ => ids.len(),
+            };
+        }
+        if let Some((f, _)) = &folder
+            && holds(&rows, Record::Folder(*f))
+        {
+            p.records -= 1;
+        }
+        let own = plan
+            .items
+            .iter()
+            .filter(|i| i.action == ImportAction::Created && holds(&rows, i.record()))
+            .count();
+        p.added = p.records - own;
+
+        if let Some(path) = import.folder_path {
+            // Where the record says, live or not: a renamed folder is
+            // followed there, and its settings with it.
+            let (path, unlinked) = match folder {
+                Some((_, (now, live))) => (now, live),
+                None => (path, false),
+            };
+            let shared = self.all_folders()?.iter().any(|f| {
+                f.stamp.deleted_at.is_none()
+                    && !holds(&rows, Record::Folder(f.id))
+                    && folder_path::same(Os::CURRENT, &f.path, &path)
+            });
+            p.link = Some(UndoLink {
+                path,
+                unlinked,
+                shared,
+                settings: 0,
+                settings_kept: 0,
+                unreachable: false,
+            });
+        }
+        Ok(plan)
+    }
+
+    fn undo_blocked(&self, import: &Import) -> Result<Option<UndoBlocked>> {
+        if import.undone_at.is_some() {
+            return Ok(Some(UndoBlocked::Undone));
+        }
+        if !is_live(&self.conn, Record::Project(import.project))? {
+            return Ok(Some(UndoBlocked::ProjectInTrash(import.project)));
+        }
+        let newest: Option<i64> = self.conn.query_row(
+            "SELECT max(id) FROM imports WHERE project_id = ?1 AND undone_at IS NULL",
+            [import.project.0],
+            |r| r.get(0),
+        )?;
+        Ok(newest
+            .filter(|n| *n != import.id.0)
+            .map(|n| UndoBlocked::Newer(ImportId(n))))
+    }
+
+    /// A folder record's path, and whether it is live.
+    fn folder_row(&self, id: FolderId) -> Result<(String, bool)> {
+        Ok(self.conn.query_row(
+            "SELECT path, deleted_at IS NULL FROM folders WHERE id = ?1",
+            [id.0],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
+    /// The values of an updated record that go back, and how many stay.
+    /// One the person already put back is neither.
+    fn undo_values(&self, i: &Item) -> Result<(Vec<(Field, String)>, usize)> {
+        let old = i.fields.iter().filter_map(|(name, k)| {
+            let old = k.old.clone()?;
+            Some((Field::parse(name), old, &k.wrote))
+        });
+        let Some(facts) = self.import_facts(i.kind, i.id)? else {
+            // In the trash: left as the person left it.
+            return Ok((Vec::new(), old.count()));
+        };
+        let (mut fields, mut kept) = (Vec::new(), 0);
+        for (field, old, wrote) in old {
+            let now = match field {
+                Some(Field::Live) => {
+                    let k = self.kb_entry(KbId(i.id))?;
+                    Some(match (k.state, k.superseded_by) {
+                        (KbState::Superseded, Some(by)) => format!("superseded:{by}"),
+                        (s, _) => s.as_str().to_owned(),
+                    })
+                }
+                Some(f) => facts.get(f).map(str::to_owned),
+                None => None,
+            };
+            let (Some(field), Some(now)) = (field, now) else {
+                kept += 1;
+                continue;
+            };
+            if now == old {
+                continue;
+            }
+            if field_hash(&now) != *wrote {
+                kept += 1;
+                continue;
+            }
+            match field {
+                Field::Report | Field::Asked if !old.is_empty() => {
+                    match self.person_again(&old, i.record())? {
+                        Some(c) => fields.push((field, c.to_string())),
+                        None => kept += 1,
+                    }
+                }
+                _ => fields.push((field, old)),
+            }
+        }
+        Ok((fields, kept))
+    }
+
+    /// The person a value named, if the record can still name them: live
+    /// (followed through a merge) and visible from it.
+    fn person_again(&self, old: &str, record: Record) -> Result<Option<ContactId>> {
+        let Some(c) = ContactId::parse(old) else {
+            return Ok(None);
+        };
+        let c = ContactId(follow_merges(&self.conn, c.0)?);
+        let place = place_of(&self.conn, record)?;
+        match self.contact(c) {
+            Ok(found) => Ok(visible(found.level, place).then_some(c)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Whether something that stays names a contact the import created: a
+    /// live record as it will be once its values are back, or a contact of
+    /// the person's merged into this one.
+    fn named_outside(&self, c: ContactId, rows: &Rows, plan: &Plan) -> Result<bool> {
+        // Its level goes: so does it, as when that level is deleted.
+        let level = match self.contact(c)?.level {
+            ContactLevel::All => None,
+            ContactLevel::Project(p) => Some(Record::Project(p)),
+            ContactLevel::Epic(_, e) => Some(Record::Epic(e)),
+        };
+        if level.is_some_and(|l| holds(rows, l)) {
+            return Ok(false);
+        }
+        let value = |r: &Revert| {
+            r.fields
+                .iter()
+                .find(|(f, _)| matches!(f, Field::Report | Field::Asked))
+                .map(|(_, v)| v.clone())
+        };
+        let me = c.to_string();
+        for r in &plan.reverts {
+            if value(r).as_deref() == Some(&me) && !holds(rows, r.kind.record(r.id)) {
+                return Ok(true);
+            }
+        }
+        for u in uses_in(&self.conn, c)? {
+            let goes_back = plan
+                .reverts
+                .iter()
+                .any(|r| r.kind.record(r.id) == u.record && value(r).is_some());
+            if !holds(rows, u.record) && !goes_back {
+                return Ok(true);
+            }
+        }
+        let merged: Vec<i64> = self
+            .conn
+            .prepare("SELECT id FROM contacts WHERE merged_into = ?1")?
+            .query_map([c.0], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(merged.iter().any(|m| {
+            !plan.items.iter().any(|i| {
+                i.kind == ImportKind::Contact && i.id == *m && i.action == ImportAction::Created
+            })
+        }))
+    }
+
+    /// Writes the values back as ordinary edits, each in its history.
+    fn put_back(&mut self, r: &Revert, author: Author) -> Result<()> {
+        let mut fields = r.fields.clone();
+        if !matches!(r.kind, ImportKind::Memory | ImportKind::Document) {
+            let fields: Vec<(Field, PlanValue)> = fields
+                .into_iter()
+                .map(|(f, v)| (f, PlanValue::Text(v)))
+                .collect();
+            return self.patch_item(r.kind, r.id, &fields, &[], author);
+        }
+        let id = KbId(r.id);
+        let mut take = |field| {
+            let at = fields.iter().position(|(f, _)| *f == field)?;
+            Some(fields.remove(at).1)
+        };
+        if take(Field::Live).is_some() {
+            self.kb_make_live(id, author)?;
+        }
+        let update = KbUpdate {
+            expected_rev: None,
+            title: take(Field::Title),
+            summary: take(Field::Summary),
+            edit: take(Field::Body).map_or(KbEdit::Keep, KbEdit::Body),
+        };
+        self.kb_update_with(id, update, &KbWriteCtx::default(), author)?;
+        Ok(())
+    }
+}
+
+/// Gives up a key the import bound, or hands it back to the import that
+/// held it, with the hashes it had then: the next run compares with those.
+fn release_key(conn: &Connection, import: &Import, i: &Item) -> Result<()> {
+    let Some(key) = &i.key else {
+        return Ok(());
+    };
+    let held: Option<String> = conn
+        .query_row(
+            "SELECT fields FROM import_keys
+             WHERE project_id = ?1 AND key = ?2 AND kind = ?3 AND record_id = ?4 AND import_id = ?5",
+            params![import.project.0, key, i.kind.as_str(), i.id, import.id.0],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(held) = held else {
+        return Ok(());
+    };
+    match i.previous.filter(|_| !i.bound) {
+        None => conn.execute(
+            "DELETE FROM import_keys WHERE project_id = ?1 AND key = ?2",
+            params![import.project.0, key],
+        )?,
+        Some(previous) => {
+            let mut hashes: BTreeMap<String, String> =
+                serde_json::from_str(&held).unwrap_or_default();
+            for (name, k) in &i.fields {
+                match &k.was {
+                    Some(h) => hashes.insert(name.clone(), h.clone()),
+                    None => hashes.remove(name),
+                };
+            }
+            conn.execute(
+                "UPDATE import_keys SET import_id = ?3, fields = ?4 WHERE project_id = ?1 AND key = ?2",
+                params![
+                    import.project.0,
+                    key,
+                    previous,
+                    serde_json::to_string(&hashes).expect("json")
+                ],
+            )?
+        }
+    };
+    Ok(())
+}

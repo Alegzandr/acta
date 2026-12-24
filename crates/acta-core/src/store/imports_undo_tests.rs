@@ -1,0 +1,735 @@
+//! The undo of an import (ADR 0020, 5), on imports written by `fill`
+//! itself: the outline is what the person agrees to, so the rules are read
+//! from it.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use super::test_support::{TestStore, open};
+use super::*;
+use crate::agent::args::FillArgs;
+use crate::agent::fill::Desk;
+use crate::agent::{Agent, Session};
+use crate::claude_settings::LOCAL_SETTINGS;
+use crate::model::*;
+
+const H: Author = Author::Human;
+
+struct World {
+    t: TestStore,
+    dir: tempfile::TempDir,
+    desk: Desk,
+    session: Session,
+}
+
+fn world() -> World {
+    let dir = tempfile::tempdir().unwrap();
+    for d in ["home/.claude", "home/repo/.git/refs"] {
+        std::fs::create_dir_all(dir.path().join(d)).unwrap();
+    }
+    let head = dir.path().join("home/repo/.git/HEAD");
+    std::fs::write(head, "ref: refs/heads/main\n").unwrap();
+    let home = std::fs::canonicalize(dir.path().join("home")).unwrap();
+    let mut session = Session::unbound(Author::Claude);
+    session.dir = Some(home.join("repo"));
+    World {
+        t: open(),
+        desk: Desk::at(Some(home.clone()), Some(home.join(".claude"))),
+        dir,
+        session,
+    }
+}
+
+/// A world with a project of the person's, not linked.
+fn mine() -> (World, ProjectId) {
+    let mut w = world();
+    let p = w.s().create_project("Harbour", "", H).unwrap();
+    w.session.project = Some(p);
+    (w, p)
+}
+
+impl World {
+    fn s(&mut self) -> &mut Store {
+        &mut self.t.store
+    }
+
+    fn repo(&self) -> PathBuf {
+        std::fs::canonicalize(self.dir.path().join("home/repo")).unwrap()
+    }
+
+    fn settings(&self) -> PathBuf {
+        self.repo().join(LOCAL_SETTINGS)
+    }
+
+    fn call(&mut self, a: FillArgs) -> crate::agent::fill::Filled {
+        let mut agent = Agent {
+            store: &mut self.t.store,
+            session: &mut self.session,
+        };
+        self.desk.call(&mut agent, a, 1_000)
+    }
+
+    fn part(&mut self, outline: &str, batch: Option<ImportId>) -> ImportId {
+        let dry = self.call(FillArgs {
+            outline: Some(outline.into()),
+            batch: batch.map(|b| b.to_string()),
+            ..FillArgs::default()
+        });
+        let code = dry.code.unwrap_or_else(|| panic!("{:?}", dry.reply));
+        let done = self.call(FillArgs {
+            confirm: Some(code),
+            ..FillArgs::default()
+        });
+        done.reply.unwrap();
+        self.s().imports(None).unwrap()[0].id
+    }
+
+    fn fill(&mut self, outline: &str) -> ImportId {
+        self.part(outline, None)
+    }
+
+    fn dry(&mut self, outline: &str) -> String {
+        let f = self.call(FillArgs {
+            outline: Some(outline.into()),
+            ..FillArgs::default()
+        });
+        f.reply.unwrap_or_else(|e| e)
+    }
+
+    fn preview(&mut self, id: ImportId) -> UndoPreview {
+        self.s().undo_import_preview(id).unwrap()
+    }
+
+    /// Undoes as the person who read the numbers just now.
+    fn undo(&mut self, id: ImportId) -> UndoPreview {
+        let p = self.preview(id);
+        assert_eq!(p.blocked, None);
+        let done = self.s().undo_import(id, &p, H).unwrap();
+        assert_eq!(
+            done,
+            UndoOutcome::Undone {
+                settings_left: false
+            }
+        );
+        let foreign: i64 = self.rows("SELECT count(*) FROM pragma_foreign_key_check");
+        assert_eq!(foreign, 0);
+        p
+    }
+
+    fn rows(&mut self, sql: &str) -> i64 {
+        self.s().conn.query_row(sql, [], |r| r.get(0)).unwrap()
+    }
+
+    /// Every key: what it names, the import that holds it, its hashes.
+    fn keys(&mut self) -> BTreeMap<String, (i64, i64, String)> {
+        let mut stmt = self
+            .t
+            .store
+            .conn
+            .prepare("SELECT key, record_id, import_id, fields FROM import_keys")
+            .unwrap();
+        stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    /// The delete batch of a record, `None` when it is live.
+    fn batch(&mut self, table: &str, id: i64) -> Option<String> {
+        self.s()
+            .conn
+            .query_row(
+                &format!("SELECT deleted_batch FROM {table} WHERE id = ?1"),
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
+    fn uuid(&mut self, id: ImportId) -> String {
+        self.s().import_record(id).unwrap().uuid
+    }
+
+    fn patch(&mut self, t: i64, patch: TopicPatch) {
+        self.s().update_topic(TopicId(t), patch, H).unwrap();
+    }
+
+    fn topic(&mut self, t: i64) -> Topic {
+        self.s().topic(TopicId(t)).unwrap()
+    }
+}
+
+fn title(t: &str) -> TopicPatch {
+    TopicPatch {
+        title: Some(t.into()),
+        ..TopicPatch::default()
+    }
+}
+
+fn topic_of(p: ProjectId, epic: Option<i64>, title: &str) -> NewTopic {
+    NewTopic {
+        project: p,
+        epic: epic.map(EpicId),
+        title: title.into(),
+        description: String::new(),
+        status: Status::Planned,
+    }
+}
+
+const FIRST: &str = r#"project "Harbour" · link
+contact "Marie Dubois" · Head of legal, Acme [csv:12]
+epic "Storage" · due 2027-01-15 [notes:storage]
+  topic "Encrypted database" · active · report Marie Dubois [todo:4]
+    question "May backups leave the EU?" · asked Marie Dubois
+    entry decision 2026-10-02: Raw 32-byte key (Alexandre)
+topic "Release checklist" · draft
+note "Ask Alexandre about the logo" [notes:3]
+memory project "Clippy runs with -D warnings" [notes:4]
+  summary: CI fails on any clippy warning.
+  > The CI job runs cargo clippy with -D warnings.
+"#;
+
+/// The first import made the project from the folder.
+fn first() -> (World, ImportId) {
+    let mut w = world();
+    let id = w.fill(FIRST);
+    w.session.project = Some(w.t.store.import_record(id).unwrap().project);
+    (w, id)
+}
+
+#[test]
+fn a_first_fill_goes_whole_in_one_batch() {
+    let (mut w, id) = first();
+    assert!(w.settings().exists());
+    let p = w.undo(id);
+    assert_eq!(p.project, Some((ProjectId(1), "Harbour".into())));
+    // Every record of the import, its folder and Acta's events aside.
+    assert_eq!((p.records, p.added), (9, 0));
+    assert_eq!((p.values, p.values_kept, p.contacts_kept), (0, 0, 0));
+    let link = p.link.unwrap();
+    assert!(link.unlinked && !link.shared && !link.unreachable);
+    assert_eq!((link.settings, link.settings_kept), (1, 0));
+
+    let uuid = w.uuid(id);
+    for table in [
+        "projects",
+        "epics",
+        "topics",
+        "entries",
+        "questions",
+        "contacts",
+        "notes",
+        "kb_entries",
+        "folders",
+    ] {
+        let other = w.rows(&format!(
+            "SELECT count(*) FROM {table} WHERE deleted_batch IS NOT '{uuid}' OR deleted_by <> 'human'"
+        ));
+        assert_eq!(other, 0, "{table}");
+    }
+    assert!(w.keys().is_empty());
+    // The file and its folder were Acta's: both are gone.
+    assert!(!w.repo().join(".claude").exists());
+    let repo = w.repo();
+    assert_eq!(w.s().resolve_folder(&repo).unwrap(), None);
+    let index = w.s().data_dir().join(crate::link_index::FILE);
+    let index = std::fs::read_to_string(index).unwrap_or_default();
+    assert!(!index.contains("repo"), "{index}");
+
+    let i = w.s().import_record(id).unwrap();
+    assert!(i.undone_at.is_some() && i.seen_at.is_some() && i.notice_closed_at.is_some());
+    assert_eq!(i.undone_by, Some(H));
+    // Kept for a restore: the records with their keys, and the link.
+    assert_eq!(w.s().import_records(id).unwrap().len(), 9);
+    assert!(i.folder.is_some() && i.folder_path.is_some());
+    assert_eq!(i.settings, ["autoMemoryEnabled"]);
+    assert!(
+        w.s()
+            .snapshots()
+            .unwrap()
+            .iter()
+            .any(|s| s.kind == SnapshotKind::Restore)
+    );
+    // The one from before the import is still there too.
+    assert!(
+        w.s()
+            .snapshots()
+            .unwrap()
+            .iter()
+            .any(|s| s.kind == SnapshotKind::Import)
+    );
+
+    // The folder is free again: the same outline makes a new project.
+    w.session.project = None;
+    let again = w.fill(FIRST);
+    assert_eq!(w.s().import_record(again).unwrap().project, ProjectId(2));
+}
+
+#[test]
+fn what_was_added_under_it_goes_and_is_counted() {
+    let (mut w, p) = mine();
+    w.fill("epic \"Docks\"\n  topic \"Lights\"\ntopic \"Gates\"");
+    let id = ImportId(1);
+    let t = w
+        .s()
+        .create_topic(topic_of(p, Some(1), "Added"), H)
+        .unwrap();
+    let e = NewEntry {
+        kind: EntryKind::Progress,
+        text: "Checked by Alexandre".into(),
+        state: None,
+        status: None,
+    };
+    let e = w.s().log(t, e, H).unwrap().id;
+    let outside = w.s().create_topic(topic_of(p, None, "Outside"), H).unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.records, u.added), (5, 2));
+    assert_eq!((u.project, u.link), (None, None));
+    let uuid = Some(w.uuid(id));
+    assert_eq!(w.batch("topics", t.0), uuid);
+    assert_eq!(w.batch("entries", e.0), uuid);
+    assert!(w.s().topic(outside).is_ok() && w.s().project(p).is_ok());
+}
+
+#[test]
+fn a_record_deleted_before_keeps_its_own_delete() {
+    let (mut w, _) = mine();
+    let id =
+        w.fill("epic \"Docks\"\n  topic \"Lights\"\n    question \"How many?\"\ntopic \"Gates\"");
+    w.s().delete(Record::Topic(TopicId(1)), H).unwrap();
+    let (topic, question) = (w.batch("topics", 1), w.batch("questions", 1));
+    let u = w.undo(id);
+    assert_eq!((u.records, u.added), (2, 0));
+    assert_eq!(w.batch("topics", 1), topic);
+    assert_eq!(w.batch("questions", 1), question);
+    assert_eq!(w.batch("epics", 1), Some(w.uuid(id)));
+    // Its key goes with the others: nothing holds the outline back.
+    assert!(w.keys().is_empty());
+}
+
+#[test]
+fn a_rerun_undone_is_the_first_import_again() {
+    let (mut w, _) = first();
+    let (keys, one) = (w.keys(), w.topic(1));
+    // The project's own line is only for the import that makes it.
+    let source = FIRST.split_once('\n').unwrap().1;
+    let next = source
+        .replace(
+            "\"Encrypted database\" · active · report Marie Dubois",
+            "\"The database\" · blocked · due 2027-02-01",
+        )
+        .replace("2027-01-15", "2027-03-01")
+        .replace(
+            "leave the EU?\" · asked Marie Dubois",
+            "leave the EU?\" · due 2027-01-20",
+        )
+        .replace("about the logo", "about the colours")
+        .replace("fails on any", "refuses any")
+        + "topic \"New one\" [notes:9]\n  > What Alexandre added to the list.\n";
+    let id = w.fill(&next);
+    let changed = w.topic(1);
+    assert_eq!(
+        (changed.title.as_str(), changed.status),
+        ("The database", Status::Blocked)
+    );
+    let u = w.undo(id);
+    assert_eq!((u.records, u.added, u.values_kept), (1, 0, 0));
+    assert!(u.values >= 6, "{u:?}");
+    assert_eq!((u.project, u.link), (None, None));
+
+    let back = w.topic(1);
+    assert_eq!(
+        (back.title, back.status, back.due_on, back.report.to),
+        (one.title, one.status, one.due_on, one.report.to)
+    );
+    let epic = w.s().epic(EpicId(1)).unwrap();
+    assert_eq!(epic.due_on.unwrap().to_string(), "2027-01-15");
+    let q = w.s().question(QuestionId(1)).unwrap();
+    assert_eq!(q.expected_on, None);
+    assert!(w.s().note(NoteId(1)).unwrap().text.contains("logo"));
+    assert!(
+        w.s()
+            .kb_entry(KbId(1))
+            .unwrap()
+            .summary
+            .contains("fails on any")
+    );
+    // Keys and hashes as the first import left them, the link untouched.
+    assert_eq!(w.keys(), keys);
+    assert!(w.settings().exists());
+
+    // So the third run changes nothing, then writes what the second did.
+    let same = w.dry(source);
+    assert!(
+        same.contains("0 updated") && !same.contains("kept"),
+        "{same}"
+    );
+    let id = w.fill(&next);
+    assert_eq!(w.topic(1).title, "The database");
+    let items = w.s().import_records(id).unwrap();
+    assert!(items.iter().any(|i| i.action == ImportAction::Updated));
+}
+
+#[test]
+fn a_value_changed_since_stays() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" · planned [n:1]\n  > From the list.");
+    w.fill("topic \"Dock lights\" · active [n:1]\n  > From the new list.");
+    w.patch(1, title("The lights of Alexandre"));
+    let u = w.undo(ImportId(2));
+    assert_eq!((u.records, u.values, u.values_kept), (0, 2, 1));
+    let t = w.topic(1);
+    assert_eq!(t.title, "The lights of Alexandre");
+    assert_eq!(
+        (t.status, t.description.as_str()),
+        (Status::Planned, "From the list.")
+    );
+    // The key compares with what the first import wrote: the title is the
+    // person's from now on.
+    let dry = w.dry("topic \"Dock lights\" · done [n:1]\n  > From the list.");
+    assert!(dry.contains("1 updated, 1 field kept"), "{dry}");
+}
+
+#[test]
+fn a_value_put_back_by_hand_is_not_counted() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let id = w.fill("topic \"Dock lights\" [n:1]");
+    w.patch(1, title("Lights"));
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (0, 0));
+}
+
+#[test]
+fn a_record_updated_then_deleted_is_left_in_the_trash() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" [n:1]");
+    let id = w.fill("topic \"Dock lights\" [n:1]");
+    w.s().delete(Record::Topic(TopicId(1)), H).unwrap();
+    let batch = w.batch("topics", 1);
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values, u.values_kept), (0, 0, 1));
+    assert_eq!(w.batch("topics", 1), batch);
+    w.s().restore(Record::Topic(TopicId(1)), H).unwrap();
+    assert_eq!(w.topic(1).title, "Dock lights");
+}
+
+#[test]
+fn an_updated_topic_that_goes_leaves_nothing_live_behind() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" · planned [n:1]");
+    let id = w.fill("epic \"Docks\"\ntopic \"Lights\" · active [n:1]");
+    // The person puts it under the import's epic.
+    let patch = TopicPatch {
+        epic: Some(Some(EpicId(1))),
+        ..TopicPatch::default()
+    };
+    w.patch(1, patch);
+    let u = w.undo(id);
+    assert_eq!((u.records, u.added, u.values), (2, 1, 1));
+    // The event of the value put back went too.
+    assert_eq!(
+        w.rows("SELECT count(*) FROM entries WHERE deleted_at IS NULL"),
+        0
+    );
+}
+
+#[test]
+fn a_contact_named_from_outside_stays() {
+    let (mut w, p) = mine();
+    let mine = w.s().create_topic(topic_of(p, None, "Mine"), H).unwrap();
+    let id = w.fill(
+        "contact \"Marie Dubois\" [c:1]\ncontact \"Paul Morel\" [c:2]\n\
+         topic \"Lights\" · report Paul Morel [n:1]",
+    );
+    w.s()
+        .set_report_to(Record::Topic(mine), Some(ContactId(1)), H)
+        .unwrap();
+    // One is named by the import alone, the other by a topic of the person.
+    let u = w.undo(id);
+    assert_eq!((u.records, u.contacts_kept), (2, 1));
+    assert!(w.s().contact(ContactId(1)).is_ok());
+    assert_eq!(w.batch("contacts", 2), Some(w.uuid(id)));
+    // Released with the rest, and found again by name.
+    assert!(w.keys().is_empty());
+    let dry = w.dry("contact \"Marie Dubois\" [c:1]\ntopic \"X\" · report Marie Dubois");
+    assert!(dry.contains("1 existing: C-1"), "{dry}");
+}
+
+#[test]
+fn a_contact_named_only_by_a_value_that_goes_back_does_not_stay() {
+    let (mut w, _) = mine();
+    w.fill("contact \"Alexandre\" [c:1]\ntopic \"Lights\" · report Alexandre [n:1]");
+    let id = w.fill("contact \"Paul Morel\" [c:2]\ntopic \"Lights\" · report Paul Morel [n:1]");
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values, u.contacts_kept), (1, 1, 0));
+    let to = w.topic(1).report.to.unwrap();
+    assert_eq!((to.id, to.in_trash), (ContactId(1), false));
+}
+
+#[test]
+fn a_person_who_is_gone_is_not_named_again() {
+    let (mut w, _) = mine();
+    w.fill("contact \"Alexandre\" [c:1]\ntopic \"Lights\" · report Alexandre [n:1]");
+    let id = w.fill("contact \"Paul Morel\" [c:2]\ntopic \"Lights\" · report Paul Morel [n:1]");
+    w.s().delete(Record::Contact(ContactId(1)), H).unwrap();
+    // Paul is then still named, by a topic that stays: he stays.
+    let u = w.undo(id);
+    assert_eq!(
+        (u.records, u.values, u.values_kept, u.contacts_kept),
+        (0, 0, 1, 1)
+    );
+    assert_eq!(w.topic(1).report.to.unwrap().id, ContactId(2));
+}
+
+#[test]
+fn a_contact_the_person_merged_theirs_into_stays() {
+    let (mut w, p) = mine();
+    let theirs = w
+        .s()
+        .create_contact("M. Dubois", ContactLevel::Project(p), H)
+        .unwrap();
+    let id = w.fill("contact \"Marie Dubois\" [c:1]\ntopic \"Lights\"");
+    let new = w.rows("SELECT max(id) FROM contacts");
+    w.s().merge_contacts(theirs, ContactId(new), H).unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.records, u.contacts_kept), (1, 1));
+    assert!(w.s().contact(ContactId(new)).is_ok());
+}
+
+const RULE: &str = "memory project \"Clippy runs with -D warnings\" [m:1]\n  summary: CI fails on any clippy warning.\n  > The CI job runs cargo clippy with -D warnings.\n";
+const NEWER: &str = "memory project \"The harbour opens at six\" · supersedes K-1 [m:2]\n  summary: Boats enter from six.\n  > The gates open at six every day.\n";
+
+#[test]
+fn a_superseded_memory_is_live_again_unless_changed() {
+    let (mut w, _) = mine();
+    w.fill(RULE);
+    let id = w.fill(NEWER);
+    assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Superseded);
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values, u.values_kept), (1, 1, 0));
+    let k = w.s().kb_entry(KbId(1)).unwrap();
+    assert_eq!((k.state, k.superseded_by), (KbState::Live, None));
+
+    // Retired by the person since: it stays retired.
+    let id = w.fill(NEWER);
+    w.s().kb_make_live(KbId(1), H).unwrap();
+    w.s()
+        .kb_retire(
+            KbId(1),
+            None,
+            "Alexandre says so",
+            &KbWriteCtx::default(),
+            H,
+        )
+        .unwrap();
+    let u = w.undo(id);
+    assert_eq!((u.values, u.values_kept), (0, 1));
+    assert_eq!(w.s().kb_entry(KbId(1)).unwrap().state, KbState::Retired);
+}
+
+#[test]
+fn a_memory_updated_then_superseded_by_the_same_import_gets_both_back() {
+    let (mut w, _) = mine();
+    w.fill(RULE);
+    let keys = w.keys();
+    let id = w.fill(&RULE.replace("fails on", "refuses"));
+    let last = w.part(NEWER, Some(id));
+    assert_eq!(last, id);
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values, u.values_kept), (1, 2, 0));
+    let k = w.s().kb_entry(KbId(1)).unwrap();
+    assert_eq!(k.state, KbState::Live);
+    assert!(k.summary.contains("fails on"));
+    assert_eq!(w.keys(), keys);
+}
+
+#[test]
+fn an_import_in_parts_is_one_undo() {
+    let (mut w, _) = mine();
+    w.fill("topic \"Lights\" · planned [n:1]");
+    let keys = w.keys();
+    let id = w.fill("epic \"Docks\" [n:0]\ntopic \"Dock lights\" [n:1]");
+    w.part(
+        "epic \"The docks\" [n:0]\n  topic \"Gates\" [n:2]\ntopic \"All dock lights\" · active [n:1]",
+        Some(id),
+    );
+    // Written twice: the value before the first part is the one to go to.
+    let u = w.undo(id);
+    assert_eq!((u.records, u.added, u.values, u.values_kept), (2, 0, 2, 0));
+    let t = w.topic(1);
+    assert_eq!((t.title.as_str(), t.status), ("Lights", Status::Planned));
+    assert_eq!(w.keys(), keys);
+    let e = w.s().import_next_part(id, ProjectId(1)).unwrap_err();
+    assert!(e.to_string().contains("was undone"), "{e}");
+}
+
+#[test]
+fn an_adopted_record_only_loses_its_key() {
+    let (mut w, p) = mine();
+    w.s().create_topic(topic_of(p, None, "Mine"), H).unwrap();
+    let id = w.fill("topic = T-1 [gh#1]\ntopic \"New\"");
+    assert_eq!(w.keys()["gh#1"].0, 1);
+    let u = w.undo(id);
+    assert_eq!((u.records, u.values), (1, 0));
+    assert!(w.keys().is_empty());
+    assert_eq!(w.topic(1).title, "Mine");
+}
+
+#[test]
+fn only_the_newest_is_undone_and_once() {
+    let (mut w, p) = mine();
+    w.fill("topic \"One\" [n:1]");
+    w.fill("topic \"Two\" [n:2]");
+    w.fill("topic \"Three\" [n:3]");
+    let blocked = |w: &mut World, id: i64| w.preview(ImportId(id)).blocked;
+    assert_eq!(blocked(&mut w, 1), Some(UndoBlocked::Newer(ImportId(3))));
+    let asked = w.preview(ImportId(1));
+    let e = w.s().undo_import(ImportId(1), &asked, H).unwrap_err();
+    assert!(e.to_string().contains("undo I-3 first"), "{e}");
+    w.undo(ImportId(3));
+    assert_eq!(blocked(&mut w, 3), Some(UndoBlocked::Undone));
+    assert_eq!(blocked(&mut w, 1), Some(UndoBlocked::Newer(ImportId(2))));
+    w.undo(ImportId(2));
+    assert_eq!(blocked(&mut w, 1), None);
+    // Another project's import holds nothing back.
+    let other = w.s().create_project("Other", "", H).unwrap();
+    w.session.project = Some(other);
+    w.fill("topic \"Elsewhere\"");
+    assert_eq!(blocked(&mut w, 1), None);
+    w.s().delete(Record::Project(p), H).unwrap();
+    assert_eq!(blocked(&mut w, 1), Some(UndoBlocked::ProjectInTrash(p)));
+}
+
+#[test]
+fn numbers_that_moved_undo_nothing() {
+    let (mut w, p) = mine();
+    let id = w.fill("epic \"Docks\"");
+    let read = w.preview(id);
+    w.s()
+        .create_topic(topic_of(p, Some(1), "Added"), H)
+        .unwrap();
+    let UndoOutcome::Changed(now) = w.s().undo_import(id, &read, H).unwrap() else {
+        panic!("undone on old numbers");
+    };
+    assert_eq!((now.records, now.added), (2, 1));
+    assert!(w.s().epic(EpicId(1)).is_ok());
+    assert_eq!(w.s().import_record(id).unwrap().undone_at, None);
+    // Under the lock too, when the write lands after the first check.
+    let moved = w.s().atomically(|s| s.undo_in(id, &read, H)).unwrap();
+    assert!(!moved);
+    assert!(w.s().epic(EpicId(1)).is_ok());
+}
+
+#[test]
+fn a_settings_key_changed_since_stays() {
+    let (mut w, id) = first();
+    std::fs::write(
+        w.settings(),
+        "{\"autoMemoryEnabled\": true, \"model\": \"opus\"}\n",
+    )
+    .unwrap();
+    let u = w.undo(id);
+    let link = u.link.unwrap();
+    assert_eq!((link.settings, link.settings_kept), (0, 1));
+    let text = std::fs::read_to_string(w.settings()).unwrap();
+    assert!(text.contains("true") && text.contains("opus"), "{text}");
+    let ledgers = w
+        .s()
+        .local_values(crate::claude_settings::LEDGER_PREFIX)
+        .unwrap();
+    assert!(ledgers.is_empty(), "{ledgers:?}");
+}
+
+#[test]
+fn the_users_own_settings_stay_when_actas_go() {
+    let mut w = world();
+    std::fs::create_dir_all(w.repo().join(".claude")).unwrap();
+    std::fs::write(w.settings(), "{\"model\": \"opus\"}\n").unwrap();
+    let id = w.fill(FIRST);
+    w.undo(id);
+    let text = std::fs::read_to_string(w.settings()).unwrap();
+    assert!(
+        text.contains("opus") && !text.contains("autoMemory"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_folder_attached_elsewhere_keeps_its_settings() {
+    let (mut w, id) = first();
+    let other = w.s().create_project("Other", "", H).unwrap();
+    let repo = w.repo();
+    w.s().add_folder(Owner::Project(other), &repo, H).unwrap();
+    let link = w.undo(id).link.unwrap();
+    assert!(link.unlinked && link.shared);
+    assert_eq!((link.settings, link.settings_kept), (0, 0));
+    assert!(w.settings().exists());
+    assert_eq!(w.s().resolve_folder(&repo).unwrap().unwrap().project, other);
+}
+
+#[test]
+fn a_folder_out_of_reach_is_unlinked_and_said() {
+    let (mut w, id) = first();
+    let (repo, away) = (w.repo(), w.dir.path().join("away"));
+    std::fs::rename(&repo, &away).unwrap();
+    let p = w.preview(id);
+    let link = p.link.clone().unwrap();
+    assert!(link.unlinked && link.unreachable);
+    let done = w.s().undo_import(id, &p, H).unwrap();
+    assert_eq!(
+        done,
+        UndoOutcome::Undone {
+            settings_left: true
+        }
+    );
+    // The ledger stays: the entries go when the folder is back.
+    std::fs::rename(&away, &repo).unwrap();
+    crate::claude_settings::sync_all(w.s()).unwrap();
+    assert!(!w.settings().exists());
+}
+
+#[test]
+fn a_folder_the_person_unlinked_before_is_not_counted() {
+    let (mut w, id) = first();
+    let folder = w.s().import_record(id).unwrap().folder.unwrap();
+    w.s().delete(Record::Folder(folder), H).unwrap();
+    let repo = w.repo();
+    crate::claude_settings::remove(w.s(), &repo).unwrap();
+    let batch = w.batch("folders", folder.0);
+    let u = w.undo(id);
+    assert_eq!((u.link, u.records), (None, 9));
+    assert_eq!(w.batch("folders", folder.0), batch);
+}
+
+#[test]
+fn claude_code_undoes_nothing() {
+    let (mut w, _) = mine();
+    let id = w.fill("topic \"One\"");
+    let p = w.preview(id);
+    assert!(w.s().undo_import(id, &p, Author::Claude).is_err());
+    assert_eq!(w.preview(id), p);
+}
+
+/// Nothing Claude Code reaches calls it: neither the tools' logic nor the
+/// MCP server.
+#[test]
+fn nothing_the_agent_reaches_can_undo() {
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut stack = vec![
+        crates.join("acta-core/src/agent"),
+        crates.join("acta-cli/src/mcp.rs"),
+        crates.join("acta-cli/src/hook.rs"),
+    ];
+    let mut checked = 0;
+    while let Some(path) = stack.pop() {
+        if path.is_dir() {
+            stack.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(!text.contains("undo_import"), "{}", path.display());
+            checked += 1;
+        }
+    }
+    assert!(checked > 5);
+}

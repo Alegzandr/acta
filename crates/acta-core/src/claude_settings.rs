@@ -931,6 +931,75 @@ fn drop_empty_containers(obj: &mut Map<String, Value>, ledger: &mut Ledger) {
     ledger.made = made;
 }
 
+/// What [`remove`] would do to a folder's file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Removal {
+    /// Acta's entries that go.
+    pub removed: Vec<String>,
+    /// Entries Acta added that stay: they hold the user's value now.
+    pub kept: Vec<String>,
+}
+
+/// Reads what [`remove`] would take out of the folder, writing nothing.
+/// `added`: entries Acta is known to have added (as [`Outcome::added`]
+/// names them), also counted when the user has since made one theirs.
+/// `Err`: the file cannot be read or is not Acta's to write.
+pub fn removal(store: &Store, folder: &Path, added: &[String]) -> Result<Removal, String> {
+    let mut ledger = read_ledger(store, folder)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let mut labels: Vec<String> = ledger.keys.clone();
+    labels.extend(ledger.allow.iter().map(|r| format!("allow:{r}")));
+    labels.extend(ledger.deny.iter().map(|r| format!("deny:{r}")));
+    labels.extend(ledger.env.iter().map(|n| format!("env.{n}")));
+    for a in added {
+        if !labels.contains(a) {
+            labels.push(a.clone());
+        }
+    }
+    if labels.is_empty() {
+        return Ok(Removal::default());
+    }
+    if !folder.is_dir() {
+        return Err("the folder is not on this computer".into());
+    }
+    if tracked(folder)? {
+        return Err(format!("{LOCAL_SETTINGS} is tracked by git"));
+    }
+    no_links(folder)?;
+    let mut obj = match fs::read_to_string(folder.join(LOCAL_SETTINGS)) {
+        Ok(t) => match serde_json::from_str::<Value>(&t) {
+            Ok(Value::Object(o)) => o,
+            _ => return Err(format!("{LOCAL_SETTINGS} is not a JSON object")),
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Removal::default()),
+        Err(e) => return Err(format!("cannot read {LOCAL_SETTINGS}: {}", e.kind())),
+    };
+    let mut outcome = Outcome::default();
+    take_out(&mut obj, &mut ledger, &[], &mut outcome)?;
+    let mut kept = Vec::new();
+    for l in labels {
+        let there = if let Some(rule) = l.strip_prefix("allow:") {
+            permission_list(&obj, "allow")?
+                .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(rule)))
+        } else if let Some(rule) = l.strip_prefix("deny:") {
+            permission_list(&obj, "deny")?
+                .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(rule)))
+        } else if let Some(name) = l.strip_prefix("env.") {
+            obj.get("env").is_some_and(|e| e.get(name).is_some())
+        } else {
+            obj.contains_key(&l)
+        };
+        if there {
+            kept.push(l);
+        }
+    }
+    Ok(Removal {
+        removed: outcome.removed,
+        kept,
+    })
+}
+
 /// Takes out everything of Acta's in one folder. `Kept`: not done (folder
 /// not on this computer, file unreadable), the ledger stays to try again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

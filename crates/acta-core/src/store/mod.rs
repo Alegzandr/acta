@@ -13,6 +13,7 @@ mod exchange;
 mod folders;
 mod handover;
 mod imports;
+mod imports_undo;
 mod kb;
 mod kb_quality;
 mod overview;
@@ -50,6 +51,7 @@ pub use imports::{
     MAX_IMPORT_PARTS, PART_WINDOW_MS, Parent, PlanAction, PlanItem, PlanValue, SOURCE_LABEL_MAX,
     Target, field_hash,
 };
+pub use imports_undo::{UndoBlocked, UndoLink, UndoOutcome, UndoPreview};
 pub use kb::{
     KbCounts, KbEdit, KbFilter, KbPlace, KbRevisionSummary, KbStates, KbUpdate, KbWriteCtx, NewKb,
 };
@@ -623,6 +625,8 @@ pub(crate) mod test_support {
 mod attachments_tests;
 #[cfg(test)]
 mod imports_tests;
+#[cfg(test)]
+mod imports_undo_tests;
 #[cfg(test)]
 mod kb_quality_tests;
 #[cfg(test)]
