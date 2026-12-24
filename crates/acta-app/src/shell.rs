@@ -867,6 +867,7 @@ impl Shell {
                 seed_if_asked(store);
                 // Copies another app had when Acta last stopped.
                 crate::open_with_ui::recover_at_start(store);
+                crate::network::opened(store.data_dir());
             }
             opened
         });
@@ -939,7 +940,8 @@ impl Shell {
             closed_shown: prefs.closed_shown.iter().cloned().collect(),
         };
         let settings_page = cx.new(|cx| SettingsPage::new(window, cx));
-        settings_page.update(cx, |page, cx| page.attach(ws.clone(), cx));
+        settings_page.update(cx, |page, cx| page.attach(ws.clone(), window, cx));
+        let network = settings_page.read(cx).network();
         #[allow(unused_mut)]
         let mut subs = vec![
             cx.subscribe_in(&ws, window, Self::on_workspace),
@@ -974,6 +976,18 @@ impl Shell {
                 },
             ),
         ];
+        subs.extend(network.map(|network| {
+            cx.subscribe_in(
+                &network,
+                window,
+                |shell, _, event: &PageEvent, window, cx| {
+                    let tab = shell.bench().map(|b| b.current);
+                    if let Some(tab) = tab {
+                        shell.on_page(tab, event, window, cx)
+                    }
+                },
+            )
+        }));
         #[cfg(windows)]
         subs.push(cx.subscribe_in(&chat, window, Self::on_chat));
         #[cfg(windows)]
@@ -1508,6 +1522,33 @@ impl Shell {
             Ok(which) if vault_ui::is_dev_vault(which) => {
                 let which = which.to_string();
                 self.dev_vault(&which, window, cx);
+            }
+            // Settings > Network, its three places tested; `network-manual`
+            // with a made-up manual proxy.
+            #[cfg(debug_assertions)]
+            Ok(which @ ("network" | "network-manual")) => {
+                let manual = which == "network-manual";
+                if manual && let Some(ws) = self.bench().map(|b| b.ws.clone()) {
+                    crate::settings_network::change(
+                        &ws,
+                        |s| {
+                            s.mode = acta_core::net::ProxyMode::Manual;
+                            s.address = Some("proxy.example.com:8080".into());
+                            s.username = Some("alexandre".into());
+                        },
+                        cx,
+                    );
+                }
+                cx.spawn_in(window, async move |shell, cx| {
+                    // Once the change is applied.
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1500))
+                        .await;
+                    let _ = shell.update_in(cx, |shell, window, cx| {
+                        shell.run_command(Command::NetworkTest, window, cx)
+                    });
+                })
+                .detach();
             }
             // "Add a transcript" on the page `ACTA_DEV_ROUTE` opened, with
             // a sample transcript pasted (components-transcripts.md 5).
@@ -2426,6 +2467,9 @@ impl Shell {
         // Settings opens: every Ready row is checked (ADR 0013).
         if route == Route::Settings {
             crate::ready::check_if_stale(cx);
+            if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
+                network.update(cx, |n, cx| n.opened(cx));
+            }
         }
         self.keep_resume_state(window, cx);
         let (page, sub) = self.make_view(route, tab, window, cx);
@@ -2760,6 +2804,16 @@ impl Shell {
         self.open_settings(window, cx);
         if let Some(bench) = self.bench() {
             bench.settings.update(cx, |page, cx| page.reveal_voice(cx));
+        }
+    }
+
+    /// Settings, scrolled to Network.
+    fn open_network_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings(window, cx);
+        if let Some(bench) = self.bench() {
+            bench
+                .settings
+                .update(cx, |page, cx| page.reveal_network(cx));
         }
     }
 
@@ -4167,6 +4221,17 @@ impl Shell {
             Command::ReopenTab => self.reopen_tab(window, cx),
             Command::Theme(setting) => settings::set_theme(setting, cx),
             Command::TextSize(size) => settings::set_text_size(size, cx),
+            Command::Proxy(mode) => {
+                if let Some(ws) = self.bench().map(|b| b.ws.clone()) {
+                    crate::settings_network::change(&ws, move |s| s.mode = mode, cx);
+                }
+            }
+            Command::NetworkTest => {
+                self.open_network_settings(window, cx);
+                if let Some(network) = self.bench().and_then(|b| b.settings.read(cx).network()) {
+                    network.update(cx, |n, cx| n.test(cx));
+                }
+            }
             Command::ZoomIn => self.zoom_in(window, cx),
             Command::ZoomOut => self.zoom_out(cx),
             Command::ZoomReset => settings::set_zoom(zoom::DEFAULT, cx),
@@ -6900,6 +6965,9 @@ impl Shell {
                 );
             }
             let mut opened = db::open(Some(config));
+            if let Opened::Ready(store) = &opened {
+                crate::network::opened(store.data_dir());
+            }
             let mut imported = None;
             if let (Opened::Ready(store), Some(file)) = (&mut opened, file) {
                 let report = store.import(&file, false);
@@ -7935,6 +8003,11 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|s, _: &crate::voice::OpenVoiceSettings, w, cx| {
                     s.open_voice_settings(w, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|s, _: &crate::network::OpenNetworkSettings, w, cx| {
+                    s.open_network_settings(w, cx)
                 }),
             )
             .on_action(

@@ -11,7 +11,8 @@
 //!   `model`, `engine`, `nothing`, `silence`, `limit`;
 //! - the first-use dialog in a state: `dialog-offer`, `dialog-no-space`,
 //!   `dialog-unavailable`, `dialog-unsupported`, `dialog-downloading`,
-//!   `dialog-checking`, `dialog-ready`, `dialog-failed`;
+//!   `dialog-checking`, `dialog-ready`, `dialog-failed`,
+//!   `dialog-failed-network`;
 //! - `settings`: Settings > Voice with a model in use and one downloading.
 //!
 //! `ACTA_DEV_VOICE_URL` points the downloader at a local test server
@@ -139,6 +140,10 @@ impl Dev {
             "dialog-failed" => Setup::Failed {
                 model: small,
                 error: DownloadError::Mismatch,
+            },
+            "dialog-failed-network" => Setup::Failed {
+                model: small,
+                error: DownloadError::Net(acta_core::net::NetError::WindowsSignIn),
             },
             _ => return None,
         })

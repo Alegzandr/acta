@@ -505,13 +505,15 @@ pub fn terminal_ended(row: Row, cx: &mut App) {
 pub fn one_off_spec(argv: &[OsString]) -> Option<acta_terminal::LaunchSpec> {
     let m = Machine::current();
     let home = crate::paths_view::home().map(PathBuf::from)?;
-    acta_terminal::launch::one_off_spec(
+    let mut spec = acta_terminal::launch::one_off_spec(
         argv,
         home,
         &m.dirs,
         locate::system_fresh_path().as_deref(),
         locate::is_file,
-    )
+    )?;
+    crate::network::add_to(&mut spec.env);
+    Some(spec)
 }
 
 /// "Sign in...": Claude Code alone, in `cwd` (the open project's folder)
@@ -530,6 +532,7 @@ pub fn sign_in_spec(cwd: Option<PathBuf>) -> Option<acta_terminal::LaunchSpec> {
             &path,
         );
     }
+    crate::network::add_to(&mut spec.env);
     Some(spec)
 }
 

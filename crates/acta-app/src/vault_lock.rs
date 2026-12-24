@@ -315,6 +315,7 @@ impl Workspace {
     /// The vault was unlocked: the key is held here until it locks.
     pub fn vault_unlocked(&mut self, vault: UnlockedVault, cx: &mut Context<Self>) {
         self.vault.lock.unlock(vault);
+        self.sync_proxy_password(cx);
         cx.notify();
     }
 
@@ -328,6 +329,7 @@ impl Workspace {
             let _ = clip::clear_if_ours(&copied.mark, cx);
         }
         if self.vault.lock.lock() {
+            self.sync_proxy_password(cx);
             cx.notify();
         }
     }

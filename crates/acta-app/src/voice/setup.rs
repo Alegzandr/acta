@@ -15,9 +15,11 @@ use crate::dialogs::{Dialog, DialogEvent};
 use crate::i18n::{Arg, Key, Locale, text, tr};
 use crate::icons::{Icon, icon};
 use crate::settings;
+use crate::settings_network as network;
 use crate::theme::{RADIUS_XS, Tokens};
 use crate::type_scale;
 use crate::ui::{self, Variant};
+use acta_core::voice::download::DownloadError;
 
 /// What the dialog shows now.
 pub fn state(cx: &App) -> Setup {
@@ -35,9 +37,14 @@ pub fn state(cx: &App) -> Setup {
             None => Setup::Checking { model },
         };
     }
-    match d.finished {
+    match &d.finished {
         Some(super::Finished::Ready(_)) => return Setup::Ready,
-        Some(super::Finished::Failed(model, error)) => return Setup::Failed { model, error },
+        Some(super::Finished::Failed(model, error)) => {
+            return Setup::Failed {
+                model: *model,
+                error: error.clone(),
+            };
+        }
         None => {}
     }
     let chosen = settings::current(cx).voice.model.filter(|m| !d.on_disk(*m));
@@ -319,13 +326,11 @@ pub fn body(
             )
         }
         Setup::Failed { model, error } => {
-            let (key, reason) = view::download_failure(error);
+            let (key, reason) = view::download_failure(&error);
             let line = match key {
                 Key::VoiceSetupNoSpace => {
                     let (needed, free) = match error {
-                        acta_core::voice::download::DownloadError::NoSpace { needed, free } => {
-                            (needed, free)
-                        }
+                        DownloadError::NoSpace { needed, free } => (needed, free),
                         _ => (0, 0),
                     };
                     tr(
@@ -338,14 +343,39 @@ pub fn body(
                     )
                 }
                 _ => {
-                    let reason = reason.map(|k| text(locale, k)).unwrap_or_default();
+                    let reason = match (&error, reason) {
+                        (DownloadError::Net(e), _) => network::failure(locale, e, false),
+                        (_, reason) => reason.map(|k| text(locale, k)).unwrap_or_default(),
+                    };
                     tr(locale, key, &[("reason", Arg::Text(&reason))])
                         .trim_end()
                         .to_owned()
                 }
             };
-            let body =
-                ui::notice(Some((Icon::TriangleAlert, t.danger)), line, t).into_any_element();
+            let glyph = Some((Icon::TriangleAlert, t.danger));
+            let body = if matches!(error, DownloadError::Net(_)) {
+                let link = ui::focusable(div().id("voice-setup-network"), t, false)
+                    .cursor_pointer()
+                    .text_color(t.accent)
+                    .hover(|s| s.underline())
+                    .on_click(cx.listener(|_, _, window, cx| {
+                        cx.emit(DialogEvent::Close);
+                        window.dispatch_action(Box::new(crate::network::OpenNetworkSettings), cx);
+                    }))
+                    .child(text(locale, Key::SettingsNetworkLink));
+                ui::notice_frame(glyph, t).child(
+                    type_scale::UI
+                        .el()
+                        .flex_1()
+                        .min_w_0()
+                        .py(px(4.))
+                        .text_color(t.text_primary)
+                        .child(network::sentence_with_link(&line, link.into_any_element())),
+                )
+            } else {
+                ui::notice(glyph, line, t)
+            }
+            .into_any_element();
             let retry = ui::button(
                 "voice-setup-retry",
                 text(locale, Key::CommonRetry),

@@ -4,8 +4,9 @@
 //!
 //! Velopack's `HttpSource` would do, except that it appends the installed
 //! version, the app id and a random per-install id to the feed URL. The feed
-//! request is made here without them; packages are downloaded by `HttpSource`,
-//! which adds nothing to those URLs.
+//! request is made here without them. Both the feed and the packages go
+//! through `acta_core::net`, for the system's certificates and proxy, which
+//! Velopack's client does not know (ADR 0019).
 //!
 //! Only full packages are offered. The latest feed holds the delta from the
 //! release before it and no other, and Velopack applies every delta newer than
@@ -14,39 +15,78 @@
 //! zstd catching the wrong base. A full package is checked against the feed's
 //! SHA-256 and size before it is applied.
 
+use std::fs::File;
+use std::io::Write as _;
 use std::path::Path;
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use velopack::bundle::Manifest;
-use velopack::sources::{HttpSource, UpdateSource};
-use velopack::{Error, HttpOptions, VelopackAsset, VelopackAssetFeed};
+use velopack::sources::UpdateSource;
+use velopack::{Error, VelopackAsset, VelopackAssetFeed};
 
 /// Bound on the feed request, connection and transfer. The launch budget
 /// (update.rs) is shorter; this only keeps a stalled request from living on.
-const FEED_TIMEOUT_MS: u64 = 10_000;
+const FEED_TIMEOUT: Duration = Duration::from_secs(10);
 /// Bound on one package download (tens of MB), connection and transfer.
-const PACKAGE_TIMEOUT_MS: u64 = 15 * 60_000;
+const PACKAGE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+const CHUNK: usize = 256 * 1024;
 
 /// The update source of this app.
 pub struct LatestRelease {
     base: String,
-    packages: HttpSource,
 }
 
 impl LatestRelease {
     pub fn new(repo_url: &str) -> LatestRelease {
-        let base = latest_download_base(repo_url);
         LatestRelease {
-            packages: HttpSource::new_with_options(&base, timeout(PACKAGE_TIMEOUT_MS)),
-            base,
+            base: latest_download_base(repo_url),
         }
     }
 }
 
-fn timeout(ms: u64) -> HttpOptions {
-    HttpOptions {
-        TimeoutMilliseconds: ms,
-        ..Default::default()
+/// The proxy setting, before the first request: a launch looks for updates
+/// before the app has opened the database.
+fn know_the_proxy() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if let Some(settings) = crate::db::config()
+            .as_ref()
+            .and_then(acta_core::net::settings::read_at_launch)
+        {
+            acta_core::net::configure_first(settings);
+        }
+    });
+}
+
+/// Copies `body` into `file`, telling the percentage in steps of 5 when
+/// `total` is known.
+fn save(
+    mut body: impl std::io::Read,
+    file: &mut File,
+    total: Option<u64>,
+    progress: Option<Sender<i16>>,
+) -> std::io::Result<()> {
+    let mut buffer = vec![0; CHUNK];
+    let (mut done, mut told) = (0u64, 0);
+    loop {
+        let read = match body.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        file.write_all(&buffer[..read])?;
+        done += read as u64;
+        let percent = total
+            .filter(|total| *total > 0)
+            .map_or(0, |total| (done.min(total) * 20 / total) as i16 * 5);
+        if percent > told {
+            told = percent;
+            if let Some(progress) = &progress {
+                let _ = progress.send(percent);
+            }
+        }
     }
 }
 
@@ -71,8 +111,8 @@ fn full_packages_only(mut feed: VelopackAssetFeed) -> VelopackAssetFeed {
     feed
 }
 
-/// Whether a feed entry names a file of the release itself. `HttpSource`
-/// joins the name to the base URL, so anything else could leave it.
+/// Whether a feed entry names a file of the release itself. The name is
+/// joined to the base URL, so anything else could leave it.
 fn is_bare_file_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '?', '#'])
 }
@@ -84,10 +124,10 @@ impl UpdateSource for LatestRelease {
         _app: &Manifest,
         _staged_user_id: &str,
     ) -> Result<VelopackAssetFeed, Error> {
-        let json = velopack::download::download_url_as_string(
-            &feed_url(&self.base, channel),
-            Some(&timeout(FEED_TIMEOUT_MS)),
-        )?;
+        know_the_proxy();
+        let json = acta_core::net::get(&feed_url(&self.base, channel), FEED_TIMEOUT)?
+            .into_body()
+            .read_to_string()?;
         Ok(full_packages_only(serde_json::from_str(&json)?))
     }
 
@@ -102,8 +142,13 @@ impl UpdateSource for LatestRelease {
                 "the feed names a package that is not a plain file name".into(),
             ));
         }
-        self.packages
-            .download_release_entry(asset, local_file, progress_sender)
+        know_the_proxy();
+        let url = format!("{}{}", self.base, asset.FileName);
+        let body = acta_core::net::get(&url, PACKAGE_TIMEOUT)?.into_body();
+        let total = body.content_length();
+        let mut file = File::create(local_file)?;
+        save(body.into_reader(), &mut file, total, progress_sender)?;
+        Ok(())
     }
 }
 
@@ -179,9 +224,21 @@ mod tests {
         assert!(!file.exists());
     }
 
+    #[test]
+    fn a_package_is_saved_with_its_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("package");
+        let bytes = vec![7u8; CHUNK * 3];
+        let (tell, told) = std::sync::mpsc::channel();
+        let mut file = File::create(&path).unwrap();
+        save(&bytes[..], &mut file, Some(bytes.len() as u64), Some(tell)).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(told.iter().collect::<Vec<_>>(), [30, 65, 100]);
+        save(&bytes[..], &mut file, None, None).unwrap();
+    }
+
     /// Against the real latest release: GitHub's redirects to the asset host
-    /// resolve with Velopack's client (ureq, rustls), the feed parses and
-    /// keeps its full package.
+    /// are followed, the feed parses and keeps its full package.
     /// `cargo test -p acta-app -- --ignored latest_release`.
     #[test]
     #[ignore = "network"]

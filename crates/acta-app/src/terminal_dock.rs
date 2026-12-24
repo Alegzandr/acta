@@ -914,6 +914,7 @@ impl TerminalDock {
                             &path,
                         );
                     }
+                    crate::network::add_to(&mut spec.env);
                     Some(spec)
                 })
                 .await;
@@ -1107,6 +1108,7 @@ impl TerminalDock {
                             &path,
                         );
                     }
+                    crate::network::add_to(&mut launch.spec.env);
                     // Not found: reported; another checkout: the list says so.
                     let missing = plan
                         .left_out

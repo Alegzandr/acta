@@ -726,6 +726,9 @@ thread_local! {
     /// The entry just made by New entry: its page opens with its title to
     /// type.
     pub static NEW_ENTRY: std::cell::Cell<Option<VaultEntryId>> = const { std::cell::Cell::new(None) };
+    /// Settings > Network's "Set password...": the entry's page opens with
+    /// its password to type.
+    pub static TYPE_PASSWORD: std::cell::Cell<Option<VaultEntryId>> = const { std::cell::Cell::new(None) };
 }
 
 /// A host name or an IP address, no scheme, no path.
@@ -2739,6 +2742,13 @@ impl Render for VaultPage {
         {
             NEW_ENTRY.with(|n| n.set(None));
             self.open_editor(id, Target::Title, window, cx);
+        }
+        if let Scope::Entry(id) = self.scope
+            && self.loaded
+            && TYPE_PASSWORD.with(|n| n.get()) == Some(id)
+        {
+            TYPE_PASSWORD.with(|n| n.set(None));
+            self.open_editor(id, Target::Secret(SecretField::Password), window, cx);
         }
         let body = match self.scope {
             Scope::List(_) => self.render_list(window, locale, &t, cx),
