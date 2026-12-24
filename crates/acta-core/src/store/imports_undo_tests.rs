@@ -872,6 +872,85 @@ fn a_memorys_file_version_goes_back() {
     );
 }
 
+/// Deletes a record, then empties it from the trash.
+fn purge(w: &mut World, r: Record) {
+    w.s().delete(r, H).unwrap();
+    w.s().trash_purge(&[r]).unwrap();
+}
+
+#[test]
+fn what_was_deleted_for_good_is_not_imported_again() {
+    let (mut w, p) = mine();
+    let o = "contact \"Paul Morel\" [c:1]\nepic \"Secret plan\"\n  topic \"A\"\ntopic \"B\" [b] · x\ntopic \"C\" · report Paul Morel";
+    let o = o.replace(" [b] · x", " [b]");
+    w.fill(&o);
+    purge(&mut w, Record::Epic(EpicId(1)));
+    let dry = w.dry(&o);
+    assert!(
+        dry.contains("\n2 deleted for good in Acta: left out\n"),
+        "{dry}"
+    );
+    assert!(dry.ends_with("nothing to write"), "{dry}");
+    purge(&mut w, Record::Topic(TopicId(2)));
+    // By reference too, with what is under it.
+    let dry = w.dry("topic = [b]\n  question \"Q?\"\ntopic \"New\"");
+    assert!(
+        dry.contains("\n2 deleted for good in Acta: left out\ncode "),
+        "{dry}"
+    );
+    // A person deleted for good is left out where they were named.
+    purge(&mut w, Record::Topic(TopicId(3)));
+    purge(&mut w, Record::Contact(ContactId(1)));
+    let dry = w.dry("contact \"Paul Morel\" [c:1]\ntopic \"New\" · report Paul Morel");
+    assert!(
+        dry.contains("\n1 deleted for good in Acta: left out\ncode "),
+        "{dry}"
+    );
+    // Another key brings one back, when the user wants it.
+    assert!(w.dry("topic \"B\" [b2]").contains("\ncode "));
+
+    // Only hashes are kept, and they go with the project.
+    let kept: Vec<String> = {
+        let mut s = w
+            .s()
+            .conn
+            .prepare("SELECT key_hash FROM import_purged")
+            .unwrap();
+        s.query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    assert_eq!(kept.len(), 5);
+    assert!(
+        kept.iter()
+            .all(|h| h.len() == 32 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+    );
+    let export = serde_json::to_string(&w.s().export(None).unwrap()).unwrap();
+    assert!(!export.contains(&kept[0]) && !export.contains("import_purged"));
+    purge(&mut w, Record::Project(p));
+    let n: i64 = w
+        .s()
+        .conn
+        .query_row("SELECT count(*) FROM import_purged", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn a_merged_contact_purged_leaves_its_key_to_the_other() {
+    let (mut w, p) = mine();
+    w.fill("contact \"Marie Dubois\" [c:1]");
+    let to = w
+        .s()
+        .create_contact("M. Dubois", ContactLevel::Project(p), H)
+        .unwrap();
+    w.s().merge_contacts(ContactId(1), to, H).unwrap();
+    w.s().trash_purge(&[Record::Contact(ContactId(1))]).unwrap();
+    let dry = w.dry("contact \"Marie Dubois\" [c:1]");
+    assert!(dry.contains(&format!("1 existing: {to}")), "{dry}");
+}
+
 /// Nothing Claude Code reaches calls it: neither the tools' logic nor the
 /// MCP server.
 #[test]
