@@ -37,6 +37,9 @@ const HELD_MS: i64 = 60 * 60 * 1_000;
 /// Problems a dry run lists.
 const MAX_PROBLEMS: usize = 8;
 
+/// Longest folder a dry run names.
+const MAX_ROOT: usize = 120;
+
 /// A dry run waiting for its code.
 struct Held {
     code: String,
@@ -271,6 +274,12 @@ impl Desk {
 /// Where a call reads from: the repository, the attached folder, the rules.
 struct Place {
     root: String,
+    /// The folders a project may not know yet, for the session to be in an
+    /// unlinked one: the root, the worktree's and where it was started.
+    known: Vec<String>,
+    /// The main checkout, where files are read from, when the session
+    /// works in another worktree.
+    elsewhere: bool,
     checkout: PathBuf,
     folder: Option<FolderId>,
     branch: Option<String>,
@@ -293,9 +302,20 @@ impl Place {
         };
         let real = std::fs::canonicalize(&root).map_err(|_| lost.clone())?;
         let root = folder_path::canonical(&root).map_err(|_| lost)?;
-        if agent.session.project.is_none() {
-            unlinked(agent.store, &root, desk.home.as_deref())?;
+        let mut known = vec![root.clone()];
+        for d in [info.as_ref().map(|i| &i.root), Some(&dir)] {
+            if let Some(d) = d.and_then(|d| folder_path::canonical(d).ok())
+                && !known.contains(&d)
+            {
+                known.push(d);
+            }
         }
+        if agent.session.project.is_none() {
+            unlinked(agent.store, &known, desk.home.as_deref())?;
+        }
+        let elsewhere = info.as_ref().is_some_and(|i| {
+            i.is_linked_worktree() && std::fs::canonicalize(&i.root).is_ok_and(|r| r != real)
+        });
         let here = agent.place();
         let checkout = match (&here, &info) {
             (Some(p), _) => p.root.clone(),
@@ -318,6 +338,8 @@ impl Place {
         let data = std::fs::canonicalize(data).unwrap_or_else(|_| data.to_path_buf());
         Ok(Place {
             root,
+            known,
+            elsewhere,
             checkout,
             folder: here.map(|p| p.folder),
             branch: info.and_then(|i| i.branch),
@@ -334,7 +356,7 @@ impl Place {
     ) -> Result<Planned, String> {
         // Again here: a folder may have been attached meanwhile.
         if project.is_none() {
-            unlinked(store, &self.root, self.reader.home.as_deref())?;
+            unlinked(store, &self.known, self.reader.home.as_deref())?;
         }
         let lines = parse::parse(outline).map_err(|p| {
             let notes: Vec<Note> = p.into_iter().map(Note::from).collect();
@@ -356,20 +378,24 @@ impl Place {
             checkout: self.checkout.clone(),
             reader: &self.reader,
         };
-        plan::plan(&env, &lines, batch)
+        let mut p = plan::plan(&env, &lines, batch)?;
+        if self.elsewhere && lines.iter().any(|l| l.file.is_some()) {
+            p.read_from = Some(self.root.clone());
+        }
+        Ok(p)
     }
 }
 
 /// A project is created only from a folder no project knows: none of any
-/// project's folders is this one, above it or below it. Says nothing about
-/// which (ADR 0020, 3).
-fn unlinked(store: &Store, root: &str, home: Option<&Path>) -> Result<(), String> {
+/// project's folders is one of `known` (the repository root first), above
+/// it or below it. Says nothing about which (ADR 0020, 3).
+fn unlinked(store: &Store, known: &[String], home: Option<&Path>) -> Result<(), String> {
     let os = Os::CURRENT;
     for f in store.all_folders().map_err(|e| e.to_string())? {
-        if folder_path::same(os, &f.path, root)
-            || folder_path::contains(os, &f.path, root).is_some()
-            || folder_path::contains(os, root, &f.path).is_some()
-        {
+        if known.iter().any(|k| {
+            folder_path::contains(os, &f.path, k).is_some()
+                || folder_path::contains(os, k, &f.path).is_some()
+        }) {
             return Err(
                 "this folder, or one above or below it, is already linked in Acta, but this session is in no project. The user can link it: in Acta, or with ! acta link."
                     .into(),
@@ -378,6 +404,9 @@ fn unlinked(store: &Store, root: &str, home: Option<&Path>) -> Result<(), String
     }
     // Linking the home folder or a whole disk would claim every folder in
     // it, and let any file there be read as a document.
+    let Some(root) = known.first() else {
+        return Ok(());
+    };
     let wide = Path::new(root).parent().is_none()
         || home
             .and_then(|h| folder_path::canonical(h).ok())
@@ -484,6 +513,18 @@ fn render_plan(p: &Planned, code: Option<&str>, head: &str) -> String {
         out.push(format!(
             "{} earlier key{s} not in this outline: untouched",
             p.other_keys
+        ));
+    }
+    if let Some(root) = &p.read_from {
+        // Its end names it best.
+        let root = render::defuse(&render::one_line(root));
+        let cut = render::chars(&root).saturating_sub(MAX_ROOT);
+        let root = match cut {
+            0 => root,
+            n => format!("...{}", root.chars().skip(n + 3).collect::<String>()),
+        };
+        out.push(format!(
+            "files are read from the main checkout {root}, not from this worktree"
         ));
     }
     let mut blocking: Vec<usize> = p

@@ -61,6 +61,9 @@ pub struct Planned {
     pub kept: usize,
     /// Keys of the project this outline does not name.
     pub other_keys: usize,
+    /// The main checkout, when documents are read there and the session
+    /// works in another worktree.
+    pub read_from: Option<String>,
 }
 
 impl Planned {
@@ -249,6 +252,7 @@ pub fn plan(env: &Env<'_>, lines: &[Line], batch: Option<ImportId>) -> Result<Pl
         updated,
         kept,
         other_keys,
+        read_from: None,
     })
 }
 

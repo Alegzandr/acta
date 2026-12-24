@@ -1128,3 +1128,67 @@ fn a_full_outline_of_150_records_is_written_at_once() {
         "ok I-1 part 1 · E-1..E-30 · T-1..T-60 · Q-1..Q-30 · N-1..N-30 · undo in Acta: Imports, I-1"
     );
 }
+
+#[test]
+fn a_worktree_known_to_acta_is_not_an_unlinked_folder() {
+    // A second worktree of the repository, beside it.
+    let tree = |w: &World| {
+        let git = w.repo().join(".git/worktrees/side");
+        std::fs::create_dir_all(&git).unwrap();
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/side\n").unwrap();
+        std::fs::write(git.join("commondir"), "../..\n").unwrap();
+        let side = w.repo().with_file_name("side");
+        std::fs::create_dir_all(side.join("docs")).unwrap();
+        std::fs::write(side.join(".git"), format!("gitdir: {}\n", git.display())).unwrap();
+        side
+    };
+    let o = "project \"Harbour\" · link\ntopic \"A\"";
+    for (at, from) in [("", ""), ("docs", ""), ("docs", "docs"), ("", "docs")] {
+        let mut w = world();
+        let side = tree(&w);
+        for n in 0..2 {
+            let p =
+                w.t.store
+                    .create_project(&format!("Secret {n}"), "", H)
+                    .unwrap();
+            w.t.store
+                .add_folder(Owner::Project(p), &side.join(at), H)
+                .unwrap();
+        }
+        w.session.dir = Some(side.join(from));
+        let e = w.dry(o);
+        assert!(
+            e.contains("already linked in Acta"),
+            "{at} from {from}: {e}"
+        );
+    }
+    // Attached while the dry run waited: checked again.
+    let mut w = world();
+    let side = tree(&w);
+    w.session.dir = Some(side.clone());
+    let code = w.code(o, None);
+    let p = w.t.store.create_project("Theirs", "", H).unwrap();
+    w.t.store.add_folder(Owner::Project(p), &side, H).unwrap();
+    let e = w.call(None, Some(&code), None).reply.unwrap_err();
+    assert!(e.contains("already linked"), "{e}");
+
+    // A document is read from the main checkout, and the dry run says it.
+    let (mut w, _) = linked();
+    let side = tree(&w);
+    w.file("docs/a.md", "main text");
+    std::fs::write(side.join("docs/a.md"), "side text").unwrap();
+    let doc = "doc \"D\" · file docs/a.md\n  summary: s";
+    assert!(!w.dry(doc).contains("checkout"));
+    w.session.dir = Some(side);
+    let dry = w.dry(doc);
+    let root = folder_path::canonical(&w.repo()).unwrap();
+    assert!(
+        dry.contains(&format!(
+            "files are read from the main checkout {root}, not from this worktree"
+        )),
+        "{dry}"
+    );
+    assert!(!w.dry("topic \"A\"").contains("checkout"));
+    w.fill(doc);
+    assert_eq!(w.t.store.kb_entry(KbId(1)).unwrap().body, "main text");
+}
