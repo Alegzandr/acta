@@ -164,6 +164,9 @@ pub struct VaultPage {
     /// sealed editor and a `.env` preview, which hold values.
     seen_epoch: u64,
     focus: FocusHandle,
+    /// The input of an editor that closed under the keyboard: the next
+    /// frame gives it back to the page.
+    left: Option<FocusHandle>,
     seen_revision: u64,
     _load: Task<()>,
     _subs: Vec<Subscription>,
@@ -200,7 +203,7 @@ impl VaultPage {
                 let epoch = ws.read(cx).vault.lock.epoch;
                 if epoch != page.seen_epoch {
                     page.seen_epoch = epoch;
-                    page.vault_turned();
+                    page.vault_turned(cx);
                 }
                 cx.notify();
             }),
@@ -248,6 +251,7 @@ impl VaultPage {
             notice: None,
             seen_epoch: ws.read(cx).vault.lock.epoch,
             focus: cx.focus_handle(),
+            left: None,
             seen_revision: 0,
             _load: Task::ready(()),
             _subs: subs,
@@ -289,7 +293,8 @@ impl VaultPage {
                         .is_none_or(|s| !page.entries.iter().any(|e| e.id == s))
                 {
                     let query = page.search.read(cx).value().to_string();
-                    page.selected = page.listed(&query, cx).first().map(|e| e.id);
+                    let first = page.listed(&query, cx).first().map(|e| e.id);
+                    page.show(first, cx);
                 }
                 cx.notify();
             });
@@ -325,15 +330,29 @@ impl VaultPage {
         if self.selected == Some(id) {
             return;
         }
-        self.selected = Some(id);
+        self.show(Some(id), cx);
+        self.ws.update(cx, |ws, _| ws.vault_used());
+    }
+
+    /// The reader's entry becomes `id`, by the person or because the one it
+    /// showed went: nothing of the previous entry stays, a value typed or
+    /// revealed least of all.
+    fn show(&mut self, id: Option<VaultEntryId>, cx: &mut Context<Self>) {
+        let had = self.selected.is_some();
+        self.selected = id;
         self.fit.borrow_mut().scroll_to_top("vault.reader");
-        self.close_editor();
+        self.close_editor(cx);
         self.menu = None;
-        self.ws.update(cx, |ws, cx| {
-            ws.vault_hide(cx);
-            ws.vault_used();
-        });
+        self.preview = None;
+        if had {
+            self.ws.update(cx, |ws, cx| ws.vault_hide(cx));
+        }
         cx.notify();
+    }
+
+    /// The open editor's focus, in the reader or on an entry's page.
+    pub fn editor_focus(&self, cx: &App) -> Option<FocusHandle> {
+        Some(self.edit.as_ref()?.input.read(cx).focus_handle(cx))
     }
 
     /// "New vault entry" from the palette or the File menu: the Kind menu
@@ -343,9 +362,11 @@ impl VaultPage {
         cx.notify();
     }
 
-    fn close_editor(&mut self) {
+    fn close_editor(&mut self, cx: &App) {
         // The input goes with its text: a sealed editor keeps no draft.
-        self.edit = None;
+        if let Some(edit) = self.edit.take() {
+            self.left = Some(edit.input.read(cx).focus_handle(cx));
+        }
     }
 
     fn unlocked(&self, cx: &App) -> bool {
@@ -439,12 +460,12 @@ impl VaultPage {
 
     /// The vault locked or unlocked: an open sealed editor closes without
     /// its text and a `.env` preview goes with its values.
-    fn vault_turned(&mut self) {
+    fn vault_turned(&mut self, cx: &App) {
         if matches!(
             self.edit.as_ref().map(|e| &e.target),
             Some(Target::Secret(_))
         ) {
-            self.edit = None;
+            self.close_editor(cx);
         }
         self.preview = None;
     }
@@ -2701,7 +2722,6 @@ impl VaultPage {
         let width = ui::page_group().map_or(600., |g| g.width) - 64.;
         self.set_table(&query, width, locale, cx);
         ui::page_scroll("vault-page")
-            .track_focus(&self.focus)
             .child(
                 ui::column()
                     .child(title)
@@ -2768,7 +2788,6 @@ impl VaultPage {
         let width = ui::page_group().map_or(600., |g| g.width) - 64.;
         let title = self.entry_title(&e, locale, t, cx);
         ui::page_scroll("vault-entry-page")
-            .track_focus(&self.focus)
             .child(
                 ui::column()
                     .children(self.gone_notice(locale, t))
@@ -2843,6 +2862,10 @@ impl Render for VaultPage {
             NEW_ENTRY.with(|n| n.set(None));
             self.open_editor(id, Target::Title, window, cx);
         }
+        if let Some(left) = self.left.take().filter(|h| h.is_focused(window)) {
+            drop(left);
+            window.focus(&self.focus, cx);
+        }
         let body = match self.scope {
             Scope::List(_) => self.render_list(window, locale, &t, cx),
             Scope::Entry(_) => self.render_entry(locale, &t, cx),
@@ -2878,6 +2901,7 @@ impl Render for VaultPage {
         div()
             .size_full()
             .relative()
+            .track_focus(&self.focus)
             .key_context("VaultPage")
             .on_key_down(keys)
             .child(body)
@@ -2956,6 +2980,43 @@ mod tests {
             assert_eq!(page.rows.len(), 205);
             assert_eq!(page.list.item_count(), 205);
             assert_eq!(page.rows[2], TableRow::Group(ContactLevel::All, 200));
+        });
+    }
+
+    /// The entry in the reader goes while a value is typed over it: the
+    /// input goes with the value, and the table's keys work at once.
+    #[gpui::test]
+    fn an_entry_that_goes_takes_what_was_typed_with_it(cx: &mut gpui::TestAppContext) {
+        let (db, _dir) = vault(3);
+        let drawn = ui::fitted::test_support::draw(cx, (1180., 840.), |window, cx| {
+            let ws = cx.new(|cx| Workspace::new(db.clone(), cx));
+            ws.update(cx, |ws, cx| ws.reload(cx));
+            VaultPage::new(ws, Scope::List(None), window, cx)
+        });
+        let page = drawn.page.clone();
+        let cx = drawn.cx;
+        let gone = page.update_in(cx, |page, window, cx| {
+            let id = page.selected.unwrap();
+            // The vault is locked here: the title stands for any value.
+            page.open_editor(id, Target::Title, window, cx);
+            assert!(page.editor_focus(cx).unwrap().is_focused(window));
+            id
+        });
+        cx.run_until_parked();
+        db.lock()
+            .delete(Record::VaultEntry(gone), Author::Human)
+            .unwrap();
+        page.update(cx, |page, cx| page.reload(cx));
+        cx.run_until_parked();
+        let next = page.update_in(cx, |page, window, _| {
+            assert!(page.edit.is_none());
+            assert!(page.focus.is_focused(window));
+            assert_ne!(page.selected, Some(gone));
+            page.selected.unwrap()
+        });
+        cx.simulate_keystrokes("down");
+        page.read_with(cx, |page, _| {
+            assert!(page.selected.is_some_and(|id| id != next));
         });
     }
 
