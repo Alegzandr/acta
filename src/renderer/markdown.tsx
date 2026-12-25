@@ -11,6 +11,8 @@ import {
 } from "react";
 import type { Attachment } from "../core/model.ts";
 import type { Tick } from "../core/tasks.ts";
+import { filesInMarkdown } from "../shared/named-files.ts";
+import type { FileRoute } from "../shared/route.ts";
 import { layer } from "./attach/actions.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
@@ -22,6 +24,9 @@ import { deceptiveHost } from "./markdown/policy.ts";
 import { type Anchor, Popover } from "./markdown/popover.tsx";
 import { type Drawing, filesNamed } from "./markdown/render.ts";
 import { Surface } from "./markdown/surface.ts";
+import { NamedPaths } from "./repo/named-paths.tsx";
+import { wantedLine } from "./repo/state.ts";
+import { forgetPlace } from "./workbench/kept-place.ts";
 import "./markdown/markdown.css";
 
 interface Props {
@@ -30,7 +35,7 @@ interface Props {
   role?: "lead" | "document";
   /** Opens a file of the folder; without it, paths are not links. */
   onOpenPath?(path: string): void;
-  /** The project whose attached images it may show; without it, it shows none. */
+  /** The project whose attached images it may show, and whose folders have the files it names; without it, neither. */
   projectId?: number | undefined;
   /** Ticks a task of the text; without it, the boxes only show. */
   onTick?: ((tick: Tick) => void) | undefined;
@@ -40,6 +45,7 @@ interface Props {
   goTo?: string | undefined;
 }
 
+type Named = NonNullable<Drawing["named"]>;
 export type Files = NonNullable<Drawing["files"]>;
 const NO_FILES: Files = new Map();
 
@@ -60,16 +66,27 @@ export function Markdown({ text, role, onOpenPath, projectId, onTick, keys, goTo
   const ids = useMemo(() => (projectId === undefined ? [] : filesNamed(text)), [projectId, text]);
   const [found, setFound] = useState(NO_FILES);
   const files = projectId === undefined ? undefined : found;
-  const { t } = useApp();
+  const names = useMemo(() => (projectId === undefined ? [] : filesInMarkdown(text)), [projectId, text]);
+  const [named, setNamed] = useState<Named | undefined>();
+  const { t, go } = useApp();
+  const openPath = (path: string) => {
+    const file = named?.get(path);
+    if (!file) return onOpenPath?.(path);
+    const route: FileRoute = { page: "file", folder: file.folder, path: file.path, from: file.from };
+    // Not where it was left.
+    if (file.line !== null) forgetPlace(route);
+    wantedLine.set(file.line === null ? null : { route, line: file.line });
+    go(route);
+  };
   const host = useRef<HTMLDivElement>(null);
   const surface = useRef<Surface | null>(null);
-  const links = useLinks({ onOpenPath, files, goTo: (link) => surface.current?.goTo(link) });
+  const links = useLinks({ onOpenPath: openPath, files, goTo: (link) => surface.current?.goTo(link) });
   const [menu, setMenu] = useState<ReadingMenu | null>(null);
   const paths = onOpenPath !== undefined;
   const ticks = onTick !== undefined;
   const drawing = useMemo(
-    () => ({ t, paths, ticks, ...(files !== undefined && { files }), ...(keys && { keys }) }),
-    [t, paths, ticks, files, keys],
+    () => ({ t, paths, ticks, ...(files !== undefined && { files }), ...(named && { named }), ...(keys && { keys }) }),
+    [t, paths, ticks, files, named, keys],
   );
 
   useLayoutEffect(() => {
@@ -142,6 +159,9 @@ export function Markdown({ text, role, onOpenPath, projectId, onTick, keys, goTo
       />
       {links.warning}
       {projectId !== undefined && ids.length > 0 && <NamedFiles projectId={projectId} ids={ids} onFound={setFound} />}
+      {projectId !== undefined && names.length > 0 && (
+        <NamedPaths projectId={projectId} names={names} onFound={setNamed} />
+      )}
       {menu && <TextMenu {...menu} onFollow={links.follow} onClose={() => setMenu(null)} />}
     </>
   );

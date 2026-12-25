@@ -14,6 +14,10 @@ function linked(dir: string) {
   return { store, folder: addFolder(store, { owner: { level: "project", id }, path: dir }, "human") };
 }
 
+function linkedTo(store: ReturnType<typeof openStore>, dir: string): number {
+  return addFolder(store, { owner: { level: "project", id: 1 }, path: dir }, "human");
+}
+
 function inSubfolder() {
   const repo = new TestRepo();
   repo.write("app/a.ts", "one\n");
@@ -150,4 +154,36 @@ test("a whole untracked folder is marked as one, and a file is told from what is
   const exists = (path: string) => onDisk["files.exists"](store, { folder, path });
   expect(await exists("new/a.ts")).toBe(true);
   for (const path of ["new", "gone.ts", "../lib/none.ts"]) expect(await exists(path), path).toBe(false);
+});
+
+test("the files texts name are told apart from what only looks like one", async () => {
+  const dir = fs.realpathSync(tempDir());
+  for (const sub of ["app/src", "docs"]) fs.mkdirSync(path.join(dir, sub), { recursive: true });
+  for (const file of ["app/src/a.ts", "app/both.md", "docs/both.md", "docs/plan.md", "secret.txt"]) {
+    fs.writeFileSync(path.join(dir, file), "");
+  }
+  const { store, folder } = linked(path.join(dir, "app"));
+  const docs = linkedTo(store, path.join(dir, "docs"));
+  const paths = ["src/a.ts", "./src/a.ts", "src", "src/b.ts", "../secret.txt", "both.md", "plan.md", "__proto__"];
+  expect(await onDisk["files.named"](store, { folders: [folder, docs], paths })).toEqual({
+    "src/a.ts": { folder, path: "src/a.ts" },
+    "./src/a.ts": { folder, path: "src/a.ts" },
+    "both.md": { folder, path: "both.md" },
+    "plan.md": { folder: docs, path: "plan.md" },
+  });
+});
+
+test("both versions of a changed text are read, and only those asked for", async () => {
+  const { repo, store, folder } = inSubfolder();
+  const file = { path: "app/a.ts", kind: "M" as const, isDir: false };
+  repo.write("app/a.ts", "two\n");
+  const ask = (more: object) =>
+    onDisk["git.texts"](store, { folder, commit: null, file: file as never, before: true, after: true, ...more });
+  expect(await ask({})).toEqual({ before: "one\n", after: "two\n" });
+  expect(await ask({ before: false })).toEqual({ before: null, after: "two\n" });
+  repo.git("commit", "-qam", "Change");
+  const commit = repo.git("rev-parse", "HEAD").trim();
+  expect(await ask({ commit })).toEqual({ before: "one\n", after: "two\n" });
+  repo.write("app/a.ts", "x".repeat(1024 * 1024 + 1));
+  expect(await ask({})).toEqual({ before: "two\n", after: null });
 });

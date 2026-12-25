@@ -6,11 +6,12 @@
 import { createHash } from "node:crypto";
 import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
+import { namedPath } from "../shared/named-files.ts";
 import { fileState } from "./claude/settings.ts";
 import * as content from "./files/content.ts";
 import type { KnownRules } from "./files/ignore.ts";
 import { type ImageHeader, imageHeader } from "./files/image.ts";
-import { diskError, type FileEntry, isProgram, listFolder, resolveInside, searchFiles } from "./files/tree.ts";
+import { diskError, type FileEntry, isProgram, listFolder, resolveInside, searchFiles, topOf } from "./files/tree.ts";
 import { foldersOnDisk, lostFolders, sameMove } from "./folder-disk.ts";
 import * as actions from "./git/actions.ts";
 import { type Commit, findCommit, type LogPage, type LogQuery, logPage, type Refs, refs } from "./git/log.ts";
@@ -54,6 +55,8 @@ async function list(
 const ADDED_BYTES = 2 * 1024 * 1024;
 /** What may be asked for as one text: the largest Markdown file that is rendered. */
 const TEXT_BYTES = 32 * 1024 * 1024;
+/** Each version of a changed text. */
+const TEXT_SIDE = 1024 * 1024;
 /** What a selection may copy. */
 export const COPY_BYTES = 16 * 1024 * 1024;
 
@@ -221,6 +224,28 @@ async function images(
   return sides;
 }
 
+/** Both versions of a changed text, as far as asked for: null past `TEXT_SIDE`, and for the side the file is not in. */
+export interface TextSides {
+  before: string | null;
+  after: string | null;
+}
+
+/** What the page colours the lines of a diff by: a comment may start above what the diff shows. */
+async function texts(
+  store: Store,
+  a: In & { commit: string | null; file: git.ChangedFile; before: boolean; after: boolean },
+): Promise<TextSides> {
+  const repo = await repoOf(store, a);
+  const { before, after } = await git.sidesOf(repo, a.commit, a.file);
+  const read = async (version: Version | null): Promise<string | null> => {
+    if (version === null) return null;
+    if (version === "disk") return content.readText(repo.root, git.checkedPath(a.file.path), TEXT_SIDE);
+    return (await git.blob(repo, version.commit, version.path, TEXT_SIDE))?.toString("utf8") ?? null;
+  };
+  const [was, is] = await Promise.all([read(a.before ? before : null), read(a.after ? after : null)]);
+  return { before: was, after: is };
+}
+
 type Version = "disk" | { commit: string; path: string };
 
 async function imageSide(repo: git.Repo, version: Version, file: string): Promise<ImageSide | null> {
@@ -237,9 +262,33 @@ async function imageSide(repo: git.Repo, version: Version, file: string): Promis
   return content.drawable(header) ? { ...header, size, bytes } : { size, problem: "too_large" };
 }
 
-async function exists(store: Store, a: At): Promise<boolean> {
+/** Asked for at once by the texts of a page. */
+const NAMED_MAX = 2_000;
+
+/** The files texts name, by the path as written; those that are not there are left out. The first folder that has one gives it. */
+async function named(
+  store: Store,
+  { folders, paths }: { folders: number[]; paths: string[] },
+): Promise<Record<string, At>> {
+  const found = new Map<string, At>();
+  for (const folder of folders) {
+    const root = pathOf(store, { folder });
+    const top = await topOf(root).catch(() => root);
+    await Promise.all(
+      paths.slice(0, NAMED_MAX).map(async (written) => {
+        const path = found.has(written) ? null : namedPath(root, "", written);
+        if (path && (await isFile(root, path, top))) found.set(written, { folder, path });
+      }),
+    );
+  }
+  return Object.fromEntries(found);
+}
+
+const exists = async (store: Store, a: At): Promise<boolean> => isFile(pathOf(store, a), a.path);
+
+async function isFile(root: string, path: string, top?: string): Promise<boolean> {
   try {
-    return (await fs.stat(await resolveInside(pathOf(store, a), a.path))).isFile();
+    return (await fs.stat(await resolveInside(root, path, top))).isFile();
   } catch {
     return false;
   }
@@ -260,6 +309,7 @@ export const onDisk = {
   "files.span": (s: Store, a: At & { generation: number; from: content.Place; to: content.Place }) =>
     content.readSpan(pathOf(s, a), a.path, a.generation, { from: a.from, to: a.to, max: COPY_BYTES }),
   "files.exists": exists,
+  "files.named": named,
   "files.image": (s: Store, a: At): Promise<Uint8Array | null> =>
     content.readBytes(pathOf(s, a), a.path, content.IMAGE_MAX),
   "files.isProgram": async (s: Store, a: At) => isProgram(await resolveInside(pathOf(s, a), a.path)),
@@ -276,6 +326,7 @@ export const onDisk = {
   "git.uncommitted": async (s: Store, a: In) => git.uncommittedFiles(await repoOf(s, a)),
   "git.diff": diff,
   "git.images": images,
+  "git.texts": texts,
   "git.change": change,
   // A folder's row. What changes files is asked for by the user alone (ADR 0011).
   "git.summary": (s: Store, a: In) => actions.statusSummary(pathOf(s, a)),

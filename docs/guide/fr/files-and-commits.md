@@ -47,7 +47,9 @@ Ces règles sont écrites dans le fichier `.claude/settings.local.json` du dossi
 - Les fichiers ignorés par git sont masqués. Le menu de la vue peut les afficher.
 - Un clic droit sur un fichier permet de l’ouvrir dans son application, de copier son chemin ou de voir son historique.
 
-Dans le lecteur, `Mod+G` va à une ligne.
+Dans le lecteur, le code est en couleurs, et ce qui a changé dans un fichier aussi. `Mod+G` va à une ligne.
+
+Quand une décision, une note ou un document nomme un fichier du dossier, comme `src/webhook.ts` ou `src/webhook.ts:42`, son nom est un lien : un clic ouvre le fichier, à cette ligne. Un nom qui n’est pas dans le dossier reste un simple mot.
 
 ## La vue Commits
 

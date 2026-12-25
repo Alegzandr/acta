@@ -315,10 +315,10 @@ export async function blobSize(repo: Repo, id: string, file: string): Promise<nu
 }
 
 /** A file as a commit has it, in memory. Null past the cap. */
-export async function blob(repo: Repo, id: string, file: string): Promise<Buffer | null> {
+export async function blob(repo: Repo, id: string, file: string, cap = BLOB_BYTES): Promise<Buffer | null> {
   const oid = await blobId(repo, id, file);
   const args = ["cat-file", "blob", oid];
-  const { stdout, truncated } = await gitOutput(repo, LIMIT.details, BLOB_BYTES, args).catch(missing);
+  const { stdout, truncated } = await gitOutput(repo, LIMIT.details, cap, args).catch(missing);
   return truncated ? null : stdout;
 }
 
