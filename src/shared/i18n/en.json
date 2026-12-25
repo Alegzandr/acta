@@ -1574,6 +1574,7 @@
   "import.kind.notes": "Notes",
   "import.kind.documents": "Documents",
   "import.kind.memories": "Memories",
+  "import.kind.files": "Attached files",
   "import.kind.vault": "Vault entries",
   "import.safe": "Nothing will be deleted. Skipped records are the same as Acta’s, or older.",
   "import.revives": {

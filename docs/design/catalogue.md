@@ -1202,6 +1202,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.kind.notes` | Notes | Notes |
 | `import.kind.documents` | Documents | Documents |
 | `import.kind.memories` | Memories | Mémoires |
+| `import.kind.files` | Attached files | Fichiers joints |
 | `import.kind.vault` | Vault entries | Accès |
 | `import.safe` | Nothing will be deleted. Skipped records are the same as Acta's, or older. | Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d'Acta, ou plus anciens. |
 | `import.revives` | {n} record comes back from the trash: the file adds to it. · {n} records come back from the trash: the file adds to them. | {n} élément revient de la corbeille : le fichier le complète. · {n} éléments reviennent de la corbeille : le fichier les complète. |

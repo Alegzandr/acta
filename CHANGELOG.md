@@ -212,6 +212,8 @@ GitHub release.
   words are no longer proposed.
 - An answer you noted is read on its question while it waits in the inbox, and the note
   says which question it answers.
+- An import lists the questions, contacts, transcripts and files it brings, and a whole
+  project imported after a handover of it brings its links.
 - The terminal's button hides it again, and its sidebar with it, as its key does.
 
 ## 0.7.0 (2026-12-16)

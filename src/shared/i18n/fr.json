@@ -1635,6 +1635,7 @@
   "import.kind.notes": "Notes",
   "import.kind.documents": "Documents",
   "import.kind.memories": "Mémoires",
+  "import.kind.files": "Fichiers joints",
   "import.kind.vault": "Accès",
   "import.safe": "Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d’Acta, ou plus anciens.",
   "import.revives": {
