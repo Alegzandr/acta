@@ -34,9 +34,10 @@ import { documentFromFile, ownerHere } from "../knowledge/new-document.tsx";
 import { openPalette } from "../palette/open.ts";
 import { details } from "../people.ts";
 import { pick } from "../pick.tsx";
-import { useActiveProject } from "../places.ts";
+import { useActiveProject, usePlaces } from "../places.ts";
 import { openQuestions } from "../questions/open.ts";
 import { startReview, startSession } from "../sessions.ts";
+import { startFromFolder } from "../start-folder.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
 import { restartToUpdate, updateReady } from "../update.ts";
 import { useRequestCommands } from "../vault/approval.tsx";
@@ -79,6 +80,7 @@ export function useAppCommands(): void {
   const app = useApp();
   const { preferences, setPreferences, go, route } = app;
   const projectId = useActiveProject();
+  const places = usePlaces();
   const records = useNewRecords();
   const moves = useMoves();
   const door = useVaultDoor();
@@ -102,6 +104,10 @@ export function useAppCommands(): void {
   const page = pageOf(route);
   const inProject = (run: (id: number) => void) => (projectId === null ? undefined : { run: () => run(projectId) });
 
+  /** With no project at all, what needs one starts by making it. */
+  const noProject = places.known && places.trees.length === 0;
+  const start = { run: () => void startFromFolder(app) };
+
   const chooseAgent = () =>
     pick({
       label: app.t("tool.choose_agent"),
@@ -114,7 +120,7 @@ export function useAppCommands(): void {
     "epic.new": records.hasProject ? { run: records.newEpic } : undefined,
     "project.new": { run: records.newProject },
     "kb.from_file": inProject((id) => void ownerHere(route, id).then((owner) => documentFromFile(app, owner, id))),
-    capture: inProject(() => openCapture()),
+    capture: noProject ? start : inProject(() => openCapture()),
     "tab.close": front && {
       run() {
         closeTab(front);
@@ -180,7 +186,7 @@ export function useAppCommands(): void {
 
     palette: { run: () => openPalette() },
     "go.topic": { run: () => openPalette("topics") },
-    "go.project": { run: () => openPalette("projects") },
+    "go.project": noProject ? start : { run: () => openPalette("projects") },
     "go.inbox": inProject((id) => go({ page: "inbox", id })),
     "go.knowledge": inProject((id) => go(pageRoute("knowledge", id))),
     "kb.review": inProject((id) => reviewMemories(go, id)),

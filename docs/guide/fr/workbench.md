@@ -79,7 +79,7 @@ Acta ne demande confirmation que pour ce qui ne peut pas être annulé.
 - **Taille du texte**, dans Paramètres › Apparence, ne change que les journaux, les notes et les documents.
 - **Texte du terminal** : les deux derniers éléments de Affichage › Zoom.
 - **Les sections** d’une page se replient. `Mod+Shift+[` les replie toutes, et `Mod+Shift+]` les déplie.
-- **Langue** : Paramètres › Apparence. Ce que vous et Claude Code écrivez n’est jamais traduit.
+- **Langue** : Paramètres › Apparence. À son premier démarrage, Acta prend la langue de votre système. Ce que vous et Claude Code écrivez n’est jamais traduit.
 
 ## Là où vous en étiez
 

@@ -103,8 +103,8 @@ export function usePageProject(projectId: number): void {
   useEffect(() => last.set(projectId), [projectId]);
 }
 
-/** The project worked on: the page's, else that of the last page that had one, else the first. */
-export function useActiveProject(): number | null {
+/** The page's project, else that of the last page that had one, else the only one there is. */
+export function useProjectWorkedOn(): number | null {
   const { route } = useApp();
   const places = usePlaces();
   const own = projectOf(route, places);
@@ -113,7 +113,14 @@ export function useActiveProject(): number | null {
     if (own !== null) last.set(own);
   }, [own]);
   const active = own ?? kept;
-  return places.tree(active) ? active : (places.trees[0]?.project.id ?? null);
+  if (places.tree(active)) return active;
+  return places.trees.length === 1 ? (places.trees[0]?.project.id ?? null) : null;
+}
+
+/** The project worked on, or the first when none was opened yet. */
+export function useActiveProject(): number | null {
+  const places = usePlaces();
+  return useProjectWorkedOn() ?? places.trees[0]?.project.id ?? null;
 }
 
 export const ownerRoute = ({ level, id }: Owner): Route => ({ page: level, id });

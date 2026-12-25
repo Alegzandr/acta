@@ -19,6 +19,10 @@ export type Theme = (typeof THEMES)[number];
 export type TextSize = (typeof TEXT_SIZES)[number];
 export type Language = (typeof LANGUAGES)[number];
 
+/** The first of the system's languages that Acta speaks ("fr-CA" is "fr"), else English. */
+export const languageOf = (system: readonly string[]): Language =>
+  system.flatMap((tag) => LANGUAGES.filter((one) => one === tag.toLowerCase().split(/[-_]/)[0]))[0] ?? "en";
+
 export interface Preferences {
   version: 1;
   theme: Theme;

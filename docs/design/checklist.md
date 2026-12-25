@@ -72,7 +72,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 - [ ] One trailing item per row at most; only the unread dot rolls up into folded rows, and folding never hides one; only Inbox shows a count, and only above 0; the `plus` appears on hover of project and epic rows without moving their title.
 - [ ] Long tree: the sticky project row names the project of the rows under it; truncated titles have the title tooltip; Collapse all is in the view menu and the palette; scrolling, folding and remote changes hold the next frame with 10,000 topics.
 - [ ] Drag: every move by drag has its key (`Alt+Up` / `Alt+Down`, `M`); the insertion line or target shows exactly where the row lands; `Esc` cancels; a drop is one `Mod+Z` step, with no toast.
-- [ ] Empty: no project shows "No projects yet." and "New project..."; an expanded empty epic shows the "New topic" ghost row; nothing else is added for emptiness.
+- [ ] Empty: no project shows "No projects yet." and "Choose a folder"; an expanded empty epic shows the "New topic" ghost row; nothing else is added for emptiness.
 
 **Due dates** (run with no date anywhere, then with topics overdue, due today, due in 2 and in 30 days, and a closed topic with a past date, at 23:59 and after midnight)
 - [ ] Nothing about dates shows until a record has one: no Due row while unset (its add chip appears only on hover or keyboard focus of the properties block); the Due column and the Overdue and Next 7 days segments appear only while a listed topic has a date.
