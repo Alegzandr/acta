@@ -400,7 +400,7 @@
   },
   "attach.editing_done": "Done with {file}",
   "attach.edit_busy": "{file} is still open in another app. Close it there, then choose Done.",
-  "attach.editing_show": "Show {file} (not saved back)",
+  "attach.editing_show": "Show {file} in its folder",
   "attach.editing_discard": "Delete the copy of {file}",
   "attach.copy_missing": "Its file is gone. What the other app left is still in its folder.",
   "attach.copy_changed": "It opened only for reading. What was changed is still in its copy.",

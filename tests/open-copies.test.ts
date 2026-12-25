@@ -126,6 +126,60 @@ describe("a file opened in another app", () => {
     expect([fs.existsSync(path.dirname(file)), rows()]).toEqual([false, []]);
   });
 
+  describe("once its file is purged", () => {
+    const purge = (id: number) =>
+      store.write(() => {
+        store.run("DELETE FROM attachment_versions WHERE attachment_id = ?", id);
+        store.run("DELETE FROM attachments WHERE id = ?", id);
+      });
+    const changed = [{ kind: "failed", reason: { code: "copy_changed" } }];
+
+    it("a copy only for reading keeps what is written in it, and goes when it is untouched", async () => {
+      const [one, two] = [attach("one.md", "one", "claude"), attach("two.md", "two", "claude")];
+      const copies = start();
+      const file = copies.open(one, null);
+      const untouched = copies.open(two, null);
+      purge(one);
+      purge(two);
+      save(file, "edited after the purge");
+      expect(await twice(copies)).toMatchObject(changed);
+      expect(await copies.finishAll()).toEqual({ saved: 0, kept: 1 });
+      expect([fs.readFileSync(file, "utf8"), fs.existsSync(untouched)]).toEqual(["edited after the purge", false]);
+      // At the next start, and at each look after it.
+      const next = start();
+      expect(next.recover()).toMatchObject({ kept: 1 });
+      expect(await twice(next)).toEqual([]);
+      expect([next.list[0]?.refused, rows()[0]?.refused]).toEqual([true, true]);
+      expect(await next.finishAll()).toEqual({ saved: 0, kept: 1 });
+      expect(next.discard(only(next))).toBe(true);
+      expect(fs.existsSync(file)).toBe(false);
+    });
+
+    it("an old version changed just before a crash stays", () => {
+      const id = attach("plan.txt", "first");
+      attachments.replaceContent(store, { id, hash: attachments.stage(store, Buffer.from("second")).hash }, H);
+      const file = start().open(id, attachments.versions(store, id)[0]?.id as number);
+      purge(id);
+      save(file, "edited, then a crash");
+      expect(start().recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
+      expect(fs.readFileSync(file, "utf8")).toBe("edited, then a crash");
+    });
+  });
+
+  it("never puts its content back over a newer one saved from another copy", async () => {
+    const id = attach("plan.txt", "one");
+    const copies = start();
+    const file = copies.open(id, null);
+    fs.renameSync(file, path.join(path.dirname(file), "renamed.txt"));
+    copies.open(id, null);
+    fs.writeFileSync(file, "newer");
+    save(file, "newer");
+    await twice(copies);
+    const second = copies.list[1]?.key as number;
+    expect(await copies.finish(second)).toEqual({ done: true, saved: false });
+    expect([text(id), versions(id)]).toEqual(["newer", 1]);
+  });
+
   it.each(["own", "version"] as const)("never takes along a file saved beside it (%s)", async (kind) => {
     const id = attach("plan.txt", "first");
     attachments.replaceContent(store, { id, hash: attachments.stage(store, Buffer.from("second")).hash }, H);

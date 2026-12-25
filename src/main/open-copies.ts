@@ -50,6 +50,8 @@ interface Copy {
   refused: boolean;
   folder: string;
   file: string;
+  /** The hash of what was written there; null for a copy of an earlier run. */
+  given: string | null;
   /** The size and time of what Acta has; null while it is not known to have it. */
   seen: string | null;
   /** Those at the last look; null when the file was not there. */
@@ -147,7 +149,10 @@ export class OpenCopies {
         markFromInternet(file);
         fs.chmodSync(file, 0o400);
       }
-      this.#add({ attachmentId, uuid, versionId, name, readOnly, refused: false, folder, file }, true);
+      this.#add(
+        { attachmentId, uuid, versionId, name, readOnly, refused: false, folder, file, given: hashOf(content) },
+        true,
+      );
     } catch (error) {
       if (removeFolder(folder)) files.removeOpenCopy(store, dir);
       throw error;
@@ -179,9 +184,10 @@ export class OpenCopies {
         if (copy.last === now) {
           copy.seen = now;
           settled = true;
-          this.#refuse(copy, false);
+          const { refused } = copy;
           const reason = this.#keepsWork(copy);
-          if (reason) events.push({ kind: "failed", key: copy.key, name: copy.name, reason });
+          if (!reason) this.#refuse(copy, false);
+          else if (!refused) events.push({ kind: "failed", key: copy.key, name: copy.name, reason });
         }
       } else if (!settled && copy.last === now) {
         const saved = this.#saveBack(copy);
@@ -220,7 +226,7 @@ export class OpenCopies {
     const copy = this.#list.find((one) => one.key === key);
     if (!copy) return { done: true, saved: false };
     let saved: Saved = "same";
-    if (!copy.readOnly) {
+    if (!copy.readOnly && !this.#isSaved(copy)) {
       const until = Date.now() + RENAME_WAIT_MS;
       while (!fs.existsSync(copy.file) && Date.now() < until) await pause(100);
       if (!this.#list.includes(copy)) return { done: true, saved: false };
@@ -285,7 +291,17 @@ export class OpenCopies {
       const file = this.#fileIn(folder, stored, versionId);
       const uuid = stored?.uuid ?? null;
       const kept = file ?? folder;
-      const copy = { attachmentId, uuid, versionId, name: path.basename(kept), readOnly, refused, folder, file: kept };
+      const copy = {
+        attachmentId,
+        uuid,
+        versionId,
+        name: path.basename(kept),
+        readOnly,
+        refused,
+        folder,
+        file: kept,
+        given: null,
+      };
       const keep = (known: boolean, nowRefused = false) => {
         done.kept++;
         this.#add(copy, known);
@@ -332,7 +348,7 @@ export class OpenCopies {
    * Work that is only in the folder of a copy, and would go with it: what a
    * person saved beside it, or in a copy that is only for reading.
    */
-  #workIn(copy: Pick<Copy, "file" | "folder" | "attachmentId" | "uuid" | "readOnly" | "refused">): ActaError | null {
+  #workIn(copy: Pick<Copy, "file" | "folder" | "attachmentId" | "uuid" | "readOnly" | "given">): ActaError | null {
     const beside = leftBeside(copy.folder, copy.file);
     if (beside) return new ActaError("left_beside", "another file is in the folder of the copy", { file: beside });
     if (copy.readOnly && isFile(copy.file) && this.#changed(copy)) {
@@ -349,18 +365,23 @@ export class OpenCopies {
     return toWire(work);
   }
 
-  /** The content is none that Acta has of the file. */
-  #changed(copy: Pick<Copy, "file" | "attachmentId" | "uuid" | "refused">): boolean {
-    try {
-      // Purged since: nothing is left to compare it with.
-      if (!this.#isStored(copy)) return copy.refused;
-      if (fs.statSync(copy.file).size > MAX_FILE_BYTES) return true;
-      const hash = hashOf(fs.readFileSync(copy.file));
-      return !files.hasContent(this.#store, { id: copy.attachmentId, hash });
-    } catch {
-      // It cannot be told now: kept rather than lost.
-      return true;
-    }
+  /** The content is neither what was opened nor one that Acta has of the file. When that cannot be told, it is kept. */
+  #changed(copy: Pick<Copy, "file" | "attachmentId" | "uuid" | "given">): boolean {
+    const hash = attempt(() => hashOfFile(copy.file));
+    return hash === null || (hash !== copy.given && !this.#has(copy, hash));
+  }
+
+  /** Acta has this content of the file, now or in a version. */
+  #has(copy: Pick<Copy, "attachmentId" | "uuid">, hash: string): boolean {
+    const { attachmentId: id } = copy;
+    return attempt(() => this.#isStored(copy) && files.hasContent(this.#store, { id, hash })) ?? false;
+  }
+
+  /** Untouched since Acta had it. Saving it again could put it back over a newer one, saved from another copy. */
+  #isSaved(copy: Copy): boolean {
+    if (copy.refused || copy.seen === null || stampOf(copy.file) !== copy.seen) return false;
+    const hash = attempt(() => hashOfFile(copy.file));
+    return hash !== null && this.#has(copy, hash);
   }
 
   #refuse(copy: Copy, refused: boolean): void {
@@ -463,6 +484,9 @@ function leftBeside(folder: string, copy: string): string | null {
   }
   return null;
 }
+
+/** Null when it is larger than any file in Acta. */
+const hashOfFile = (file: string) => (fs.statSync(file).size > MAX_FILE_BYTES ? null : hashOf(fs.readFileSync(file)));
 
 /** Its size and its time; null when it is not there. */
 function stampOf(file: string): string | null {

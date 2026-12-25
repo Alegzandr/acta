@@ -404,7 +404,7 @@
   },
   "attach.editing_done": "Terminer {file}",
   "attach.edit_busy": "{file} est encore ouvert dans une autre application. Fermez-le, puis choisissez Terminé.",
-  "attach.editing_show": "Afficher {file} (non enregistré)",
+  "attach.editing_show": "Afficher {file} dans son dossier",
   "attach.editing_discard": "Supprimer la copie de {file}",
   "attach.copy_missing": "Son fichier a disparu. Ce que l’autre application a laissé est toujours dans son dossier.",
   "attach.copy_changed": "Il était ouvert en lecture seule. Ce qui a changé est toujours dans sa copie.",

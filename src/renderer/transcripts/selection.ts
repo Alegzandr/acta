@@ -23,7 +23,7 @@ function spotOf(box: Element, node: Node, offset: number): Spot {
   return { row, column: range.toString().length };
 }
 
-/** What is selected of the text; null without any. */
+/** What is selected of the text, and only of it: a title above it is left out. Null without any. */
 export function chosenText(box: Element, text: TranscriptText): string | null {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
