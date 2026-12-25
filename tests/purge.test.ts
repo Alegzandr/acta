@@ -171,6 +171,26 @@ it("clears what the records that stay say of those that went", () => {
   expect(purgeAll(store)).toEqual({ counts: {}, skipped: [], blobs: 0, bytes: 0 });
 });
 
+it("a note being written for a project that went is for none, and its text stays", () => {
+  const store = openStore();
+  const { project } = levels(store);
+  const local = {
+    ...{
+      "draft.capture": "For the mayor",
+      "draft.capture.project": `${project}`,
+      "draft.capture.alone_7": `${project}`,
+    },
+    ...{ "draft.capture.about_7": `${project}`, "draft.capture.alone_8": "99" },
+  };
+  for (const [key, value] of Object.entries(local)) store.setLocalValue(key, value);
+  moveToTrash(store, ref("project", project), H);
+  purgeAll(store);
+  expect(Object.fromEntries(store.localValues("draft."))).toEqual({
+    ...{ capture: "For the mayor", "capture.project": "0", "capture.alone_7": "0" },
+    ...{ "capture.about_7": `${project}`, "capture.alone_8": "99" },
+  });
+});
+
 it("drops what holds the id of a record that went, which another will have", () => {
   const store = openStore();
   const { epic, topic, loose, onTopic, onProject } = levels(store);

@@ -18,7 +18,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { type Contact, type Question, refId, sameLevel, shortId } from "../../core/model.ts";
 import type { ToReport } from "../../core/store/contact-page.ts";
 import { dateText, longTime } from "../../shared/i18n/time.ts";
-import { act } from "../act.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
 import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -50,6 +49,7 @@ import { QuestionRow } from "../questions/row.tsx";
 import { useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { setReported } from "../record/actions.ts";
 import { useUnfolded } from "../record/folds.tsx";
+import { Restore } from "../record/page-parts.tsx";
 import { store } from "../store.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { type ContactField, keepBoth, mergeInto, moveTo, removeContact } from "./actions.ts";
@@ -240,15 +240,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
           live ? (
             <Duplicate contact={contact} onMerge={merge} />
           ) : (
-            <Notice
-              actions={
-                <Button compact onClick={() => void act(app, "trash.restore", { kind: "contact", id })}>
-                  {t("common.restore")}
-                </Button>
-              }
-            >
-              {t("contact.in_trash")}
-            </Notice>
+            <Notice actions={<Restore record={{ kind: "contact", id }} />}>{t("contact.in_trash")}</Notice>
           )
         }
       >

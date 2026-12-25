@@ -122,3 +122,17 @@ test("a note left open stays for the project it was written for", async () => {
   await open();
   expect(scope()?.textContent).toBe(here);
 });
+
+test("a note said not to answer its question keeps the project chosen since", async () => {
+  const { agent, store, answers, open, leave, words, write } = await capture();
+  await agent(() => createProject(store, { title: "Mairie" }, "human"));
+  const scope = () => document.querySelector<HTMLElement>(".a-palette-scope");
+  await open(answers);
+  await write("For the mayor");
+  await click(document.querySelector(".a-chip-group button"));
+  await click(scope());
+  await click([...document.querySelectorAll("[role^=menuitem]")].find((l) => l.textContent?.includes("Mairie")));
+  await leave();
+  await open();
+  expect([words(), scope()?.textContent]).toEqual(["For the mayor", "Mairie"]);
+});

@@ -239,7 +239,7 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
       row: { icon: iconOf(command.id), path: home, ...(hint && { keys: hint }) },
       answer,
     };
-    // Where a view goes is rarely what is meant by its name: "project" is first "New project…".
+    // Where a view goes is rarely what is meant by its name: they would hide "New project…" from "project".
     const score = match.score - (MOVES_A_VIEW.test(command.id) ? 60 : 0);
     return [{ group: "commands" as const, title, matches: match.matches, score, of }];
   });

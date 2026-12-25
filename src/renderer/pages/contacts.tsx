@@ -95,7 +95,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     onOpen: openPage,
   });
   const chosen = shown.find(({ id }) => id === at);
-  // Only one chosen by hand: opening the list leaves the project worked on as it was.
+  // The contact read here, chosen now or before: a note is for their client. The first row, chosen by no one, says nothing.
   usePageProject(at === view.chosen ? (chosen?.level.projectId ?? null) : null);
   const inFront = useRef(at);
   inFront.current = at;

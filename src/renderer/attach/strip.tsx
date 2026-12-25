@@ -248,6 +248,9 @@ function keptTray(draftKey: string): Tray {
   return tray;
 }
 
+/** Whether files wait for the text kept under this key. */
+export const hasFiles = (draftKey: string): boolean => (kept.get(draftKey)?.shown.files.length ?? 0) > 0;
+
 /**
  * The files of an editor: `owner` is the record it edits, null for one that is
  * not there yet. With the key of its draft, they stay until saved or given up.
@@ -270,7 +273,7 @@ export function useTray(owner: AttachOwner | null, draftKey?: string): Tray {
   return tray;
 }
 
-const useShown = (tray: Tray) => useSyncExternalStore(tray.subscribe, () => tray.shown);
+export const useShown = (tray: Tray) => useSyncExternalStore(tray.subscribe, () => tray.shown);
 
 /** Under the text of an editor: the files the record has, those being added, and why one was not. */
 export function TrayFiles({ tray, files = NONE }: { tray: Tray; files?: readonly Attachment[] }) {

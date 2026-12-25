@@ -279,6 +279,13 @@ function forgetLocal(store: Store, rows: Rows): void {
       globs.set(own, [...(globs.get(own) ?? []), glob]);
     }
   }
+  // The note being written names its project in a value: it stays, for no project.
+  const projects = JSON.stringify([...(rows.get("projects") ?? [])].map(String));
+  store.run(
+    `UPDATE meta SET value = '0' WHERE key GLOB 'local.draft.capture.*' AND value IN (SELECT value FROM json_each(?))
+       AND (key = 'local.draft.capture.project' OR key GLOB 'local.draft.capture.alone_*')`,
+    projects,
+  );
   const matches = (key: string, glob: string) =>
     new RegExp(`^${glob.split("*").map(RegExp.escape).join(".*")}$`, "s").test(key);
   for (const { key } of store.all<{ key: string }>("SELECT substr(key, 7) AS key FROM meta WHERE key GLOB 'local.*'")) {

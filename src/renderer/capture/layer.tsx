@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { hasFiles } from "../attach/strip.tsx";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Dialog } from "../design/index.ts";
@@ -62,7 +63,7 @@ const PROJECT = "project";
 /** The note that answers a question has a draft of its own. */
 const ABOUT = /^about_(\d+)$/;
 const about = (questionId: number) => `${NOTE}.about_${questionId}`;
-/** Beside it, once the note was said not to answer it. Both go with the question when it is purged. */
+/** Beside it, once the note was said not to answer it: the project it is for. Both go with the question when it is purged. */
 const alone = (questionId: number) => `${NOTE}.alone_${questionId}`;
 
 /** The question just answered, else the note left open, else the answer left open. */
@@ -74,7 +75,7 @@ async function targetOf({ answers }: Capture, active: number, places: Places): P
   const note = { projectId: active, questionId: null, linked: false };
   const left = await call("drafts.of", { place: NOTE });
   if (!("ok" in left)) return note;
-  if (left.ok[""]?.trim()) {
+  if (left.ok[""]?.trim() || hasFiles(NOTE)) {
     const own = Number(left.ok[PROJECT]);
     return places.tree(own) ? { ...note, projectId: own } : note;
   }
@@ -84,7 +85,9 @@ async function targetOf({ answers }: Capture, active: number, places: Places): P
   const id = Number(ABOUT.exec(field)?.[1]);
   const question = await call("questions.question", { id });
   if (!("ok" in question)) return { ...note, questionId: id };
-  return { projectId: question.ok.projectId, questionId: id, linked: !(`alone_${id}` in left.ok) };
+  const own = left.ok[`alone_${id}`];
+  const projectId = own !== undefined && places.tree(Number(own)) ? Number(own) : question.ok.projectId;
+  return { projectId, questionId: id, linked: own === undefined };
 }
 
 function CaptureForm({ projectId, questionId, linked, early }: Target & { early: Early }) {
@@ -93,15 +96,12 @@ function CaptureForm({ projectId, questionId, linked, early }: Target & { early:
   const [menu, openMenu] = useMenu();
   const [project, setProject] = useState(projectId);
   const [answers, setAnswers] = useState(linked ? questionId : null);
-  const markAlone = (value: string | null) => {
-    if (questionId !== null) void call("drafts.set", { key: alone(questionId), value });
-  };
-  /** The draft of an answer is that of its question, whose project it has. */
   const kept = useRef<number | null>(null);
   const keepProject = (id: number | null) => {
-    if (questionId !== null || kept.current === id) return;
+    if (kept.current === id) return;
     kept.current = id;
-    void call("drafts.set", { key: `${NOTE}.${PROJECT}`, value: id === null ? null : String(id) });
+    const key = questionId === null ? `${NOTE}.${PROJECT}` : alone(questionId);
+    void call("drafts.set", { key, value: id === null ? null : String(id) });
   };
   return (
     <>
@@ -114,15 +114,14 @@ function CaptureForm({ projectId, questionId, linked, early }: Target & { early:
         answers={answers}
         onAnswers={() => {
           setAnswers(null);
-          markAlone("1");
+          keepProject(project);
         }}
         onSaved={() => {
-          markAlone(null);
           kept.current = project;
           keepProject(null);
           closeCapture();
         }}
-        onTyped={() => keepProject(project)}
+        onTyped={() => answers === null && keepProject(project)}
         onLeave={closeCapture}
         tools={
           <button
