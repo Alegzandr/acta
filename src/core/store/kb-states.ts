@@ -404,7 +404,7 @@ export function revertState(store: Store, trace: KbStateTrace, author: Author): 
       }
     }
     if (successor?.pairs.some((pair) => pair.state === "open")) {
-      const { kind } = entry(store, successor.id);
+      const { kind } = entryAny(store, successor.id);
       if (kind !== current.kind) throw invalid(`${name(successor.id)} is now a ${kind}`);
     }
     const note = state === "superseded" && supersededBy !== null ? name(supersededBy) : null;

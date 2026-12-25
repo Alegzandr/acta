@@ -304,6 +304,8 @@ describe("the kind of an entry", () => {
     states.setKind(store, { id: successor, kind: "document" }, "human");
     expect(() => states.revertState(store, trace, "human")).toThrow(`K-${successor} is now a document`);
     states.setKind(store, { id: successor, kind: "memory" }, "human");
+    // In the trash, the successor does not stand in the way.
+    sql("UPDATE kb_entries SET deleted_at = 1 WHERE id = ?", successor);
     states.revertState(store, trace, "human");
     expect(entry(old).state).toBe("live");
   });
