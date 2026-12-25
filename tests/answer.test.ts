@@ -1,5 +1,6 @@
 /** The page's queries, answered as text, in a thread or without it. */
 import path from "node:path";
+import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { type Answer, answer, isText } from "../src/core/answer.ts";
@@ -7,6 +8,8 @@ import { KeyFile } from "../src/core/keys.ts";
 import { userStore } from "../src/core/open.ts";
 import * as records from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
+import { createEntry } from "../src/core/store/vault.ts";
+import { putBack } from "../src/core/store/vault-states.ts";
 import { Reader } from "../src/main/reader.ts";
 import { levels, openStore, tempDir } from "./helpers.ts";
 
@@ -59,17 +62,19 @@ async function withThread() {
   return { store, reader, start: () => reader.start(thread, { released: false, nativeDir: process.cwd() }) };
 }
 const now = vi.spyOn(Reader.prototype, "now");
+const threaded = (reader: Reader) =>
+  vi.waitFor(async () => {
+    now.mockClear();
+    await reader.answer("records.trees", null);
+    expect(now).not.toHaveBeenCalled();
+  }, 10_000);
 
 test("the thread reads what this process writes, and its connection closes", async () => {
   const { store, reader, start } = await withThread();
   start();
   // Until it is ready, answers come from here.
   expect(said(await reader.answer("records.trees", null)).ok).toEqual([]);
-  await vi.waitFor(async () => {
-    now.mockClear();
-    await reader.answer("records.trees", null);
-    expect(now).not.toHaveBeenCalled();
-  }, 10_000);
+  await threaded(reader);
   levels(store);
   const found = await reader.answer("records.trees", null);
   expect(found).toEqual(reader.now("records.trees", null));
@@ -84,11 +89,44 @@ test("the thread reads what this process writes, and its connection closes", asy
   expect(now).toHaveBeenCalled();
 });
 
+test("what a query keeps for a command stays in this process", async () => {
+  const { store, reader, start } = await withThread();
+  start();
+  await threaded(reader);
+  const { project } = levels(store);
+  store.write(() => store.run("INSERT INTO vault (id, uuid, created_at) VALUES (1, 'v', 1)"));
+  const id = createEntry(store, { level: { projectId: project, epicId: null }, title: "Mail", kind: "login" }, "human");
+  const state = async () => said(await reader.answer("vault.stateOf", { id })).ok as string;
+  const before = await state();
+  store.write(() => store.run("UPDATE vault_entries SET title = 'Renamed' WHERE id = ?", id));
+  const after = await state();
+  expect(after).not.toBe(before);
+  putBack(store, { id, state: before }, "human");
+  expect(await state()).toBe(before);
+});
+
 test("without the thread, answers come from here", async () => {
   const { reader } = await withThread();
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   reader.start(path.join(tempDir(), "missing.cjs"), { released: false, nativeDir: null });
   await new Promise((done) => setTimeout(done, 300));
   expect(said(await reader.answer("records.trees", null)).ok).toEqual([]);
-  log.mockRestore();
+});
+
+test("a thread that dies leaves no question without an answer", async () => {
+  const { reader, start } = await withThread();
+  let worker: Worker | undefined;
+  const posted = vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (this: Worker) {
+    worker = this;
+  });
+  start();
+  // Asked of the thread, which ends without a word.
+  let asked: ReturnType<Reader["answer"]> = null;
+  await vi.waitFor(() => {
+    asked = reader.answer("records.trees", null);
+    expect(worker).toBeDefined();
+  }, 10_000);
+  posted.mockRestore();
+  await worker?.terminate();
+  expect(said(await asked).ok).toEqual([]);
+  expect(said(await reader.answer("records.trees", null)).ok).toEqual([]);
 });

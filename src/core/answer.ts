@@ -17,6 +17,11 @@ export interface Answer {
 /** What holds bytes goes as it is. */
 const BYTES = ["files.content", "files.versionContent", "files.thumbnail"] as const satisfies (keyof typeof queries)[];
 
+/** What keeps something in memory for a command of the same process: a thread would keep it for itself. */
+const HERE = ["vault.stateOf", "folders.linkIndexFailed"] as const satisfies (keyof typeof queries)[];
+/** True for a query that any connection answers the same. */
+export const isPure = (name: ApiName): boolean => !(HERE as readonly string[]).includes(name);
+
 /** False for a value that JSON would change. */
 type IsText<T> = T extends string | number | boolean | null | undefined
   ? true

@@ -45,6 +45,8 @@ class Answer {
   #asked: number | null = null;
   #tag: string | undefined;
   #passed = 0;
+  /** Shown before, by a page that is gone. */
+  #left = false;
 
   constructor(name: QueryName, load: Load) {
     this.name = name;
@@ -63,9 +65,14 @@ class Answer {
   }
 
   subscribe(listener: () => void): () => void {
+    // Shown at once, and asked again: what depends on the day or on the disk changes without a word.
+    if (!this.shown && this.#left) this.#wanted++;
     this.#listeners.add(listener);
     this.ask();
-    return () => void this.#listeners.delete(listener);
+    return () => {
+      this.#listeners.delete(listener);
+      this.#left = true;
+    };
   }
 
   /** Loads it unless the answer is there, or on its way. */
@@ -124,22 +131,22 @@ function tidy(keep: number): void {
 let revision = 0;
 const listeners = new Set<() => void>();
 
-/** Asks again for everything on screen, or for what the change can have changed. */
-export function reload(only?: Changed): void {
-  if (only) {
-    for (const [key, answer] of answers) {
-      if (!answer.name.startsWith(`${only}.`)) continue;
-      if (answer.shown) answer.changed();
-      else answers.delete(key);
-    }
-    return;
+/** Asks again for the queries whose names start so. */
+function reloadOnly(only: Changed): void {
+  for (const [key, answer] of answers) {
+    if (!answer.name.startsWith(`${only}.`)) continue;
+    if (answer.shown) answer.changed();
+    else answers.delete(key);
   }
+}
+/** Asks again for everything on screen. Without parameters: it is given to buttons as it is. */
+export function reload(): void {
   tidy(0);
   for (const answer of answers.values()) answer.changed();
   revision++;
   for (const listener of listeners) listener();
 }
-window.acta.onChanged(reload);
+window.acta.onChanged((only) => (only ? reloadOnly(only) : reload()));
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);

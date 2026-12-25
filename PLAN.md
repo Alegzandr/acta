@@ -41,7 +41,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
 
 ## M7 - Polish
-- [ ] Speed on a real screen: `npm run perf -- --app <Acta>` on Windows and macOS (CI measures Linux only), and the launch still above the 400 ms target of interaction.md 6.3
+- [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), and the launch still above the 400 ms target of interaction.md 6.3
 - [ ] Empty and error states (the audit's four-states build below), onboarding (components-app.md 5, Onboarding)
 - [ ] Documentation: the Guide is written (`docs/guide/`, `docs/guide/fr/`); left: show it in the app with Help › Documentation (gpui-engineer; components-app.md 5, Guide), and update its chapters as the queue lands
 - [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)

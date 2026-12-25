@@ -12,6 +12,7 @@ interface Request {
   tag: string | undefined;
   answer(value: unknown, tag?: string): Promise<void>;
   same(): Promise<void>;
+  refuse(code: string): Promise<void>;
 }
 let asked: Request[];
 let changed: (only?: Changed) => void;
@@ -32,6 +33,7 @@ beforeEach(async () => {
           ...{ name, tag },
           answer: (value, as = JSON.stringify(value)) => reply({ text: JSON.stringify({ ok: value }), tag: as }),
           same: () => reply(null),
+          refuse: (code) => reply({ text: JSON.stringify({ error: { code, message: "" } }), tag: code }),
         });
       }),
   };
@@ -120,12 +122,45 @@ test("a page that comes back shows what it had, until the data changes", async (
   await show(1);
   await last().answer(1);
   await show(0);
-  expect((await show(1))[0]).toBe(1);
-  expect(asked).toHaveLength(1);
+  const drawn = await show(1);
+  expect(drawn).toEqual([1]);
+  // What depends on the day or on the disk may have changed without a word.
+  expect(asked).toHaveLength(2);
+  expect(last().tag).toBe("1");
+  await last().answer(2);
+  expect(drawn).toEqual([1, 2]);
   await show(0);
   await act(async () => changed());
   expect((await show(1))[0]).toBeUndefined();
+  expect(asked).toHaveLength(3);
+});
+
+test("a button that tries again asks again", async () => {
+  await show(1);
+  await last().answer(1);
+  // As a button calls it.
+  await act(async () => (data.reload as (event: object) => void)({ type: "click" }));
   expect(asked).toHaveLength(2);
+});
+
+function List({ pages, drawn }: { pages: number; drawn: unknown[] }) {
+  const { data: got, error } = data.usePaged("notes.inbox", { id: 1 }, pages);
+  drawn.push(error ? error.code : got?.items);
+  return null;
+}
+test("a list that grows keeps its first pages meanwhile, and says what fails", async () => {
+  const drawn: unknown[] = [];
+  const pages = (count: number) => act(async () => root.render(createElement(List, { pages: count, drawn })));
+  await pages(1);
+  await last().answer({ items: [1, 2], total: 3 });
+  await pages(2);
+  await last().answer({ items: [1, 2], total: 3 });
+  expect(drawn.at(-1)).toEqual([1, 2]);
+  await last().answer({ items: [3], total: 3 });
+  expect(drawn).toEqual([undefined, [1, 2], [1, 2], [1, 2, 3]]);
+  await act(async () => changed());
+  await last().refuse("internal");
+  expect(drawn.at(-1)).toBe("internal");
 });
 
 test("what came with the launch is not asked again", async () => {

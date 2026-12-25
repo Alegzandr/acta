@@ -19,7 +19,9 @@ VS Code's design answers the same problems: a main process that never waits, wor
 
 **An answer is a text and a tag** (`src/core/answer.ts`). A text crosses threads and processes in one copy. The page sends back the tag of what it holds, and hears nothing more when nothing changed. The type system refuses a query whose value JSON would change, except the few that carry a file's bytes.
 
-**The page holds one answer for each question** (`src/renderer/data.ts`), shared by the components that ask it. One request is under way at most, whatever the pace of the changes. A new answer keeps the parts of the last one that did not change (`share.ts`), so that only what differs is drawn. An answer that nothing shows is kept until the data changes, up to 60, those that can hold a whole file never.
+Two queries stay in the main process: they keep something in memory for a command that follows (`vault.stateOf` for undo). They are listed in the same file, and a new one of that kind must join them.
+
+**The page holds one answer for each question** (`src/renderer/data.ts`), shared by the components that ask it. One request is under way at most, whatever the pace of the changes. A new answer keeps the parts of the last one that did not change (`share.ts`), so that only what differs is drawn. An answer that nothing shows is kept until the data changes, up to 60, those that can hold a whole file never. A page that opens on it shows it at once and asks again, for what depends on the day or on the disk.
 
 **A change says what it concerns** when it is narrow: marking a page as read asks again for the unread marks only.
 

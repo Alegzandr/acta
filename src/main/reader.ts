@@ -1,7 +1,7 @@
 /** The page's queries: asked of the thread that reads, or answered here while there is none. */
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { type Answer, answer } from "../core/answer.ts";
+import { type Answer, answer, isPure } from "../core/answer.ts";
 import type { ApiName } from "../core/api.ts";
 import type { Store } from "../core/store/store.ts";
 import { errorKind, log } from "./log.ts";
@@ -50,7 +50,7 @@ export class Reader {
 
   /** Null: the same as the answer of `tag`. */
   answer(name: ApiName, args: unknown, tag?: string): Promise<Answer | null> | Answer | null {
-    if (!this.#ready || !this.#worker) return this.now(name, args, tag);
+    if (!this.#ready || !this.#worker || !isPure(name)) return this.now(name, args, tag);
     const id = ++this.#last;
     const ask: ReaderAsk = { id, name, args, tag };
     return new Promise((done) => {

@@ -1,7 +1,7 @@
 /**
  * Measures how fast the app answers on years of data: 5,000 topics, 50,000
  * entries, a document of 1,500 sections (tests/perf/seed.ts).
- * `npm run perf -- [--app <executable>] [--check] [--only launch,open,...]`.
+ * `npm run perf -- [--check] [--only launch,open,...]`.
  *
  * It drives the real app from outside, through Chromium's debugging protocol,
  * with real key and pointer events, and times what the person sees: from the
@@ -19,7 +19,6 @@ import { nodeOptions, root } from "./build.mjs";
 
 const { values: options } = parseArgs({
   options: {
-    app: { type: "string" },
     check: { type: "boolean" },
     only: { type: "string" },
     profile: { type: "boolean" },
@@ -80,9 +79,12 @@ const built = await esbuild.build({
 const code = built.outputFiles[0].text;
 const store = path.join(cache, "store");
 if (!fs.existsSync(path.join(store, "acta.db")) || fs.readFileSync(seeder, "utf8") !== code) {
-  fs.rmSync(store, { recursive: true, force: true });
+  // Elsewhere first: one that was interrupted is never taken for the whole.
+  const partial = `${store}.partial`;
+  for (const old of [store, partial]) fs.rmSync(old, { recursive: true, force: true });
   fs.writeFileSync(seeder, code);
-  execFileSync(process.execPath, [seeder, "seed", store], { stdio: "inherit" });
+  execFileSync(process.execPath, [seeder, "seed", partial], { stdio: "inherit" });
+  fs.renameSync(partial, store);
 }
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "acta-perf-"));
@@ -113,13 +115,14 @@ for (const file of [".bash_profile", ".zprofile", ".profile"])
 
 // ---- the app ----
 
+let running = null;
 /** Starts it and talks to its page. */
 async function launch() {
   const portFile = path.join(dir, "chromium", "DevToolsActivePort");
   fs.rmSync(portFile, { force: true });
   const args = ["--remote-debugging-port=0", ...(process.platform === "linux" ? ["--no-sandbox"] : [])];
   const spawned = Date.now();
-  const app = spawn(options.app ?? electron, [...args, ...(options.app ? [] : [root])], {
+  const app = spawn(electron, [...args, root], {
     stdio: "ignore",
     env: {
       ...process.env,
@@ -131,6 +134,7 @@ async function launch() {
       ACTA_DEV_KEY_FILE: "1",
     },
   });
+  running = app;
   const until = async (ask) => {
     for (const end = Date.now() + 30_000; Date.now() < end; await sleep(20)) {
       const found = await ask();
@@ -218,6 +222,10 @@ async function type(app, text) {
     await sleep(60);
   }
 }
+/** Events under 16 ms are not told: none at all means fast only when the text is there. */
+async function typed(app, where, text) {
+  if (!(await app.page(where))?.includes(text)) throw new Error(`not typed: ${text}`);
+}
 const mac = process.platform === "darwin";
 async function chord(app, key, modifiers = mac ? 4 : 2) {
   const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
@@ -276,6 +284,7 @@ try {
     await sleep(300);
     await type(app, "terminal window sess");
     await sleep(500);
+    await typed(app, "document.activeElement.value", "terminal window sess");
     report("type in the palette, per key", await app.page("perf.events.length ? perf.events : [8]"));
     await chord(app, "Escape", 0);
     await sleep(200);
@@ -309,7 +318,8 @@ try {
     })()`);
     const env = { stdio: "inherit" };
     const writer = spawn(process.execPath, [seeder, "write", dir, "30", "100"], env);
-    await new Promise((done) => writer.once("exit", done));
+    const code = await new Promise((done) => writer.once("exit", done));
+    if (code !== 0) throw new Error(`the process that writes ended with ${code}`);
     await sleep(300);
     const { lags, busy } = await app.page(
       "perf.stop = true, perf.tasks.disconnect(), { lags: perf.lags, busy: perf.busy }",
@@ -357,6 +367,7 @@ try {
     await watchEvents(app);
     await type(app, "the window keeps up with the keys");
     await sleep(700);
+    await typed(app, "document.querySelector('.cm-content').textContent", "the window keeps up with the keys");
     report("type in it, per key", await app.page("perf.events.length ? perf.events : [8]"));
   }
 
@@ -371,6 +382,11 @@ try {
   }
   await app.quit();
 } finally {
+  if (running && running.exitCode === null && running.signalCode === null) {
+    const gone = new Promise((done) => running.once("exit", done));
+    running.kill("SIGKILL");
+    await gone;
+  }
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 if (options.check && results.some(({ over }) => over)) process.exitCode = 1;

@@ -123,5 +123,5 @@ jobs:
       - name: Speed of the running app
         if: runner.os == 'Linux'
         run: |
+          trap '{ echo "### Speed"; echo "\`\`\`"; cat perf.txt; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
           xvfb-run -a npm run --silent perf -- --check | tee perf.txt
-          { echo "### Speed"; echo '```'; cat perf.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

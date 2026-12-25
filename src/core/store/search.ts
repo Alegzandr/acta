@@ -252,23 +252,22 @@ export const isLong = (column: string) => `length(${column}) > 50000`;
 /** What is before and after the first match of an excerpt, in characters. */
 const BEFORE = 50;
 const AFTER = 90;
-const ACCENTED: Record<string, string> = {
-  ...{ a: "àáâãäå", c: "ç", e: "èéêë", i: "ìíîï", n: "ñ", o: "òóôõö", u: "ùúûü", y: "ýÿ" },
-};
 
 /** What `snippet` of FTS5 gives, around the first match and not the best one: for a long text. */
-export function excerpt(text: string, fts: string): string {
-  const roots = [...fts.matchAll(/"([^"]+)"/g)].map(([, word = ""]) =>
-    [...fold(word)]
-      .map((c) => (ACCENTED[c] ? `[${c}${ACCENTED[c]}]` : /[\p{L}\p{N}]/u.test(c) ? c : "[^\\p{L}\\p{N}]"))
-      .join(""),
-  );
-  const word = new RegExp(`(?<![\\p{L}\\p{N}])(?:${roots.join("|")})[\\p{L}\\p{N}]*`, "giu");
+export function excerpt(body: string, fts: string): string {
+  // Accents apart from their letters, which the index does not tell apart either.
+  const text = body.normalize("NFD");
+  const words = [...fts.matchAll(/"([^"]+)"(\*?)/g)].map(([, word = "", prefix]) => {
+    const parts = fold(word).match(/[\p{L}\p{N}]+/gu) ?? [];
+    const said = parts.map((part) => [...part].map((char) => `${char}\\p{M}*`).join(""));
+    return said.join("[^\\p{L}\\p{N}]+") + (prefix ? "[\\p{L}\\p{N}\\p{M}]*" : "(?![\\p{L}\\p{N}])");
+  });
+  const word = new RegExp(`(?<![\\p{L}\\p{N}]\\p{M}*)(?:${words.join("|")})`, "giu");
   const at = Math.max(0, text.search(word));
   const space = text.lastIndexOf(" ", at - BEFORE);
   const from = at <= BEFORE ? 0 : space > at - 2 * BEFORE ? space + 1 : at;
   const cut = text.indexOf(" ", at + AFTER);
   const to = cut < 0 || cut > at + 2 * AFTER ? Math.min(text.length, at + AFTER) : cut;
   const marked = text.slice(from, to).replace(word, (found) => SNIPPET_OPEN + found + SNIPPET_CLOSE);
-  return `${from > 0 ? "…" : ""}${marked}${to < text.length ? "…" : ""}`;
+  return `${from > 0 ? "…" : ""}${marked}${to < text.length ? "…" : ""}`.normalize("NFC");
 }

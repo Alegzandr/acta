@@ -125,6 +125,13 @@ it("a long document is quoted around its first match", () => {
   expect(quoted("One heron", "heron")).toBe(`One ${SNIPPET_OPEN}heron${SNIPPET_CLOSE}`);
   // Inside a word is no match, and a text without one is quoted from its start.
   expect(quoted("aheron", "heron")).toBe("aheron");
+  // Only the last word typed is the start of one, punctuation counts for nothing, any accent for none.
+  expect(quoted("article, an art museum", "art museum")).toBe(
+    `article, an ${SNIPPET_OPEN}art${SNIPPET_CLOSE} ${SNIPPET_OPEN}museum${SNIPPET_CLOSE}`,
+  );
+  expect(quoted("run check now", "--check")).toContain(`${SNIPPET_OPEN}check${SNIPPET_CLOSE}`);
+  expect(quoted("see(heron)", "(heron)")).toContain(`${SNIPPET_OPEN}heron${SNIPPET_CLOSE}`);
+  expect(quoted("une Škoda", "skoda")).toBe(`une ${SNIPPET_OPEN}Škoda${SNIPPET_CLOSE}`);
   // A text without a space, and what a pattern would read.
   expect(quoted("x".repeat(60_000), "xx").length).toBeLessThan(60_010);
   expect(quoted("a (b", "(b")).toContain(SNIPPET_OPEN);
