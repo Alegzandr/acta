@@ -205,7 +205,7 @@ test("the blocks the selection touches show their source, the others are drawn",
 test("definitions always show, and source view shows everything", () => {
   const e = open("one\n\n[a][b]\n\n[b]: https://e.org\n");
   expect(sources(e)).toEqual(["one", "[b]: https://e.org"]);
-  e.configure({ t: translator("en"), paths: false, source: true });
+  e.configure({ label: "Text", t: translator("en"), paths: false, source: true });
   expect(drawn(e)).toEqual([]);
   expect(sources(e)).toEqual(["one", "", "[a][b]", "", "[b]: https://e.org", ""]);
 });

@@ -158,6 +158,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `entry.discussion` | Discussion | Discussion |
 | `composer.hint` | {keys} to save | {keys} pour enregistrer |
 | `capture.answer_chip` | Answer to {id} | Réponse à {id} |
+| `capture.answer_to` | Answer to: {text} | Réponse à : {text} |
 | `timeline.new` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
 | `timeline.empty` | No entries yet. Claude Code logs progress here as it works. | Aucune entrée pour l'instant. Claude Code consigne ici l'avancement au fil du travail. |
 | `entry.copy_markdown` | Copy as Markdown | Copier en Markdown |
@@ -481,6 +482,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `question.field.asked` | Asked | Posée à |
 | `question.field.by` | Answer by | Réponse attendue |
 | `question.mark_answered` | Mark answered | Marquer comme répondue |
+| `question.answer_waiting` | Answer waiting in the inbox | Réponse en attente dans la boîte de réception |
+| `question.file_answer` | Open the inbox | Ouvrir la boîte de réception |
 | `question.edit_answer` | Edit answer | Modifier la réponse |
 | `question.set_date` | Set answer date... | Définir la date de réponse... |
 | `question.clear_date` | Clear answer date | Effacer la date de réponse |

@@ -31,7 +31,8 @@ function dayIn(text: string, today: IsoDate): IsoDate | null {
 const latest = (days: IsoDate[]) => days.sort().at(-1) ?? null;
 
 /** `Date: 28 December 2026` says it outright. */
-const LABEL = /^(?:date|meeting date|date (?:de|of) .*|date et heure|date and time|le|on|when|quand|day|jour)\s?$/iu;
+const LABEL =
+  /^(?:date|meeting date|date (?:de|of) (?:la |l['’]|the )?(?:réunion|meeting|atelier|workshop|call|appel|point|séance|session)|date et heure|date and time|le|on|when|quand|day|jour)\s?$/iu;
 /** `Kickoff: …`, `Compte rendu : …`. Any other word before a colon is someone who speaks. */
 const HEADING =
   /^(?:(?:the|le|la|les) )?(?:réunion|meeting|kick-?off|atelier|workshop|comité|committee|steering|point|call|appel|compte[ -]rendu|minutes|notes|transcription|transcript|title|titre|subject|objet|sujet)(?!\p{L})/iu;

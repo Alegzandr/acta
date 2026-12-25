@@ -29,8 +29,10 @@ const SOURCE = String.raw`(?=(?:R|TE|K)-)${REFS}`;
 const ONE = new RegExp(REF, "gu");
 const HAS = new RegExp(REF, "u");
 const GROUP = new RegExp(REFS, "gu");
+/** The kind of a source, said in brackets: `(see topic T-5)`. */
+const KIND = String.raw`(?:(?:(?:the|le|la|les|l[’'])\s{0,3})?(?:[Ss]ujet|[Tt]opic|[Ee]pic|[Qq]uestion|[Rr]éunion|[Mm]eeting|[Tt]ranscription|[Tt]ranscript|[Dd]ocument|[Mm]émoire|[Mm]emory|[Dd]écision|[Dd]ecision)s?\s{1,3})`;
 const BRACKETS = /[ \t\u00a0]{0,3}(\[\[|[([])([^()[\]]*)(?:\]\]|[)\]])/g;
-const CITED = new RegExp(String.raw`^\s{0,3}${LEAD}?${REFS}\s{0,3}$`, "u");
+const CITED = new RegExp(String.raw`^\s{0,3}${LEAD}?${KIND}?${REFS}\s{0,3}$`, "u");
 const LEADS = new RegExp(LEAD, "u");
 /** At the start of a text: `R-1: what was said`. */
 const OPENING = new RegExp(String.raw`^\s{0,3}${SOURCE}\s{0,3}:\s{1,3}`, "u");

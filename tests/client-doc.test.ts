@@ -348,6 +348,8 @@ describe("the numbers of records", () => {
     expect(cleaned("Le T-5 suit celui du T-6", "fr")).toBe("Un autre sujet suit celui d’un autre sujet");
     expect(cleaned("Dépend de T-5 et T-3", "fr")).toBe("Dépend d’un autre sujet et « Load contacts »");
     expect(cleaned("La R-1 a tranché, à la R-1", "fr")).toBe("La réunion a tranché, à la réunion");
+    expect(cleaned("Chosen (see topic T-3)", "en")).toBe("Chosen");
+    expect(cleaned("Retenu (réunion R-1)", "fr")).toBe("Retenu");
     expect(cleaned("Issu de R-1, voir T-3", "fr")).toBe("Issu de la réunion, voir « Load contacts »");
   });
 

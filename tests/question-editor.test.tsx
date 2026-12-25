@@ -119,7 +119,7 @@ test("an answer that waits in the inbox is read on its question", async () => {
   await draw(<QuestionsPage owner={onTopic} />);
   await click(button("All"));
   await settle();
-  expect(document.body.textContent).toContain("Answer to file");
+  expect(document.body.textContent).toContain("Answer waiting in the inbox");
   expect(document.body.textContent).toContain("PowerShell 7.");
   notes.noteToAnswer(store, { id: note }, "human");
   expect(notes.notesAnswering(store, id)).toEqual([]);

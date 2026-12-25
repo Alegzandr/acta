@@ -51,9 +51,12 @@ test("an answer has its own draft, and the note being written stays as it was", 
   setDraft(store, { key: "capture", value: "Buy milk" });
   await open(answers);
   expect([words(), chip()]).toEqual(["", `Answer to Q-${id}`]);
+  const label = () => document.querySelector(".cm-content")?.getAttribute("aria-label");
+  expect(label()).toBe("Answer to: Which shell?");
   await write("The one of the system");
   await leave();
   await open();
+  expect(label()).not.toContain("Which shell?");
   expect([words(), chip()]).toEqual(["Buy milk", undefined]);
   await click(button("Add"));
   expect(notes()).toEqual([["Buy milk", null]]);
@@ -84,4 +87,14 @@ test("a note said not to answer the question is still not one when it comes back
   await click(button("Add"));
   expect(notes()).toEqual([["Something else", null]]);
   expect(drafts(store, "capture")).toEqual({});
+});
+
+test("a note that answers no more says so", async () => {
+  const { answers, open } = await capture();
+  const words = () => document.querySelector(".cm-content")?.getAttribute("aria-label");
+  await open(answers);
+  expect(words()).toBe("Answer to: Which shell?");
+  await click(document.querySelector(".a-chip-group button"));
+  expect(words()).toMatch(/^Note for/);
+  expect(document.querySelector(".cm-placeholder")?.textContent).toMatch(/^Note for/);
 });

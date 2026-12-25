@@ -19,6 +19,8 @@ it.each([
   ["Contract of 12 January 2024, follow-up\nDate: 28/12/2026", "2026-12-28"],
   ["Date: 28/12/2026\nPrinted 30/12/2026", "2026-12-28"],
   ["Kickoff\nLieu : Paris\nDate et heure : 28/12/2026 10:00", "2026-12-28"],
+  ["Réunion du 28/12/2026\nDate de livraison : 03/11/2026", "2026-12-28"],
+  ["Date de la réunion : 28/12/2026\nImprimé le 30/12/2026", "2026-12-28"],
   ["Version 12 board 2026, 28.12.2026", "2026-12-28"],
 ])("reads the day above the transcript: %s", (head, day) => {
   expect(dayOf(`${head}\n\nAlexandre: Hello.\nMarie: Hi.`)).toBe(day);

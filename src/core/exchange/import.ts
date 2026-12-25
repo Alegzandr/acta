@@ -311,19 +311,21 @@ function mergeProjects({ store, file, author, place, report }: Merge, wrote: Wro
       continue;
     }
     const action = decide(store, "projects", x);
-    count(report.projects, action);
     const position = place.position("projects", action, x.position);
     const { links: _, ...values } = plain("projects", x);
     // Those of a file that says nothing of them stay as they are here, and an agent sets none.
     if (x.web_links && !isAgent(author)) values.links = JSON.stringify(x.web_links);
     wrote("projects", put(store, "projects", action, x, { ...values, position }), x);
     // A handover leaves its links out, and the project it made is no older than the whole one that comes after it.
-    if (action.do === "skip" && values.links) {
-      store.run(
+    let brought = 0;
+    if (action.do === "skip" && values.links && values.links !== "[]") {
+      brought = store.run(
         "UPDATE projects SET links = ? WHERE id = ? AND links = '[]' AND updated_at = ?",
         ...[values.links, action.id, x.updated_at],
-      );
+      ).changes;
     }
+    if (brought > 0) report.projects.updated++;
+    else count(report.projects, action);
   }
 }
 

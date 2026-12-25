@@ -3,7 +3,6 @@
  * what the full-text search finds. With nothing found, Enter makes a topic.
  */
 import {
-  Circle,
   ExternalLink,
   File,
   FileText,
@@ -246,13 +245,14 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
 const ICONS: Partial<Record<SearchHit["record"]["kind"], LucideIcon>> = {
   project: Folder,
   epic: Layers,
-  topic: Circle,
   entry: MessageSquare,
   note: StickyNote,
   contact: User,
   attachment: File,
   transcript: MessagesSquare,
 };
+
+const topicsOf = ({ looseTopics, epics }: ProjectTree) => [...looseTopics, ...epics.flatMap((one) => one.topics)];
 
 async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Item | null> {
   const { kind, id } = hit.record;
@@ -270,6 +270,7 @@ async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Ite
   }
   if (!route) return null;
   const named = kind !== "entry" && kind !== "note";
+  const status = kind === "topic" && places.trees.flatMap(topicsOf).find((one) => one.id === id)?.status;
   // The title says it already: where it is says more.
   const isTitle = hit.title.includes(excerpt.replace(/^…|…$/g, ""));
   const owner = project === null ? "" : places.title({ level: "project", id: project });
@@ -281,7 +282,10 @@ async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Ite
     score: -rank,
     of: {
       id: `${kind}-${id}`,
-      row: { icon: ICONS[kind] ?? FileText, path: !named ? place : isTitle ? owner : excerpt },
+      row: {
+        ...(status ? { lead: <StatusGlyph status={status} /> } : { icon: ICONS[kind] ?? FileText }),
+        path: !named ? place : isTitle ? owner : excerpt,
+      },
       route,
     },
   };

@@ -644,7 +644,7 @@ describe("a file from someone else", () => {
     const afterHandover = openStore();
     importFile(afterHandover, { ...file, projects: file.projects.map((p) => ({ ...p, web_links: null })) });
     expect(read(afterHandover).flat()).toEqual([]);
-    importFile(afterHandover, file);
+    expect(importFile(afterHandover, file).projects).toMatchObject({ updated: 1 });
     expect(read(afterHandover)).toContainEqual(links);
     const byAgent = openStore();
     importFile(byAgent, file, { author: C });
