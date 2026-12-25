@@ -68,6 +68,9 @@ let store: Store;
 let page: string;
 let views: FakeView[];
 let outside: string[];
+/** The names of the profiles, null while there is only one. */
+let known: Map<string, string | null>;
+let selected: string[];
 let host: WebHost;
 let manager: WebManager;
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -92,6 +95,8 @@ beforeEach(() => {
   agents = ["claude"];
   views = [];
   outside = [];
+  known = new Map([["main", null]]);
+  selected = [];
   host = {
     store,
     agents: () => agents,
@@ -101,6 +106,8 @@ beforeEach(() => {
       return view;
     },
     clear: async () => {},
+    profiles: { last: () => "main", used: () => {}, has: (id) => known.has(id), nameOf: (id) => known.get(id) ?? null },
+    select: (key) => void selected.push(key),
     exposed: () => false,
     pageOfLaunch: () => page,
     outside: (url) => outside.push(url),
@@ -341,7 +348,7 @@ test("Stop while the browser opens again: nothing is done after it", async () =>
   const { create } = host;
   // Its address never finishes loading.
   host.create = (kind, events) => {
-    made = create(kind, events) as FakeView;
+    made = create(kind, events, "main", "") as FakeView;
     made.load = () => {};
     return made;
   };
@@ -377,7 +384,7 @@ test("a page that closes itself gives way to the one before it, whatever opens i
   const { key, view } = await opened("browser");
   const { create } = host;
   host.create = (kind, events) => {
-    const made = create(kind, events) as FakeView;
+    const made = create(kind, events, "main", "") as FakeView;
     const load = made.load.bind(made);
     made.load = (url) => {
       load(url);
@@ -411,7 +418,7 @@ test.each(["browser", "chat"] as const)(
     // It moves, or opens a window here, before it closes: there is always something to go back to.
     let n = 0;
     host.create = (made, events) => {
-      const view = create(made, events) as FakeView;
+      const view = create(made, events, "main", "") as FakeView;
       view.load = (url) => {
         events.moved({ address: url, canBack: false, canForward: false });
         events.moved({ address: `${url}#${n++}`, canBack: false, canForward: false });
@@ -449,7 +456,7 @@ test("a call does not wait for a page that closed itself", async () => {
 test("a view that never starts is given up, and tried again", async () => {
   const { create } = host;
   host.create = (kind, events) => {
-    const view = create(kind, events) as FakeView;
+    const view = create(kind, events, "main", "") as FakeView;
     view.starts = () => new Promise(() => {});
     return view;
   };
@@ -519,4 +526,39 @@ test("clearing closes them all and forgets their addresses", async () => {
     throw new Error("in use");
   };
   expect(await manager.clear("chat")).toBe(false);
+});
+
+test("another profile opens the page again with its sign-ins, and is kept", async () => {
+  known = new Map([
+    ["main", "Main"],
+    ["4f", "Admin"],
+  ]);
+  const { key, view } = await opened("browser");
+  expect(manager.setProfile(key, "none")).toBe(false);
+  expect(manager.setProfile(key, "4f")).toBe(true);
+  await settle();
+  expect(view.closed).toBe(true);
+  expect(views).toHaveLength(2);
+  expect(views.at(-1)?.did).toContain("load http://localhost/");
+  expect(shown(key)).toMatchObject({ profile: "4f", address: "http://localhost/", phase: "open" });
+  // Deleted: the browser stays, in the first one.
+  manager.leaveProfile("4f");
+  await settle();
+  expect(shown(key)).toMatchObject({ profile: "main", address: "http://localhost/" });
+  const chat = await opened("chat");
+  expect(manager.setProfile(chat.key, "4f")).toBe(false);
+});
+
+test("what an extension opens comes beside its page, in the same profile, never elsewhere", async () => {
+  known.set("4f", "Admin");
+  const { key } = await opened("browser");
+  manager.setProfile(key, "4f");
+  await settle();
+  const beside = manager.openBeside(key, "http://localhost/other", true, true);
+  await settle();
+  const other = (await beside) ?? "";
+  expect(shown(other)).toMatchObject({ profile: "4f", address: "http://localhost/other" });
+  expect(selected).toEqual([other]);
+  expect(await manager.openBeside(key, "https://claude.ai/", true, true)).toBe(null);
+  expect(await manager.openBeside(key, "file:///etc/passwd", true, true)).toBe(null);
 });

@@ -1,33 +1,41 @@
 /** The browser that an agent drives, for the page on screen (ADR 0010). The user can use it at any time. */
-import { Globe, Plus, TriangleAlert } from "lucide-react";
+import { Globe, Link, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { allows } from "../../core/browser/policy.ts";
+import { MAIN_PROFILE } from "../../shared/browser-setup.ts";
 import { named, type Translate } from "../../shared/i18n/index.ts";
 import { ABOUT } from "../../shared/providers.ts";
 import { afterClosing, type Instance } from "../../shared/sessions.ts";
 import { BROWSER_POLICY, typedAddress, WEB_PER_PAGE_MAX, type WebInstance } from "../../shared/web.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { Button, Confirm, IconButton, Notice, PageState, type TabItem, TabStrip, tip } from "../design/index.ts";
+import { useQuery } from "../data.ts";
+import { Button, IconButton, Notice, PageState, type TabItem, TabStrip, tip } from "../design/index.ts";
 import { BrowserView } from "../design/screens/browser.tsx";
+import { useActiveProject } from "../places.ts";
 import { useSlow } from "../repo/frame.tsx";
 import { useSessions } from "../sessions.ts";
 import { ownerLabel, useTitles } from "../titles.ts";
 import { focusView } from "../workbench/focus.ts";
 import { ViewFrame } from "../workbench/frame.tsx";
 import { useInstanceKeys } from "../workbench/instance-keys.ts";
+import { ExtensionButtons } from "./extensions.tsx";
+import { ClearDialog, ProfileButton } from "./profiles.tsx";
+import { setup } from "./setup.ts";
 import { WebSlot } from "./slot.tsx";
 import { openWeb, select, useOwn, web } from "./store.ts";
 import "../terminal/terminal.css";
 import { useSessionPage } from "../session-page.ts";
 
 export function AgentBrowserView() {
-  const { t, toast } = useApp();
+  const { t } = useApp();
   const page = useSessionPage();
   const { own, shown } = useOwn("browser", page);
   const { unreachable } = web.use();
   const { instances: sessions } = useSessions();
-  const [asked, setAsked] = useState(false);
+  /** The profile whose data is to go. */
+  const [clearing, setClearing] = useState<string | null>(null);
+  const { profiles } = setup.use();
   const titles = useTitles();
   /** The number of the terminal session that opened it. */
   const sessionOf = ({ launch }: WebInstance) =>
@@ -56,14 +64,16 @@ export function AgentBrowserView() {
     setTimeout(() => window.acta.web.focus(key));
     return true;
   };
-  const clear = async () => {
-    setAsked(false);
-    if (!(await window.acta.web.clear("browser"))) toast(t("browser.clear_failed"), "error");
+  const use = async (profile: string) => {
+    if (!page) return;
+    const key = shown?.key ?? (await openWeb("browser", page));
+    if (key) await window.acta.browser.setProfile(key, profile);
   };
+  const askClear = () => setClearing(shown?.profile ?? MAIN_PROFILE);
   const devTools = shown?.phase === "open" ? () => window.acta.web.toggleDevTools(shown.key) : undefined;
   useCommands({
     "browser.devtools": devTools && { run: devTools },
-    "browser.clear": { run: () => setAsked(true) },
+    "browser.clear": { run: askClear },
   });
   useInstanceKeys(own, shown, "agent_browser", choose);
 
@@ -83,7 +93,7 @@ export function AgentBrowserView() {
       view="agent_browser"
       items={() => [
         { label: t("browser.devtools"), disabled: !devTools, run: () => devTools?.() },
-        { label: t("browser.clear"), run: () => setAsked(true) },
+        { label: t("browser.clear"), run: askClear },
         ...(shown ? [{ label: t("tab.close"), run: () => close(shown.key) }] : []),
       ]}
       actions={
@@ -137,6 +147,17 @@ export function AgentBrowserView() {
           onBack={act("back")}
           onForward={act("forward")}
           onReload={act("reload")}
+          more={
+            <>
+              {shown && <ExtensionButtons browser={shown} />}
+              {profiles.length > 0 && <ProfileButton current={shown?.profile} onUse={(id) => void use(id)} />}
+            </>
+          }
+          panel={
+            shown?.panel
+              ? { title: shown.panel.title, onClose: () => void window.acta.browser.closePanel(shown.key) }
+              : undefined
+          }
           driver={
             shown && (shown.driver || shown.stopped)
               ? {
@@ -153,20 +174,10 @@ export function AgentBrowserView() {
               : undefined
           }
         >
-          <Page browser={shown} title={shown ? title(shown) : ""} />
+          <Page browser={shown} title={shown ? title(shown) : ""} onGo={go} />
         </BrowserView>
       )}
-      {asked && (
-        <Confirm
-          title={t("browser.clear.title")}
-          text={t("browser.clear.body")}
-          confirmLabel={t("browser.clear.confirm")}
-          cancelLabel={t("common.cancel")}
-          danger
-          onConfirm={() => void clear()}
-          onClose={() => setAsked(false)}
-        />
-      )}
+      {clearing && <ClearDialog profile={clearing} onClose={() => setClearing(null)} />}
     </ViewFrame>
   );
 }
@@ -187,11 +198,13 @@ function activityLine(t: Translate, { stopped, activity }: WebInstance, about: N
   return activity ? t(`browser.act.${activity.kind}`, { ...about, target: activity.target ?? "" }) : undefined;
 }
 
-function Page({ browser, title }: { browser: WebInstance | undefined; title: string }) {
+type PageProps = { browser: WebInstance | undefined; title: string; onGo: (address: string) => Promise<boolean> };
+
+function Page({ browser, title, onGo }: PageProps) {
   const { t } = useApp();
   const slow = useSlow(browser?.phase === "starting");
   if (!browser || (browser.phase === "closed" && !browser.address)) {
-    return <PageState title={t("browser.idle.title")} text={t("browser.idle.body")} />;
+    return <Idle onGo={onGo} />;
   }
   const again = (
     <Button variant="primary" data-autofocus onClick={() => window.acta.web.reload(browser.key)}>
@@ -217,6 +230,34 @@ function Page({ browser, title }: { browser: WebInstance | undefined; title: str
       {slow && <p className="x-line">{t("browser.starting")}</p>}
       <WebSlot web={browser} label={title} hidden={t("browser.hidden")} />
     </>
+  );
+}
+
+/** Before a first address: the links of the project, the same whatever the profile. */
+function Idle({ onGo }: Pick<PageProps, "onGo">) {
+  const { t, toast } = useApp();
+  const project = useActiveProject();
+  const links = (useQuery("records.links", null).data ?? []).filter(({ projectId }) => projectId === project);
+  const open = async (url: string) => {
+    if (!(await onGo(url))) toast(t("browser.address_refused"), "error");
+  };
+  return (
+    <PageState
+      title={t("browser.idle.title")}
+      text={t("browser.idle.body")}
+      action={
+        links.length > 0 && (
+          // biome-ignore lint/a11y/useSemanticElements: a group of links is not a fieldset
+          <div className="a-browser-links" role="group" aria-label={t("browser.links")}>
+            {links.map(({ name, url }) => (
+              <Button key={`${name} ${url}`} compact icon={Link} onClick={() => void open(url)}>
+                <span className="a-truncate">{name}</span>
+              </Button>
+            ))}
+          </div>
+        )
+      }
+    />
   );
 }
 

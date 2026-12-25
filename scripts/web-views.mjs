@@ -26,8 +26,20 @@ try {
     '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><script defer src="page.js"></script>',
   );
   const args = [...(process.platform === "linux" ? ["--no-sandbox"] : []), "--remote-debugging-port=0", main, dir];
-  const { status } = spawnSync(electron, args, { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" });
-  process.exitCode = status ?? 1;
+  const run = (given) => spawnSync(electron, given, { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" }).status;
+  process.exitCode = run(args) ?? 1;
+
+  // Extensions need Chromium's sandbox, which Linux gives to neither root nor every distribution's programs.
+  const sandboxed =
+    process.platform !== "linux" ||
+    (process.getuid() !== 0 && spawnSync("unshare", ["--user", "--map-root-user", "true"]).status === 0);
+  if (process.exitCode === 0 && sandboxed) {
+    const extensions = path.join(dir, "extensions.cjs");
+    const preload = path.join(dir, "extension.cjs");
+    await esbuild.build({ ...nodeOptions(true), entryPoints: ["tests/electron/extensions.ts"], outfile: extensions });
+    await esbuild.build({ ...nodeOptions(false), entryPoints: ["src/preload/extension.ts"], outfile: preload });
+    process.exitCode = run([extensions, dir]) ?? 1;
+  } else if (!sandboxed) console.log("not run: extensions, as Chromium has no sandbox here");
 } finally {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

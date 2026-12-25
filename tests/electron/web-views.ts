@@ -114,7 +114,12 @@ async function opened(kind: WebKind, address: string, heard: Heard = {}) {
       failed: (_url, error) => void said.push(`failed ${error}`),
       gone: () => void said.push("gone"),
       closedItself: () => void said.push("closed itself"),
-      ...{ focused() {}, command() {}, devtools: (method, params) => heard.devtools?.(method, params as never) },
+      ...{
+        focused() {},
+        command() {},
+        extended() {},
+        devtools: (method, params) => heard.devtools?.(method, params as never),
+      },
     },
   });
   const contents = webContents.getAllWebContents().find((one) => !known.has(one)) as WebContents;

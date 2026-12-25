@@ -11,6 +11,7 @@ export const SECTIONS = [
   "profile",
   "claude",
   "folders",
+  "browser",
   "voice",
   "vault",
   "network",

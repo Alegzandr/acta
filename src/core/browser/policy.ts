@@ -9,6 +9,9 @@ const NEVER = ["claude.ai", "claude.com", "anthropic.com"];
 /** Nor are the chats and the sign-in of the other providers (ADR 0023). Their documentation stays open. */
 const NEVER_ELSE = ["chatgpt.com", "auth.openai.com", "gemini.google.com"];
 
+/** With their subdomains, whatever the user blocks besides. */
+export const NEVER_OPENED: readonly string[] = [...NEVER, ...NEVER_ELSE];
+
 /** `blocked`: the user's blocked sites. A host blocks its subdomains too. */
 export interface Policy {
   blocked: readonly string[];

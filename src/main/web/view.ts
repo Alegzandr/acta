@@ -4,6 +4,7 @@
  */
 import type { Notice } from "../../core/browser/events.ts";
 import type { Part, Shot } from "../../core/browser/ops.ts";
+import type { ExtensionButton, ExtensionPanel } from "../../shared/browser-setup.ts";
 import type { Rect } from "../../shared/web.ts";
 
 export interface ViewEvents {
@@ -25,6 +26,8 @@ export interface ViewEvents {
   focused(): void;
   /** One of the keys that Acta keeps (`src/shared/web-keys.ts`). */
   command(id: string): void;
+  /** What its extensions show beside the address, and beside the page. */
+  extended(now: { buttons: ExtensionButton[]; panel: ExtensionPanel | null }): void;
   /** A message of the DevTools protocol. */
   devtools(method: string, params: unknown): void;
 }
@@ -47,5 +50,8 @@ export interface View {
   draw(): Promise<void>;
   capture(part: Part | null, width: number): Promise<Shot>;
   cdp(method: string, params?: object): Promise<unknown>;
+  /** The user pressed the button of an extension. */
+  press?(extension: string): void;
+  closePanel?(): void;
   close(): void;
 }

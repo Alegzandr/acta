@@ -1,4 +1,4 @@
-import { Ellipsis, MessageSquare, Search, Signpost } from "lucide-react";
+import { Ellipsis, MessageSquare, Search, Signpost, UserRound } from "lucide-react";
 import { useState } from "react";
 import mark from "../../../../assets/icons/acta.png";
 import {
@@ -15,7 +15,7 @@ import {
 import { Dialog, DialogForm } from "../components/overlay";
 import { Fact, Item, PageHead, PageState, Region } from "../components/page";
 import { Sheet } from "../components/shell";
-import { BrowserView } from "../screens/browser";
+import { BrowserView, ToolChoice, ToolExtension } from "../screens/browser";
 import { ImportChanges, ImportTable, type PickRow, PickTree, UpdateWindow } from "../screens/exchange";
 import { FieldRow, Fields } from "../screens/list";
 import { KeyLoss } from "../screens/start";
@@ -422,7 +422,12 @@ export function SampleBrowser() {
         onForward={nothing}
         onReload={nothing}
         driver={{ stopped: false, onToggle: nothing }}
-        more={<IconButton compact icon={Ellipsis} label={t("common.more")} />}
+        more={
+          <>
+            <ToolExtension icon={null} title="Level up" badge="" enabled pressed={false} onPress={nothing} />
+            <ToolChoice icon={UserRound} label={t("browser.profile")} text="Admin" onOpen={nothing} />
+          </>
+        }
         handoff={{ message: "sign in to the staging site", onDone: nothing }}
       >
         <PageState title={t("browser.idle.title")} text={t("browser.idle.body")} />

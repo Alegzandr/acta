@@ -419,7 +419,7 @@ export const mayWrite = (channel: string, name: unknown): boolean =>
     ? typeof name === "string" && isApiName(name) && isCommand(name)
     : channel === "vault"
       ? !AT_ONCE.has(name)
-      : /^(vault|sessions|files|voice)\./.test(channel);
+      : /^(vault|sessions|files|voice|browser)\./.test(channel);
 
 /** What opens a window of the system's needs the user's own key or click; a wrong argument is refused. */
 export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Register, asked: () => boolean): void {

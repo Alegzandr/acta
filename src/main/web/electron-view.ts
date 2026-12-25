@@ -5,7 +5,9 @@
  */
 import {
   type BaseWindow,
+  type ContextMenuParams,
   Menu,
+  type MenuItemConstructorOptions,
   type NativeImage,
   type Session,
   session,
@@ -39,9 +41,15 @@ const DEVTOOLS = "devtools://devtools/";
 
 /** Its views by page of Chromium: what its session asks about one of them. */
 const views = new Map<number, Told>();
+/** For the pages of extensions, which are in the session of the browser too. */
+export function answerFor(contents: WebContents, told: Told): void {
+  const { id } = contents;
+  views.set(id, told);
+  contents.once("destroyed", () => views.delete(id));
+}
 
 /** What the view itself says: whether the user asked for it is added here. */
-type Told = Omit<ViewEvents, "refused" | "popup"> & {
+export type Told = Omit<ViewEvents, "refused" | "popup"> & {
   refused(url: string, inFrame: boolean): void;
   popup(url: string): void;
 };
@@ -69,7 +77,19 @@ export function openProfile(dir: string): Session {
     event.preventDefault();
     if (contents) views.get(contents.id)?.notice("download", originOf(item.getURL()));
   });
-  // The last gate: redirects and what DevTools opens come through here too.
+  gateRequests(profile, true);
+  return profile;
+}
+
+/**
+ * The last gate: redirects and what DevTools opens come through here too. Off
+ * while extensions run, which it would keep from the requests (`extensions/gate.ts`).
+ */
+export function gateRequests(profile: Session, on: boolean): void {
+  if (!on) {
+    profile.webRequest.onBeforeRequest(null);
+    return;
+  }
   profile.webRequest.onBeforeRequest(
     { urls: ["<all_urls>"], types: ["mainFrame", "subFrame"] },
     ({ url, webContentsId, resourceType }, done) => {
@@ -81,7 +101,6 @@ export function openProfile(dir: string): Session {
       done({ cancel: !allowed });
     },
   );
-  return profile;
 }
 
 /** Copy buttons write to the clipboard after a click, as in any browser. Nothing reads it. */
@@ -100,12 +119,21 @@ interface ElectronViewOptions {
   profile: Session;
   events: ViewEvents;
   t: Translate;
+  extensions?: ViewExtensions;
+}
+
+/** What the extensions of its profile add to a browser. */
+export interface ViewExtensions {
+  /** A page of one of them, which a site shows in a frame. */
+  isTheirs(url: string): boolean;
+  menu(place: ContextMenuParams): MenuItemConstructorOptions[];
 }
 
 export class ElectronView implements View {
   readonly #window: BaseWindow;
   readonly #view: WebContentsView;
   readonly #contents: WebContents;
+  readonly #extensions: ViewExtensions | undefined;
   readonly #events: Told;
   readonly #id: number;
   readonly #agent: boolean;
@@ -113,12 +141,14 @@ export class ElectronView implements View {
   #usedAt = Number.NEGATIVE_INFINITY;
   #closed = false;
 
-  constructor({ window, kind, profile, events, t }: ElectronViewOptions) {
+  constructor({ window, kind, profile, events, t, extensions }: ElectronViewOptions) {
     this.#window = window;
+    this.#extensions = extensions;
     this.#agent = kind === "browser";
     this.#events = {
       ...events,
-      allows: (url, inFrame) => (inFrame && url.startsWith(PDF_VIEWER)) || events.allows(url, inFrame),
+      allows: (url, inFrame) =>
+        (inFrame && (url.startsWith(PDF_VIEWER) || extensions?.isTheirs(url) === true)) || events.allows(url, inFrame),
       refused: (url, inFrame) => events.refused(url, inFrame, !inFrame && this.#asked()),
       popup: (url) => events.popup(url, this.#asked()),
     };
@@ -210,14 +240,24 @@ export class ElectronView implements View {
       else if (isDevTools) this.toggleDevTools();
       else if (edit) contents[edit]();
     });
-    contents.on("context-menu", (_event, { editFlags: can, isEditable, selectionText }) => {
-      if (!isEditable && !selectionText) return;
+    contents.on("context-menu", (_event, params) => {
+      const { editFlags: can, isEditable, selectionText } = params;
+      const theirs = this.#extensions?.menu(params) ?? [];
+      const edits = isEditable || selectionText !== "";
+      if (!edits && theirs.length === 0) return;
       Menu.buildFromTemplate([
         ...(isEditable ? [{ label: t("md.cut"), enabled: can.canCut, click: () => contents.cut() }] : []),
-        { label: t("md.copy"), enabled: can.canCopy, click: () => contents.copy() },
+        ...(edits ? [{ label: t("md.copy"), enabled: can.canCopy, click: () => contents.copy() }] : []),
         ...(isEditable ? [{ label: t("md.paste"), enabled: can.canPaste, click: () => contents.paste() }] : []),
+        ...(edits && theirs.length > 0 ? [{ type: "separator" as const }] : []),
+        ...theirs,
       ]).popup();
     });
+  }
+
+  /** For what its extensions need to know of the page. */
+  get contents(): WebContents {
+    return this.#contents;
   }
 
   /** True once for each thing that the user did there a moment ago. */

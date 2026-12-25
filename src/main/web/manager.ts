@@ -11,6 +11,7 @@ import type { BrowserOf, Pages } from "../../core/browser/server.ts";
 import { recordExists } from "../../core/store/records.ts";
 import type { Store } from "../../core/store/store.ts";
 import { appMasks } from "../../core/vault/masks.ts";
+import { MAIN_PROFILE } from "../../shared/browser-setup.ts";
 import type { Provider } from "../../shared/providers.ts";
 import { parsePage } from "../../shared/sessions.ts";
 import {
@@ -52,10 +53,21 @@ export interface WebHost {
   store: Store;
   /** Those that are on: the chat of another one shows nowhere. */
   agents(): readonly Provider[];
-  /** Makes a view, hidden. */
-  create(kind: WebKind, events: ViewEvents): View;
-  /** Everything the sites kept on this computer goes. Its views are closed. */
-  clear(kind: WebKind): Promise<void>;
+  /** Makes a view, hidden. `key`: whose. */
+  create(kind: WebKind, events: ViewEvents, profile: string, key: string): View;
+  /** Everything the sites kept on this computer goes, for that profile. Its views are closed. */
+  clear(kind: WebKind, profile: string): Promise<void>;
+  /** The browser's profiles: one that is gone gives its browsers to the first. */
+  profiles: {
+    /** Where a new browser starts. */
+    last(): string;
+    used(profile: string): void;
+    has(profile: string): boolean;
+    /** Null while there is only one: nothing to tell apart. */
+    nameOf(profile: string): string | null;
+  };
+  /** This browser is to be the one in view on its page. */
+  select(key: string): void;
   /** Another program could drive the browser through a debugging port. */
   exposed(): boolean;
   /** The page and the number of the terminal with this token. */
@@ -95,7 +107,7 @@ interface Entry {
 export class WebManager implements Pages {
   readonly #host: WebHost;
   readonly #entries = new Map<string, Entry>();
-  readonly #clearing = new Set<WebKind>();
+  readonly #clearing = new Set<string>();
   #unreachable: WebState["unreachable"] = null;
   #timer: NodeJS.Timeout | undefined;
   #disposed = false;
@@ -123,15 +135,69 @@ export class WebManager implements Pages {
   // ---- what the page asks for ----
 
   /** A new one on `page`, or null at the limit. It opens once it is shown. */
-  add(kind: WebKind, page: string, agent = this.#host.agents().find(inPanel)): string | null {
+  add(kind: WebKind, page: string, agent = this.#host.agents().find(inPanel), profile?: string): string | null {
     const site = kind === "chat" ? agent : null;
     if (site === undefined || (site && !(inPanel(site) && this.#host.agents().includes(site)))) return null;
     const n = nextNumber(instancesOf(this.state.instances, kind, page).map((i) => i.n));
     if (n === null || !this.#exists(page)) return null;
-    const { key } = this.#add(kind, page, n, { site }).shown;
+    const { key } = this.#add(kind, page, n, { site, profile: this.#profileFor(kind, page, profile) }).shown;
     this.#save(kind, page);
     this.#publish();
     return key;
+  }
+
+  /** The one asked for, else that of the page's last browser, else the one used last. */
+  #profileFor(kind: WebKind, page: string, asked?: string): string {
+    if (kind === "chat") return MAIN_PROFILE;
+    const { profiles } = this.#host;
+    if (asked !== undefined && profiles.has(asked)) return asked;
+    return instancesOf(this.state.instances, kind, page).at(-1)?.profile ?? profiles.last();
+  }
+
+  /** The same page with other sign-ins. */
+  setProfile(key: string, profile: string): boolean {
+    const entry = this.#entries.get(key);
+    if (entry?.shown.kind !== "browser" || !this.#host.profiles.has(profile)) return false;
+    this.#host.profiles.used(profile);
+    if (entry.shown.profile === profile) return true;
+    const { place } = entry;
+    if (entry.view) this.#closeView(entry, "the user moved this browser to another profile; call again to go on");
+    entry.before = "";
+    entry.popup = false;
+    this.#set(entry, { profile, phase: "closed", error: null, canBack: false, canForward: false });
+    this.#save("browser", entry.shown.page);
+    this.place(key, place);
+    return true;
+  }
+
+  /** It is about to go: its browsers stay, with the sign-ins of the first. */
+  leaveProfile(profile: string): void {
+    for (const { shown } of [...this.#entries.values()]) {
+      if (shown.kind === "browser" && shown.profile === profile) this.setProfile(shown.key, MAIN_PROFILE);
+    }
+  }
+
+  /** Beside `key`, with the same sign-ins; in its place when the page has its limit and the user asked. */
+  async openBeside(key: string, address: string, asked: boolean, front: boolean): Promise<string | null> {
+    const beside = this.#entries.get(key);
+    const checked = check(BROWSER_POLICY, address);
+    if (beside?.shown.kind !== "browser" || "refusal" in checked) return null;
+    const { page, profile } = beside.shown;
+    const opened = this.add("browser", page, undefined, profile);
+    const entry = this.#entries.get(opened ?? "");
+    if (!entry) return asked && this.go(key, address) ? key : null;
+    this.#set(entry, { address: checked.url.href });
+    if (front) this.#host.select(entry.shown.key);
+    await this.#open(entry).catch(() => {});
+    return entry.view && entry.shown.key;
+  }
+
+  press(key: string, extension: string): void {
+    this.#entries.get(key)?.view?.press?.(extension);
+  }
+
+  closePanel(key: string): void {
+    this.#entries.get(key)?.view?.closePanel?.();
   }
 
   close(key: string): void {
@@ -257,22 +323,24 @@ export class WebManager implements Pages {
     if (entry?.shown.kind === "browser") entry.view?.toggleDevTools();
   }
 
-  /** Signs out of everything and closes them all. False when something was left behind. */
-  async clear(kind: WebKind): Promise<boolean> {
-    if (this.#clearing.has(kind)) return false;
-    this.#clearing.add(kind);
+  /** Signs out of everything there and closes them all. False when something was left behind. */
+  async clear(kind: WebKind, profile: string = MAIN_PROFILE): Promise<boolean> {
+    const what = clearKey(kind, profile);
+    if (this.#clearing.has(what)) return false;
+    this.#clearing.add(what);
+    const isOf = ({ shown }: Entry) => shown.kind === kind && shown.profile === profile;
     try {
-      for (const { shown } of [...this.#entries.values()]) if (shown.kind === kind) this.close(shown.key);
-      await this.#host.clear(kind);
+      for (const entry of [...this.#entries.values()]) if (isOf(entry)) this.close(entry.shown.key);
+      await this.#host.clear(kind, profile);
       return true;
     } catch (error) {
       log(`web: ${kind} data not cleared (${errorKind(error)})`);
       return false;
     } finally {
-      this.#clearing.delete(kind);
+      this.#clearing.delete(what);
       // Those opened meanwhile.
       for (const entry of this.#entries.values()) {
-        if (entry.shown.kind === kind && entry.place && !entry.view) this.#open(entry).catch(() => {});
+        if (isOf(entry) && entry.place && !entry.view) this.#open(entry).catch(() => {});
       }
     }
   }
@@ -280,10 +348,10 @@ export class WebManager implements Pages {
   // ---- what Claude Code asks for (Pages) ----
 
   browsers(page: string): BrowserOf[] {
-    return instancesOf(this.state.instances, "browser", page).map(({ key, n }) => ({
-      n,
-      opener: this.#entries.get(key)?.opener ?? null,
-    }));
+    return instancesOf(this.state.instances, "browser", page).map(({ key, n, profile }) => {
+      const name = this.#host.profiles.nameOf(profile);
+      return { n, opener: this.#entries.get(key)?.opener ?? null, ...(name !== null && { profile: name }) };
+    });
   }
 
   host(page: string, n: number): Host | null {
@@ -298,7 +366,7 @@ export class WebManager implements Pages {
       );
     }
     if (!this.#exists(page)) throw new Error(`there is no ${page} in Acta`);
-    const entry = this.#add("browser", page, n, {});
+    const entry = this.#add("browser", page, n, { profile: this.#profileFor("browser", page) });
     entry.opener = opener;
     this.#set(entry, { launch });
     return n;
@@ -335,8 +403,9 @@ export class WebManager implements Pages {
   }
 
   async #make(entry: Entry): Promise<void> {
-    const { kind, key } = entry.shown;
-    if (this.#clearing.has(kind)) throw new Error("the browser's data is being cleared; try again in a moment");
+    const { kind, key, profile } = entry.shown;
+    if (this.#clearing.has(clearKey(kind, profile)))
+      throw new Error("the browser's data is being cleared; try again in a moment");
     if (kind === "browser" && this.#host.exposed()) {
       this.#set(entry, { phase: "refused" });
       throw new Error(
@@ -346,7 +415,7 @@ export class WebManager implements Pages {
     this.#set(entry, { phase: "starting", error: null });
     let view: View | null = null;
     try {
-      view = this.#host.create(kind, this.#eventsOf(entry));
+      view = this.#host.create(kind, this.#eventsOf(entry), profile, key);
       entry.view = view;
       await within(START_MS, "no answer in 10 s", view.start());
       await entry.agent?.setUp(view);
@@ -454,6 +523,9 @@ export class WebManager implements Pages {
       },
       focused: () => this.#host.focused(key),
       command: (id) => this.#host.command(id),
+      extended: (now) => {
+        if (live()) this.#set(entry, now);
+      },
       devtools: (method, params) => entry.agent?.events.on(method, params),
     };
   }
@@ -463,6 +535,7 @@ export class WebManager implements Pages {
     entry.view = null;
     entry.unwanted.clear();
     if (entry.shown.leaving) this.#set(entry, { leaving: null });
+    if (entry.shown.buttons.length > 0 || entry.shown.panel) this.#set(entry, { buttons: [], panel: null });
     entry.agent?.closed(why);
     view?.close();
   }
@@ -504,9 +577,10 @@ export class WebManager implements Pages {
         }
         continue;
       }
-      for (const { n, address, site = "claude" } of readKept(kind, text, BROWSER_POLICY)) {
+      for (const { n, address, site = "claude", profile = MAIN_PROFILE } of readKept(kind, text, BROWSER_POLICY)) {
         if (kind === "chat" && !this.#host.agents().includes(site)) continue;
-        this.#add(kind, page, n, { site: kind === "chat" ? site : null, address: address ?? "" });
+        const known = this.#host.profiles.has(profile) ? profile : MAIN_PROFILE;
+        this.#add(kind, page, n, { site: kind === "chat" ? site : null, address: address ?? "", profile: known });
       }
     }
   }
@@ -516,9 +590,8 @@ export class WebManager implements Pages {
     const { store } = this.#host;
     const text = writeKept(
       kind,
-      instancesOf(this.state.instances, kind, page).map(({ n, address, site }) => ({
-        n,
-        address,
+      instancesOf(this.state.instances, kind, page).map(({ n, address, site, profile }) => ({
+        ...{ n, address, profile },
         ...(site && { site }),
       })),
     );
@@ -539,11 +612,16 @@ export class WebManager implements Pages {
     kind: WebKind,
     page: string,
     n: number,
-    { site = null, address = "" }: { site?: Provider | null; address?: string },
+    {
+      site = null,
+      address = "",
+      profile = MAIN_PROFILE,
+    }: { site?: Provider | null; address?: string; profile?: string },
   ): Entry {
     const key = keyOf(kind, page, n);
     const shown: WebInstance = {
       ...{ key, kind, site, page, n, phase: "closed", error: null, address, canBack: false, canForward: false },
+      ...{ profile, buttons: [], panel: null },
       ...{ launch: null, driver: null, stopped: false, busy: false, activity: null, handoff: null, leaving: null },
     };
     const entry: Entry = {
@@ -593,6 +671,7 @@ export class WebManager implements Pages {
 /** A form can put what was filled in its address: Acta neither shows it nor keeps it. */
 const withoutValues = (address: string) => appMasks.hide(address, { origin: originOf(address) });
 
+const clearKey = (kind: WebKind, profile: string) => `${kind} ${profile}`;
 const keyOf = (kind: WebKind, page: string, n: number) => `${kind}:${page}#${n}`;
 
 /** What the reply says of an address that was not opened. */
