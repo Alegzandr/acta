@@ -7,9 +7,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Store } from "../../core/store/store.ts";
 import { entry } from "../../core/store/vault.ts";
-import { privateKeyIn, readVaultFile } from "../../core/vault/file.ts";
+import { type OpenBundle, privateKeyIn, readVaultFile } from "../../core/vault/file.ts";
 import { FILE_MAX_BYTES, fileOf, holdsKey } from "../../core/vault/model.ts";
-import type { EnvPreview, FileKept, FileProblem, KeyKept } from "../../shared/vault.ts";
+import type { EnvPreview, FileKept, FileProblem, KeyKept, SourceFile } from "../../shared/vault.ts";
 import { safeFileName } from "../copy-name.ts";
 import { errorKind } from "../log.ts";
 import { writeReplacing } from "../save-as.ts";
@@ -25,14 +25,19 @@ export interface FileParts {
   open: () => Promise<string | null>;
   save: (name: string) => Promise<string | null>;
   trash: (file: string) => Promise<void>;
+  /** Where a bundle is opened: apart from this process, which would wait for it. */
+  openBundle?: OpenBundle;
 }
 
 export class VaultFiles {
   readonly #parts: FileParts;
   /** Locked with a password that is being asked. */
   #waiting: { id: number; file: string; bytes: Buffer } | null = null;
-  /** What was just taken in and is still on the disk, readable. */
-  #source: string | null = null;
+  /** Moves on at each drop: a file being read then is not taken in. */
+  #turn = 0;
+  /** What was read and is still on the disk, readable, by token. */
+  readonly #sources = new Map<number, string>();
+  #tokens = 0;
 
   constructor(parts: FileParts) {
     this.#parts = parts;
@@ -40,6 +45,7 @@ export class VaultFiles {
 
   /** The vault locked, or the dialog was closed. */
   drop(): void {
+    this.#turn++;
     this.#waiting?.bytes.fill(0);
     this.#waiting = null;
   }
@@ -71,61 +77,76 @@ export class VaultFiles {
     return file === null ? null : this.take(id, file);
   }
 
-  async take(id: number, file: string): Promise<FileKept | FileProblem> {
+  /** Null when it was given up meanwhile. */
+  async take(id: number, file: string): Promise<FileKept | FileProblem | null> {
     this.#parts.session.use();
     this.drop();
+    const turn = this.#turn;
     const bytes = await this.#read(file, FILE_MAX_BYTES);
     if (!Buffer.isBuffer(bytes)) return bytes;
+    if (turn !== this.#turn) {
+      bytes.fill(0);
+      return null;
+    }
     return this.#keep({ id, file, bytes }, null);
   }
 
-  /** The password of the file that waits for one. */
-  unlock(password: Buffer): FileKept | FileProblem {
+  /** The password of the file that waits for one. Null when none waits any more. */
+  async unlock(password: Buffer): Promise<FileKept | FileProblem | null> {
     const waiting = this.#waiting;
+    // Taken: a second press finds none, rather than bytes the first is about to wipe.
+    this.#waiting = null;
     try {
-      if (!waiting) return { problem: "unreadable", reason: "" };
-      return this.#keep(waiting, password);
+      return waiting && (await this.#keep(waiting, password));
     } finally {
       password.fill(0);
     }
   }
 
-  #keep(chosen: { id: number; file: string; bytes: Buffer }, password: Buffer | null): FileKept | FileProblem {
+  async #keep(
+    chosen: { id: number; file: string; bytes: Buffer },
+    password: Buffer | null,
+  ): Promise<FileKept | FileProblem | null> {
     const { id, file, bytes } = chosen;
+    const turn = this.#turn;
     const name = path.basename(file);
     let waits = false;
     try {
-      const read = readVaultFile(name, bytes, password);
+      const read = await readVaultFile(name, bytes, password, this.#parts.openBundle);
+      // Locked or given up: `drop` may have wiped the bytes under the reading.
+      const over = turn !== this.#turn;
       if (typeof read === "string") {
-        // A lock comes between them only through `drop`, which wipes the bytes.
+        if (over) return null;
         waits = true;
         this.#waiting = chosen;
         return { problem: read, name };
       }
       try {
+        if (over) return null;
         this.#parts.session.setFile(id, read);
       } finally {
         for (const secret of [read.sealed, read.privateKey, read.password]) secret?.fill(0);
       }
       return this.#kept(file, holdsKey(read.type, read.sealed !== null));
     } finally {
-      if (!waits) {
-        bytes.fill(0);
-        this.#waiting = null;
-      }
+      if (!waits) bytes.fill(0);
     }
   }
 
+  #sourceOf(file: string): SourceFile {
+    this.#tokens++;
+    this.#sources.set(this.#tokens, file);
+    return { name: path.basename(file), token: this.#tokens };
+  }
   #kept(file: string, secret: boolean): FileKept {
-    this.#source = secret ? file : null;
-    return { source: secret ? path.basename(file) : null };
+    return { source: secret ? this.#sourceOf(file) : null };
   }
 
   /** The path to delete by hand when the system would not. */
-  async trashSource(): Promise<{ left: string } | null> {
-    const file = this.#source;
-    this.#source = null;
-    if (file === null) return null;
+  async trashSource(token: number): Promise<{ left: string } | null> {
+    const file = this.#sources.get(token);
+    this.#sources.delete(token);
+    if (file === undefined) return null;
     try {
       await this.#parts.trash(file);
       return null;
@@ -176,9 +197,10 @@ export class VaultFiles {
     if (file === null) return null;
     const bytes = await this.#read(file, ENV_MAX_BYTES);
     if (!Buffer.isBuffer(bytes)) return bytes;
-    const preview = this.#parts.session.readEnvText(id, bytes.toString());
-    bytes.fill(0);
-    this.#source = file;
-    return { ...preview, file: path.basename(file) };
+    try {
+      return { ...this.#parts.session.readEnvText(id, bytes.toString()), source: this.#sourceOf(file) };
+    } finally {
+      bytes.fill(0);
+    }
   }
 }

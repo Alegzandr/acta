@@ -1,5 +1,5 @@
 /** The file and the private key of an entry: chosen, taken in, saved elsewhere and removed. */
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { VaultEntry } from "../../core/vault/model.ts";
 import type { Result } from "../../shared/ipc.ts";
 import type { FileKept, FileProblem, KeyKept } from "../../shared/vault.ts";
@@ -10,7 +10,7 @@ import { FilePassword, setSource } from "./files.tsx";
 import { useVaultDoor } from "./provider.tsx";
 import { problem, useAlive } from "./results.ts";
 import { fileProblem } from "./rows.ts";
-import { vaultCall } from "./state.ts";
+import { useVault, vaultCall } from "./state.ts";
 
 export interface VaultFiles {
   /** Takes in the file that `read` gives. The vault is unlocked. */
@@ -28,6 +28,11 @@ export function useVaultFiles(entry: VaultEntry): VaultFiles {
   const door = useVaultDoor();
   const alive = useAlive();
   const [waiting, setWaiting] = useState<string | null>(null);
+  const { unlocked } = useVault();
+  // A lock drops the file that waits.
+  useEffect(() => {
+    if (!unlocked) setWaiting(null);
+  }, [unlocked]);
   const { id } = entry;
   const unlockedHere = (then: () => void) => door.unlock(() => alive.current && then());
 
@@ -48,7 +53,7 @@ export function useVaultFiles(entry: VaultEntry): VaultFiles {
   const take: VaultFiles["take"] = async (read) => {
     const result = await edit(entry, read);
     if (failed(result) || !("ok" in result) || !result.ok) return;
-    if (!("problem" in result.ok)) return setSource(id, result.ok.source);
+    if (!("problem" in result.ok)) return void setSource(id, result.ok.source);
     const { ok: found } = result;
     if (found.problem !== "needs_password") return refused(found);
     if (alive.current) setWaiting(found.name);
@@ -58,11 +63,11 @@ export function useVaultFiles(entry: VaultEntry): VaultFiles {
 
   const open = async (password: string): Promise<"wrong" | "over"> => {
     const result = await edit(entry, () => vaultCall("openFile", { password }));
-    if ("ok" in result && "problem" in result.ok && result.ok.problem === "wrong_password") return "wrong";
+    if ("ok" in result && result.ok && "problem" in result.ok && result.ok.problem === "wrong_password") return "wrong";
     setWaiting(null);
-    if (failed(result) || !("ok" in result)) return "over";
+    if (failed(result) || !("ok" in result) || !result.ok) return "over";
     if ("problem" in result.ok) refused(result.ok);
-    else setSource(id, result.ok.source);
+    else void setSource(id, result.ok.source);
     return "over";
   };
 
@@ -86,7 +91,7 @@ export function useVaultFiles(entry: VaultEntry): VaultFiles {
         return;
       }
       if ("problem" in result.ok) return refused(result.ok);
-      if ("source" in result.ok) setSource(id, result.ok.source);
+      if ("source" in result.ok) void setSource(id, result.ok.source);
       if (result.ok.locked && alive.current) onLocked();
     });
 

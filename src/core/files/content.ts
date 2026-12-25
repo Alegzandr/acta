@@ -427,14 +427,19 @@ export async function readLines(folder: string, rel: string, generation: number,
   }
 }
 
-/** The search under way in each file: another one takes its place. */
+/** The search under way in each viewer of a file: another one takes its place. */
 const finds = new Map<string, AbortController>();
 
 /** Null when it is no longer the same text, or another search took its place. */
-export async function findText(folder: string, rel: string, generation: number, query: string): Promise<Found | null> {
+export async function findText(
+  folder: string,
+  rel: string,
+  generation: number,
+  { query, viewer }: { query: string; viewer: string },
+): Promise<Found | null> {
   if (typeof query !== "string" || query.length > LINE_CUT) throw invalid("not a text to find");
   // Before anything is waited for: the last one asked is the one that goes on.
-  const place = `${folder}\0${rel}`;
+  const place = `${viewer}\0${folder}\0${rel}`;
   finds.get(place)?.abort();
   const search = new AbortController();
   finds.set(place, search);
@@ -453,28 +458,29 @@ export async function findText(folder: string, rel: string, generation: number, 
   }
 }
 
-/** The text between two places, lines whole. Null past `max` bytes, or when it is no longer the same text. */
+export type Span = { text: string } | { problem: "too_large" | "changed" };
+/** The text between two places. `changed`: they are places in another text than the file holds now. */
 export async function readSpan(
   folder: string,
   rel: string,
   generation: number,
   { from, to, max }: { from: Place; to: Place; max: number },
-): Promise<string | null> {
+): Promise<Span> {
   if (![from.line, from.column, to.line, to.column, max].every((n) => Number.isSafeInteger(n) && n >= 0)) {
     throw invalid("not a place in a text");
   }
   try {
     const file = await resolveInside(folder, rel);
     const doc = docs.get(file);
-    if (doc?.generation !== generation) return null;
+    if (doc?.generation !== generation) return { problem: "changed" };
     const { index } = doc;
     return await withFile(file, async (handle) => {
       const start = await index.startOf(handle, from.line);
       const last = await index.startOf(handle, to.line);
-      if (last - start > max) return null;
+      if (last - start > max) return { problem: "too_large" };
       const lines = (await readAt(handle, start, last - start)).toString("utf8").replaceAll("\r\n", "\n");
       const end = (await index.read(handle, to.line, 1))[0]?.text.slice(0, to.column) ?? "";
-      return (lines + end).slice(from.column);
+      return { text: (lines + end).slice(from.column) };
     });
   } catch (error) {
     throw diskError(error);

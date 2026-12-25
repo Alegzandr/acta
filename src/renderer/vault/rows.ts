@@ -1,9 +1,9 @@
 /** What the vault's pages show of an entry: no React, and never a sealed value. */
 import type { ContactLevel, ProjectTree } from "../../core/model.ts";
 import {
+  FILE_FIELDS,
   type FileField,
   hasSecret,
-  isFileField,
   type Prop,
   prop,
   refName,
@@ -209,7 +209,7 @@ export function matches(entry: VaultEntry, query: string): boolean {
     entry.username,
     ...entry.sites,
     ...entry.fields.flatMap(({ name, secret, value }) => {
-      if (isFileField(name)) return SEARCHED.includes(name) ? [value] : [];
+      if ((FILE_FIELDS as readonly string[]).includes(name)) return SEARCHED.includes(name) ? [value] : [];
       return secret ? [name] : [name, value];
     }),
   ];

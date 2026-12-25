@@ -239,9 +239,9 @@ export const onDisk = {
     content.readLines(pathOf(s, a), a.path, a.generation, a.from, a.count),
   "files.text": (s: Store, a: At & { max: number }) =>
     content.readText(pathOf(s, a), a.path, Math.min(a.max, TEXT_BYTES)),
-  "files.find": (s: Store, a: At & { generation: number; query: string }) =>
-    content.findText(pathOf(s, a), a.path, a.generation, a.query),
-  /** What a selection holds; null when it is too large, or no longer the same text. */
+  "files.find": (s: Store, a: At & { generation: number; query: string; viewer: string }) =>
+    content.findText(pathOf(s, a), a.path, a.generation, { query: a.query, viewer: String(a.viewer) }),
+  /** What a selection holds. */
   "files.span": (s: Store, a: At & { generation: number; from: content.Place; to: content.Place }) =>
     content.readSpan(pathOf(s, a), a.path, a.generation, { from: a.from, to: a.to, max: COPY_BYTES }),
   "files.exists": exists,

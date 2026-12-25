@@ -32,7 +32,7 @@ export interface EnvPreview {
   reserved: string[];
   tooMany: boolean;
   /** The file it was read from, which still holds every value. */
-  file?: string;
+  source?: SourceFile;
 }
 
 /** Why a file the person picked was not taken in. */
@@ -44,9 +44,15 @@ export type FileProblem =
   /** It waits for the password that locks it. */
   | { problem: "needs_password" | "wrong_password"; name: string };
 
+/** A file on the disk that was read. The token names it to the main process, which alone has its path. */
+export interface SourceFile {
+  name: string;
+  token: number;
+}
+
 export interface FileKept {
-  /** The name of the file when what it still says on the disk lets one in. */
-  source: string | null;
+  /** The file when what it still says on the disk lets one in. */
+  source: SourceFile | null;
 }
 export interface KeyKept extends FileKept {
   /** A passphrase locks it. */

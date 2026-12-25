@@ -1798,6 +1798,7 @@
   "viewer.find_next": "Next match",
   "viewer.find_prev": "Previous match",
   "viewer.selection_too_large": "The selection is too large to copy (over 16 MB).",
+  "viewer.selection_changed": "The file changed. Select the text again.",
   "diff.tab_uncommitted": "{name} · changes",
   "diff.prev_change": "Previous change",
   "diff.next_change": "Next change",

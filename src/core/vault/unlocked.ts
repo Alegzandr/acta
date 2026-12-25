@@ -21,6 +21,7 @@ import {
   field as fieldOf,
   fieldValueArg,
   insertField,
+  keyIsOfFile,
   removeFile,
   touchEntry,
   vaultUuid,
@@ -293,9 +294,9 @@ export class UnlockedVault {
     const chain = chainOf(store, id);
     if (!file || chain === null) return this.secret(store, id, "file");
     if (file.type === "der_cert") return derOfChain(chain);
-    const key = this.secret(store, id, "private_key") ?? Buffer.alloc(0);
-    const bytes = Buffer.concat([Buffer.from(chain), key]);
-    key.fill(0);
+    const key = keyIsOfFile(store, id) ? this.secret(store, id, "private_key") : null;
+    const bytes = Buffer.concat([Buffer.from(chain), key ?? Buffer.alloc(0)]);
+    key?.fill(0);
     return bytes;
   }
 

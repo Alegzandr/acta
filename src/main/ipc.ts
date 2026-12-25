@@ -246,7 +246,7 @@ export function handleIpc(context: Context): Running | null {
     return vaultResult(name, () => action(args));
   });
   // The preload finds the path of a file dropped on the page: the page cannot name one itself.
-  handle("vault.drop", (id, file): Promise<Result<FileKept | FileProblem>> | Result<never> =>
+  handle("vault.drop", (id, file): Promise<Result<FileKept | FileProblem | null>> | Result<never> =>
     vault && Number.isSafeInteger(id) && typeof file === "string" && file !== ""
       ? vaultResult("drop", () => vault.files.take(id as number, file))
       : NO_SUCH_CALL,

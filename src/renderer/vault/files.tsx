@@ -1,51 +1,67 @@
 /** Files that come into the vault: the password one waits for, and the copy left on the disk. */
 import { type DragEvent, type ReactNode, useState } from "react";
-import { hasSecret, type VaultEntry } from "../../core/vault/model.ts";
+import type { SourceFile } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
+import { call, useQuery } from "../data.ts";
 import { Button, Dialog, DialogForm, FieldNote, Labelled, Notice, SecretField } from "../design/index.ts";
 import { store } from "../store.ts";
 import { vaultCall } from "./state.ts";
 
-/** The file just taken in that still lets who reads it in. The main process knows one, the last. */
-const source = store<{ id: number; name: string } | null>(null);
-export const setSource = (id: number, name: string | null): void => {
-  // Nothing left by this one: that of another entry is no longer the last either.
-  source.set(name === null ? null : { id, name });
-};
+interface Left {
+  file: SourceFile;
+  /** What the entry sealed of it: once that changes, by an undo too, the vault may no longer hold it. */
+  seal: string;
+}
+/** The file last taken in by each entry, while it still lets who reads it in. */
+const sources = store<ReadonlyMap<number, Left>>(new Map());
+function put(id: number, left: Left | null): void {
+  const next = new Map(sources.get());
+  if (left) next.set(id, left);
+  else next.delete(id);
+  sources.set(next);
+}
+export async function setSource(id: number, file: SourceFile | null): Promise<void> {
+  const seal = file && (await call("vault.sealOf", { id }));
+  put(id, seal && "ok" in seal ? { file, seal: seal.ok } : null);
+}
 
 /** To the system's trash; where it cannot go there, the person is told where it is. */
-export function useTrashSource(): () => void {
+export function useTrashSource(): (file: SourceFile) => void {
   const { t, toast } = useApp();
-  return () => {
-    source.set(null);
-    void vaultCall("trashSource", null).then((result) => {
+  return ({ token }) =>
+    void vaultCall("trashSource", { token }).then((result) => {
       if (!("ok" in result)) return toast(t("error.save"), "error");
       if (result.ok) toast(t("vault.import.trash_failed", { path: result.ok.left }), "error");
     });
-  };
 }
 
-/** While the entry holds what the file gave: an undo takes the reason away. */
-export function SourceNotice({ entry }: { entry: VaultEntry }) {
+export function SourceNotice({ id }: { id: number }) {
   const { t } = useApp();
   const trash = useTrashSource();
-  const left = source.use();
-  if (left?.id !== entry.id || !(hasSecret(entry, "file") || hasSecret(entry, "private_key"))) return null;
+  const left = sources.use().get(id);
+  const seal = useQuery("vault.sealOf", { id }).data;
+  if (!left || left.seal !== seal) return null;
   return (
     <Notice
       tone="warning"
       actions={
         <>
-          <Button compact onClick={trash}>
+          <Button
+            compact
+            onClick={() => {
+              put(id, null);
+              trash(left.file);
+            }}
+          >
             {t("vault.import.trash")}
           </Button>
-          <Button compact variant="ghost" onClick={() => source.set(null)}>
+          <Button compact variant="ghost" onClick={() => put(id, null)}>
             {t("vault.import.keep")}
           </Button>
         </>
       }
     >
-      {t("vault.file.source_notice", { file: left.name })}
+      {t("vault.file.source_notice", { file: left.file.name })}
     </Notice>
   );
 }

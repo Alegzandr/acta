@@ -5,6 +5,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -154,18 +155,20 @@ function FileOf({ folder, path, page }: FileProps) {
   /** Changes when the rendered page is another. */
   const [drawing, setDrawing] = useState(0);
   const { generation = 0, size: length = 0 } = text ?? {};
+  /** Of its own: the same file may be open twice. */
+  const viewer = useId();
   const lines = useMemo(
     (): Searched<LineMatch> => ({
       version: `${path}:${generation}:${length}`,
       async find(query) {
-        const result = await call("files.find", { folder: folder.id, path, generation, query });
+        const result = await call("files.find", { folder: folder.id, path, generation, query, viewer });
         return "ok" in result ? result.ok : null;
       },
       near: (matches) => fromRow(matches, rows.current?.seen().from ?? 0) % Math.max(1, matches.length),
       show: ([row]) => rows.current?.show(row, "middle"),
       drawn: (matches, at, length) => drawnLines(body.current, matches, at, length),
     }),
-    [folder.id, path, generation, length],
+    [folder.id, path, generation, length, viewer],
   );
   const inPage = useMemo(
     (): Searched<Range> => ({
@@ -206,9 +209,11 @@ function FileOf({ folder, path, page }: FileProps) {
     const spot = ({ row, column }: Spot) => ({ line: row, column });
     const asked = { folder: folder.id, path, generation, from: spot(from), to: spot(to) };
     const result = await call("files.span", asked);
-    if ("ok" in result && result.ok !== null) window.acta.copyText(result.ok);
-    else if ("ok" in result) toast(t("viewer.selection_too_large"), "error");
-    else toast(t("viewer.read_failed", { name: nameOf(path), reason: result.error.message }), "error");
+    if ("ok" in result) {
+      const span = result.ok;
+      if ("text" in span) window.acta.copyText(span.text);
+      else toast(t(span.problem === "changed" ? "viewer.selection_changed" : "viewer.selection_too_large"), "error");
+    } else toast(t("viewer.read_failed", { name: nameOf(path), reason: result.error.message }), "error");
   };
 
   usePageKeys((e) => {

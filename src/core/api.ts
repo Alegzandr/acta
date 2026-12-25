@@ -169,6 +169,7 @@ export const queries = {
   "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
   "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
   "vault.certificateEnds": (s: Store, a: { projectId: number }) => vault.certificateEnds(s, a.projectId),
+  "vault.sealOf": (s: Store, a: Id) => vault.sealOf(s, a.id),
   "vault.stateOf": (s: Store, a: Id) => vaultStates.stateOf(s, a.id),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),

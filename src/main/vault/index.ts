@@ -5,6 +5,7 @@ import { translator } from "../../shared/i18n/index.ts";
 import { lockAfterMs } from "../../shared/vault.ts";
 import type { PreferencesFile } from "../preferences.ts";
 import { vaultActions } from "./actions.ts";
+import { openBundleApart } from "./bundle.ts";
 import { secretClipboard } from "./clipboard.ts";
 import { VaultFiles } from "./files.ts";
 import { fakeHello, type Hello, windowsHello } from "./hello.ts";
@@ -64,6 +65,7 @@ export function startVault(parts: {
     },
     save: async (name) => (await dialog.showSaveDialog(window, { defaultPath: name })).filePath || null,
     trash: (file) => shell.trashItem(file),
+    openBundle: openBundleApart,
   });
   const lock = () => session.lock();
   powerMonitor.on("suspend", lock);

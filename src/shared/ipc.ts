@@ -40,7 +40,7 @@ export interface Bridge {
     args: Parameters<VaultApi[N]>[0],
   ): Promise<Result<Awaited<ReturnType<VaultApi[N]>>>>;
   /** A file dropped on a certificate, read by the main process. */
-  vaultDrop(id: number, file: File): Promise<Result<FileKept | FileProblem>>;
+  vaultDrop(id: number, file: File): Promise<Result<FileKept | FileProblem | null>>;
   onVault(listener: (state: VaultState) => void): () => void;
   setPreferences(patch: Partial<Preferences>): Promise<Preferences>;
   /** The data changed, here or in another process. Returns the unsubscribe. */

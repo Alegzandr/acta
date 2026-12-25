@@ -104,11 +104,13 @@ function DiffOf({ folder, route }: { folder: Folder; route: DiffRoute }) {
   const { inFolder } = diff ?? {};
   const target = inFolder ? { path: inFolder, isDir: false, changed: true, gone: file.kind === "D" } : null;
 
+  const drawing = useRef(0);
   const searched = useMemo(
     (): Searched<LineMatch> | null =>
       rows
         ? {
-            version: `${rows.length}:${diff?.added}:${diff?.removed}`,
+            // Other rows each time: their counts stay when a line is only edited.
+            version: String(++drawing.current),
             find(query): Found<LineMatch> {
               const all = rows.flatMap((row, i) =>
                 "line" in row ? placesOf(row.line.text, query).map((at): LineMatch => [i, at]) : [],
@@ -120,7 +122,7 @@ function DiffOf({ folder, route }: { folder: Folder; route: DiffRoute }) {
             drawn: (matches, at, length) => drawnLines(body.current, matches, at, length),
           }
         : null,
-    [rows, diff?.added, diff?.removed],
+    [rows],
   );
   const find = useFind(searched);
 

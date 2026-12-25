@@ -24,6 +24,7 @@ import type { Translate } from "../../shared/i18n/index.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import type { Preferences } from "../../shared/preferences.ts";
 import type { HelloRefusal } from "../../shared/vault.ts";
+import { writeReplacing } from "../save-as.ts";
 import type { VaultFiles } from "./files.ts";
 import { PRINTS, printPage, recoveryPage } from "./print.ts";
 import type { VaultSession } from "./session.ts";
@@ -107,7 +108,7 @@ export function vaultActions({ session, store, window, preferences, t, onWrite, 
       if (!filePath) return null;
       const body = recoveryFile(session.recoveryOnScreen, heading, dateText(preferences().language, new Date()));
       try {
-        await fs.writeFile(filePath, body, { mode: 0o600 });
+        await writeReplacing(filePath, [body], 0o600);
         return { file: path.basename(filePath) };
       } catch (error) {
         return { failed: (error as NodeJS.ErrnoException).code ?? "" };
@@ -161,8 +162,8 @@ export function vaultActions({ session, store, window, preferences, t, onWrite, 
     chooseFile: (a: { id: number }) => files.choose(number(a.id)),
     openFile: (a: { password: string }) => files.unlock(secret(a.password)),
     saveFile: (a: { id: number }) => files.saveAs(number(a.id)),
-    /** What was just taken in, to the system's trash. */
-    trashSource: (_: null) => files.trashSource(),
+    /** A file that was taken in, to the system's trash. */
+    trashSource: (a: { token: number }) => files.trashSource(number(a.token)),
     chooseKey: (a: { id: number }) => files.chooseKey(number(a.id)),
     pasteKey: (a: { id: number }) => session.pasteKey(number(a.id)),
     importEnv: (a: { id: number }) => files.importEnv(number(a.id)),

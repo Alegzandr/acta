@@ -458,5 +458,8 @@ it.skipIf(process.platform === "win32")(
     fs.chmodSync(file, 0o640);
     await writeReplacing(file, ["two"]);
     expect([fs.readFileSync(file, "utf8"), fs.statSync(file).mode & 0o777]).toEqual(["two", 0o640]);
+    // A secret is for its owner alone, also in the place of a file that was not.
+    await writeReplacing(file, ["key"], 0o600);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   },
 );

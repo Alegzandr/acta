@@ -50,9 +50,15 @@ export type FileRefusal = "needs_password" | "wrong_password";
 /**
  * Reads a file the person picked, of `FILE_MAX_BYTES` at most. `password` is
  * what they typed for it, null before they were asked. The buffers of the
- * answer are new ones, for their holder to wipe.
+ * answer are new ones, for their holder to wipe. `open`: where the work that a
+ * bundle asks for is done.
  */
-export function readVaultFile(name: string, bytes: Buffer, password: Buffer | null): VaultFile | FileRefusal {
+export async function readVaultFile(
+  name: string,
+  bytes: Buffer,
+  password: Buffer | null,
+  open: OpenBundle = async (...bundle) => openBundle(...bundle),
+): Promise<VaultFile | FileRefusal> {
   if (bytes.length > FILE_MAX_BYTES) throw new RangeError("the file is too large for the vault");
   const text = isUtf8(bytes);
   const file: VaultFile = {
@@ -64,7 +70,7 @@ export function readVaultFile(name: string, bytes: Buffer, password: Buffer | nu
     const content = bytes.toString();
     file.type = textType(name, content);
     if (file.type === "file") refusal = readPem(file, content, password);
-  } else if (isPkcs12(bytes)) refusal = readBundle(file, bytes, password);
+  } else if (isPkcs12(bytes)) refusal = await readBundle(file, bytes, password, open);
   else {
     const cert = readCert(bytes);
     if (cert) {
@@ -125,7 +131,15 @@ interface PemBlock {
   block: string;
 }
 
-/** The blocks of a PEM text, and whether all it opens was read: a block that never ends, or that another opens inside of, is not. */
+/** What OpenSSL writes around the blocks, which nobody needs back: labels, and names that the certificates say. */
+const AROUND =
+  /^\s*(?:Bag Attributes.*|Key Attributes.*|localKeyID:.*|friendlyName:.*|subject=.*|issuer=.*|\d+ s:.*|i:.*)?$/;
+
+/**
+ * The blocks of a PEM text, and whether they are all it says: a block that
+ * never ends, or that another opens inside of, is not read, and a
+ * configuration may hold its certificates between its own lines.
+ */
 function pemBlocks(text: string): { blocks: PemBlock[]; whole: boolean } {
   const BEGIN = "-----BEGIN ";
   const blocks: PemBlock[] = [];
@@ -139,7 +153,9 @@ function pemBlocks(text: string): { blocks: PemBlock[]; whole: boolean } {
     if (at >= 0) blocks.push({ label, block: BEGIN + piece.slice(0, at + end.length) });
   }
   // A marker damaged at either end leaves the other one alone.
+  const around = blocks.reduce((left, { block }) => left.replace(block, () => ""), text);
   const whole =
+    around.split(/\r?\n/).every((line) => AROUND.test(line)) &&
     blocks.length === pieces.length &&
     count(text, "-----END ") === blocks.length &&
     count(text.toUpperCase(), "PRIVATE KEY") === 2 * blocks.filter(({ label }) => isKey(label)).length;
@@ -179,7 +195,7 @@ function readPem(file: VaultFile, text: string, password: Buffer | null): FileRe
     file.password = opened;
   }
   // Split only what is put back whole: a second key, DH parameters or a block
-  // that does not read keep the file as it is, sealed.
+  // that does not read, or lines of something else, keep the file as it is, sealed.
   const splits = whole && others.length === 0 && certs.length + keys.length === blocks.length;
   if (!own || !splits || (key && key.block.length >= SECRET_MAX_BYTES)) return null;
   // Written again from their bytes, so nothing but certificates is ever public.
@@ -244,22 +260,39 @@ function isDerKey(bytes: Buffer): boolean {
   );
 }
 
+export interface BundleRequest {
+  bytes: Uint8Array;
+  password: Uint8Array;
+}
+/** The certificate of the bundle's key in DER; null in a form this build does not read. */
+export type OpenedBundle = "wrong_password" | { cert: Uint8Array | null };
+export type OpenBundle = (bytes: Buffer, password: Buffer) => Promise<OpenedBundle>;
+
+/** May take as long as the bundle asks: `workWithinLimits` does not see the parts that are locked in others. */
+export function openBundle(bytes: Buffer, password: Buffer): OpenedBundle {
+  try {
+    const { context } = createSecureContext({ pfx: bytes, passphrase: password } as never);
+    // Node has always had it, its types have not.
+    return { cert: (context as { getCertificate?: () => Buffer | null }).getCertificate?.() ?? null };
+  } catch (error) {
+    return /incorrect.password|mac verify|bad.decrypt/i.test(wordsOf(error)) ? "wrong_password" : { cert: null };
+  }
+}
+
 /** Written in a form this build does not read, it is kept whole with the password as typed and no field. */
-function readBundle(file: VaultFile, bytes: Buffer, password: Buffer | null): FileRefusal | null {
+async function readBundle(
+  file: VaultFile,
+  bytes: Buffer,
+  password: Buffer | null,
+  open: OpenBundle,
+): Promise<FileRefusal | null> {
   file.type = "pkcs12";
   if (workWithinLimits(bytes)) {
-    try {
-      // Some bundles have no password: nothing to ask then.
-      const { context } = createSecureContext({ pfx: bytes, passphrase: password ?? Buffer.alloc(0) } as never);
-      // Of the bundle's key. Node has always had it, its types have not.
-      const own = (context as { getCertificate?: () => Buffer | null }).getCertificate?.();
-      const cert = own && readCert(own);
-      if (cert) file.cert = infoOf(cert);
-    } catch (error) {
-      if (/incorrect.password|mac verify|bad.decrypt/i.test(wordsOf(error))) {
-        return password === null ? "needs_password" : "wrong_password";
-      }
-    }
+    // Some bundles have no password: nothing to ask then.
+    const opened = await open(bytes, password ?? Buffer.alloc(0));
+    if (opened === "wrong_password") return password === null ? "needs_password" : "wrong_password";
+    const cert = opened.cert && readCert(Buffer.from(opened.cert));
+    if (cert) file.cert = infoOf(cert);
   }
   file.password = password?.length ? Buffer.from(password) : null;
   return null;
@@ -334,7 +367,8 @@ export function workWithinLimits(der: Buffer): boolean {
     const parts = depth > 24 ? null : partsOf(bytes);
     if (!parts) return false;
     for (const [i, { tag, value }] of parts.entries()) {
-      if (tag === OCTETS) {
+      // Also written in pieces, which no bundle does but one that hides its numbers.
+      if ((tag & ~CONSTRUCTED) === OCTETS) {
         const after = parts.slice(i + 1);
         const end = after.findIndex((part) => part.tag !== INTEGER);
         const numbers = (end < 0 ? after : after.slice(0, end)).map((part) => numberOf(part.value));

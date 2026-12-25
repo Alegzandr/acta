@@ -477,13 +477,19 @@ test("a search passes over the chunks of a large file and the end of a very long
   await expect(find("x", "x", AbortSignal.abort())).rejects.toThrow();
 });
 
+const asked = (query: string) => ({ query, viewer: "v" });
 test("another search in the same file ends the one before", async () => {
   const dir = folder({ "a.txt": "line\n".repeat(3_000_000) });
   const { generation } = await done(dir, "a.txt");
-  const [first, second] = [1, 2].map((n) => content.findText(dir, "a.txt", generation, n === 1 ? "none" : "absent"));
+  const [first, second] = [1, 2].map((n) =>
+    content.findText(dir, "a.txt", generation, asked(n === 1 ? "none" : "absent")),
+  );
   expect(await first).toBeNull();
   expect((await second)?.matches).toEqual([]);
-  expect(await content.findText(dir, "a.txt", generation + 1, "line")).toBeNull();
+  expect(await content.findText(dir, "a.txt", generation + 1, asked("line"))).toBeNull();
+  // The same file open twice: each has its own.
+  const both = ["a", "b"].map((viewer) => content.findText(dir, "a.txt", generation, { query: "absent", viewer }));
+  expect((await Promise.all(both)).every((found) => found?.matches.length === 0)).toBe(true);
 });
 
 test("a selection is read from the disk, from any line to any other", async () => {
@@ -494,13 +500,17 @@ test("a selection is read from the disk, from any line to any other", async () =
     content.readSpan(dir, "a.txt", generation, {
       ...{ from: { line: from[0], column: from[1] }, to: { line: to[0], column: to[1] }, max },
     });
-  expect(await span([0, 0], [0, 9])).toBe("Alexandre");
-  expect(await span([0, 10], [2, 4])).toBe("0\nAlexandre 1\nAlex");
-  expect(await span([700, 0], [1_999, 99])).toBe(lines.slice(700).join("\n"));
-  expect(await span([0, 0], [1_000, 0], 100)).toBeNull();
+  expect(await span([0, 0], [0, 9])).toEqual({ text: "Alexandre" });
+  expect(await span([0, 10], [2, 4])).toEqual({ text: "0\nAlexandre 1\nAlex" });
+  expect(await span([700, 0], [1_999, 99])).toEqual({ text: lines.slice(700).join("\n") });
+  expect(await span([0, 0], [1_000, 0], 100)).toEqual({ problem: "too_large" });
+  const other = { from: { line: 0, column: 0 }, to: { line: 0, column: 9 }, max: 100 };
+  expect(await content.readSpan(dir, "a.txt", generation + 1, other)).toEqual({ problem: "changed" });
   await expect(span([-1, 0], [1, 0])).rejects.toMatchObject({ code: "invalid" });
   // A line cut on screen is copied whole when the selection goes past it.
   const wide = await done(dir, "wide.txt");
   const past = { from: { line: 0, column: 0 }, to: { line: 1, column: 3 }, max: 1 << 20 };
-  expect(await content.readSpan(dir, "wide.txt", wide.generation, past)).toHaveLength(200_004);
+  expect(await content.readSpan(dir, "wide.txt", wide.generation, past)).toEqual({
+    text: expect.stringMatching(/^x{200000}\nend$/),
+  });
 });

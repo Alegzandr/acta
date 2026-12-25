@@ -399,6 +399,7 @@ interface EnvDialogProps {
 /** What a `.env` holds: names and lengths, never a value. Then what becomes of the file. */
 export function EnvDialog({ preview, onAdd, onTrash, onClose }: EnvDialogProps) {
   const { t } = useApp();
+  const { variables, skipped, reserved, tooMany } = preview;
   const [added, setAdded] = useState(false);
   const adding = useRef(false);
   const add = async () => {
@@ -407,27 +408,42 @@ export function EnvDialog({ preview, onAdd, onTrash, onClose }: EnvDialogProps) 
     if (await onAdd()) setAdded(true);
     adding.current = false;
   };
-  if (added && preview.file) {
+  const leftOut = (
+    <>
+      {skipped.length > 0 && (
+        <FieldNote>{t("vault.env.skipped", { n: skipped.length, lines: skipped.join(", ") })}</FieldNote>
+      )}
+      {reserved.length > 0 && (
+        <FieldNote>{t("vault.env.reserved", { n: reserved.length, names: reserved.join(", ") })}</FieldNote>
+      )}
+    </>
+  );
+  if (added && preview.source) {
+    // The file is then the only one to have those.
+    const keeps = skipped.length + reserved.length > 0;
     const done = t("vault.env.done", { n: preview.variables.length });
     return (
       <Dialog label={done} onClose={onClose}>
         <DialogForm
           title={done}
-          text={t("vault.env.plain_warning", { file: preview.file })}
+          text={t("vault.env.plain_warning", { file: preview.source.name })}
           onSubmit={onTrash}
           actions={
             <>
-              <Button onClick={onClose}>{t("vault.import.keep")}</Button>
-              <Button type="submit" variant="primary" ref={focus}>
+              <Button onClick={onClose} ref={keeps ? focus : undefined}>
+                {t("vault.import.keep")}
+              </Button>
+              <Button type="submit" variant="primary" ref={keeps ? undefined : focus}>
                 {t("vault.import.trash")}
               </Button>
             </>
           }
-        />
+        >
+          {leftOut}
+        </DialogForm>
       </Dialog>
     );
   }
-  const { variables, skipped, reserved, tooMany } = preview;
   const title = t("vault.env.preview_title", { n: variables.length });
   const some = variables.length > 0;
   return (
@@ -460,12 +476,7 @@ export function EnvDialog({ preview, onAdd, onTrash, onClose }: EnvDialogProps) 
             ))}
           </Fields>
         )}
-        {skipped.length > 0 && (
-          <FieldNote>{t("vault.env.skipped", { n: skipped.length, lines: skipped.join(", ") })}</FieldNote>
-        )}
-        {reserved.length > 0 && (
-          <FieldNote>{t("vault.env.reserved", { n: reserved.length, names: reserved.join(", ") })}</FieldNote>
-        )}
+        {leftOut}
         {tooMany && <FieldNote tone="danger">{t("vault.env.limit")}</FieldNote>}
       </DialogForm>
     </Dialog>

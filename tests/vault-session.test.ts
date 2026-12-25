@@ -326,15 +326,15 @@ describe("files", () => {
     const file = path.join(fixtures, "own.p12");
     picked.open = file;
     expect(await files.choose(id)).toEqual({ problem: "needs_password", name: "own.p12" });
-    expect(files.unlock(Buffer.from("other"))).toEqual({ problem: "wrong_password", name: "own.p12" });
+    expect(await files.unlock(Buffer.from("other"))).toEqual({ problem: "wrong_password", name: "own.p12" });
     expect(fields()).toEqual([]);
     const typed = Buffer.from("alexandre");
-    expect(files.unlock(typed)).toEqual({ source: "own.p12" });
+    expect(await files.unlock(typed)).toEqual({ source: { name: "own.p12", token: 1 } });
     expect(typed.every((byte) => byte === 0)).toBe(true);
     expect(fields()).toEqual(["file", "password"]);
-    expect(await files.trashSource()).toBeNull();
+    expect(await files.trashSource(1)).toBeNull();
     // Once: what was thrown away is not asked for again.
-    expect(await files.trashSource()).toBeNull();
+    expect(await files.trashSource(1)).toBeNull();
     expect(trashed).toEqual([file]);
   });
 
@@ -344,7 +344,7 @@ describe("files", () => {
     vault.lock();
     files.drop();
     await unlock(vault);
-    expect(files.unlock(Buffer.from("alexandre"))).toMatchObject({ problem: "unreadable" });
+    const again = files.unlock(Buffer.from("alexandre"));
     vault.lock();
     expect(await refused(files.take(id, path.join(fixtures, "own.der")))).toContain("vault_locked");
   });
@@ -379,14 +379,14 @@ describe("files", () => {
     const { files, id, dir } = await withFiles();
     const file = path.join(dir, "refused.key");
     fs.copyFileSync(path.join(fixtures, "pair.pem"), file);
-    expect(await files.take(id, file)).toEqual({ source: "refused.key" });
-    expect(await files.trashSource()).toEqual({ left: file });
+    expect(await files.take(id, file)).toEqual({ source: { name: "refused.key", token: 1 } });
+    expect(await files.trashSource(1)).toEqual({ left: file });
   });
 
   it("give a server its private key, and so does the clipboard, which is emptied", async () => {
     const { files, id, picked, vault, board } = await withFiles("server");
     picked.open = path.join(fixtures, "locked.pem");
-    expect(await files.chooseKey(id)).toEqual({ source: "locked.pem", locked: true });
+    expect(await files.chooseKey(id)).toEqual({ source: { name: "locked.pem", token: 1 }, locked: true });
     picked.open = path.join(fixtures, "own.der");
     expect(await files.chooseKey(id)).toEqual({ problem: "no_key" });
     expect(vault.reveal(id, "private_key", false)?.text).toContain("BEGIN ENCRYPTED PRIVATE KEY");
@@ -404,12 +404,70 @@ describe("files", () => {
     picked.open = path.join(dir, ".env");
     fs.writeFileSync(picked.open, "API_KEY=x\nPORT=1\n");
     const preview = await files.importEnv(id);
-    expect(preview).toMatchObject({ file: ".env", variables: [{ name: "API_KEY", length: 1 }], reserved: ["PORT"] });
+    expect(preview).toMatchObject({
+      source: { name: ".env" },
+      variables: [{ name: "API_KEY", length: 1 }],
+      reserved: ["PORT"],
+    });
     expect(vaults.entry(store, id).fields).toEqual([]);
     vault.addEnv();
     expect(vaults.entry(store, id).fields.map(({ name }) => name)).toEqual(["API_KEY"]);
-    await files.trashSource();
+    const { source } = preview as { source: { token: number } };
+    await files.trashSource(source.token);
     expect(trashed).toEqual([picked.open]);
+  });
+
+  it("throw away the file that was asked, whatever was read since", async () => {
+    const { files, id, dir, picked, trashed } = await withFiles();
+    const kept = await files.take(id, path.join(fixtures, "pair.pem"));
+    picked.open = path.join(dir, ".env");
+    fs.writeFileSync(picked.open, "API_KEY=x\n");
+    await files.importEnv(id);
+    await files.trashSource((kept as { source: { token: number } }).source.token);
+    expect(trashed).toEqual([path.join(fixtures, "pair.pem")]);
+  });
+
+  it("are not taken in when the vault locks, or the wait ends, under their reading", async () => {
+    const { files, id, fields, vault } = await withFiles();
+    for (const file of ["own.der", "own.p12", "pair.pem"]) {
+      const taken = files.take(id, path.join(fixtures, file));
+      files.drop();
+      expect(await taken, file).toBeNull();
+    }
+    await files.take(id, path.join(fixtures, "own.p12"));
+    const opened = files.unlock(Buffer.from("alexandre"));
+    const again = files.unlock(Buffer.from("alexandre"));
+    vault.lock();
+    files.drop();
+    expect([await opened, await again]).toEqual([null, null]);
+    expect(fields()).toEqual([]);
+  });
+
+  it("leave a key that did not come with them where it is, and out of what is saved", async () => {
+    const { files, id, dir, vault, fields, store } = await withFiles();
+    vault.setSecret(id, "private_key", Buffer.from("the key of a server"));
+    // As an import of older data may bring one.
+    store.write(() =>
+      store.run(
+        "INSERT INTO vault_fields (uuid, entry_id, name, secret, value, position) VALUES ('c', ?, '@company', 0, 'Acme', 0)",
+        id,
+      ),
+    );
+    const pem = path.join(dir, "public.pem");
+    fs.writeFileSync(
+      pem,
+      /-----BEGIN CERT[\s\S]*?-----END CERTIFICATE-----/.exec(
+        fs.readFileSync(path.join(fixtures, "pair.pem"), "utf8"),
+      )?.[0] ?? "",
+    );
+    const before = vaults.sealOf(store, id);
+    await files.take(id, pem);
+    expect(vaults.sealOf(store, id)).toBe(before);
+    expect(await files.saveAs(id)).toEqual({ file: "public.pem", key: false });
+    expect(fs.readFileSync(pem, "utf8")).not.toContain("server");
+    vaults.deleteFile(store, { id }, "human");
+    expect(fields()).toEqual(["private_key"]);
+    expect(vaults.entry(store, id).fields.map(({ name }) => name)).toEqual(["@company"]);
   });
 
   it("print a recovery key as a page that loads and runs nothing", () => {

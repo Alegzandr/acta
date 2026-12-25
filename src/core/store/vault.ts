@@ -3,6 +3,7 @@
  * Claude Code may do with them, readable and writable while it is locked.
  * Nothing here returns or takes a secret: that is `vault/unlocked.ts`.
  */
+import { createHash } from "node:crypto";
 import { invalid, notFound, oneOf, vaultError } from "../error.ts";
 import {
   type Author,
@@ -20,11 +21,12 @@ import {
   customFields,
   FIELD_NAME_MAX,
   FIELD_VALUE_MAX,
+  FILE_FIELDS,
   FILE_MAX_BYTES,
-  type FileField,
   type ForeignKey,
   fieldNameProblem,
   fieldsMax,
+  fileOf,
   isBuiltinName,
   isFileField,
   isSecretField,
@@ -375,11 +377,12 @@ export function setProp(
 
 /** An entry's file and all it brought: its fields, its key and its password. Inside the caller's `write`. */
 export function removeFile(store: Store, id: number): void {
-  const has = (name: FileField) => entry(store, id).fields.some((f) => f.name === name);
-  const sealed: SecretField[] = has("@file_name") ? ["file", "private_key"] : ["file"];
-  if (has("@file_password")) sealed.push("password");
+  const sealed: SecretField[] = ["file"];
+  if (keyIsOfFile(store, id)) sealed.push("private_key");
+  if (entry(store, id).fields.some((f) => f.name === "@file_password")) sealed.push("password");
   for (const field of sealed) store.run("DELETE FROM vault_secrets WHERE entry_id = ? AND field = ?", id, field);
-  store.run("DELETE FROM vault_fields WHERE entry_id = ? AND name LIKE '@%'", id);
+  // By name: a field of the person's own may start with "@" too.
+  for (const name of FILE_FIELDS) store.run("DELETE FROM vault_fields WHERE entry_id = ? AND name = ?", id, name);
   dropUnusedForeignKeys(store);
 }
 
@@ -393,6 +396,21 @@ export function deleteFile(store: Store, { id }: { id: number }, author: Author)
 
 export const chainOf = (store: Store, id: number) =>
   store.value<string>("SELECT value FROM vault_fields WHERE entry_id = ? AND name = '@chain'", id) ?? null;
+
+/** Whether the private key came with the file, which was split: another one was there before it, and stays after. */
+export const keyIsOfFile = (store: Store, id: number): boolean =>
+  chainOf(store, id) !== null && fileOf(entry(store, id))?.type === "pem_pair";
+
+/** The name of what is sealed of the entry's file and key: another one each time either is set, and the same again after an undo. */
+export function sealOf(store: Store, id: number): string {
+  const sealed = store.all<{ sealed: Buffer }>(
+    "SELECT sealed FROM vault_secrets WHERE entry_id = ? AND field IN ('file', 'private_key') ORDER BY field",
+    id,
+  );
+  const hash = createHash("sha256");
+  for (const one of sealed) hash.update(one.sealed);
+  return hash.digest("base64url");
+}
 
 /** A new entry left before anything was typed. False, and nothing done, once it holds something. */
 export function discardEntry(store: Store, { id }: { id: number }): boolean {

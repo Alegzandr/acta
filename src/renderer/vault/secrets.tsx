@@ -171,6 +171,11 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
   const [damaged, setDamaged] = useState<ReadonlySet<SecretField>>(new Set());
   const { shown, hide, read } = useReveal(entry.id, (field) => setDamaged((now) => new Set(now).add(field)));
 
+  // What replaced a damaged value, or came back by an undo, is tried again.
+  const { updatedAt } = entry;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: at each change of the entry
+  useEffect(() => setDamaged(new Set()), [updatedAt]);
+
   // A lock takes with it what was being typed.
   useEffect(() => {
     if (unlocked) return;
@@ -208,10 +213,7 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
       await edit(entry, () => vaultCall("setSecret", { id, field, value })),
       field === "totp" ? { invalid: "vault.totp_invalid" } : {},
     );
-    if (!wrong) {
-      hide();
-      setDamaged((now) => new Set([...now].filter((one) => one !== field)));
-    }
+    if (!wrong) hide();
     return wrong;
   };
   const change = (field: SecretField) =>
@@ -241,7 +243,8 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
     files.setKey(from, () => openEditor("passphrase"));
   };
   /** A certificate's key comes and goes with its file. */
-  const ofFile = (field: SecretField) => field === "private_key" && file?.type === "pem_pair";
+  const ofFile = (field: SecretField) =>
+    field === "private_key" && file?.type === "pem_pair" && !hasSecret(entry, "file");
 
   const rowMenu = ({ field, custom, set }: SecretRow): MenuAction[] => {
     if (field === "file") return fileMenu;
@@ -469,7 +472,7 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
         </>
       }
     >
-      <SourceNotice entry={entry} />
+      <SourceNotice id={id} />
       {rows.length > 0 ? (
         <Fields>{rows.map(row)}</Fields>
       ) : (
@@ -520,12 +523,12 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
             const result = await edit(entry, () => vaultCall("addEnv", null));
             const wrong = problem(t, result);
             say(wrong);
-            if (wrong || !open.preview.file) setOpen(null);
+            if (wrong || !open.preview.source) setOpen(null);
             return wrong === null;
           }}
           onTrash={() => {
             setOpen(null);
-            trashSource();
+            if (open.preview.source) trashSource(open.preview.source);
           }}
         />
       )}
