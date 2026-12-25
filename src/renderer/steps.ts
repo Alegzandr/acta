@@ -340,8 +340,8 @@ export const keptApart = (a: number, b: number): DataChange => ({
   redo: { expect: [], calls: [run("people.markDistinct", { a, b })] },
 });
 
-const contactIs = ({ id, level, jobTitle, company, addressNote }: Contact) =>
-  so("people.contact", { id }, { level, jobTitle, company, addressNote });
+const contactIs = ({ id, level, jobTitle, company, email, addressNote }: Contact) =>
+  so("people.contact", { id }, { level, jobTitle, company, email, addressNote });
 
 interface Merge {
   from: number;

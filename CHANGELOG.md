@@ -10,6 +10,9 @@ GitHub release.
   key of its own; the earlier files stay as they were, readable by 0.7.0.
 - A project keeps its links under its title: the environments of a client, its boards, its
   files. One click opens them, and so do the first letters of their name in the search.
+- Claude Code writes your e-mails and Teams messages: ask it, or choose "Write a message"
+  on a page or a question. You read the text in Acta, correct it, and one button opens it
+  as a draft in Outlook or Teams. Acta never sends. A contact now has an e-mail address.
 - "New document from file…", in the File menu, makes a document of the knowledge base from
   a Markdown or text file: check the text, say in one line what it is, save.
 - Every row has a complete menu by right click: topics and epics, notes, timeline

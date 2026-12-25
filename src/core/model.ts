@@ -85,6 +85,15 @@ export function parseImportId(text: string): number | null {
 export const refId = (ref: TrashRef) => (ref.kind === "import" ? importId(ref.id) : shortId(ref.kind, ref.id));
 export const ownerId = (owner: Owner) => shortId(owner.level, owner.id);
 
+/** `T-42`, `E-7` or `P-1`; the letter is required. */
+export function parseOwner(text: string): Owner | null {
+  for (const level of ["topic", "epic", "project"] as const) {
+    const id = text.includes("-") ? parseShortId(level, text) : null;
+    if (id !== null) return { level, id };
+  }
+  return null;
+}
+
 export interface Stamp {
   uuid: string;
   createdAt: number;
@@ -300,6 +309,8 @@ export interface Contact extends Stamp {
   name: string;
   jobTitle: string | null;
   company: string | null;
+  /** Their e-mail address, which is their account in Teams. Never given to an agent. */
+  email: string | null;
   /** How to address them. */
   addressNote: string | null;
   createdBy: Author;

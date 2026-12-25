@@ -8,7 +8,7 @@ import { passRowOn } from "../list-keys.ts";
 import { contactChange, contactMove, created, deleted, keptApart, merged } from "../steps.ts";
 import { pushUndo, undoThis } from "../undo.ts";
 
-export type ContactField = "name" | "jobTitle" | "company" | "addressNote";
+export type ContactField = "name" | "jobTitle" | "company" | "email" | "addressNote";
 
 export async function saveField(
   app: AppContext,

@@ -37,7 +37,7 @@ Go › Go to contacts lists them. A contact's page shows what you asked that per
 
 ### Details
 
-A name is enough. You can add a job title and a company, and say how to address the person: formal or by first name, the tone, what to avoid. Claude Code follows it when it drafts a message to them.
+A name is enough. You can add a job title, a company and an e-mail address, and say how to address the person: formal or by first name, the tone, what to avoid. Claude Code follows it when it drafts a message to them.
 
 ### Where a contact is visible
 
@@ -46,6 +46,19 @@ A contact belongs to all projects, to one project, or to one epic. This keeps a 
 ### The same person twice
 
 Open one of the two and choose "Merge into…". Everything that named the first now names the second.
+
+## Write to someone
+
+Ask Claude Code: "write to Marie to know who signs the contract". Or right-click a question and choose "Write a message with Claude Code". On a project, an epic or a topic, the same command is in the menu `…` of the page.
+
+The message appears on the page, under "Messages to send". Open it to read it, correct it and choose e-mail or Teams. Then "Open in…" makes it a draft in your mail app, in Outlook on the web or in Teams. You send it from there: neither Acta nor Claude Code ever does.
+
+- The first time, type the e-mail address of the person. Acta keeps it on the contact, and does not give it to Claude Code.
+- A long message does not fit in what Outlook and Teams accept. The draft opens without its text, which is copied: paste it.
+- Teams does not always show the text by itself. It is copied each time, so you can paste it.
+- Once a message is sent, delete it from the page. Acta cannot know that it left.
+
+Messages stay on this computer. They are not in your backups.
 
 ## Before a meeting
 

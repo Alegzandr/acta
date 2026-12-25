@@ -37,7 +37,7 @@ Aller › Aller aux contacts les montre. La page d’un contact réunit ce que v
 
 ### Détails
 
-Un nom suffit. Vous pouvez ajouter une fonction et une entreprise, et dire comment vous adresser à cette personne : vouvoiement ou tutoiement, ton, ce qu’il faut éviter. Claude Code en tient compte quand il prépare un message pour elle.
+Un nom suffit. Vous pouvez ajouter une fonction, une entreprise et une adresse e-mail, et dire comment vous adresser à cette personne : vouvoiement ou tutoiement, ton, ce qu’il faut éviter. Claude Code en tient compte quand il prépare un message pour elle.
 
 ### Où un contact est visible
 
@@ -46,6 +46,19 @@ Un contact appartient à tous les projets, à un projet ou à un epic. Les perso
 ### Deux fois la même personne
 
 Ouvrez l’un des deux contacts et choisissez « Fusionner avec… ». Tout ce qui citait le premier cite désormais le second.
+
+## Écrire à quelqu’un
+
+Demandez à Claude Code : « écris à Marie pour savoir qui signe le contrat ». Ou faites un clic droit sur une question et choisissez « Écrire un message avec Claude Code ». Sur un projet, un epic ou un sujet, la même commande est dans le menu `…` de la page.
+
+Le message apparaît sur la page, sous « Messages à envoyer ». Ouvrez-le pour le relire, le corriger et choisir e-mail ou Teams. « Ouvrir dans… » en fait ensuite un brouillon dans votre messagerie, dans Outlook sur le web ou dans Teams. C’est vous qui l’envoyez, de là : ni Acta ni Claude Code ne le font jamais.
+
+- La première fois, saisissez l’adresse e-mail de la personne. Acta la garde sur le contact, sans la donner à Claude Code.
+- Un long message dépasse ce qu’Outlook et Teams acceptent. Le brouillon s’ouvre alors sans son texte, qui est copié : collez-le.
+- Teams n’affiche pas toujours le texte de lui-même. Il est copié à chaque fois, vous pouvez donc le coller.
+- Une fois le message envoyé, supprimez-le de la page. Acta ne peut pas savoir qu’il est parti.
+
+Les messages restent sur cet ordinateur. Ils ne sont pas dans vos sauvegardes.
 
 ## Avant une réunion
 

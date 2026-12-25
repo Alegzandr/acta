@@ -89,7 +89,8 @@ export async function world() {
         changed.add(listener);
         return () => changed.delete(listener);
       },
-      openLink: async (url: string) => void opened.push(url),
+      openLink: async (url: string) => opened.push(url) > 0,
+      mailApp: async () => "Outlook",
       copyText: async (text: string) => void copied.push(text),
       vault: async (name: string, args: never) =>
         (await vaultAnswers[name]?.(args)) ?? { error: { code: "invalid", message: "" } },
