@@ -123,6 +123,10 @@
   min-width: 0;
   color: var(--text);
 }
+/* How late it is matters more than the width. */
+.a-fact:has(.a-badge) {
+  max-width: 100%;
+}
 button.a-fact:hover {
   background: var(--fill-hover);
 }

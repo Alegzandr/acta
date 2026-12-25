@@ -210,6 +210,8 @@ GitHub release.
 - Each result of the search quotes its own text: several results of a kind all quoted the
   first one. Commands and topics that only have the letters typed scattered in their
   words are no longer proposed.
+- An answer you noted is read on its question while it waits in the inbox, and the note
+  says which question it answers.
 - The terminal's button hides it again, and its sidebar with it, as its key does.
 
 ## 0.7.0 (2026-12-16)

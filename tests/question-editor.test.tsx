@@ -3,6 +3,8 @@
 import { act } from "react";
 import { expect, test } from "vitest";
 import { drafts, setDraft } from "../src/core/store/drafts.ts";
+import * as filing from "../src/core/store/filing.ts";
+import * as notes from "../src/core/store/notes.ts";
 import * as people from "../src/core/store/people.ts";
 import * as questions from "../src/core/store/questions.ts";
 import { typedPerson } from "../src/renderer/people.ts";
@@ -105,4 +107,20 @@ test("a draft that cannot be read holds nothing", async () => {
   }
   const asked = { askedTo: { id: null, name: "Alexandre" }, expectedOn: null };
   expect(readAsked(JSON.stringify(asked))).toEqual(asked);
+});
+
+test("an answer that waits in the inbox is read on its question", async () => {
+  const { store, draw, settle } = await world();
+  const { project, onTopic } = levels(store);
+  const id = questions.ask(store, { owner: onTopic, text: "Which shell?" }, "human");
+  questions.answer(store, { id }, "human");
+  const note = filing.captureNote(store, { projectId: project, text: "PowerShell 7.", answers: id }, "human");
+  const { QuestionsPage } = await import("../src/renderer/pages/questions.tsx");
+  await draw(<QuestionsPage owner={onTopic} />);
+  await click(button("All"));
+  await settle();
+  expect(document.body.textContent).toContain("Answer to file");
+  expect(document.body.textContent).toContain("PowerShell 7.");
+  notes.noteToAnswer(store, { id: note }, "human");
+  expect(notes.notesAnswering(store, id)).toEqual([]);
 });

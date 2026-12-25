@@ -296,6 +296,7 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
   const ticks = useTicks(projectId);
   useSeen({ kind: "question", id }, question.updatedAt, box);
   const topic = useQuery("records.topic", { id: owner.level === "topic" ? owner.id : 0 }).data;
+  const waiting = useQuery("notes.answering", { id }).data ?? [];
   const { facts, editor, canEdit, answer, openMenu, layer } = useQuestion(question, {
     ...{ at, box, keys: "page" as const },
     onEdit: (on) => editing.set(id, on),
@@ -353,6 +354,20 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
                   onTick={status === "answered" ? ticks({ kind: "answer", id }) : undefined}
                 />
               )}
+          {waiting.length > 0 && (
+            <Region
+              title={t("question.answer_waiting")}
+              end={
+                <Button variant="ghost" compact onClick={() => go({ page: "inbox", id: projectId })}>
+                  {t("question.file_answer")}
+                </Button>
+              }
+            >
+              {waiting.map((note) => (
+                <Markdown key={note.id} text={note.text} projectId={projectId} />
+              ))}
+            </Region>
+          )}
           {topic && (
             <Region
               title={places.label(t, owner)}
