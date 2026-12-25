@@ -83,7 +83,12 @@ function populated() {
   const helene = people.createContact(store, { name: "Hélène", level: level(project, epic) }, H);
   const marie = people.createContact(store, { name: "Marie", level: level(null) }, H);
   const paul = people.createContact(store, { name: "Paul", level: level(project) }, H);
-  people.updateContact(store, marie, { jobTitle: "Head of legal", company: "Acme", addressNote: "Formal." }, H);
+  people.updateContact(
+    store,
+    marie,
+    { jobTitle: "Head of legal", company: "Acme", email: "m@example.com", addressNote: "Formal." },
+    H,
+  );
   people.setReportTo(store, { record: ref("topic", topic), contactId: marie }, H);
   people.setReported(store, { record: ref("topic", topic), reported: true }, H);
   people.setReportTo(store, { record: ref("epic", epic), contactId: helene }, H);

@@ -1,0 +1,45 @@
+$$$ link --keep-auto-memory
+ok linked REPO to P-1 (primary)
+>>> create {"items": [{"kind": "topic", "title": "Contract"}, {"kind": "contact", "title": "Marie"}]}
+ok T-1 · created C-1 Marie (P-1)
+>>> message {"to": "C-1", "subject": "Signature", "text": "Hello Marie,\r\n\r\nWho signs the contract?\n\nAlexandre", "on": "T-1"}
+ok M-1 ready on T-1 · to C-1 · 1 address missing: the user types it there · not sent: the user reads it in Acta and opens it
+>>> message {"to": "Marie, alexandre@example.com", "text": "Who signs the contract?", "by": "Teams", "on": "T-1"}
+ok M-2 ready on T-1 · to C-1, an address · 1 address missing: the user types it there · not sent: the user reads it in Acta and opens it
+>>> message {"id": "M-1"}
+M-1 on T-1 · by mail
+[acta data ········]
+To: Marie (C-1)
+Subject: Signature
+
+Hello Marie,
+
+Who signs the contract?
+
+Alexandre
+[end acta data ········]
+>>> message {"id": "M-2", "to": "", "text": "Who signs, and when?"}
+ok M-2 rewritten on T-1 · to no one yet · not sent: the user reads it in Acta and opens it
+>>> message {"id": "M-2"}
+M-2 on T-1 · by teams
+[acta data ········]
+To: no one yet
+
+Who signs, and when?
+[end acta data ········]
+>>> message {"to": "Nobody", "subject": "a", "text": "a", "on": "T-1"}
+refused: no contact "Nobody" here; create(kind="contact") only if the user named someone new
+>>> message {"to": "Marie", "text": "a", "on": "T-1"}
+refused: an e-mail needs a subject
+>>> message {"to": "Marie", "subject": "a", "text": "a", "by": "fax", "on": "T-1"}
+refused: by must be mail or teams
+>>> message {"id": "M-1", "on": "T-1", "text": "a"}
+refused: a message stays on its page: pass id or on, not both
+>>> message {"id": "M-9"}
+refused: M-9 not found (or in the trash)
+>>> message {"id": "9"}
+refused: id must be M-n
+>>> message
+refused: pass text, or id="M-n" to read a message
+>>> message {"subject": "a", "text": "{x*5001}", "on": "T-1"}
+refused: text is 5001 chars; the limit is 5000. Shorten it.

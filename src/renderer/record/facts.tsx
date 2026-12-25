@@ -14,6 +14,7 @@ import { activate, addFolder } from "../folders/actions.ts";
 import type { FolderStart } from "../folders/dialog.tsx";
 import { due } from "../format.ts";
 import type { Anchor } from "../markdown/popover.tsx";
+import { writeMessage } from "../messages/open.ts";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { PersonPicker } from "../pickers/person-field.tsx";
 import { type Places, usePlaces } from "../places.ts";
@@ -273,8 +274,10 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   );
 
   const own = recordCommands(app, record);
+  const write = { run: () => writeMessage(app, owner) };
   const commands: CommandHandlers = {
     ...own,
+    "message.write": write,
     "record.rename": { run: onRename },
     "record.due": { run: () => pickAt("due", anchor("due")) },
     "transcript.add": { run: () => openAddTranscript(owner) },
@@ -313,6 +316,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
       ...(level === "project" ? [] : [item("record.copy_id", { run: () => own["record.copy_id"]?.run() })]),
       "line",
       item("transcript.add", { run: () => openAddTranscript(owner) }),
+      item("message.write", write),
       "line",
       item("data.handover", {
         detail: t("cmd.handover_hint"),

@@ -100,6 +100,10 @@ const WORDS: Record<Other, Record<string, readonly Change[]>> = {
       ["Run as /acta:transcript,", "Only when the user runs $acta:transcript,"],
       [ARGUMENTS, SAID],
     ],
+    message: [
+      ["`/acta:message`", "`$acta:message`"],
+      [ARGUMENTS, SAID],
+    ],
   },
   gemini: {
     "using-acta": [
@@ -123,6 +127,10 @@ const WORDS: Record<Other, Record<string, readonly Change[]>> = {
     ],
     transcript: [
       ["Run as /acta:transcript,", "Only when the user asks for it,"],
+      [ARGUMENTS, SAID],
+    ],
+    message: [
+      ["`/acta:message`", "this skill"],
       [ARGUMENTS, SAID],
     ],
   },

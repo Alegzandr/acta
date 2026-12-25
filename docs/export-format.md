@@ -50,7 +50,7 @@ Also:
 - **folders**: `name`, `icon`, `commit_mode` (`manual`, `commit`, `push`), `commit_as_user` (optional), `commit_on_default`. Commit settings are exported but never imported: a folder new here, or given a new path, is `manual`; a known folder keeps its local settings.
 - **entries**: the event `due`, with old and new due days (null for none).
 - **questions**: the common fields, `project`, `epic`, `topic` (the owner is the topic, else the epic, else the project), `text`, `asked_to` (contact UUID), `expected_on` (`YYYY-MM-DD`), `status` (`open`, `answered`, `dropped`), `answer`, `resolved_at`, `resolved_by`, `decision_entry` (UUID of the Decision entry logged with the answer), `position`, `created_by`.
-- **contacts**: the common fields, `project`, `epic` (both null for a contact of all projects), `name`, `job_title`, `company`, `address_note`, `created_by`, `merged_into` (the contact it was merged into, optional).
+- **contacts**: the common fields, `project`, `epic` (both null for a contact of all projects), `name`, `job_title`, `company`, `email` (absent when unset: the one already here stays), `address_note`, `created_by`, `merged_into` (the contact it was merged into, optional).
 - **profile**: `name` and `job_title` of the user, in a whole-database export only.
 - **epics**, **topics**: `report_to` (contact UUID), `reported_at`, `reported_by`, each absent when unset. **notes**: `report_to`.
 - **entries**: the events `report` (old and new are contact UUIDs) and `reported` (the contact's UUID in `new_value` when marked reported, in `old_value` when unmarked).

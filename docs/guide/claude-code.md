@@ -54,6 +54,7 @@ Type these in Claude Code:
 | `/acta:init` | Fills Acta from this folder and your notes, after your yes. An unlinked folder gets its project |
 | `/acta:triage` | Files the notes of the inbox, after your yes |
 | `/acta:transcript` | Turns a [meeting transcript](transcripts-and-voice.md) into decisions, questions and topics |
+| `/acta:message` | Writes an e-mail or a Teams message, which you read in Acta and [open in Outlook or Teams](people.md#write-to-someone) |
 | `/acta:wrap` | Logs what was done, updates the state, and tells you what was written |
 
 You can also just ask, in your own words: "log this decision", "add a question for Marie", "remember that we use tabs here".

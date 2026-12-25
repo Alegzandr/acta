@@ -10,6 +10,7 @@ import { DueText, type MenuOpener } from "../design/index.ts";
 import { authorInline, due } from "../format.ts";
 import { focusWhenThere } from "../list-keys.ts";
 import type { Anchor } from "../markdown/popover.tsx";
+import { writeMessage } from "../messages/open.ts";
 import { type Choice, Choose } from "../pickers/choose.tsx";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { ownerRoute, usePlaces } from "../places.ts";
@@ -83,6 +84,7 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
     if (at && to >= 0 && to < at.count) reorder(app, question, at.index, to);
   };
 
+  const write = { run: () => writeMessage(app, owner, id) };
   const handlers: CommandHandlers = {
     "question.delete": { run: () => remove(app, question) },
     "question.edit": {
@@ -97,6 +99,7 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
           "question.answer": { run: () => void markAnswered(app, question) },
           "question.date": { run: openDate },
           "question.date_clear": { run: () => void setExpected(app, question, null), disabled: !expectedOn },
+          "question.message": write,
           "question.drop": { run: () => void drop(app, question) },
           "question.move": { run: openMove },
           "record.reorder_up": { run: () => step(-1) },
@@ -114,6 +117,7 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
           item("question.answer", { run: () => void markAnswered(app, question) }),
           item("question.date", { run: openDate }),
           ...(expectedOn ? [item("question.date_clear", { run: () => void setExpected(app, question, null) })] : []),
+          item("question.message", write),
           item("question.drop", { run: () => void drop(app, question) }),
           "line",
           item("question.edit", change),

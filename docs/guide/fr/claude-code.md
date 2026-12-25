@@ -54,6 +54,7 @@ Tapez-les dans Claude Code :
 | `/acta:init` | Remplit Acta à partir de ce dossier et de vos notes, après votre accord. Un dossier non rattaché reçoit son projet |
 | `/acta:triage` | Classe les notes de la boîte de réception, après votre accord |
 | `/acta:transcript` | Tire d’une [transcription de réunion](transcripts-and-voice.md) des décisions, des questions et des sujets |
+| `/acta:message` | Écrit un e-mail ou un message Teams, que vous relisez dans Acta puis [ouvrez dans Outlook ou Teams](people.md#écrire-à-quelquun) |
 | `/acta:wrap` | Consigne ce qui a été fait, met l’état à jour et vous dit ce qui a été écrit |
 
 Vous pouvez aussi demander avec vos mots : « consigne cette décision », « ajoute une question pour Marie », « retiens qu’ici on indente avec des tabulations ».

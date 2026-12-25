@@ -186,7 +186,7 @@ describe("setup", () => {
 });
 
 test("the plugin starts the CLI by its full path, and is written again when that changes", () => {
-  expect(writePlugin(setup)).toBe(9);
+  expect(writePlugin(setup)).toBe(10);
   expect(writePlugin(setup)).toBe(0);
   const at = (...names: string[]) => fs.readFileSync(path.join(pluginDir(setup.dataDir), ...names), "utf8");
   expect(JSON.parse(at(".mcp.json")).mcpServers.acta).toMatchObject({ command: setup.exe, args: ["mcp"] });

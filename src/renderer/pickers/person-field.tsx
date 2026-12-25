@@ -202,12 +202,14 @@ interface PopoverProps {
   at: Anchor;
   /** The one there is now, whom Clear takes away. */
   current: Person | null;
+  /** Contacts not to list: they are chosen already. */
+  without?: readonly (number | null)[];
   onPick(value: Person | null): void;
   onClose(): void;
 }
 
 /** The same field on its own, for Report to. */
-export function PersonPicker({ label, place, at, current, onPick, onClose }: PopoverProps) {
+export function PersonPicker({ label, place, at, current, without = [], onPick, onClose }: PopoverProps) {
   const { t } = useApp();
   return (
     <Popover label={label} at={at} width={320} onClose={onClose}>
@@ -216,6 +218,7 @@ export function PersonPicker({ label, place, at, current, onPick, onClose }: Pop
         label={label}
         place={place}
         value={null}
+        without={without}
         onChange={(person) => {
           onClose();
           if (person && !samePerson(person, current)) onPick(person);

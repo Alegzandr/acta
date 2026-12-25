@@ -31,6 +31,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0023](0023-several-agents.md) | Claude, Codex and Gemini | accepted (hand checks pending) |
 | [0024](0024-client-export.md) | Export for the client (Word, PDF) | accepted (hand checks pending) |
 | [0026](0026-browser-profiles-extensions.md) | Browser profiles and Chrome extensions | accepted (hand checks pending) |
+| [0025](0025-messages.md) | Messages for Outlook and Teams | accepted (hand checks pending) |
 
 
 Template:

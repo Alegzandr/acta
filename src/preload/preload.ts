@@ -167,6 +167,7 @@ const bridge: Bridge = {
   onMenu: (listener) => subscribe("menu", listener),
   copyText: (text) => invoke("copyText", text),
   openLink: (url) => invoke("openLink", url),
+  mailApp: () => invoke("mailApp"),
   openFile: (folder, path) => invoke("openFile", folder, path),
   showFile: (folder, path) => invoke("showFile", folder, path),
   pickFolder: () => invoke("pickFolder"),

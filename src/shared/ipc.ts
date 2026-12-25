@@ -108,8 +108,10 @@ export interface Bridge {
   /** The database file, selected in the system's file manager; or Acta's log. */
   showDatabase(): Promise<void>;
   showLog(): Promise<void>;
-  /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored. */
-  openLink(url: string): Promise<void>;
+  /** Opens a web or e-mail address outside Acta, just after a key or a click; anything else is ignored, and false. */
+  openLink(url: string): Promise<boolean>;
+  /** What the computer opens an e-mail address with, by its name; empty when nothing does. */
+  mailApp(): Promise<string>;
   /** Puts a text on the clipboard. */
   copyText(text: string): Promise<void>;
   /** Pastes where the focus is, just after a key or a click: a page may not read the clipboard by itself. */

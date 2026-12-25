@@ -53,6 +53,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## By hand, with the user
 - [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
+- [ ] Messages (ADR 0025): `/acta:message` in a signed-in Claude Code, then "Open in" with classic Outlook, new Outlook, Outlook for Mac, Outlook on the web and Teams, signed in and not: people, subject, accents, new lines, a text too long for the address, a chat that exists already, several people
 - [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open
 - [ ] Working folders dragged with a real pointer, and `Ctrl+PageUp/Down` from inside a web page of the chat and the agent browser
 - [ ] Window in Electron, on Windows and macOS: zoom, its minimum size while zoomed, web views zoomed live, captures at 200%, `-` on AZERTY in the web views, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)

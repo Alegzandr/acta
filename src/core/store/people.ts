@@ -8,6 +8,7 @@
  */
 
 import { ADDRESS_MAX, DETAIL_MAX, NAME_MAX } from "../../shared/limits.ts";
+import { isEmail } from "../../shared/message.ts";
 import { ActaError, invalid, notFound } from "../error.ts";
 import {
   ALL_PROJECTS,
@@ -43,7 +44,7 @@ import { systemEvent } from "./timeline.ts";
 
 export { ADDRESS_MAX, DETAIL_MAX, NAME_MAX };
 
-const COLS = `id, project_id AS projectId, epic_id AS epicId, name, job_title AS jobTitle, company,
+const COLS = `id, project_id AS projectId, epic_id AS epicId, name, job_title AS jobTitle, company, email,
   address_note AS addressNote, created_by AS createdBy, merged_into AS mergedInto, ${STAMP_COLS}`;
 
 type ContactRow = Omit<Contact, "level"> & ContactLevel;
@@ -66,6 +67,13 @@ export function contactName(name: string): string {
 
 /** Empty is none. */
 const detail = (what: string, text: string | null, max: number) => limited(what, (text ?? "").trim(), max) || null;
+
+/** As typed, or null for none. */
+function emailOf(text: string | null): string | null {
+  const email = (text ?? "").trim();
+  if (email && !isEmail(email)) throw invalid("an e-mail address looks like name@example.com");
+  return email || null;
+}
 
 // ---- reading ----
 
@@ -260,6 +268,7 @@ export interface ContactPatch {
   name?: string;
   jobTitle?: string | null;
   company?: string | null;
+  email?: string | null;
   addressNote?: string | null;
 }
 
@@ -268,14 +277,15 @@ export function updateContact(store: Store, id: number, patch: ContactPatch, aut
     const cur = contact(store, id);
     const name = patch.name === undefined ? cur.name : contactName(patch.name);
     // A detail that is not edited stays, even one an import brought over the limit.
-    const { jobTitle, company, addressNote } = patch;
+    const { jobTitle, company, email, addressNote } = patch;
     store.run(
-      `UPDATE contacts SET name = ?, name_key = ?, job_title = ?, company = ?, address_note = ?,
+      `UPDATE contacts SET name = ?, name_key = ?, job_title = ?, company = ?, email = ?, address_note = ?,
               updated_at = ?, updated_by = ? WHERE id = ?`,
       name,
       personKey(name),
       jobTitle === undefined ? cur.jobTitle : detail("a job title", jobTitle, DETAIL_MAX),
       company === undefined ? cur.company : detail("a company", company, DETAIL_MAX),
+      email === undefined ? cur.email : emailOf(email),
       addressNote === undefined ? cur.addressNote : detail("an address note", addressNote, ADDRESS_MAX),
       Date.now(),
       author,
@@ -427,9 +437,10 @@ export function mergeContacts(
     const now = Date.now();
     writeLevel(store, into, joinLevels(a.level, b.level), author, now);
     store.run(
-      "UPDATE contacts SET job_title = ?, company = ?, address_note = ? WHERE id = ?",
+      "UPDATE contacts SET job_title = ?, company = ?, email = ?, address_note = ? WHERE id = ?",
       b.jobTitle ?? a.jobTitle,
       b.company ?? a.company,
+      b.email ?? a.email,
       [b.addressNote, a.addressNote].filter((text) => text !== null).join("\n\n") || null,
       into,
     );
@@ -529,9 +540,10 @@ export function unmergeContacts(store: Store, { from, before, uses, trace }: Unm
     );
     writeLevel(store, into, before.level, author, now);
     store.run(
-      "UPDATE contacts SET job_title = ?, company = ?, address_note = ? WHERE id = ?",
+      "UPDATE contacts SET job_title = ?, company = ?, email = ?, address_note = ? WHERE id = ?",
       before.jobTitle,
       before.company,
+      before.email,
       before.addressNote,
       into,
     );
