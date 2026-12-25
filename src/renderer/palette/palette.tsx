@@ -31,7 +31,17 @@ import { type PaletteRow, Palette as Screen, StatusGlyph } from "../design/index
 import { type Places, useActiveProject, usePlaces } from "../places.ts";
 import { bench } from "../workbench/bench.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
-import { arrange, type Found, fuzzy, type Group, idleTopic, marked, namesLink, type Scope } from "./model.ts";
+import {
+  arrange,
+  type Found,
+  fuzzy,
+  type Group,
+  idleTopic,
+  isScattered,
+  marked,
+  namesLink,
+  type Scope,
+} from "./model.ts";
 import { closePalette, palette } from "./open.ts";
 
 const ROWS = 10;
@@ -215,7 +225,7 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
     const { command, handler } = answer;
     const title = paletteLabel(command, t, handler);
     const match = fuzzy(query, title);
-    if (!match) return [];
+    if (!match || isScattered(query, title, match.matches)) return [];
     const hint = handler.keyless ? "" : keys(command.id);
     const home = command.home === "row" || command.home === "settings" ? "" : t(`menu.${command.home}`);
     const of: Target = {
@@ -253,13 +263,20 @@ async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Ite
   }
   if (!route) return null;
   const named = kind !== "entry" && kind !== "note";
+  // The title says it already: where it is says more.
+  const isTitle = hit.title.includes(excerpt.replace(/^…|…$/g, ""));
+  const owner = project === null ? "" : places.title({ level: "project", id: project });
   const place = topic ? places.title({ level: "topic", id: topic.id }) : "";
   return {
     group: kind === "kb" ? "knowledge" : "content",
     title: named ? hit.title : excerpt,
     matches: named ? [] : matches,
     score: -rank,
-    of: { id: `${kind}-${id}`, row: { icon: ICONS[kind] ?? FileText, path: named ? excerpt : place }, route },
+    of: {
+      id: `${kind}-${id}`,
+      row: { icon: ICONS[kind] ?? FileText, path: !named ? place : isTitle ? owner : excerpt },
+      route,
+    },
   };
 }
 

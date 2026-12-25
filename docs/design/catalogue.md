@@ -1633,7 +1633,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `transcript.people` | People | Participants |
 | `transcript.default_title` | Meeting {date} | Réunion du {date} |
 | `transcript.speakers_found` | In the transcript: {names} | Dans la transcription : {names} |
-| `transcript.not_a_contact` | Not a contact yet | Pas encore un contact |
+| `transcript.not_a_contact` | not a contact yet | pas encore un contact |
 | `transcript.add_button` | Add | Ajouter |
 | `transcript.err_type` | This kind of file can't be read. Use a .vtt, .srt, .txt, .md or .docx file. | Ce type de fichier ne peut pas être lu. Utilisez un fichier .vtt, .srt, .txt, .md ou .docx. |
 | `transcript.err_large` | This file is too large: {size}. The limit is {limit}. | Ce fichier est trop volumineux : {size}. La limite est de {limit}. |

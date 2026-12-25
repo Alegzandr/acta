@@ -106,6 +106,9 @@
   color: var(--text-muted);
   font: var(--type-small);
 }
+.a-preview-foot > .a-num {
+  flex: none;
+}
 .a-preview-foot > :last-child {
   margin-left: auto;
 }

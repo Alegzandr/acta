@@ -25,11 +25,14 @@ export const readable = (name: string) => EXTENSIONS.some((one) => name.toLowerC
 
 export const dayText = (language: Language, day: IsoDate) => dateText(language, new Date(`${day}T00:00:00`));
 
-/** The file's name without its extension, or "Meeting 24 Dec 2026" for a pasted text. */
+/** What Teams adds to the name of a meeting: `Weekly-20261210_140000-Meeting Recording`. */
+const RECORDING = /[-_ ]+\d{8}[_-]\d{6}(?:[-_ ].*)?$/;
+
+/** The file's name without its extension nor what a recorder adds to it, or "Meeting 24 Dec 2026" for a pasted text. */
 export function defaultTitle(t: Translate, language: Language, file: string | null, day: IsoDate): string {
   const name = file?.trim() ?? "";
   const stem = name.replace(/\.[^.]*$/, "").trim() || name;
-  const title = stem || t("transcript.default_title", { date: dayText(language, day) });
+  const title = stem.replace(RECORDING, "") || stem || t("transcript.default_title", { date: dayText(language, day) });
   return [...title].slice(0, TITLE_MAX).join("");
 }
 
@@ -137,7 +140,7 @@ export function excerpt({ lines, speakers }: TranscriptText, from: Spot, to: Spo
 
 export interface Speaker {
   name: string;
-  /** The contact of that name nearest to the record; null: "Not a contact yet". */
+  /** The contact of that name nearest to the record; null: "not a contact yet". */
   contact: { id: number; name: string } | null;
 }
 

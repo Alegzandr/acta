@@ -2272,7 +2272,7 @@
   "transcript.people": "People",
   "transcript.default_title": "Meeting {date}",
   "transcript.speakers_found": "In the transcript: {names}",
-  "transcript.not_a_contact": "Not a contact yet",
+  "transcript.not_a_contact": "not a contact yet",
   "transcript.add_button": "Add",
   "transcript.err_type": "This kind of file can’t be read. Use a .vtt, .srt, .txt, .md or .docx file.",
   "transcript.err_large": "This file is too large: {size}. The limit is {limit}.",

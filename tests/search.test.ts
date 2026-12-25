@@ -97,6 +97,22 @@ it("accents and endings meet, in English and in French", () => {
   expect(find(store, "file")).toEqual([english]);
 });
 
+it("quotes each record with its own words", () => {
+  const store = openStore();
+  const projectId = records.createProject(store, { title: "Meridel" }, "human");
+  for (const word of ["accounts", "contacts", "roles"]) {
+    const topic = { projectId, title: word, status: "active", description: `heron of ${word}` } as const;
+    const topicId = records.createTopic(store, topic, "human");
+    log(store, { topicId, kind: "decision", text: `${word} said heron` }, "human");
+  }
+  const { items } = search(store, { text: "heron" });
+  expect(items.map(({ snippet }) => snippet.replace(SNIPPET_OPEN, "").replace(SNIPPET_CLOSE, ""))).toEqual(
+    expect.arrayContaining(
+      ["accounts", "contacts", "roles"].flatMap((word) => [`heron of ${word}`, `${word} said heron`]),
+    ),
+  );
+});
+
 it("a match in the title comes first, and the snippet marks the word", () => {
   const store = openStore();
   const { project: projectId, topic } = levels(store);

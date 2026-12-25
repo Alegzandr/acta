@@ -2351,7 +2351,7 @@
   "transcript.people": "Participants",
   "transcript.default_title": "Réunion du {date}",
   "transcript.speakers_found": "Dans la transcription : {names}",
-  "transcript.not_a_contact": "Pas encore un contact",
+  "transcript.not_a_contact": "pas encore un contact",
   "transcript.add_button": "Ajouter",
   "transcript.err_type": "Ce type de fichier ne peut pas être lu. Utilisez un fichier .vtt, .srt, .txt, .md ou .docx.",
   "transcript.err_large": "Ce fichier est trop volumineux : {size}. La limite est de {limit}.",
