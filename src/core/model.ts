@@ -3,9 +3,13 @@
  * integer keys of the database; people and agents see them with a prefix
  * (`T-42`, `shortId`). The identity that survives export is the UUID.
  */
+import { PROVIDERS, type Provider } from "../shared/providers.ts";
 import type { IsoDate } from "./date.ts";
 
-export type Author = "human" | "claude";
+/** The user, or the agent that wrote it. The columns that hold one are plain text: a new provider needs no migration. */
+export type Author = "human" | Provider;
+export const AUTHORS: readonly Author[] = ["human", ...PROVIDERS];
+export const isAgent = (author: Author): author is Provider => author !== "human";
 
 export const STATUSES = ["draft", "planned", "active", "blocked", "done", "dropped"] as const;
 export type Status = (typeof STATUSES)[number];

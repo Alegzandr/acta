@@ -325,14 +325,14 @@ export function setDue(store: Store, input: { record: Owner; dueOn: string | nul
 export const recordExists = (store: Store, { level, id }: Owner) =>
   store.value(`SELECT 1 FROM ${tableOf(level)} WHERE id = ?`, id) !== undefined;
 
-/** The topic of the project that Claude Code wrote to last, and when. */
-export const lastClaudeWrite = (store: Store, projectId: number): { id: number; title: string; at: number } | null =>
+/** The topic of the project that an agent wrote to last, and when. */
+export const lastAgentWrite = (store: Store, projectId: number): { id: number; title: string; at: number } | null =>
   store.get<{ id: number; title: string; at: number }>(
     `SELECT * FROM (
        SELECT t.id, t.title, max(
-         CASE WHEN t.updated_by = 'claude' THEN t.updated_at ELSE 0 END,
+         CASE WHEN t.updated_by <> 'human' THEN t.updated_at ELSE 0 END,
          coalesce((SELECT e.created_at FROM entries e WHERE e.topic_id = t.id AND e.deleted_at IS NULL
-                     AND e.author = 'claude' ORDER BY e.created_at DESC LIMIT 1), 0)) AS at
+                     AND e.author <> 'human' ORDER BY e.created_at DESC LIMIT 1), 0)) AS at
        FROM topics t WHERE t.project_id = ? AND t.deleted_at IS NULL
      ) WHERE at > 0 ORDER BY at DESC, id DESC LIMIT 1`,
     projectId,

@@ -37,7 +37,7 @@ export function ClaudeStatus() {
 function ProjectStatus({ projectId }: { projectId: number }) {
   const { t, preferences } = useApp();
   const folders = useQuery("folders.all", null).data;
-  const wrote = useQuery("records.lastClaudeWrite", { id: projectId }).data;
+  const wrote = useQuery("records.lastAgentWrite", { id: projectId }).data;
   const last =
     wrote && t("statusbar.last_wrote", { when: longTime(preferences.language, wrote.at), topic: wrote.title });
   const hasFolder = folders ? folders.some((folder) => folder.projectId === projectId) : null;

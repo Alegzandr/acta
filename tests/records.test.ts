@@ -194,12 +194,12 @@ it("an entry is edited in place, with what it said kept", () => {
 it("the last write of Claude Code names its topic", () => {
   const store = openStore();
   const { project, topic, loose } = levels(store);
-  expect(records.lastClaudeWrite(store, project)).toBeNull();
+  expect(records.lastAgentWrite(store, project)).toBeNull();
   timeline.log(store, { topicId: topic, kind: "progress", text: "Tried" }, "claude");
   records.updateTopic(store, topic, { description: "Mine" }, "human");
-  expect(records.lastClaudeWrite(store, project)).toMatchObject({ id: topic, title: "Embed the terminal" });
+  expect(records.lastAgentWrite(store, project)).toMatchObject({ id: topic, title: "Embed the terminal" });
   trash(store, "topics", topic);
-  expect(records.lastClaudeWrite(store, project)).toBeNull();
+  expect(records.lastAgentWrite(store, project)).toBeNull();
   expect(records.recordExists(store, { level: "topic", id: topic })).toBe(true);
   expect(records.recordExists(store, { level: "topic", id: loose + 99 })).toBe(false);
 });
@@ -325,8 +325,8 @@ it("the topic Claude Code wrote to last is by entry or by edit", () => {
   const store = openStore();
   const { project, topic, loose } = levels(store);
   const real = ticking();
-  const last = () => records.lastClaudeWrite(store, project)?.id;
-  expect(records.lastClaudeWrite(store, project)).toBeNull();
+  const last = () => records.lastAgentWrite(store, project)?.id;
+  expect(records.lastAgentWrite(store, project)).toBeNull();
   timeline.log(store, { topicId: topic, kind: "progress", text: "One" }, "claude");
   // The human's edit after it does not hide the entry.
   records.updateTopic(store, topic, { title: "Terminal" }, "human");

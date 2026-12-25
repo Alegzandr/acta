@@ -9,6 +9,7 @@ import { ActaError, invalid, notFound } from "../error.ts";
 import {
   type Author,
   clampPage,
+  isAgent,
   type Lift,
   type Page,
   type PageRequest,
@@ -38,7 +39,7 @@ import {
 
 /** ADR 0016, 4 and ADR 0018, 5: these are the user's to delete and to bring back. */
 function checkAuthor({ kind }: RecordRef, author: Author): void {
-  if (author !== "claude") return;
+  if (!isAgent(author)) return;
   if (kind === "transcript") throw invalid("only the user deletes a transcript");
   if (kind === "vaultEntry") throw invalid("only the user deletes a vault entry");
 }

@@ -58,12 +58,12 @@ export function seenOnImport(store: Store, kind: Marked, id: number, at: number)
   );
 }
 
-/** Live records Claude Code wrote last, which this installation has not shown since. */
+/** Live records an agent wrote last, which this installation has not shown since. */
 function unreadRows<Row>(store: Store, kind: Marked, cols: string, only = ""): Row[] {
   const { markers, table } = MARKERS[kind];
   return store.all<Row>(
     `SELECT ${cols} FROM ${table} x LEFT JOIN ${markers} m ON m.kind = '${kind}' AND m.record_id = x.id
-     WHERE x.deleted_at IS NULL AND x.updated_by = 'claude' ${only}
+     WHERE x.deleted_at IS NULL AND x.updated_by <> 'human' ${only}
        AND (m.last_seen_at IS NULL OR x.updated_at > m.last_seen_at) ORDER BY x.id`,
   );
 }

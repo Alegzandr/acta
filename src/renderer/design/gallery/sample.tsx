@@ -24,7 +24,7 @@ import { useStrings } from "../strings";
 import { SampleStart } from "./asks";
 
 const nothing = () => {};
-const CLAUDE = { kind: "claude", name: "Claude Code" } as const;
+const CLAUDE = { kind: "agent", name: "Claude Code" } as const;
 const ALEXANDRE = { kind: "human", name: "Alexandre" } as const;
 
 const DAYS: TimelineDay[] = [

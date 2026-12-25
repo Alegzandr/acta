@@ -2,7 +2,7 @@
 import { Bot, Ellipsis, History, Pencil } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KbAround } from "../../core/kb-around.ts";
-import { type KbEntry, shortId } from "../../core/model.ts";
+import { isAgent, type KbEntry, shortId } from "../../core/model.ts";
 import type { KbReading, KbSourceView } from "../../core/store/kb-page.ts";
 import { clockTime, dateText, longTime } from "../../shared/i18n/time.ts";
 import type { Route } from "../../shared/route.ts";
@@ -463,7 +463,7 @@ function Origins({ one, entry, language }: { one: Provenance; entry: KbEntry; la
   switch (one.kind) {
     case "written": {
       const day = t("time.datetime", { date: dateText(language, new Date(one.at)), time: clockTime(one.at) });
-      const session = one.by === "claude" && sessionText(t, sessionTopic(entry.createdSession, entry, {}));
+      const session = isAgent(one.by) && sessionText(t, sessionTopic(entry.createdSession, entry, {}));
       return (
         <span {...tip(session ? `${session}\n${day}` : day)}>
           {t(`kb.written.${entry.kind}`, { author: authorInline(t, one.by), when: longTime(language, one.at) })}

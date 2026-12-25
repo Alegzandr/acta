@@ -11,7 +11,7 @@
 import { invalid } from "../error.ts";
 import { cleanName } from "../files.ts";
 import { isProbeSafe } from "../folder-path.ts";
-import { type Author, FOLDER_ICONS, type RecordRef } from "../model.ts";
+import { type Author, FOLDER_ICONS, isAgent, type RecordRef } from "../model.ts";
 import { blobId, hashOf, MAX_FILE_BYTES, putBlob } from "../store/blobs.ts";
 import { forgetIdentity, refreshLinkIndex } from "../store/folders.ts";
 import { knownSource } from "../store/kb-links.ts";
@@ -276,7 +276,7 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
     setProfile(store, { name: file.profile.name, jobTitle: file.profile.job_title });
   }
   // Claude Code never chooses the active folder.
-  for (const { table, id, folder } of author === "claude" ? [] : pointers) {
+  for (const { table, id, folder } of isAgent(author) ? [] : pointers) {
     const folderId = findId(store, "folders", folder);
     if (folderId !== null) store.run(`UPDATE ${table} SET active_folder_id = ? WHERE id = ?`, folderId, id);
   }
@@ -343,9 +343,9 @@ function mergeContacts({ store, file, author, place, report }: Merge): void {
       if (here?.projectId === projectId) values.epic_id = here.epicId;
     }
     // A name and its details are the person's, and a file cannot pass what
-    // Claude Code brings in for theirs.
-    const byClaude = author === "claude";
-    const id = byClaude
+    // an agent brings in for theirs.
+    const byAgent = isAgent(author);
+    const id = byAgent
       ? put(store, "contacts", action, { ...x, created_by: author, updated_by: author }, values, details)
       : put(store, "contacts", action, x, { ...values, ...details });
     if (id === null) continue;
@@ -618,7 +618,7 @@ function mergeFolders({ store, file, author, place, report }: Merge): void {
     const action = decide(store, "folders", x);
     const here =
       action.do === "insert" ? null : store.value<string>("SELECT path FROM folders WHERE id = ?", action.id);
-    const moves = action.do === "insert" || (action.do === "update" && author !== "claude" && here !== x.path);
+    const moves = action.do === "insert" || (action.do === "update" && !isAgent(author) && here !== x.path);
     // Acta checks that every folder exists, and on Windows that alone sends
     // the person's credentials to the computer a path names.
     if (moves && !isProbeSafe(x.path)) {

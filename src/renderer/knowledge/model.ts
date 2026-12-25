@@ -12,7 +12,7 @@ import type {
   ProjectTree,
   Status,
 } from "../../core/model.ts";
-import { ownerId, shortId } from "../../core/model.ts";
+import { isAgent, ownerId, shortId } from "../../core/model.ts";
 import type { KbFound } from "../../core/store/kb-page.ts";
 import { fold } from "../../core/text.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
@@ -137,7 +137,8 @@ export type Chip = "to_check" | "inactive";
 export interface Filters {
   level: Level | null;
   kind: KbKind | null;
-  author: Author | null;
+  /** `agents`: whichever of them wrote it. */
+  author: Author | "agents" | null;
   chip: Chip | null;
 }
 export const NO_FILTERS: Filters = { level: null, kind: null, author: null, chip: null };
@@ -145,7 +146,7 @@ export const NO_FILTERS: Filters = { level: null, kind: null, author: null, chip
 export const keeps = ({ level, kind, author }: Filters, entry: KbSummary) =>
   (level === null || entry.owner.level === level) &&
   (kind === null || entry.kind === kind) &&
-  (author === null || entry.createdBy === author);
+  (author === null || (author === "agents" ? isAgent(entry.createdBy) : entry.createdBy === author));
 
 export interface Row {
   entry: KbSummary;

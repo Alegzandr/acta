@@ -3,7 +3,8 @@ import { ChevronRight, Ellipsis, Search, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GitFlag } from "../../core/agent/git-flags.ts";
 import {
-  type Author,
+  AUTHORS,
+  isAgent,
   type KbKind,
   type KbSummary,
   type Level,
@@ -157,7 +158,6 @@ const KINDS: Record<KbKind, "kb.value.documents" | "kb.value.memories"> = {
   document: "kb.value.documents",
   memory: "kb.value.memories",
 };
-const AUTHORS: Author[] = ["human", "claude"];
 const CHIPS: Record<Chip, "filter.to_check" | "filter.inactive"> = {
   to_check: "filter.to_check",
   inactive: "filter.inactive",
@@ -331,6 +331,9 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
     if (button instanceof HTMLElement) openMenu(button, label, actions);
   };
   const { level, kind, author } = filters;
+  /** The agents in use, and those that wrote something here before they were turned off. */
+  const wrote = new Set([...rows.live, ...rows.inactive].map((entry) => entry.createdBy));
+  const authors = AUTHORS.filter((one) => !isAgent(one) || wrote.has(one) || app.preferences.providers.includes(one));
   const tools = (
     <>
       <TextField
@@ -388,7 +391,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
         />
         <Filter
           label={t("filter.author")}
-          value={author ? authorName(t, author) : undefined}
+          value={author === "agents" ? t("kb.value.agents") : author ? authorName(t, author) : undefined}
           clearLabel={t("filter.clear")}
           onClear={() => setFilters({ author: null })}
           onOpen={() =>
@@ -397,7 +400,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
               values(
                 author,
                 "kb.value.all",
-                AUTHORS.map((value) => ({ value, label: authorName(t, value) })),
+                authors.map((value) => ({ value, label: authorName(t, value) })),
                 (value) => setFilters({ author: value }),
               ),
             )

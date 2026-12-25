@@ -10,9 +10,10 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { type Note, type ProjectTree, shortId } from "../../core/model.ts";
+import { isAgent, type Note, type ProjectTree, shortId } from "../../core/model.ts";
 import type { FilingPlace } from "../../core/store/filing.ts";
 import { compactTime, longTime } from "../../shared/i18n/time.ts";
+import { ABOUT } from "../../shared/providers.ts";
 import { Files, MovedFiles, TrayDrop, useFiles, useTray } from "../attach/strip.tsx";
 import { NoteForm } from "../capture/note-form.tsx";
 import { useKeyNames } from "../commands/hints.ts";
@@ -132,7 +133,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     return [
       compactTime(language, one.filedAt ?? one.createdAt),
       filed.text,
-      one.filedBy === "claude" && t("inbox.by_claude"),
+      one.filedBy !== null && isAgent(one.filedBy) && t("inbox.by_agent", { agent: ABOUT[one.filedBy].name }),
       one.reportTo && t("report.to", { name: one.reportTo.name }),
       one.answersId !== null && isOpen && t("inbox.answers", { id: shortId("question", one.answersId) }),
     ]
