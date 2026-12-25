@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_PROJECTS } from "../src/core/model.ts";
 import type { Store } from "../src/core/store/store.ts";
@@ -7,10 +9,12 @@ import type { VaultKind } from "../src/core/vault/model.ts";
 import { readRecoveryKey } from "../src/core/vault/recovery.ts";
 import { UnlockedVault } from "../src/core/vault/unlocked.ts";
 import type { SecretClipboard } from "../src/main/vault/clipboard.ts";
+import { VaultFiles } from "../src/main/vault/files.ts";
 import { fakeHello, type Hello } from "../src/main/vault/hello.ts";
+import { recoveryPage } from "../src/main/vault/print.ts";
 import { VaultSession } from "../src/main/vault/session.ts";
 import type { VaultState } from "../src/shared/vault.ts";
-import { openStore, refused } from "./helpers.ts";
+import { openStore, refused, tempDir } from "./helpers.ts";
 
 const MASTER = "violet anchor pebble trumpet";
 const MINUTE = 60_000;
@@ -291,6 +295,128 @@ describe("pasting a .env", () => {
     await unlock(vault);
     expect(() => vault.addEnv()).toThrow();
     expect(vaults.entry(store, id).fields).toEqual([]);
+  });
+});
+
+describe("files", () => {
+  const fixtures = path.join(import.meta.dirname, "fixtures", "vault");
+  async function withFiles(kind: VaultKind = "certificate") {
+    const all = await withLogin();
+    const id = newEntry(all.store, kind);
+    const dir = tempDir();
+    const picked = { open: null as string | null, save: null as string | null };
+    const trashed: string[] = [];
+    const files = new VaultFiles({
+      session: all.vault,
+      store: all.store,
+      open: async () => picked.open,
+      save: async (name) => picked.save ?? path.join(dir, name),
+      trash: async (file) => {
+        if (file.includes("refused")) throw new Error("no trash here");
+        trashed.push(file);
+      },
+    });
+    const fields = () => vaults.entry(all.store, id).secrets.map(({ field }) => field);
+    return { ...all, id, dir, picked, trashed, files, fields };
+  }
+
+  it("ask the password of a bundle, keep it, and offer to throw the source away", async () => {
+    const { files, picked, id, fields, trashed } = await withFiles();
+    expect(await files.choose(id)).toBeNull();
+    const file = path.join(fixtures, "own.p12");
+    picked.open = file;
+    expect(await files.choose(id)).toEqual({ problem: "needs_password", name: "own.p12" });
+    expect(files.unlock(Buffer.from("other"))).toEqual({ problem: "wrong_password", name: "own.p12" });
+    expect(fields()).toEqual([]);
+    const typed = Buffer.from("alexandre");
+    expect(files.unlock(typed)).toEqual({ source: "own.p12" });
+    expect(typed.every((byte) => byte === 0)).toBe(true);
+    expect(fields()).toEqual(["file", "password"]);
+    expect(await files.trashSource()).toBeNull();
+    // Once: what was thrown away is not asked for again.
+    expect(await files.trashSource()).toBeNull();
+    expect(trashed).toEqual([file]);
+  });
+
+  it("forget what waits for a password with a lock", async () => {
+    const { files, id, vault } = await withFiles();
+    await files.take(id, path.join(fixtures, "own.p12"));
+    vault.lock();
+    files.drop();
+    await unlock(vault);
+    expect(files.unlock(Buffer.from("alexandre"))).toMatchObject({ problem: "unreadable" });
+    vault.lock();
+    expect(await refused(files.take(id, path.join(fixtures, "own.der")))).toContain("vault_locked");
+  });
+
+  it("come back as they were, for their owner alone", async () => {
+    const { files, id, dir } = await withFiles();
+    expect(await files.take(id, path.join(fixtures, "own.der"))).toEqual({ source: null });
+    expect(await files.saveAs(id)).toEqual({ file: "own.der", key: false });
+    expect(fs.readFileSync(path.join(dir, "own.der")).equals(fs.readFileSync(path.join(fixtures, "own.der")))).toBe(
+      true,
+    );
+    await files.take(id, path.join(fixtures, "pair.pem"));
+    expect(await files.saveAs(id)).toEqual({ file: "pair.pem", key: true });
+    const saved = path.join(dir, "pair.pem");
+    expect(fs.readFileSync(saved, "utf8")).toContain("BEGIN PRIVATE KEY");
+    if (process.platform !== "win32") expect(fs.statSync(saved).mode & 0o777).toBe(0o600);
+  });
+
+  it("are refused when too large, a folder or gone, without their path", async () => {
+    const { files, id, dir, fields } = await withFiles();
+    fs.writeFileSync(path.join(dir, "big"), Buffer.alloc(256 * 1024 + 1));
+    expect(await files.take(id, path.join(dir, "big"))).toEqual({ problem: "too_large" });
+    for (const file of [dir, path.join(dir, "gone")]) {
+      const answer = await files.take(id, file);
+      expect(answer).toMatchObject({ problem: "unreadable" });
+      expect(JSON.stringify(answer)).not.toContain("acta-test");
+    }
+    expect(fields()).toEqual([]);
+  });
+
+  it("say where the source is when the system does not take it", async () => {
+    const { files, id, dir } = await withFiles();
+    const file = path.join(dir, "refused.key");
+    fs.copyFileSync(path.join(fixtures, "pair.pem"), file);
+    expect(await files.take(id, file)).toEqual({ source: "refused.key" });
+    expect(await files.trashSource()).toEqual({ left: file });
+  });
+
+  it("give a server its private key, and so does the clipboard, which is emptied", async () => {
+    const { files, id, picked, vault, board } = await withFiles("server");
+    picked.open = path.join(fixtures, "locked.pem");
+    expect(await files.chooseKey(id)).toEqual({ source: "locked.pem", locked: true });
+    picked.open = path.join(fixtures, "own.der");
+    expect(await files.chooseKey(id)).toEqual({ problem: "no_key" });
+    expect(vault.reveal(id, "private_key", false)?.text).toContain("BEGIN ENCRYPTED PRIVATE KEY");
+    board.text = "not a key";
+    expect(await vault.pasteKey(id)).toBeNull();
+    expect(board.text).toBe("not a key");
+    board.text = fs.readFileSync(path.join(fixtures, "pair.pem"), "utf8");
+    expect(await vault.pasteKey(id)).toEqual({ locked: false });
+    expect(board.text).toBe("");
+    expect(vault.reveal(id, "private_key", false)?.text).toMatch(/^-----BEGIN PRIVATE KEY[\s\S]*KEY-----\n$/);
+  });
+
+  it("bring variables, named before they are added", async () => {
+    const { files, id, dir, picked, vault, store, trashed } = await withFiles("env");
+    picked.open = path.join(dir, ".env");
+    fs.writeFileSync(picked.open, "API_KEY=x\nPORT=1\n");
+    const preview = await files.importEnv(id);
+    expect(preview).toMatchObject({ file: ".env", variables: [{ name: "API_KEY", length: 1 }], reserved: ["PORT"] });
+    expect(vaults.entry(store, id).fields).toEqual([]);
+    vault.addEnv();
+    expect(vaults.entry(store, id).fields.map(({ name }) => name)).toEqual(["API_KEY"]);
+    await files.trashSource();
+    expect(trashed).toEqual([picked.open]);
+  });
+
+  it("print a recovery key as a page that loads and runs nothing", () => {
+    const html = recoveryPage(["one", "two"], { heading: "Key <1>", date: "25 Dec", hint: "Keep it" });
+    expect(html).toContain("<li>one</li><li>two</li>");
+    expect(html).toContain("Key &lt;1&gt;");
+    expect(html).toContain("default-src 'none'");
   });
 });
 

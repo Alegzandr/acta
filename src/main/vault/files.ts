@@ -1,0 +1,184 @@
+/**
+ * The files the vault reads and writes: the one of a certificate, a private
+ * key, a `.env`. The person picks them, only the main process reads them, and
+ * the page is told their names.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { Store } from "../../core/store/store.ts";
+import { entry } from "../../core/store/vault.ts";
+import { privateKeyIn, readVaultFile } from "../../core/vault/file.ts";
+import { FILE_MAX_BYTES, fileOf, holdsKey } from "../../core/vault/model.ts";
+import type { EnvPreview, FileKept, FileProblem, KeyKept } from "../../shared/vault.ts";
+import { safeFileName } from "../copy-name.ts";
+import { errorKind } from "../log.ts";
+import { writeReplacing } from "../save-as.ts";
+import type { VaultSession } from "./session.ts";
+
+/** More than any `.env` that 200 variables fill. */
+const ENV_MAX_BYTES = 1024 * 1024;
+
+export interface FileParts {
+  session: VaultSession;
+  store: Store;
+  /** The system's dialogs: null when the person changed their mind. */
+  open: () => Promise<string | null>;
+  save: (name: string) => Promise<string | null>;
+  trash: (file: string) => Promise<void>;
+}
+
+export class VaultFiles {
+  readonly #parts: FileParts;
+  /** Locked with a password that is being asked. */
+  #waiting: { id: number; file: string; bytes: Buffer } | null = null;
+  /** What was just taken in and is still on the disk, readable. */
+  #source: string | null = null;
+
+  constructor(parts: FileParts) {
+    this.#parts = parts;
+  }
+
+  /** The vault locked, or the dialog was closed. */
+  drop(): void {
+    this.#waiting?.bytes.fill(0);
+    this.#waiting = null;
+  }
+
+  async #read(file: string, max: number): Promise<Buffer | FileProblem> {
+    let handle: fs.FileHandle | null = null;
+    try {
+      handle = await fs.open(file, "r");
+      const about = await handle.stat();
+      if (!about.isFile()) return { problem: "unreadable", reason: "" };
+      if (about.size > max) return { problem: "too_large" };
+      // One byte more: it may have grown since.
+      const bytes = Buffer.alloc(Math.min(about.size, max) + 1);
+      const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
+      return bytesRead > max ? { problem: "too_large" } : bytes.subarray(0, bytesRead);
+    } catch (error) {
+      return { problem: "unreadable", reason: errorKind(error) };
+    } finally {
+      await handle?.close();
+    }
+  }
+
+  // ---- the file of a certificate ----
+
+  /** Null when the person changed their mind. */
+  async choose(id: number): Promise<FileKept | FileProblem | null> {
+    this.#parts.session.use();
+    const file = await this.#parts.open();
+    return file === null ? null : this.take(id, file);
+  }
+
+  async take(id: number, file: string): Promise<FileKept | FileProblem> {
+    this.#parts.session.use();
+    this.drop();
+    const bytes = await this.#read(file, FILE_MAX_BYTES);
+    if (!Buffer.isBuffer(bytes)) return bytes;
+    return this.#keep({ id, file, bytes }, null);
+  }
+
+  /** The password of the file that waits for one. */
+  unlock(password: Buffer): FileKept | FileProblem {
+    const waiting = this.#waiting;
+    try {
+      if (!waiting) return { problem: "unreadable", reason: "" };
+      return this.#keep(waiting, password);
+    } finally {
+      password.fill(0);
+    }
+  }
+
+  #keep(chosen: { id: number; file: string; bytes: Buffer }, password: Buffer | null): FileKept | FileProblem {
+    const { id, file, bytes } = chosen;
+    const name = path.basename(file);
+    let waits = false;
+    try {
+      const read = readVaultFile(name, bytes, password);
+      if (typeof read === "string") {
+        // A lock comes between them only through `drop`, which wipes the bytes.
+        waits = true;
+        this.#waiting = chosen;
+        return { problem: read, name };
+      }
+      try {
+        this.#parts.session.setFile(id, read);
+      } finally {
+        for (const secret of [read.sealed, read.privateKey, read.password]) secret?.fill(0);
+      }
+      return this.#kept(file, holdsKey(read.type, read.sealed !== null));
+    } finally {
+      if (!waits) {
+        bytes.fill(0);
+        this.#waiting = null;
+      }
+    }
+  }
+
+  #kept(file: string, secret: boolean): FileKept {
+    this.#source = secret ? file : null;
+    return { source: secret ? path.basename(file) : null };
+  }
+
+  /** The path to delete by hand when the system would not. */
+  async trashSource(): Promise<{ left: string } | null> {
+    const file = this.#source;
+    this.#source = null;
+    if (file === null) return null;
+    try {
+      await this.#parts.trash(file);
+      return null;
+    } catch {
+      return { left: file };
+    }
+  }
+
+  async saveAs(id: number): Promise<{ file: string; key: boolean } | { failed: string } | null> {
+    const { session, store, save } = this.#parts;
+    session.use();
+    const about = fileOf(entry(store, id));
+    if (!about) return null;
+    const target = await save(safeFileName(about.name));
+    if (target === null) return null;
+    // Read once it is known where it goes: the vault may have locked since, which refuses it.
+    const bytes = session.fileBytes(id);
+    if (!bytes) return null;
+    try {
+      await writeReplacing(target, [bytes], 0o600);
+      const sealed = entry(store, id).secrets.some(({ field }) => field === "file");
+      return { file: path.basename(target), key: holdsKey(about.type, sealed) };
+    } catch (error) {
+      return { failed: errorKind(error) };
+    } finally {
+      bytes.fill(0);
+    }
+  }
+
+  // ---- a private key and a .env ----
+
+  async chooseKey(id: number): Promise<KeyKept | FileProblem | null> {
+    this.#parts.session.use();
+    const file = await this.#parts.open();
+    if (file === null) return null;
+    const bytes = await this.#read(file, FILE_MAX_BYTES);
+    if (!Buffer.isBuffer(bytes)) return bytes;
+    const found = privateKeyIn(bytes.toString());
+    bytes.fill(0);
+    if (!found) return { problem: "no_key" };
+    this.#parts.session.setSecret(id, "private_key", found.key);
+    return { ...this.#kept(file, true), locked: found.locked };
+  }
+
+  async importEnv(id: number): Promise<EnvPreview | FileProblem | null> {
+    this.#parts.session.use();
+    const file = await this.#parts.open();
+    if (file === null) return null;
+    const bytes = await this.#read(file, ENV_MAX_BYTES);
+    if (!Buffer.isBuffer(bytes)) return bytes;
+    const preview = this.#parts.session.readEnvText(id, bytes.toString());
+    bytes.fill(0);
+    this.#source = file;
+    return { ...preview, file: path.basename(file) };
+  }
+}
