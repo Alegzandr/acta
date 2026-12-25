@@ -33,6 +33,7 @@ import {
   undoneCounts,
   undoneWith,
 } from "./trash-rows.ts";
+import { dropUnusedForeignKeys } from "./vault.ts";
 
 /** Rows deleted for good by kind, those under the chosen ones included; kinds with none are left out. */
 export type Counts = Partial<Record<RecordKind, number>>;
@@ -302,6 +303,7 @@ function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<Pur
       idList(rows, table),
     ).changes;
   }
+  if (has(rows, "vault_entries")) dropUnusedForeignKeys(store);
   dropWaitingMarks(store);
   return { counts, skipped };
 }

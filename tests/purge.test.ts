@@ -13,7 +13,7 @@ import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { log } from "../src/core/store/timeline.ts";
 import { moveToTrash, restore, trash } from "../src/core/store/trash.ts";
-import { insert, insertKb, insertTranscript, levels, openStore, tempDir } from "./helpers.ts";
+import { insert, insertKb, insertTranscript, insertVault, levels, openStore, tempDir } from "./helpers.ts";
 
 const H = "human";
 const ref = (kind: RecordRef["kind"], id: number): RecordRef => ({ kind, id });
@@ -199,6 +199,25 @@ it("drops what holds the id of a record that went, which another will have", () 
     ["a", 0],
     ["b", other.id],
   ]);
+});
+
+it("takes another vault's key with the last entry it seals", () => {
+  const store = openStore();
+  const { project } = levels(store);
+  insertVault(store);
+  const wrap = { kind: "foreign", wrap: Buffer.alloc(1), created_at: 1 };
+  insert(store, "vault_keys", { uuid: "k", key_id: "other", ...wrap });
+  const entries = ["Hosting", "Mail"].map((title) => {
+    const id = insert(store, "vault_entries", { uuid: title, project_id: project, title, kind: "login", ...stamps });
+    insert(store, "vault_secrets", { entry_id: id, field: "password", key_id: "other", sealed: Buffer.alloc(1) });
+    return ref("vaultEntry", id);
+  });
+  const left = entries.map((entry) => {
+    moveToTrash(store, entry, H);
+    purge(store, [entry]);
+    return count(store, "vault_keys");
+  });
+  expect(left).toEqual([2, 1]);
 });
 
 it("refuses to leave a new broken reference, and lives with an old one", () => {
