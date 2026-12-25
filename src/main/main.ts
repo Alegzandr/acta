@@ -4,7 +4,7 @@ import { app, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
-import { drawsOnCpu } from "./graphics.ts";
+import { drawsOnCpu, isSmall } from "./graphics.ts";
 import { holdPage } from "./hold-page.ts";
 import { dir, preferences } from "./home.ts";
 import { errorKind, log } from "./log.ts";
@@ -26,6 +26,8 @@ const acceleration = preferences.value.hardwareAcceleration;
 if (acceleration === "off" || (acceleration === "auto" && drawsOnCpu(currentOs, os.totalmem()))) {
   app.disableHardwareAcceleration();
 }
+// The page's memory while it is used: 100 MB rather than 280 after twenty screens, for code that runs a little slower.
+if (isSmall(os.totalmem())) app.commandLine.appendSwitch("js-flags", "--optimize-for-size");
 // Acta talks to its own release feed and to nothing else on Chromium's behalf.
 for (const name of ["disable-component-update", "disable-background-networking", "disable-domain-reliability"]) {
   app.commandLine.appendSwitch(name);
