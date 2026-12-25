@@ -68,6 +68,15 @@
   color: var(--text-subtle);
   font: var(--type-small);
 }
+.a-entry-event {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+.a-entry-event > small {
+  display: block;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
 .a-entry-label strong {
   color: var(--text);
   font: var(--type-label);

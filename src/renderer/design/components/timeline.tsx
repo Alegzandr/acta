@@ -28,6 +28,8 @@ export type TimelineEntry = EntryBase &
     | {
         kind: "event";
         text: string;
+        /** How it ended and by whom, under it. */
+        note?: string;
         status?: Status;
         /** What came of it, where it is no status. */
         glyph?: { icon: LucideIcon; tone?: "success" | "warning" };
@@ -72,7 +74,14 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
           {entry.status && <StatusGlyph status={entry.status} />}
           {entry.glyph && <Icon of={entry.glyph.icon} />}
         </span>
-        <div className="a-entry-label">{entry.text}</div>
+        {entry.glyph ? (
+          <div className="a-entry-event">
+            {entry.text}
+            {entry.note && <small>{entry.note}</small>}
+          </div>
+        ) : (
+          <div className="a-entry-label">{entry.text}</div>
+        )}
       </div>
     );
   }

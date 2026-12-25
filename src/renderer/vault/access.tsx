@@ -33,7 +33,6 @@ import {
   Segmented,
   Timeline,
   type TimelineDay,
-  tip,
 } from "../design/index.ts";
 import { useTitles } from "../titles.ts";
 import { changeAccess } from "./changes.ts";
@@ -245,9 +244,7 @@ function AllowedNow({ entry }: { entry: VaultEntry }) {
         const text = t("vault.allowed_now", { who: whoAsks(t, one, titleOf), use: nameOfUse(t, one.use) });
         return (
           <span key={one.id} className="a-field-line">
-            <span className="a-truncate" {...tip(text)}>
-              {text}
-            </span>
+            <span>{text}</span>
             <Button variant="ghost" compact onClick={() => void vaultCall("revoke", { id: one.id })}>
               {t("vault.revoke")}
             </Button>
@@ -272,7 +269,7 @@ export function Activity({ entry }: { entry: VaultEntry }) {
     const label = dayTitle(preferences.language, line.at);
     const time = clockTime(line.at);
     const shown = {
-      ...{ id: line.uuid, kind: "event" as const, time, text: activityText(t, line), glyph: glyphOf(line) },
+      ...{ id: line.uuid, kind: "event" as const, time, ...activityOf(t, line), glyph: glyphOf(line) },
       fullTime: t("time.datetime", { date: dateText(preferences.language, new Date(line.at)), time }),
     };
     const last = days.at(-1);
@@ -295,10 +292,10 @@ const CHANGES = ["access_on", "access_off", "uses_changed", "ask_changed", "host
 const isChange = (action: string): action is (typeof CHANGES)[number] =>
   (CHANGES as readonly string[]).includes(action);
 
-/** "Sign in to github.com. Allowed for the session, Claude 1 on T-42 Embed the terminal". */
-export function activityText(t: Translate, line: VaultActivityLine): string {
+/** "Sign in to github.com", then "Allowed for the session, Claude 1 on T-42 Embed the terminal". */
+export function activityOf(t: Translate, line: VaultActivityLine): { text: string; note?: string } {
   const { action, outcome, target, actor, instance, record } = line;
-  if (isChange(action)) return t(`vault.act.${action}`);
+  if (isChange(action)) return { text: t(`vault.act.${action}`) };
   const did = {
     sign_in: target ? t("vault.act.signin", { site: target }) : t("vault.act.signin_unknown"),
     http: target ?? "",
@@ -309,7 +306,7 @@ export function activityText(t: Translate, line: VaultActivityLine): string {
   const who = record
     ? t("vault.who", { session, record: recordName(t, `${letter}-${record.id}`, record.title) })
     : session;
-  return `${did}. ${t(`vault.out.${outcome ?? "unknown"}`)}, ${who}`;
+  return { text: did, note: `${t(`vault.out.${outcome ?? "unknown"}`)}, ${who}` };
 }
 
 type Glyph = { icon: LucideIcon; tone?: "success" | "warning" };
