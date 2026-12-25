@@ -193,3 +193,18 @@ it("is out of reach of Claude Code and the command line", () => {
     expect(fs.readFileSync(file, "utf8"), file).not.toMatch(/purge|maintenance\.ts|trash\.\w+All/i);
   }
 });
+
+it("what a delete for good looks for is found by an index", () => {
+  const store = openStore();
+  const plan = (sql: string) =>
+    store
+      .all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
+      .map(({ detail }) => detail)
+      .join("\n");
+  expect(plan("SELECT 1 FROM questions WHERE topic_id = 1")).toContain("questions_topic");
+  expect(plan("SELECT 1 FROM questions WHERE decision_entry_id = 1")).toContain("questions_decision");
+  expect(plan("SELECT 1 FROM notes WHERE filed_entry_id = 1")).toContain("notes_filed_entry");
+  expect(plan("SELECT 1 FROM kb_entries WHERE created_topic_id = 1")).toContain("kb_created_topic");
+  const told = "kind = 'system' AND event IN ('report', 'reported') AND (old_value = 'a' OR new_value = 'a')";
+  expect(plan(`SELECT id FROM entries WHERE ${told}`)).toContain("entries_reports");
+});

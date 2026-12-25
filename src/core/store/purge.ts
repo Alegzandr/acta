@@ -264,6 +264,27 @@ const page = (route: string) => [
 ];
 
 /**
+ * Thousands of rows may go, and few keep something: each key is only held
+ * against the globs that name one of its parts, the row's own.
+ */
+function forgetLocal(store: Store, rows: Rows): void {
+  const globs = new Map<string, string[]>();
+  for (const [table, of] of Object.entries(LOCAL)) {
+    for (const glob of [...(rows.get(table) ?? [])].flatMap(of)) {
+      const own = glob.split(".").findLast((part) => part !== "*") ?? "";
+      globs.set(own, [...(globs.get(own) ?? []), glob]);
+    }
+  }
+  const matches = (key: string, glob: string) =>
+    new RegExp(`^${glob.split("*").map(RegExp.escape).join(".*")}$`, "s").test(key);
+  for (const { key } of store.all<{ key: string }>("SELECT substr(key, 7) AS key FROM meta WHERE key GLOB 'local.*'")) {
+    if (key.split(".").some((part) => globs.get(part)?.some((glob) => matches(key, glob)))) {
+      store.run("DELETE FROM meta WHERE key = ?", `local.${key}`);
+    }
+  }
+}
+
+/**
  * Removes `records` and everything trashed under them, inside the caller's
  * transaction with deferred keys. File contents, dates, search index and
  * links are the caller's, once for all its records.
@@ -284,11 +305,7 @@ function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<Pur
   for (const [table, condition, target] of DEPENDENTS) {
     if (has(rows, target)) store.run(`DELETE FROM ${table} WHERE ${condition} IN ${IDS}`, idList(rows, target));
   }
-  for (const [table, globs] of Object.entries(LOCAL)) {
-    for (const glob of [...(rows.get(table) ?? [])].flatMap(globs)) {
-      store.run("DELETE FROM meta WHERE key GLOB ?", `local.${glob}`);
-    }
-  }
+  forgetLocal(store, rows);
   markImports(store, chosen, rows);
   forgetPurged(store, rows);
   const counts: Counts = {};
@@ -395,16 +412,25 @@ export function purgeEach(
   }
 }
 
+/** The commit checks the references. Only when it refuses is the database read to say which tables hold them. */
 function purgeChosen(store: Store, choose: () => readonly TrashRef[]): PurgeReport {
-  const report = store.write(() => {
-    store.deferForeignKeys();
-    const before = brokenReferences(store);
-    const done = purgeRows(store, choose(), "hand");
-    const swept = sweepBlobs(store, Date.now());
-    checkReferences(store, before);
-    dropStale(store);
-    return { ...done, ...swept };
-  });
+  const all = (check: boolean) =>
+    store.write(() => {
+      store.deferForeignKeys();
+      const before = check ? brokenReferences(store) : null;
+      const done = purgeRows(store, choose(), "hand");
+      const swept = sweepBlobs(store, Date.now());
+      if (before) checkReferences(store, before);
+      dropStale(store);
+      return { ...done, ...swept };
+    });
+  let report: PurgeReport;
+  try {
+    report = all(false);
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== "SQLITE_CONSTRAINT_FOREIGNKEY") throw error;
+    report = all(true);
+  }
   if (Object.keys(report.counts).length > 0 || report.blobs > 0) afterPurge(store);
   return report;
 }
