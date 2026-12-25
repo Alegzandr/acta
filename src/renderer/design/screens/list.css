@@ -77,6 +77,10 @@
 .a-list-fold:is(:hover, :focus-visible, [aria-expanded="false"]) > .a-region-chevron {
   opacity: 1;
 }
+.a-list-group-end {
+  display: flex;
+  margin-left: auto;
+}
 .a-detail {
   display: none;
 }
@@ -116,6 +120,14 @@
     border-radius: 0 var(--radius) var(--radius) 0;
     container: detail / inline-size;
     overflow: hidden auto;
+  }
+  /* A file is dropped anywhere on the pane, not only on what the entry says. */
+  .a-detail:has(> div > .a-file-drop) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .a-detail > div > .a-file-drop {
+    height: 100%;
   }
 }
 /* --- Reader: one entry, in a detail pane or as a page of its own --- */

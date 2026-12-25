@@ -1,0 +1,41 @@
+/** Every write to an entry from its pages, with what undoes it. */
+import type { ContactLevel } from "../../core/model.ts";
+import type { VaultEntry } from "../../core/vault/model.ts";
+import type { Result } from "../../shared/ipc.ts";
+import { act } from "../act.ts";
+import type { AppContext } from "../context.ts";
+import { call } from "../data.ts";
+import { deleted, vaultChange } from "../steps.ts";
+import { pushUndo } from "../undo.ts";
+
+type Written = Pick<VaultEntry, "id" | "level">;
+
+/**
+ * What the entry holds is named before and after `write`, which may wait for
+ * the person: an undo gives back the sealed values without the vault's key.
+ */
+export async function edit<T>(
+  { id, level }: Written,
+  write: () => Promise<Result<T>>,
+  /** Null for a change undone from every project. */
+  projectId = level.projectId,
+): Promise<Result<T>> {
+  const before = await call("vault.stateOf", { id });
+  const result = await write();
+  if (!("ok" in result && "ok" in before)) return result;
+  const after = await call("vault.stateOf", { id });
+  if ("ok" in after && after.ok !== before.ok) pushUndo(vaultChange(projectId, id, before.ok, after.ok));
+  return result;
+}
+
+export const moveEntry = (entry: Written, level: ContactLevel) =>
+  edit(entry, () => call("vault.move", { id: entry.id, level }), null);
+
+export async function deleteEntry(app: AppContext, { id, level }: Written): Promise<boolean> {
+  const record = { kind: "vaultEntry" as const, id };
+  const result = await act(app, "trash.delete", record, {
+    change: () => deleted(level.projectId, record),
+    done: () => app.t("vault.deleted"),
+  });
+  return "ok" in result;
+}

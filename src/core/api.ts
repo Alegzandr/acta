@@ -45,6 +45,7 @@ import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
 import { trashDetails } from "./store/trash-details.ts";
 import * as vault from "./store/vault.ts";
+import * as vaultStates from "./store/vault-states.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
 
@@ -169,6 +170,9 @@ export const queries = {
   "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
   "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
   "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
+  "vault.certificateEnds": (s: Store, a: { projectId: number }) => vault.certificateEnds(s, a.projectId),
+  "vault.sealOf": (s: Store, a: Id) => vault.sealOf(s, a.id),
+  "vault.stateOf": (s: Store, a: Id) => vaultStates.stateOf(s, a.id),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
   "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
@@ -329,6 +333,9 @@ const plainCommands = {
   "vault.updateField": human(vault.updateField),
   "vault.deleteField": human(vault.deleteField),
   "vault.setProp": human(vault.setProp),
+  "vault.deleteFile": human(vault.deleteFile),
+  "vault.discard": (s: Store, a: Id) => vault.discardEntry(s, a),
+  "vault.putBack": human(vaultStates.putBack),
   "trash.delete": human(trash.moveToTrash),
   "trash.restore": human(trash.restore),
   "trash.restoreMany": (s: Store, a: { records: RecordRef[] }) => trash.restoreMany(s, a.records, "human"),

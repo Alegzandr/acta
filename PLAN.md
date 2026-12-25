@@ -53,7 +53,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Files and commits
 - [ ] Electron: the last file viewed comes back after a restart; working folders dragged to reorder (the menu moves them)
-- [ ] Follow-ups, all specified in components-repo.md 5 (drag selection written 2026-12-16): Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
+- [ ] The resize handle of the details pane in Commits (components-repo.md 5)
 
 ## Zoom and section folds
 - [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer; needs Windows and a signed-in Claude Code)
@@ -85,10 +85,9 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Context menus, dropdowns and tooltips close at once: their 60 ms fade out (interaction.md 6.3) needs each to outlive the state it is drawn from, as `fade::Leaving` does for the palette, dialogs and toasts
 
 ## Vault (ADR 0018)
-- [ ] Stage 1 views, left: `Esc` on an untouched new entry removing it; undo of vault edits; palette entry commands (Go to vault entry..., Copy and Reveal by kind, Move vault entry to..., Change kind...); a group header's "New entry here"; Import .env file...; Print...; the access region and activity (with stage 2)
+- [ ] The access region and activity of an entry (with stage 2)
 - [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
 - [ ] Stage 3: `vault_http`
-- [ ] Certificate or file: choose a file, Save as..., the certificate's subject, issuer and expiry read and watched
 - [ ] Stage 4: `vault_run`, import from other managers
 
 ## Maintenance
@@ -119,6 +118,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Transcripts: real Teams, Zoom and Meet exports
 - [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
 - [ ] Vault in Electron, on Windows: a vault enrolled by 0.7.0 unlocks with Windows Hello and no re-enrolment; the prompt comes in front of Acta; a copied password is not in the clipboard history (`Win+V`) nor on another device; the vault locks at `Win+L`, at sleep, and the clipboard is emptied when Acta quits
+- [ ] Vault in Electron, on Windows and macOS: "Print..." of a recovery key shows the system's dialog and prints one page with the 24 words, and leaves no job file behind; a certificate dropped from the desktop on its entry; "Move it to the trash" of a file just taken in
 - [ ] Corporate network: a real proxy with a PAC file and TLS inspection; an NTLM proxy gives the stated message
 - [ ] Windows, an ordinary home network: with "Automatically detect settings" on (the default), an update is still found within the launch's 2 s budget; if not, cap the detection at launch
 - [ ] Other systems: macOS and Linux runs of the app (only CI builds them)

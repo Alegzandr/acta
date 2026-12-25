@@ -1,11 +1,13 @@
 /** The vault, wired to the window, the clipboard, Windows Hello and the computer's sleep. */
-import { app, type BrowserWindow, powerMonitor } from "electron";
+import { app, type BrowserWindow, dialog, powerMonitor, shell } from "electron";
 import type { Store } from "../../core/store/store.ts";
 import { translator } from "../../shared/i18n/index.ts";
 import { lockAfterMs } from "../../shared/vault.ts";
 import type { PreferencesFile } from "../preferences.ts";
 import { vaultActions } from "./actions.ts";
+import { openBundleApart } from "./bundle.ts";
 import { secretClipboard } from "./clipboard.ts";
+import { VaultFiles } from "./files.ts";
 import { fakeHello, type Hello, windowsHello } from "./hello.ts";
 import { VaultSession } from "./session.ts";
 
@@ -47,9 +49,23 @@ export function startVault(parts: {
     lockAfterMs: () => lockAfterMs(preferences.value.vaultLock),
     onState(state) {
       send("vault", state);
-      if (!state.unlocked) onLock();
+      if (state.unlocked) return;
+      files.drop();
+      onLock();
     },
     onWrite,
+  });
+  const files = new VaultFiles({
+    session,
+    store,
+    async open() {
+      // A `.env` is hidden on macOS and Linux.
+      const { filePaths } = await dialog.showOpenDialog(window, { properties: ["openFile", "showHiddenFiles"] });
+      return filePaths[0] ?? null;
+    },
+    save: async (name) => (await dialog.showSaveDialog(window, { defaultPath: name })).filePath || null,
+    trash: (file) => shell.trashItem(file),
+    openBundle: openBundleApart,
   });
   const lock = () => session.lock();
   powerMonitor.on("suspend", lock);
@@ -64,6 +80,7 @@ export function startVault(parts: {
     preferences: () => preferences.value,
     t: () => translator(preferences.value.language),
     onWrite,
+    files,
   });
-  return { session, actions };
+  return { session, actions, files };
 }

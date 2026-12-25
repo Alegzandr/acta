@@ -58,11 +58,12 @@ export function ToolLine({ end, children }: { end?: ReactNode; children?: ReactN
 type ListGroupProps = {
   title: string;
   count?: number;
+  end?: ReactNode;
   /** Of a group that folds to this header, inside a section with `groupKeys`. */
   fold?: { id: string; open: boolean; onToggle: () => void; unread?: boolean };
 };
 
-export function ListGroup({ title, count, fold }: ListGroupProps) {
+export function ListGroup({ title, count, end, fold }: ListGroupProps) {
   const t = useStrings();
   const inside = (
     <>
@@ -70,7 +71,14 @@ export function ListGroup({ title, count, fold }: ListGroupProps) {
       {count !== undefined && <span className="a-num">{count}</span>}
     </>
   );
-  if (!fold) return <h2 className="a-list-group">{inside}</h2>;
+  const last = end && <span className="a-list-group-end">{end}</span>;
+  if (!fold)
+    return (
+      <h2 className="a-list-group">
+        {inside}
+        {last}
+      </h2>
+    );
   const { id, open, onToggle, unread } = fold;
   return (
     <h2 className="a-list-group">
@@ -88,6 +96,7 @@ export function ListGroup({ title, count, fold }: ListGroupProps) {
         {inside}
         {!open && unread && <UnreadDot label={t("tree.unread")} />}
       </button>
+      {last}
     </h2>
   );
 }

@@ -1,8 +1,12 @@
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { use, useEffect } from "react";
+import { focusedPage } from "../../shared/layout.ts";
+import { TabContext } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { Button, PageState, tip } from "../design/index.ts";
-import { showKey, type useFileActions } from "./file-menu.tsx";
+import { bench } from "../workbench/bench.ts";
+import type { useFileActions } from "./file-menu.tsx";
+import { showKey } from "./show-key.ts";
 import { nameOf } from "./tree.ts";
 
 interface NotShownProps {
@@ -40,11 +44,13 @@ export function NotShown({ path, why, open, onRetry }: NotShownProps) {
 /**
  * Keys of the page on screen, wherever the focus is: opening a file leaves it
  * in the list the file was chosen from. A field, a menu and the terminal keep
- * theirs.
+ * theirs, and of two pages side by side only the last used answers.
  */
 export function usePageKeys(onKey: (e: KeyboardEvent) => boolean): void {
+  const tab = use(TabContext);
   useEffect(() => {
     const listener = (e: KeyboardEvent) => {
+      if (tab !== null && focusedPage(bench.get().layout) !== tab) return;
       const target = e.target as Element;
       if (e.defaultPrevented || target.closest("input, textarea, [contenteditable=true], .a-overlay, .t-view")) return;
       if (onKey(e)) e.preventDefault();

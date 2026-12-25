@@ -368,7 +368,7 @@ export function TrayDrop({ tray, atRest, children }: DropProps) {
     // biome-ignore lint/a11y/noStaticElementInteractions: only takes what is dropped and pasted inside it
     <div
       ref={box}
-      className="f-drop"
+      className="a-file-drop"
       onPasteCapture={atRest ? undefined : onPaste}
       onKeyDown={(e) => {
         const mod = info.platform === "darwin" ? e.metaKey : e.ctrlKey;
@@ -396,7 +396,7 @@ export function TrayDrop({ tray, atRest, children }: DropProps) {
     >
       {children}
       {atRest && <Refusals refusals={refusals} />}
-      {over && <div className="f-over">{t("attach.drop")}</div>}
+      {over && <div className="a-file-drop-over">{t("attach.drop")}</div>}
     </div>
   );
 }
