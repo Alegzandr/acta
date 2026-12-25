@@ -3,6 +3,8 @@
  * the undo of layout changes. One per window, outside React, so that a menu, a
  * key or a session changes it without a component in between.
  */
+
+import type { OpenFile, OpenFiles } from "../../core/store/open-files.ts";
 import {
   activate,
   addPage,
@@ -43,7 +45,7 @@ import {
   viewTab,
   viewToPage,
 } from "../../shared/layout.ts";
-import { isKept, parseRoute, type Route, routeKey, sameRoute } from "../../shared/route.ts";
+import { fileKey, isKept, parseFileKey, parseRoute, type Route, routeKey, sameRoute } from "../../shared/route.ts";
 import { store } from "../store.ts";
 
 const HISTORY_MAX = 50;
@@ -101,7 +103,7 @@ function uncover(place: Place, group: number): void {
 
 /** Drawn by this version, on this platform. */
 let has: (view: ViewId) => boolean = () => true;
-let save: (stored: StoredLayout) => void = () => {};
+let save: (stored: StoredLayout, files: OpenFiles) => void = () => {};
 let saving = 0;
 let tabs = 0;
 
@@ -132,7 +134,9 @@ export function openBench(
   stored: StoredLayout | null,
   options: {
     has: (view: ViewId) => boolean;
-    save: (stored: StoredLayout) => void;
+    save: (stored: StoredLayout, files: OpenFiles) => void;
+    /** Those the layout names. */
+    files?: OpenFiles;
     onStep?: (change: LayoutChange) => void;
   },
 ): void {
@@ -140,10 +144,17 @@ export function openBench(
   save = options.save;
   onStep = options.onStep ?? (() => {});
   done = [];
-  const { layout, pages } = fromStored(stored, has);
+  const { files = {} } = options;
+  numbers.clear();
+  for (const [n, file] of Object.entries(files)) numbers.set(nameOf(file), Number(n));
+  const routeFor = (key: string): Route | null => {
+    const file: OpenFile | undefined = files[parseFileKey(key) ?? ""];
+    return file ? { page: "file", ...file } : parseRoute(key);
+  };
+  const { layout, pages } = fromStored(stored, has, (key) => routeFor(key) !== null);
   const histories: Bench["histories"] = {};
   for (const [tab, key] of pages) {
-    const route = parseRoute(key);
+    const route = routeFor(key);
     histories[tab] = route ? { routes: [route], at: 0 } : EMPTY;
   }
   tabs = pages.size;
@@ -159,6 +170,13 @@ function newTab(): PageTab {
   return `tab:${tabs}`;
 }
 
+/**
+ * The number of each file, never given to another: the layout and the paths
+ * are written apart, and a tab whose path was not written is dropped.
+ */
+const numbers = new Map<string, number>();
+const nameOf = ({ folder, path, from }: OpenFile) => JSON.stringify([folder, path, from]);
+
 /** Written a moment after the last change, and at once when the window closes. */
 function saveSoon(): void {
   window.clearTimeout(saving);
@@ -167,13 +185,19 @@ function saveSoon(): void {
 export function saveNow(): void {
   window.clearTimeout(saving);
   const { layout, histories } = bench.get();
-  save(
-    toStored(layout, (tab) => {
-      const history = histories[tab];
-      const route = history?.routes.slice(0, history.at + 1).findLast(isKept);
-      return route ? routeKey(route) : null;
-    }),
-  );
+  const files: OpenFiles = {};
+  const stored = toStored(layout, (tab) => {
+    const history = histories[tab];
+    const route = history?.routes.slice(0, history.at + 1).findLast((one) => isKept(one) || one.page === "file");
+    if (route?.page !== "file") return route ? routeKey(route) : null;
+    const { folder, path, from } = route;
+    const file = { folder, path, from };
+    const n = numbers.get(nameOf(file)) ?? Math.max(0, ...numbers.values()) + 1;
+    numbers.set(nameOf(file), n);
+    files[n] = file;
+    return fileKey(n);
+  });
+  save(stored, files);
 }
 
 function set(change: Partial<Bench>): void {

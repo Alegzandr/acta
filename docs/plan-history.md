@@ -420,3 +420,12 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 
 ## Codex and Gemini
 - [x] ADR 0023 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4
+
+## Small items finished in Electron (2026-12-25)
+- [x] Working folders dragged to reorder: `src/renderer/row-drag.tsx`, taken out of the tree's drag, which uses it too. The neighbouring rows do not shift: a line says where the row will land, as in the tree
+- [x] The Guide in the app (`F1`): `src/renderer/guide/` reads `docs/guide` as it is. A section under `<!-- only with: ... -->` shows only to who uses one of these agents
+- [x] The last file viewed comes back: its path is in the database (`src/core/store/open-files.ts`, a local value), the preferences hold `file:<n>`
+- [x] The file viewer's rows in the Page menu; `Ctrl+PageUp/Down` from inside a web page
+- [x] The snapshot before an import is taken in the maintenance thread. An Acta started from its own terminal no longer takes the proxy of that terminal for the person's (`ACTA_NETWORK_ENV`)
+- [x] Found done on the way: the first run, "Or start in another folder:", the resize handle of the commit's details, the window minimum while zoomed and its move on growth. Chromium brings a control that takes the focus into view
+- Dropped: a timeline entry written by hand (settled 2026-11-22: the person writes prose in notes only); another text for the chat's sign-out dialog, whose own says it; the head's "New: Transcripts" slot, as adding is in the page's menu; regions by keyboard and geometry by region width of the fitted layout, whose pages now scroll whole (electron.md)

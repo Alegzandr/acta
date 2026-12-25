@@ -31,6 +31,7 @@ let keys: MemoryKeyStore;
 let calls: string[];
 let reopened: { store?: Store | "empty"; notice?: Notice }[];
 let installing: string | null;
+let snapshotFails: boolean;
 const opened = (store: Store | "empty" | undefined) => {
   if (!(store instanceof Store)) throw new Error("no store");
   return store;
@@ -42,6 +43,10 @@ function desk(store: Store | null, lost: Lost | null = null) {
     dataChanged: (what) => calls.push(what?.folders ? "folders changed" : "changed"),
     installing: () => installing,
     restart: () => calls.push("restart"),
+    snapshotFirst: async () => {
+      if (snapshotFails) throw new Error("the snapshot could not be taken");
+      calls.push("snapshot");
+    },
     keepSettings: (on) => calls.push(on ? "settings on" : "settings off"),
     vault: null,
     config: { dir, keys: [keys] },
@@ -59,6 +64,7 @@ beforeEach(() => {
   calls = [];
   reopened = [];
   installing = null;
+  snapshotFails = false;
   Object.assign(chosen, { save: "", open: "", shown: [] });
 });
 
@@ -105,9 +111,22 @@ describe("a backup", () => {
     expect(projects(store)).toEqual([]);
     expect(await there.import(null)).toMatchObject({ missing: 1, report: { projects: { created: 1 } } });
     expect(projects(store).map(({ title }) => title)).toEqual(["Garden"]);
-    expect(calls.at(-1)).toBe("folders changed");
+    expect(calls.slice(-2)).toEqual(["snapshot", "folders changed"]);
+    expect(store.snapshots()).toEqual([]);
     // Once: the file is let go.
     expect(await refused(there.import("own"))).toMatch(/^invalid/);
+  });
+
+  it("imports nothing without a snapshot", async () => {
+    const { file } = await backedUp();
+    const store = openStore(dir, keys);
+    const there = desk(store);
+    chosen.open = file;
+    await there.choose();
+    await there.open(secret());
+    snapshotFails = true;
+    expect(await refused(there.import(null))).toMatch(/could not be taken/);
+    expect(projects(store)).toEqual([]);
   });
 
   it("closed while its passphrase is tried is not kept", async () => {

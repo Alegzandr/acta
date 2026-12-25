@@ -8,6 +8,7 @@ Un dossier de travail est l’endroit où travaille Claude Code. Un projet en a 
 
 - Page › Dossiers de travail › Ajouter un dossier de travail… en ajoute un.
 - Page › Dossiers de travail › Changer de dossier actif… choisit celui où démarre Claude Code. Il peut aussi utiliser les autres.
+- Pour changer leur ordre, faites glisser une ligne dans Page › Dossiers de travail › Afficher les dossiers de travail, ou utilisez `Alt+Up` et `Alt+Down` sur elle.
 - Une page sans dossier propre utilise ceux de son epic, puis ceux de son projet.
 
 Si un dossier a été déplacé, Acta indique « Introuvable sur cet ordinateur ». Choisissez « Localiser… » et montrez-lui le nouvel emplacement.

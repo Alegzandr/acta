@@ -203,6 +203,8 @@ function FileOf({ folder, path, page }: FileProps) {
     "viewer.source": rendered ? { run: () => setSource(true) } : undefined,
     "viewer.rendered":
       markdown && source && !large && text.size <= MARKDOWN.asked ? { run: () => setSource(false) } : undefined,
+    "viewer.fit": view?.kind === "image" && actual ? { run: () => setActual(false) } : undefined,
+    "viewer.actual": view?.kind === "image" && !actual ? { run: () => setActual(true) } : undefined,
   });
 
   const copySpan = async (from: Spot, to: Spot) => {

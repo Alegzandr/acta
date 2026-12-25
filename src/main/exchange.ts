@@ -36,6 +36,8 @@ interface Desk {
   dataChanged(what?: { folders?: boolean }): void;
   /** Quits, then starts Acta again. */
   restart(): void;
+  /** Copies the database, before an import. */
+  snapshotFirst(): Promise<void>;
   /** The folders' Claude Code settings are no longer Acta's to write, or are again. */
   keepSettings(on: boolean): void;
   store: Store | null;
@@ -198,7 +200,10 @@ export class ExchangeDesk {
     const { vault } = this.#desk;
     let resealed = false;
     try {
+      store.checkWritable();
+      await this.#desk.snapshotFirst();
       const report = importFile(store, file, {
+        snapshot: false,
         into: into ?? undefined,
         after: (merged) => {
           if (vault && file.vault && chosen.key) resealed = vault.resealImported(file.vault, chosen.key, merged);

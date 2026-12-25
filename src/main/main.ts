@@ -7,7 +7,7 @@ import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { runAgent, runClaude } from "../core/claude/setup.ts";
 import { DB_FILE } from "../core/db.ts";
-import { toWire, type WireError } from "../core/error.ts";
+import { ActaError, toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
@@ -26,6 +26,7 @@ import { dropRequest, eraseIfRequested, forgetRequest } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import { modelsDir } from "../core/voice/models.ts";
+import { addedNames } from "../shared/env.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translator } from "../shared/i18n/index.ts";
 import type { Provider } from "../shared/providers.ts";
@@ -138,6 +139,9 @@ async function resetIfAsked(): Promise<"erased" | "failed" | null> {
   }
 }
 
+// Started from Acta's own terminal: the proxy set there is not the person's.
+for (const name of addedNames(process.env)) delete process.env[name];
+
 /** What the database was given to say after a restart. */
 function takeNotice(store: Store | null): Notice | null {
   try {
@@ -226,7 +230,7 @@ async function start(): Promise<void> {
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ agentWork, openDir: path.join(dir, "open"), restart, updated },
+      ...{ agentWork, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
       updateReady: () => downloaded,
       voice: {
         dir: modelsDir(dir),
@@ -328,6 +332,29 @@ const devWhisper = () => {
   return path.join(__dirname, "../../.cache/whisper", channel);
 };
 
+/** In a thread of its own: both copy the whole database. */
+function runMaintenance(job: MaintenanceInput["job"]): Promise<MaintenanceDone> {
+  const { isPackaged } = app;
+  const workerData: MaintenanceInput = {
+    job,
+    released: isPackaged,
+    nativeDir: isPackaged ? process.resourcesPath : null,
+  };
+  return new Promise((done, fail) => {
+    const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
+    worker.once("message", done);
+    worker.once("error", fail);
+    // After the message, if there was one.
+    worker.once("exit", () => fail(new Error("the thread ended")));
+  });
+}
+
+/** Before an import: without it, nothing is imported. */
+async function snapshotFirst(): Promise<void> {
+  const { failed } = await runMaintenance("import");
+  if (failed) throw new ActaError("disk", "the snapshot could not be taken", { problem: failed });
+}
+
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */
 function maintain(window: BrowserWindow, store: Store, changed: () => void): void {
   if (window.isDestroyed()) return;
@@ -335,16 +362,10 @@ function maintain(window: BrowserWindow, store: Store, changed: () => void): voi
   const failed = (error: unknown) => log(`maintenance: ${errorKind(error)}`);
   try {
     if (!dailyDue(store.snapshots())) return;
-    const workerData: MaintenanceInput = {
-      released: app.isPackaged,
-      nativeDir: app.isPackaged ? process.resourcesPath : null,
-    };
-    const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
-    worker.on("message", (done: MaintenanceDone) => {
+    runMaintenance("daily").then((done) => {
       for (const line of done.log) log(line);
       if (done.changed && !window.isDestroyed()) changed();
-    });
-    worker.on("error", failed);
+    }, failed);
   } catch (error) {
     failed(error);
   }

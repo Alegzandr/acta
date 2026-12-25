@@ -2,6 +2,7 @@
 import type { Answer } from "../core/answer.ts";
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
+import type { OpenFiles } from "../core/store/open-files.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
 import type { SetupStates } from "./agent-setup.ts";
 import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
@@ -31,6 +32,8 @@ export interface AppInfo {
   notice: Notice | null;
   /** Queries that every launch makes, already answered. They take no argument. */
   first: { name: ApiName; answer: Answer }[];
+  /** The files that were open in tabs, by the number the layout has for each. */
+  openFiles: OpenFiles;
 }
 
 export type Result<T> = { ok: T } | { error: WireError };

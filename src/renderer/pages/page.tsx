@@ -18,6 +18,8 @@ import { VaultEntryPage, VaultPage } from "./vault.tsx";
 
 /** Loaded when a file is first opened. */
 const FilePage = lazy(() => import("../repo/file.tsx").then((module) => ({ default: module.FilePage })));
+/** With its texts, when the Guide is first opened. */
+const GuidePage = lazy(() => import("../guide/page.tsx").then((module) => ({ default: module.GuidePage })));
 const DiffPage = lazy(() => import("../repo/diff.tsx").then((module) => ({ default: module.DiffPage })));
 
 export function Page({ route }: { route: Route | null }) {
@@ -56,6 +58,12 @@ export function Page({ route }: { route: Route | null }) {
       return <SettingsPage />;
     case "shortcuts":
       return <ShortcutsPage />;
+    case "guide":
+      return (
+        <Suspense>
+          <GuidePage chapter={route.chapter} />
+        </Suspense>
+      );
     case "file":
       return (
         <Suspense>
