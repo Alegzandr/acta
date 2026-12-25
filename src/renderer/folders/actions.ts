@@ -49,11 +49,13 @@ export function removeFolder(app: AppContext, folder: Folder): void {
   });
 }
 
-export async function moveInList(app: AppContext, { id, projectId }: Folder, by: -1 | 1): Promise<void> {
+/** To a place among the folders of its owner, counted without it. */
+export async function placeInList(app: AppContext, { id, projectId }: Folder, index: number): Promise<void> {
   const record = { kind: "folder" as const, id };
   const at = await call("records.orderIndex", record);
   if (!("ok" in at)) return app.toast(app.t("error.save"), "error");
-  await act(app, "folders.move", { id, by }, { change: () => orderChange(projectId, record, at.ok, at.ok + by) });
+  if (at.ok === index) return;
+  await act(app, "records.reorder", { record, index }, { change: () => orderChange(projectId, record, at.ok, index) });
 }
 
 export function setName(app: AppContext, folder: Folder, name: string): void {

@@ -1,6 +1,33 @@
 /* --- Working folders --- */
+.a-folders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.a-folder {
+  position: relative;
+}
 .a-folder + .a-folder {
   border-top: 1px solid var(--border);
+}
+.a-folder[data-place="moving"] {
+  opacity: 0.6;
+}
+/* Where the dragged one would land. */
+.a-folder:is([data-place="before"], [data-place="after"])::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  margin: -1px 0;
+  background: var(--accent);
+}
+.a-folder[data-place="before"]::before {
+  top: 0;
+}
+.a-folder[data-place="after"]::before {
+  bottom: 0;
 }
 .a-folder-row {
   display: flex;
