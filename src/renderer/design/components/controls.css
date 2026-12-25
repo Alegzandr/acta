@@ -9,7 +9,6 @@
   font: var(--type-ui-medium);
   white-space: nowrap;
   flex: none;
-  transition: background-color var(--motion-in);
 }
 
 .a-button[data-variant="primary"] {

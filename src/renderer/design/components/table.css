@@ -4,6 +4,7 @@
   margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4));
 }
 .a-table-row {
+  position: relative;
   display: flex;
   gap: var(--s3);
   align-items: center;
@@ -89,6 +90,28 @@
 .a-table-row[role="button"] .a-table-cell[data-column="title"] {
   gap: var(--s1);
   color: var(--text);
+}
+/* Its menu, for the pointer: over the last column, which is only a date. */
+.a-table-more {
+  position: absolute;
+  right: var(--s2);
+  display: grid;
+  place-items: center;
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  opacity: 0;
+}
+.a-table-more:hover {
+  background: var(--fill-pressed);
+  color: var(--text);
+}
+.a-table-row:hover .a-table-more {
+  opacity: 1;
+}
+.a-table-row:has(.a-table-more):hover .a-table-cell[data-column="updated"] {
+  opacity: 0;
 }
 .a-table-row[data-closed] .a-table-cell[data-column="title"] {
   color: var(--text-subtle);

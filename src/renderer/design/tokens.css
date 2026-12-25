@@ -90,13 +90,13 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* The one accent: the gold of the ring in the app's icon. As text and as a
-     thin line it is the same hue, dark enough to be read. */
-  --accent: #d9ad5c;
-  --accent-text: #7d5a12;
-  --accent-hover: #cd9f4b;
-  --accent-soft: #f9f1df;
-  --on-accent: #20170a;
+  /* The one accent: the two large colours of the app's icon, the ink of its plate
+     in light and the ivory of its planet in dark. */
+  --accent: #1f2224;
+  --accent-text: #1f2224;
+  --accent-hover: #3a3f43;
+  --accent-soft: #eeebe2;
+  --on-accent: #ffffff;
 
   --canvas: #f7f8fa;
   --surface: #ffffff;
@@ -122,7 +122,7 @@
   --warning: #b04510;
   --warning-soft: #fdeee6;
 
-  --selection: rgb(217 173 92 / 34%);
+  --selection: rgb(200 188 158 / 45%);
   --scrim: rgb(20 22 26 / 28%);
   --shadow-pop: 0 8px 24px rgb(20 22 26 / 10%);
 
@@ -163,11 +163,11 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --accent: #dcb468;
-  --accent-text: #dcb468;
-  --accent-hover: #e6c484;
-  --accent-soft: rgb(220 180 104 / 14%);
-  --on-accent: #20170a;
+  --accent: #eee7d6;
+  --accent-text: #eee7d6;
+  --accent-hover: #fbf6ea;
+  --accent-soft: rgb(238 231 214 / 13%);
+  --on-accent: #1a1c1e;
 
   --canvas: #0e0f12;
   --surface: #16181d;
@@ -192,7 +192,7 @@
   --warning: #f0935f;
   --warning-soft: rgb(190 80 20 / 20%);
 
-  --selection: rgb(220 180 104 / 28%);
+  --selection: rgb(238 231 214 / 24%);
   --scrim: rgb(0 0 0 / 50%);
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 50%);
 

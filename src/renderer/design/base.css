@@ -38,6 +38,16 @@ button {
   cursor: default;
 }
 
+/* What answers the pointer does it softly, in colour only. */
+button,
+[role="button"],
+[role="treeitem"] {
+  transition:
+    background-color var(--motion-in),
+    color var(--motion-in),
+    box-shadow var(--motion-in);
+}
+
 ul,
 ol {
   list-style: none;
@@ -52,6 +62,10 @@ h3 {
 a {
   color: var(--accent-text);
   text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 svg {

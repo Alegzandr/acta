@@ -116,7 +116,7 @@ function Questions({ owner, projectId, places, all }: Props) {
         },
         ...(owner.level === "project" ? [] : [{ label: name, onOpen: () => go(ownerRoute(owner)) }]),
       ]}
-      meta={t("questions.scope", { scope: owner.level === "project" ? name : places.label(t, owner), counts })}
+      meta={counts}
       title={t("section.questions")}
       actions={
         owner.level !== "project" && (

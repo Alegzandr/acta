@@ -275,7 +275,7 @@ export function Figures({ items }: { items: Figure[] }) {
         const inside = (
           <>
             {label}
-            <span className="a-figure-value a-num">
+            <span className="a-figure-value a-num" data-none={value === 0 || undefined}>
               {value}
               {of && <span className="a-figure-of">{of}</span>}
               {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
