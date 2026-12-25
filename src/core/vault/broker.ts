@@ -102,7 +102,7 @@ export interface UseRequest {
   scope: string | null;
   /** What the activity says of it. */
   target: string;
-  /** `take` found a value that can be guessed: no answer covers another use. */
+  /** `take` found that the entry has given out a value that can be guessed: no answer covers another use. */
   isOnce?: boolean;
   /** Takes the values, before the line of the activity is written, and wipes them. Null: nothing is wrong. */
   take(given: Map<SecretField, SealedValue>, entry: VaultEntry): Refusal | null;

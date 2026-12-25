@@ -124,8 +124,7 @@ const OPS: { [K in PageOp]: (host: Host, args: Args<K>) => Promise<Reply> } = {
 export async function run(host: Host, request: Request, filler?: Filler): Promise<Reply> {
   const { events } = host;
   // One that the agent writes itself is a guess: seeing it hidden would tell that it is right.
-  const written = Object.values(request.args).join("\n");
-  events.strayed ??= events.masks.strayed(written, null) ?? events.masks.tried(written);
+  events.strayed ??= events.masks.strayed(Object.values(request.args).join("\n"), null);
   const reply = events.strayed === null ? await answer(host, request, filler) : done("");
   const text = events.hide(reply.text);
   const entry = events.strayed;

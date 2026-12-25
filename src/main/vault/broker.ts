@@ -334,6 +334,12 @@ export class VaultBroker implements Broker {
     } catch {
       return refuse("failed");
     }
+    if (how === "allowed_earlier" && "isOnce" in request && request.isOnce) {
+      // Before any other answer: a lock too would say that a guess is right.
+      this.#sessions = this.#sessions.filter((one) => one.session !== caller.session || one.entry !== id);
+      this.#tell();
+      return this.#give(request, use, step);
+    }
     if (wrong === "guessed") {
       // What the agent wrote has the value in it.
       this.#write({ ...request, target: "" } as FillRequest | UseRequest, wrong);
@@ -341,12 +347,6 @@ export class VaultBroker implements Broker {
       return { refused: wrong };
     }
     if (wrong) return refuse(wrong);
-    if (how === "allowed_earlier" && "isOnce" in request && request.isOnce) {
-      // The value changed for one that can be guessed: what was allowed was another.
-      this.#sessions = this.#sessions.filter((one) => one.session !== caller.session || one.entry !== id);
-      this.#tell();
-      return this.#give(request, use, step);
-    }
     // No line, no value.
     if (!this.#write(request, how)) return { refused: "failed" };
     this.#used(id, caller);

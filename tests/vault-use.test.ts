@@ -289,20 +289,39 @@ describe("vault_http", () => {
     expect(broker.state.allowed).toEqual([]);
   });
 
-  it("what was allowed with a strong value neither confirms a code of the entry nor lasts when the value changes", async () => {
+  it("a code that the entry gave out stays hidden, and no earlier answer lets the agent look for it", async () => {
     said = "allow_session";
     const id = made("api_token");
     vault.addSecretField(store, id, { name: "PIN", value: Buffer.from("482917") }, "human");
-    await http(id, { headers: { A: `{{V-${id}.PIN}}` } });
     const headers = { A: `{{V-${id}.secret}}` };
-    await http(id, { method: "POST", headers, body: "none" });
+    const send = (body: string) => http(id, { method: "POST", headers, body });
+    await send("none");
+    await send("none");
+    expect(asks).toHaveLength(1);
+    await http(id, { headers: { A: `{{V-${id}.PIN}}` } });
     expect(asks).toHaveLength(2);
-    const { text } = await http(id, { method: "POST", headers, body: "482916 482917 482918" });
-    expect(text).toContain("482916 482917 482918");
-    expect(asks).toHaveLength(2);
-    vault.setSecret(store, id, "password", Buffer.from("719283"), "human");
-    expect((await http(id, { method: "POST", headers, body: "none" })).ok).toBe(true);
+    // What a server kept of it.
+    expect((await send("saved 482917")).text).toContain(`saved [V-${id}.PIN]`);
     expect(asks).toHaveLength(3);
+    expect(broker.state.allowed).toEqual([]);
+    // Neither a right list nor a wrong one says a thing before the person does.
+    said = "deny";
+    const list = (from: number) => Array.from({ length: 10 }, (_, i) => from + i).join(" ");
+    const replies = [await send(list(482910)), await send(list(300000))];
+    expect(replies[0]?.text).toBe(replies[1]?.text);
+    expect(asks).toHaveLength(5);
+  });
+
+  it("what was allowed ends when the value changes for one that can be guessed", async () => {
+    said = "allow_session";
+    const id = made("api_token");
+    const send = () => http(id, { headers: { A: `{{V-${id}.secret}}` } });
+    await send();
+    await send();
+    expect(asks).toHaveLength(1);
+    vault.setSecret(store, id, "password", Buffer.from("719283"), "human");
+    expect((await send()).ok).toBe(true);
+    expect(asks).toHaveLength(2);
     expect(broker.state.allowed).toEqual([]);
   });
 

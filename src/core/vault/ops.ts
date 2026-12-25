@@ -88,7 +88,7 @@ async function allowed<P extends { wish: UseRequest["wish"] }>(
     if (!read) return "full";
     // The agent may have written one that was not known until now.
     request.target = masks.hide(asked.target, { entry: entry.id });
-    request.isOnce = masks.isGuessable(entry.id, read.texts.values());
+    request.isOnce = masks.isGuessable(entry.id);
     const texts = [JSON.stringify(args), allText(args)];
     if (texts.some((text) => masks.strayed(text, null) !== null || masks.isTried(text, entry.id))) return "guessed";
     let now: P;
@@ -110,9 +110,7 @@ async function allowed<P extends { wish: UseRequest["wish"] }>(
     return failed(line);
   };
   if (!got.taken) throw new Error("the values were not taken");
-  // What Acta itself makes of a value, as the address of a database, is strong or public.
-  const from = { entry: asked.entry, given: new Set(got.taken.texts.values()) };
-  const hide = (text: string) => masks.hide(text, from);
+  const hide = (text: string) => masks.hide(text, { entry: asked.entry });
   return { ...got.taken, hide, entry: used.entry, chain: used.chain, refuse };
 }
 const allText = (value: unknown): string =>
