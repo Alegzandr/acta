@@ -5,11 +5,21 @@
  * undo gives back.
  */
 import { invalid } from "../error.ts";
-import { type Author, type KbChange, type KbEntry, type KbPair, type KbState, type Owner, shortId } from "../model.ts";
+import {
+  type Author,
+  type KbChange,
+  type KbEntry,
+  type KbKind,
+  type KbPair,
+  type KbState,
+  type Owner,
+  shortId,
+} from "../model.ts";
 import { collapse, length } from "../text.ts";
 import {
   create,
   entry,
+  entryAny,
   entryAt,
   type KbContext,
   type KbPatch,
@@ -26,6 +36,7 @@ import { checkAuthor, pairsBetween, resolvePairs, restorePairs } from "./kb-pair
 import { ownerIds, sameOwner, tableOf } from "./owners.ts";
 import { epic, topic } from "./records.ts";
 import type { Store } from "./store.ts";
+import { undoneWith } from "./trash-rows.ts";
 
 /** The most entries one write supersedes. */
 export const MAX_SUPERSEDES = 3;
@@ -191,7 +202,8 @@ function supersedeAll(
   if (olds.length === 0 || olds.length > MAX_SUPERSEDES) {
     throw invalid(`supersedes names 1 to ${MAX_SUPERSEDES} entries`);
   }
-  const { projectId } = entry(store, by);
+  // Live: nothing it stands behind already can come round to it.
+  const { projectId } = live(entry(store, by));
   const now = Date.now();
   return olds.map((id, i) => {
     if (id === by) throw invalid(`${name(id)} cannot supersede itself`);
@@ -230,7 +242,6 @@ export function replaceWith(
 ): KbStateTrace[] {
   return store.write(() => {
     asRead(store, expected);
-    live(entry(store, by));
     return supersedeAll(store, by, olds, author);
   });
 }
@@ -277,6 +288,58 @@ export function makeLive(
   });
 }
 
+/** `id` and what replaced it, one after the other, in the trash or not. */
+export function replacedBy(store: Store, id: number): number[] {
+  const chain: number[] = [];
+  let next: number | null | undefined = id;
+  // Each once: a file made elsewhere may hold a ring.
+  while (next != null && !chain.includes(next)) {
+    chain.push(next);
+    next = store.value<number | null>("SELECT superseded_by FROM kb_entries WHERE id = ?", next);
+  }
+  return chain;
+}
+
+/**
+ * What stands for a superseded entry in the end, when everything after it is
+ * in `going` or went to the trash with an undone import: its text is live
+ * nowhere then. Null when it was settled otherwise: by an entry that stays,
+ * one retired, or one the person deleted.
+ */
+export function endedIn(store: Store, id: number, going: ReadonlySet<number> = new Set()): number | null {
+  for (const next of replacedBy(store, id).slice(1)) {
+    if (!going.has(next) && undoneWith(store, { kind: "kb", id: next }) === null) return null;
+    if (entryAny(store, next).state === "live") return next;
+  }
+  return null;
+}
+
+/** The superseded entries that name what replaced them. */
+export const superseded = (store: Store): { id: number; kind: KbKind; trashed: number }[] =>
+  store.all(
+    `SELECT id, kind, deleted_at IS NOT NULL AS trashed FROM kb_entries
+     WHERE state = 'superseded' AND superseded_by IS NOT NULL`,
+  );
+
+function liveAgain(store: Store, id: number, author: Author, now: number): void {
+  revise(store, id, entryAny(store, id), { change: "made_live", author, now });
+  setState(store, id, "live", null);
+}
+
+/** Entries back from the trash alone, which ended in one of an undone import still there: live, as the undo makes them. */
+export function liveWithoutSuccessor(store: Store, back: readonly number[], author: Author, now: number): void {
+  for (const id of back) if (endedIn(store, id) !== null) liveAgain(store, id, author, now);
+}
+
+/** The same before a purge: an entry that ended in one of `purged` would come back replaced by nothing. */
+export function liveBeforePurge(store: Store, purged: ReadonlySet<number>, now: number): void {
+  for (const { id } of superseded(store)) {
+    const end = endedIn(store, id);
+    // Only the person undoes an import.
+    if (!purged.has(id) && end !== null && purged.has(end)) liveAgain(store, id, "human", now);
+  }
+}
+
 const BACK_TO: Record<KbState, KbChange> = { live: "made_live", superseded: "superseded", retired: "retired" };
 
 /** Takes back a retire, a make live or a supersede, unless the entry changed since. */
@@ -289,6 +352,9 @@ export function revertState(store: Store, trace: KbStateTrace, author: Author): 
       const home = store.value<number>("SELECT project_id FROM kb_entries WHERE id = ?", supersededBy);
       if (state !== "superseded" || supersededBy === id || home !== current.projectId) {
         throw invalid(`${name(supersededBy)} is not a successor of ${name(id)}`);
+      }
+      if (replacedBy(store, supersededBy).includes(id)) {
+        throw invalid(`${name(id)} has replaced what replaced it since`);
       }
     }
     const note = state === "superseded" && supersededBy !== null ? name(supersededBy) : null;

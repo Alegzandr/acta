@@ -157,6 +157,8 @@ Acta's terminal sets these itself. Add them to your environment for sessions sta
 - One notice per view: deleted-while-open, then an edit conflict, then this one, then the first-backup suggestion. Under 520 of width the message takes the first line and the three actions the line under it, right-aligned.
 - **A project that arrives this way** joins the tree last and folded; the open page, the scroll and the selection stay. On the first-run page, which says there is no project, the workbench opens on the new project's page instead, with focus on the page's title: there was no place to keep.
 
+*In Electron* the page is a list and reader (electron.md); the rows, states, words and rules below hold, the unfolded part being the reader.
+
 *Imports page* (a page; fixed key `imports`, restored after a restart like Trash). Reached from the notice, from any "import I-3" link, from the Overview, from Go › "Go to imports" (`cmd.imports_go`, also in the palette) and from Settings, Data: a setting row "Imports by Claude Code" (`imports.title`) with "Show imports" (`imports.show_all`, secondary) and the count (`imports.count`) as its description. The menu item, the command and the row are absent until a first import exists; the tree has no row for it. No global shortcut: it is opened a few times in a project's life.
 - **Head**: title "Imports by Claude Code" (`imports.title`), scope line "Only the newest import of a project can be undone." (`imports.hint`). Toolbar (28): the segmented control "This project" / "All" (`contacts.filter.project`, `contacts.filter.all`), present only when imports exist in two projects or more; it opens on the active project when that project has one, else on All.
 - **Arrangement**: fitted, one region, the list (layout.md 4.2.2, as Trash); stacked, the same list in the page's column.
@@ -176,7 +178,8 @@ Acta's terminal sets these itself. Add them to your environment for sessions sta
 | An older one | The same button disabled, and beside it in `type.small` `text.secondary` "Undo {id} first: it is newer." (`imports.undo_first`), the id a link that moves the cursor to that import's row and unfolds it |
 | Its project is in the trash | The button disabled, and "Restore {project} from the trash first." (`imports.undo_project`) |
 | Undone, still in the trash | "Undone {when} by {author}" (`imports.undone_by`) and the ghost "Show in trash" (`imports.show_trash`), which opens the Trash page with its row selected |
-| Undone, no longer in the trash | "Undone {when} by {author}. Its records were deleted permanently." (`imports.undone_gone`); no action |
+| Undone, deleted permanently since | "Undone {when} by {author}. Its records were deleted permanently." (`imports.undone_gone`); no action |
+| Undone, nothing in the trash and nothing deleted (it only updated) | "Undone {when} by {author}" (`imports.undone_by`); no action |
 
   A deleted project's imports stay listed under All while the project is in the trash and go with it when it is purged.
 - **States**: loading and a failed load as Page states (components.md 5). Empty (a restored tab, or a snapshot from before the first import): "No imports yet" (`imports.empty.title`) and "When Claude Code fills a project from its folder and your notes, the import is listed here." (`imports.empty.body`); no action, since it starts on a project (Fill from this folder, below).

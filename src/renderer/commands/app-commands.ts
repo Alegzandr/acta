@@ -25,6 +25,8 @@ import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
+import { useFill } from "../imports/fill.ts";
+import { openImports, undoDialog } from "../imports/state.ts";
 import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
 import { documentFromFile, ownerHere } from "../knowledge/new-document.tsx";
 import { openPalette } from "../palette/open.ts";
@@ -80,6 +82,9 @@ export function useAppCommands(): void {
   const { unlocked } = useVault();
   const hasVault = Boolean(useQuery("vault.info", null).data);
   const ready = updateReady.use();
+  const hasImports = (useQuery("imports.total", null).data ?? 0) > 0;
+  const toUndo = useQuery("imports.toUndo", { id: projectId ?? 0 }).data ?? null;
+  const fill = useFill(app, projectId);
   const state = bench.use();
   windowed.use();
   const { applied, limit } = zoom.use();
@@ -174,6 +179,8 @@ export function useAppCommands(): void {
     "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
     "go.contacts": { run: () => go({ page: "contacts" }) },
     "go.contact": { run: () => void pickContact(app) },
+    "go.imports": hasImports ? { run: () => openImports({ go }) } : undefined,
+    "imports.undo": toUndo === null ? undefined : { run: () => undoDialog.set(toUndo) },
     "go.trash": { run: () => go({ page: "trash" }) },
     "overview.to_check": inProject((id) => showKnowledge(go, id, { chip: "to_check" })),
     "overview.questions_late": inProject((id) => openQuestions(go, { level: "project", id }, "overdue")),
@@ -189,6 +196,7 @@ export function useAppCommands(): void {
     "area.previous": { run: () => focusArea(-1) },
 
     "claude.start": page === null ? undefined : { run: () => void startSession(page) },
+    "claude.fill": fill?.ready ? { run: () => void fill.run() } : undefined,
     "claude.free_new": { run: () => void startSession(null) },
     "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
     "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,

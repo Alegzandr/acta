@@ -511,7 +511,7 @@ Decided by the user on 2026-12-16, each as recommended in the proposal; the two 
 
 #### 4.10.13 Commands specified after the menu bar (2026-12-16, built in Electron 2026-12-25)
 
-Built, except the items that come with their feature: the File viewer rows, Change kind, the imports rows and Fill from this folder. The commands' ids and words are in `src/renderer/commands/registry.ts`, where they differ from the keys below.
+Built, except the File viewer rows, in the palette only for now, and Change kind, which comes with the knowledge base in place. The commands' ids and words are in `src/renderer/commands/registry.ts`, where they differ from the keys below.
 
 The menu items of 4.10.5 whose command did not exist with the menu bar, and the context menus of 4.10.6 left then, each with the spec it runs and its label key, so each can be built without a design question. A command whose behaviour already exists in a page (an `ellipsis` menu, a button) gets a registry entry that runs that same code path; nothing below changes what it does.
 

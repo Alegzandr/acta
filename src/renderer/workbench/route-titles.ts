@@ -5,6 +5,7 @@ import {
   FileDiff,
   FileText,
   Folder,
+  Import,
   Inbox,
   KeyRound,
   Layers,
@@ -54,6 +55,8 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
       return { title: newDocuments.get(route.id)?.text.title ?? "", icon: BookOpen };
     case "trash":
       return { title: t("tree.trash"), icon: Trash2 };
+    case "imports":
+      return { title: t("imports.title"), icon: Import };
     case "contacts":
       return { title: t("contacts.title"), icon: Users };
     case "vault":

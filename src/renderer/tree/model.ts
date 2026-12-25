@@ -171,7 +171,12 @@ export function revealed(trees: ProjectTree[], folds: Folds, route: Route | null
 interface Unread {
   topics: number[];
   kb: { projectId: number }[];
+  imports: { projectId: number }[];
 }
+/** Claude Code filled it, and neither its page nor the Imports page was shown since. Folded or not. */
+export const hasNewImport = (row: TreeRow, unread: Unread | undefined): boolean =>
+  row.kind === "project" && (unread?.imports.some(({ projectId }) => projectId === row.projectId) ?? false);
+
 /** Claude Code wrote it since it was last shown. A folded row says it for what it hides. */
 export function isUnread(row: TreeRow, tree: ProjectTree | undefined, unread: Unread | undefined): boolean {
   if (!unread) return false;

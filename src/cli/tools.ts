@@ -5,6 +5,7 @@ import { brief } from "../core/agent/brief.ts";
 import { hook } from "../core/agent/briefing.ts";
 import { create } from "../core/agent/create.ts";
 import { readAttachment } from "../core/agent/files.ts";
+import type { Desk } from "../core/agent/fill/desk.ts";
 import { find } from "../core/agent/find.ts";
 import { writeKb } from "../core/agent/kb-write.ts";
 import { kb, readKb } from "../core/agent/knowledge.ts";
@@ -12,6 +13,7 @@ import { logEntry, readEntries } from "../core/agent/timeline.ts";
 import type { Tracker } from "../core/agent/tracker.ts";
 import { transcripts } from "../core/agent/transcripts.ts";
 import { update } from "../core/agent/update.ts";
+import { invalid } from "../core/error.ts";
 import type { Content, ToolInfo, ToolResult } from "./mcp.ts";
 import { fileReaders } from "./readers.ts";
 
@@ -20,7 +22,9 @@ export interface Tool extends ToolInfo {
   internal: boolean;
   /** Runs beside the other calls: it writes nothing, and may be long. */
   aside: boolean;
-  run(agent: Agent, args: Record<string, unknown>): Promise<ToolResult>;
+  /** May create the project of a session that has none. */
+  binds: boolean;
+  run(agent: Agent, args: Record<string, unknown>, desk: Desk): Promise<ToolResult>;
   /** What a success tells the session's presence. */
   after(tracker: Tracker, agent: Agent, args: Record<string, unknown>): void;
 }
@@ -28,12 +32,13 @@ export interface Tool extends ToolInfo {
 interface Spec<K extends keyof Args> {
   name: string;
   description: string;
-  run(agent: Agent, args: Args[K]): string | Content[] | Promise<string | Content[]>;
+  run(agent: Agent, args: Args[K], desk: Desk): string | Content[] | Promise<string | Content[]>;
   after?(tracker: Tracker, agent: Agent, args: Args[K]): void;
   reads?: true;
   /** In the model's context from the start, never searched for. */
   always?: true;
   aside?: true;
+  binds?: true;
   internal?: true;
 }
 
@@ -52,9 +57,10 @@ function tool<K extends keyof Args>(key: K, spec: Spec<K>): Tool {
     ...(spec.always && { _meta: { "anthropic/alwaysLoad": true } }),
     internal: spec.internal ?? false,
     aside: spec.aside ?? false,
-    async run(agent, args) {
+    binds: spec.binds ?? false,
+    async run(agent, args, desk) {
       try {
-        const answer = await spec.run(agent, read(args, ""));
+        const answer = await spec.run(agent, read(args, ""), desk);
         return { content: typeof answer === "string" ? [{ type: "text", text: answer }] : answer };
       } catch (error) {
         return refused(error);
@@ -100,6 +106,17 @@ export const TOOLS: readonly Tool[] = [
     description: "To answer a question about a topic's history: its timeline, newest first; id: one entry in full.",
     reads: true,
     run: readEntries,
+  }),
+  tool("fill", {
+    name: "fill",
+    description:
+      "Only under /acta:init, after the user agreed to the outline: call without confirm for a dry run, then with its code to write.",
+    binds: true,
+    async run(agent, args, desk) {
+      const { text, isRefused } = await desk.call(agent, args);
+      if (isRefused) throw invalid(text);
+      return text;
+    },
   }),
   tool("find", {
     name: "find",
@@ -154,7 +171,7 @@ export const TOOLS: readonly Tool[] = [
   }),
 ];
 
-/** What `tools/list` says, under 7,000 characters (ADR 0005). */
+/** What `tools/list` says, under 7,500 characters (ADR 0005). */
 export const OFFERED: readonly ToolInfo[] = TOOLS.filter(({ internal }) => !internal).map(
   ({ name, description, inputSchema, annotations, _meta }) => ({
     ...{ name, description, inputSchema },

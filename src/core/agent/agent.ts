@@ -4,11 +4,13 @@
  * refusal is an `ActaError` whose message says what to do instead; the MCP
  * server and the commands only pass both on.
  */
-import { ActaError, invalid, toWire } from "../error.ts";
+import { invalid, toWire } from "../error.ts";
 import { type Level, type Owner, ownerId, parseShortId, type RecordKind, shortId } from "../model.ts";
 import { placeOfOwner } from "../store/owners.ts";
 import type { Store } from "../store/store.ts";
 import { parseOwner, type Session } from "./session.ts";
+
+export { ifThere } from "../error.ts";
 
 export interface Agent {
   store: Store;
@@ -26,16 +28,6 @@ export const NOT_LINKED =
 export function refusal(error: unknown): string {
   const { code, message } = toWire(error);
   return code === "not_found" ? `${message} (or in the trash)` : message;
-}
-
-/** What `read` gives, or null when the record is not there. */
-export function ifThere<T>(read: () => T): T | null {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof ActaError && error.code === "not_found") return null;
-    throw error;
-  }
 }
 
 /** The id of a kind, its letter included: `T-42`, never `42`. */

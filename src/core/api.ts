@@ -13,7 +13,17 @@ import { today } from "./date.ts";
 import { DB_FILE } from "./db.ts";
 import { lastExportAt } from "./exchange/backup.ts";
 import { kbAround } from "./kb-around.ts";
-import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import type {
+  AttachOwner,
+  CommitMode,
+  KbPairKind,
+  KbPairState,
+  Owner,
+  Place,
+  Profile,
+  RecordRef,
+  TrashRef,
+} from "./model.ts";
 import { changeProxy, makeProxyEntry, proxySettings } from "./net/settings.ts";
 import { onDisk } from "./on-disk.ts";
 import { resetCounts } from "./reset.ts";
@@ -23,6 +33,10 @@ import { contactWork } from "./store/contact-page.ts";
 import * as drafts from "./store/drafts.ts";
 import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
+import { closeImportNotice, importOrigin, markImportSeen } from "./store/imports.ts";
+import * as importsPage from "./store/imports-page.ts";
+import { restoreRows, undoImport, undoPreview } from "./store/imports-settings.ts";
+import type { UndoPreview } from "./store/imports-undo.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
 import * as kbPage from "./store/kb-page.ts";
@@ -183,7 +197,16 @@ export const queries = {
     trash.trash(s, { ...page(at), ...(limit !== undefined && { limit }) }),
   "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
-  "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
+  "trash.purgePreview": (s: Store, a: { records?: TrashRef[] }) => purgePreview(s, a.records),
+  "imports.list": (s: Store, _: null) => importsPage.importList(s),
+  "imports.total": (s: Store, _: null) => importsPage.importTotal(s),
+  "imports.notice": (s: Store, a: Id) => importsPage.importNotice(s, a.id),
+  "imports.toUndo": (s: Store, a: Id) => importsPage.importToUndo(s, a.id),
+  "imports.records": (s: Store, { id, limit, ...at }: Id & Offset & { limit?: number }) =>
+    importsPage.importedRecords(s, id, { ...page(at), ...(limit !== undefined && { limit }) }),
+  "imports.origin": (s: Store, a: RecordRef) => importOrigin(s, a),
+  "imports.names": (s: Store, a: { uuids: string[] }) => importsPage.importNames(s, a.uuids),
+  "imports.ofRevisions": (s: Store, a: Id) => importsPage.revisionImports(s, a.id),
   "data.stored": (s: Store, _: null): StoredData => {
     const snapshots = s.snapshots();
     return {
@@ -337,7 +360,9 @@ const plainCommands = {
   "trash.delete": human(trash.moveToTrash),
   "trash.restore": human(trash.restore),
   "trash.restoreMany": (s: Store, a: { records: RecordRef[] }) => trash.restoreMany(s, a.records, "human"),
-  "trash.purge": (s: Store, a: { records: RecordRef[] }) => purge(s, a.records),
+  "trash.purge": (s: Store, a: { records: TrashRef[] }) => purge(s, a.records),
+  "imports.seen": (s: Store, a: Id) => markImportSeen(s, a.id),
+  "imports.closeNotice": (s: Store, a: Id) => closeImportNotice(s, a.id),
   "trash.purgeAll": (s: Store, _: null) => purgeAll(s),
   "files.stage": (s: Store, a: { bytes: Uint8Array }) => files.stage(s, a.bytes),
   "files.touchStaged": (s: Store, a: { hashes: string[] }) => files.touchStaged(s, a.hashes),
@@ -353,13 +378,24 @@ const plainCommands = {
   "transcripts.restoreProcessed": human(transcripts.restoreProcessed),
 };
 
+/** They also write Claude Code's settings in the folder of an import, so they are no part of an undo step. */
+const slowCommands = {
+  "imports.undo": async (s: Store, a: Id & { expected: UndoPreview }) => undoImport(s, a, "human"),
+  /** Of any rows of the trash, undone imports among them. */
+  "trash.restoreRows": async (s: Store, a: { records: TrashRef[] }) => restoreRows(s, a.records, "human"),
+};
+
 export const commands = {
   ...plainCommands,
+  ...slowCommands,
   /** Undo and redo, as the page kept them: false when something changed since. */
   "undo.apply": (s: Store, step: Step): boolean => applyStep(s, step, queries, plainCommands),
 };
 
-export const api = { ...queries, ...commands, ...onDisk, ...kbAround };
+/** Asked, not kept up to date: it reads the settings file in the folder. */
+const asked = { "imports.undoPreview": (s: Store, a: Id) => undoPreview(s, a.id) };
+
+export const api = { ...queries, ...commands, ...onDisk, ...kbAround, ...asked };
 export type Api = typeof api;
 export type ApiName = keyof Api;
 

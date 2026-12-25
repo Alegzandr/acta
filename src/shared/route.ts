@@ -21,6 +21,8 @@ export type Route =
   | { page: "newDocument"; id: number; owner: Owner }
   | { page: "transcript"; id: number }
   | { page: "trash" }
+  /** What Claude Code filled projects with. */
+  | { page: "imports" }
   | { page: "settings" }
   | { page: "shortcuts" }
   | FileRoute
@@ -34,7 +36,7 @@ export type DiffRoute = { page: "diff"; folder: number; commit: string | null; f
 /** The others name a path, which never goes to the preferences, or what is nowhere but in the window. */
 export const isKept = ({ page }: Route) => page !== "file" && page !== "diff" && page !== "newDocument";
 
-const ALONE = ["settings", "shortcuts", "contacts", "trash"] as const;
+const ALONE = ["settings", "shortcuts", "contacts", "trash", "imports"] as const;
 const WITH_ID = ["project", "epic", "topic", "inbox", "vault", "vaultEntry", "contact", "kb", "transcript"] as const;
 const LEVELS = ["project", "epic", "topic"] as const;
 const among = <T extends string>(names: readonly T[], name: string | undefined): name is T => names.includes(name as T);

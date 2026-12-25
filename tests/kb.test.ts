@@ -600,7 +600,9 @@ describe("the checker", () => {
     const mine = api["kb.create"](store, { ...memory(topic, ""), ...never });
     trash("kb_entries", theirs);
     api["kb.update"](store, { id: mine, patch: body("Something else.") });
-    expect(pairs.pairsOf(store, mine)[0]?.state).toBe("resolved");
+    // It could not be compared, so the pair waits as it was (ADR 0020, As built) and shows nowhere.
+    expect(pairs.pairsOf(store, mine)[0]?.state).toBe("open");
+    expect(pairs.flags(store, [mine])).toEqual({});
   });
 
   it("scans a project by pages and changes no entry", () => {

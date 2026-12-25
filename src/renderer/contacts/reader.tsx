@@ -1,4 +1,5 @@
 /** A contact as it is read, on its own page and beside the list (docs/design/components-contacts.md 5). */
+
 import {
   Captions,
   Check,
@@ -38,6 +39,7 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline, due } from "../format.ts";
+import { FromImport } from "../imports/from.tsx";
 import { Markdown } from "../markdown.tsx";
 import { details, levels, moveRefusal, outside, sameName } from "../people.ts";
 import { type Choice, Choose } from "../pickers/choose.tsx";
@@ -205,6 +207,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
         facts={
           <>
             {live ? <WorkLine contact={contact} /> : <Fact>{t("contact.in_trash")}</Fact>}
+            <FromImport record={{ kind: "contact", id: contact.id }} fact />
             {add("jobTitle", t("contact.add.job_title"))}
             {add("company", t("contact.add.company"))}
             {add("addressNote", t("contact.add.address"))}

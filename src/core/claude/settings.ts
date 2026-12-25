@@ -415,6 +415,39 @@ function removeCreated(file: string, ledger: Ledger): void {
   ledger.dir_created = false;
 }
 
+/** What taking everything of Acta's out of a folder would do, and what would stay because the user changed it. */
+export interface Removal {
+  removed: string[];
+  kept: string[];
+}
+
+/**
+ * Changes nothing. `added` names what an import added there, beside what the
+ * ledger knows. Refused where the file could not be written either.
+ */
+export async function removal(store: Store, folder: string, added: readonly string[]): Promise<Removal> {
+  takeOldMarkers(store);
+  const ledger = readLedger(store, folder) ?? structuredClone(EMPTY);
+  const labels = new Set([
+    ...SECTIONS.flatMap((section) => ledger[section].map((name) => labelOf(section, name))),
+    ...added,
+  ]);
+  const none = { removed: [], kept: [] };
+  if (labels.size === 0) return none;
+  if (!isDirectory(folder)) throw invalid("the folder is not on this computer");
+  if (await gitTracks(folder, await inspect(folder))) throw invalid(`${LOCAL_SETTINGS} is tracked by git`);
+  refuseLinks(folder);
+  const file = readSettings(path.join(folder, LOCAL_SETTINGS), LOCAL_SETTINGS);
+  if (!file) return none;
+  const outcome = nothingDone();
+  edit(file, ledger, [], outcome);
+  const kept = [...labels].filter((label) => {
+    const [, section = "keys", name = label] = /^(allow|deny|env)[:.](.*)$/s.exec(label) ?? [];
+    return valueIn(file, section as Section, name) !== undefined;
+  });
+  return { removed: outcome.removed, kept };
+}
+
 // ---- in line with the store ----
 
 /** One folder. One that is not on this computer waits until it is found. */

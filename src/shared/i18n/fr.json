@@ -79,6 +79,18 @@
     "one": "{n} contact",
     "other": "{n} contacts"
   },
+  "count.records": {
+    "one": "{n} élément",
+    "other": "{n} éléments"
+  },
+  "count.epics": {
+    "one": "{n} epic",
+    "other": "{n} epics"
+  },
+  "count.questions": {
+    "one": "{n} question",
+    "other": "{n} questions"
+  },
   "tree.inbox": "Boîte de réception",
   "tree.knowledge": "Connaissances",
   "tree.trash": "Corbeille",
@@ -89,6 +101,7 @@
   "tree.set_status": "Changer le statut",
   "tree.move_epic": "Déplacer vers un epic",
   "tree.unread": "Nouvelles modifications de Claude Code",
+  "tree.import_unread": "Nouvel import de Claude Code",
   "tree.empty": "Aucun projet pour l’instant.",
   "tree.collapse_all": "Tout replier",
   "status.draft": "Brouillon",
@@ -104,6 +117,8 @@
   "event.reported": "Marqué comme rapporté à : {name}, par {author}",
   "event.report_unmarked": "Marqué comme non rapporté par {author}",
   "event.report_cleared": "« À rapporter à » retiré par {author}",
+  "event.import_created": "Créé par l’import {id} ({source})",
+  "event.import_updated": "Modifié par l’import {id} ({source})",
   "prop.status": "Statut",
   "prop.epic": "Epic",
   "prop.folders": "Dossiers",
@@ -117,6 +132,7 @@
   "meta.record": "{id} · Modifié {when} par {author}",
   "meta.updated": "Modifié {when} par {author}",
   "meta.copy_id": "Copier l’identifiant",
+  "meta.from_import": "De l’import {id}",
   "due.none": "Aucune",
   "due.today": "Aujourd’hui",
   "due.tomorrow": "Demain",
@@ -193,6 +209,10 @@
   "overview.week.new": {
     "one": "{n} nouveau sujet",
     "other": "{n} nouveaux sujets"
+  },
+  "overview.week.imports": {
+    "one": "{n} import de Claude Code",
+    "other": "{n} imports de Claude Code"
   },
   "overview.week.none": "Rien de terminé, décidé ni ouvert cette semaine. Dernière activité {when}.",
   "overview.epics": "Epics",
@@ -758,6 +778,8 @@
   "history.made_live.document": "Rétabli",
   "history.made_live.memory": "Rétablie",
   "history.merged": "Fusion de {id}",
+  "history.import": "Écrit par l’import {id}",
+  "history.import_gone": "Écrit par un import",
   "history.checked": "« {item} » coché",
   "history.unchecked": "« {item} » décoché",
   "folders.title": "Dossiers de travail",
@@ -1040,6 +1062,7 @@
   "cmd.question_move": "Déplacer la question vers…",
   "cmd.question_delete": "Supprimer la question",
   "cmd.contacts_open": "Aller aux contacts",
+  "cmd.imports_go": "Aller aux imports",
   "cmd.contact_go": "Aller à un contact…",
   "cmd.contact_new": "Nouveau contact",
   "cmd.contact_rename": "Renommer le contact",
@@ -1086,6 +1109,7 @@
   "cmd.layout_undo": "Annuler le changement de disposition",
   "cmd.layout_reset": "Réinitialiser la disposition",
   "cmd.setup": "Configurer Claude Code",
+  "cmd.fill": "Remplir depuis ce dossier avec Claude Code",
   "cmd.restart_update": "Redémarrer pour mettre à jour",
   "cmd.terminal_larger": "Augmenter la taille du texte du terminal",
   "cmd.terminal_smaller": "Réduire la taille du texte du terminal",
@@ -1126,6 +1150,7 @@
   "cmd.handover": "Transmettre des sujets…",
   "cmd.handover_hint": "Les sujets que quelqu’un reprend, dans un fichier",
   "cmd.import": "Importer…",
+  "cmd.import_undo": "Annuler l’import…",
   "cmd.snapshot": "Restaurer depuis un instantané…",
   "cmd.folders_add": "Ajouter un dossier de travail…",
   "cmd.folders_show": "Afficher les dossiers de travail",
@@ -1535,6 +1560,92 @@
   "import.wrong_passphrase": "Phrase secrète incorrecte.",
   "import.damaged": "Cette sauvegarde est endommagée ou incomplète. Rien n’a été importé.",
   "import.open": "Ouvrir",
+  "imports.title": "Imports de Claude Code",
+  "imports.hint": "Seul l’import le plus récent d’un projet peut être annulé.",
+  "imports.count": {
+    "one": "{n} import",
+    "other": "{n} imports"
+  },
+  "imports.show": "Afficher l’import",
+  "imports.undo": "Annuler l’import…",
+  "imports.notice.created": "Claude Code a créé ce projet à partir du dossier {folder} : {records}.",
+  "imports.notice.filled": "Claude Code a importé {records} dans ce projet.",
+  "imports.notice.updated": "Claude Code a mis à jour {records} dans ce projet.",
+  "imports.state.undone": "annulé",
+  "imports.by": "{when} par {author}",
+  "imports.parts": {
+    "one": "{n} partie, la dernière {when}",
+    "other": "{n} parties, la dernière {when}"
+  },
+  "imports.part": "Partie {n}",
+  "imports.created": "Créés",
+  "imports.updated": "Mis à jour",
+  "imports.kept": {
+    "one": "{n} valeur gardée telle que vous l’aviez",
+    "other": "{n} valeurs gardées telles que vous les aviez"
+  },
+  "imports.kept_label": "Gardées",
+  "imports.linked": "Dossier rattaché",
+  "imports.records": "Ce qu’il a écrit",
+  "imports.record_updated": "Mis à jour",
+  "imports.undo_first": "Annulez d’abord {id} : il est plus récent.",
+  "imports.undo_project": "Restaurez d’abord ce projet depuis la corbeille : {project}.",
+  "imports.undone_by": "Annulé {when} par {author}.",
+  "imports.undone_gone": "Annulé {when} par {author}. Ses éléments ont été supprimés définitivement.",
+  "imports.show_trash": "Afficher dans la corbeille",
+  "imports.empty.title": "Aucun import pour l’instant",
+  "imports.empty.body": "Quand Claude Code remplit un projet à partir de son dossier et de vos notes, l’import figure ici.",
+  "imports.undo.title": "Annuler l’import {id} ?",
+  "imports.undo.project": "Le projet {project} va à la corbeille, avec tout ce qu’il contient.",
+  "imports.undo.records": {
+    "one": "{n} élément va à la corbeille.",
+    "other": "{n} éléments vont à la corbeille."
+  },
+  "imports.undo.records_more": "{n} éléments vont à la corbeille ; ajoutés depuis l’import : {more}.",
+  "imports.undo.edited": {
+    "one": "{n} élément de l’import a été modifié depuis.",
+    "other": "{n} éléments de l’import ont été modifiés depuis."
+  },
+  "imports.undo.values": {
+    "one": "{n} valeur redevient ce qu’elle était avant l’import.",
+    "other": "{n} valeurs redeviennent ce qu’elles étaient avant l’import."
+  },
+  "imports.undo.values_kept": {
+    "one": "{n} valeur reste : elle a été modifiée depuis.",
+    "other": "{n} valeurs restent : elles ont été modifiées depuis."
+  },
+  "imports.undo.contacts_kept": {
+    "one": "{n} contact reste : il est cité ailleurs.",
+    "other": "{n} contacts restent : ils sont cités ailleurs."
+  },
+  "imports.undo.link": "Le dossier {folder} n’est plus rattaché, et les réglages d’Acta pour Claude Code en sont retirés.",
+  "imports.undo.link_only": "Le dossier {folder} n’est plus rattaché.",
+  "imports.undo.link_shared": "Le dossier {folder} n’est plus rattaché ici. Il reste rattaché ailleurs dans Acta, avec ses réglages.",
+  "imports.undo.settings_only": "Les réglages d’Acta pour Claude Code sont retirés du dossier {folder}.",
+  "imports.undo.settings_kept": {
+    "one": "{n} réglage reste : il a été modifié depuis.",
+    "other": "{n} réglages restent : ils ont été modifiés depuis."
+  },
+  "imports.undo.nothing": "Il n’en reste rien à reprendre. Il est marqué comme annulé.",
+  "imports.undo.restore": "Vous pouvez restaurer l’import depuis la corbeille pendant 30 jours.",
+  "imports.undo.restore_values": "Vous pouvez restaurer les éléments depuis la corbeille pendant 30 jours, mais pas ces valeurs.",
+  "imports.undo.values_lost": "Rien ne va à la corbeille : ces valeurs ne pourront pas être rétablies ensuite.",
+  "imports.undo.confirm": "Annuler l’import",
+  "imports.undo.keep": "Garder l’import",
+  "imports.undo.changed": "Cela a changé pendant votre lecture. Vérifiez les nombres, puis relancez l’annulation.",
+  "imports.undo.running": "Annulation…",
+  "imports.undo.failed": "Impossible d’annuler l’import. Rien n’a été modifié. Réessayez.",
+  "imports.undo.unreachable": "Le dossier est injoignable ; il garde les réglages d’Acta pour Claude Code.",
+  "imports.undone": "Import {id} annulé.",
+  "imports.restoring": "Restauration…",
+  "imports.restored": "Import {id} restauré.",
+  "imports.restored.unlinked": "Le dossier reste détaché : il appartient désormais au projet {project}.",
+  "imports.restored.unlinked_gone": "Le dossier reste détaché.",
+  "imports.restored.values": {
+    "one": "La valeur rétablie par l’annulation reste telle quelle ({n}).",
+    "other": "Les {n} valeurs rétablies par l’annulation restent telles quelles."
+  },
+  "imports.restored.settings": "Les réglages du dossier pour Claude Code n’ont pas pu être écrits.",
   "reset.title": "Réinitialiser Acta ?",
   "reset.body": "Efface tout ce que contient Acta. C’est irréversible.",
   "reset.kept": "Les instantanés aussi. Vos réglages, votre disposition et les modèles vocaux sont conservés.",
@@ -1591,6 +1702,21 @@
   "trash.delete_failed": "Suppression impossible. La base de données est occupée ; réessayez.",
   "trash.kept_tip": "Encore cité dans Acta : il ne peut pas être supprimé.",
   "trash.kept_live": "Conservé : contient des éléments actifs",
+  "trash.import": "Import {id}, {records}",
+  "trash.import_first": "Restaurez d’abord {id} : cet import le complète.",
+  "trash.import_rebound": "{id} a importé les mêmes éléments depuis. Annulez-le d’abord.",
+  "trash.import_holds": {
+    "one": "Pour le supprimer définitivement, sélectionnez aussi l’élément supprimé avant l’annulation : {ids}.",
+    "other": "Pour le supprimer définitivement, sélectionnez aussi les {n} éléments supprimés avant l’annulation : {ids}."
+  },
+  "trash.confirm_import": {
+    "one": "{n} import avec {content}",
+    "other": "{n} imports avec {content}"
+  },
+  "trash.confirm_import_empty": {
+    "one": "{n} import, qui ne contient plus rien",
+    "other": "{n} imports, qui ne contiennent plus rien"
+  },
   "trash.confirm_separate": {
     "one": "Cela comprend {n} élément supprimé séparément.",
     "other": "Cela comprend {n} éléments supprimés séparément."
@@ -1634,6 +1760,10 @@
   "onboarding.title": "Pour commencer",
   "onboarding.capture": "Saisir une note",
   "onboarding.triage": "Claude Code transforme vos notes en sujets : utilisez Classer avec Claude Code dans la boîte de réception.",
+  "onboarding.fill": "Remplir depuis ce dossier",
+  "onboarding.fill_tip": "Claude Code propose d’abord un plan. Rien n’est écrit sans votre accord.",
+  "onboarding.fill_needs_setup": "Configurez d’abord Claude Code",
+  "onboarding.fill_busy": "Claude Code travaille dans la session de ce projet. Réessayez quand il aura terminé.",
   "firstrun.title": "Commencez par un projet",
   "firstrun.body": "Un projet est un dossier sur lequel vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes.",
   "firstrun.choose": "Choisir un dossier",

@@ -4,7 +4,7 @@
  * contents nothing names any more (ADR 0012, 4). Hooks, the CLI and the MCP
  * server never do it.
  */
-import type { RecordKind, RecordRef } from "../model.ts";
+import type { RecordKind, TrashRef } from "../model.ts";
 import { dailyDue, type Snapshot } from "../snapshots.ts";
 import { sweepFiles } from "./blobs.ts";
 import { afterPurge, purgeEach } from "./purge.ts";
@@ -40,7 +40,7 @@ export interface TrashMaintenance {
   /** Rows deleted for good, by kind; kinds with none are left out. */
   counts: Partial<Record<RecordKind, number>>;
   /** What was due and could not go, and why (table names, never content). Tried again the next day. */
-  failed: { record: RecordRef; why: string }[];
+  failed: { record: TrashRef; why: string }[];
 }
 
 /** Dates the trash, then deletes for good what is due. */
@@ -55,8 +55,8 @@ export function trashMaintenance(store: Store, now = Date.now()): TrashMaintenan
     const restored = last !== null && restores.some((s) => s.takenAt > last);
     assign(store, now, last, restored);
 
-    const due: RecordRef[] = [];
-    const held: RecordRef[] = [];
+    const due: TrashRef[] = [];
+    const held: TrashRef[] = [];
     for (const { record } of roots(store)) {
       const when = leaves(store, record, now);
       if (when.kind === "holdsLive") held.push(record);
