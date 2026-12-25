@@ -351,7 +351,10 @@ function mergeContacts({ store, file, author, place, report }: Merge): void {
     if (action.do === "skip") continue;
     const { projectId, epicId } = place.level("contacts", action, x);
     const name = contactName(x.name);
-    const details: Values = { ...plain("contacts", x), name, name_key: personKey(name) };
+    const { email, ...others } = plain("contacts", x);
+    const details: Values = { ...others, name, name_key: personKey(name) };
+    // An earlier Acta knows of none: the one here stays.
+    if (email != null) details.email = email;
     const values: Values = { project_id: projectId, epic_id: epicId };
     if (action.do === "update" && epicId === null) {
       // A handover leaves out the epic: the one here stays.

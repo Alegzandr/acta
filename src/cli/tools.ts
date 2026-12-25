@@ -9,6 +9,7 @@ import type { Desk } from "../core/agent/fill/desk.ts";
 import { find } from "../core/agent/find.ts";
 import { writeKb } from "../core/agent/kb-write.ts";
 import { kb, readKb } from "../core/agent/knowledge.ts";
+import { message } from "../core/agent/message.ts";
 import { logEntry, readEntries } from "../core/agent/timeline.ts";
 import type { Tracker } from "../core/agent/tracker.ts";
 import { transcripts } from "../core/agent/transcripts.ts";
@@ -159,6 +160,11 @@ export const TOOLS: readonly Tool[] = [
     run: (agent, args) => logEntry(agent, args).ack,
     after: (tracker, _, { text }) => tracker.activity(text),
   }),
+  tool("message", {
+    name: "message",
+    description: "Only under /acta:message: leaves an e-mail or a Teams message in Acta for the user to read and send.",
+    run: message,
+  }),
   tool("transcript", {
     name: "transcript",
     description: "Meeting transcripts (R-n) of a topic, epic or project: list, read by lines, mark processed.",
@@ -171,7 +177,7 @@ export const TOOLS: readonly Tool[] = [
   }),
 ];
 
-/** What `tools/list` says, under 7,500 characters (ADR 0005). */
+/** What `tools/list` says, under 7,800 characters (ADR 0005). */
 export const OFFERED: readonly ToolInfo[] = TOOLS.filter(({ internal }) => !internal).map(
   ({ name, description, inputSchema, annotations, _meta }) => ({
     ...{ name, description, inputSchema },

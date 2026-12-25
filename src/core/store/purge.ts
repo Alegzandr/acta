@@ -259,6 +259,7 @@ const item = (kind: string, id: number) => [`draft.*.${kind}_${id}`, `draft.*.${
 /** Ids are used again: a new topic must not resume the conversation of the one that had its id. */
 const page = (route: string) => [
   `draft.${route}.*`,
+  `message.${route}.*`,
   `browser.addresses.${route}`,
   `chat.instances.${route}`,
   `terminal.conversation.${route}`,

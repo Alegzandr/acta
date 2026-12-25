@@ -15,6 +15,7 @@ import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } fro
 import { ExchangeLayer } from "./exchange/layer.tsx";
 import { noticeText } from "./exchange/notice.ts";
 import { ImportsLayer } from "./imports/layer.tsx";
+import { MessagesLayer } from "./messages/layer.tsx";
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
@@ -127,6 +128,7 @@ export function App({ info }: { info: AppInfo }) {
             <CaptureLayer />
             <FilesLayer />
             <AddTranscriptLayer />
+            <MessagesLayer />
             <VoiceLayer />
             <SetupDialog />
             <ReadyDialog />

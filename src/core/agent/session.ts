@@ -13,7 +13,7 @@ import { ActaError, notFound } from "../error.ts";
 import { storedForm } from "../folder-path.ts";
 import { inspect } from "../git/info.ts";
 import { readLinkIndex } from "../link-index.ts";
-import { type Author, type Owner, ownerId, parseShortId } from "../model.ts";
+import { type Author, type Owner, ownerId, parseOwner, parseShortId } from "../model.ts";
 import { currentOs } from "../paths.ts";
 import type { KbTouch } from "../presence.ts";
 import { type FolderResolution, resolveFolder } from "../store/folders.ts";
@@ -23,6 +23,8 @@ import { MS_PER_DAY } from "../time.ts";
 import { GitCache } from "./git-flags.ts";
 
 /** What a process knows of its session when it starts. */
+export { parseOwner };
+
 export interface Launch {
   provider: Provider;
   dir: string | null;
@@ -140,15 +142,6 @@ export function unboundSession(author: Author, launch?: Partial<Launch>): Sessio
     git: new GitCache(),
     today,
   };
-}
-
-/** `T-42`, `E-7` or `P-1`; the letter is required. */
-export function parseOwner(text: string): Owner | null {
-  for (const level of ["topic", "epic", "project"] as const) {
-    const id = text.includes("-") ? parseShortId(level, text) : null;
-    if (id !== null) return { level, id };
-  }
-  return null;
 }
 
 /** The project of a live record, or null. */

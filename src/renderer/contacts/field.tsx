@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Contact } from "../../core/model.ts";
 import { length } from "../../core/text.ts";
 import { ADDRESS_MAX, DETAIL_MAX, NAME_MAX } from "../../shared/limits.ts";
+import { EMAIL_MAX, isEmail } from "../../shared/message.ts";
 import { useApp } from "../context.ts";
 import { FieldNote, TextArea, TextField } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
@@ -12,6 +13,7 @@ const MAX: Record<ContactField, number> = {
   name: NAME_MAX,
   jobTitle: DETAIL_MAX,
   company: DETAIL_MAX,
+  email: EMAIL_MAX,
   addressNote: ADDRESS_MAX,
 };
 const COUNTER_FROM = 400;
@@ -21,6 +23,7 @@ export const DRAFT_FIELDS: Record<ContactField, string> = {
   name: "name",
   jobTitle: "job_title",
   company: "company",
+  email: "email",
   addressNote: "address_note",
 };
 
@@ -69,6 +72,7 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
   const save = async () => {
     if (over.current) return;
     if (field === "name" && !text.trim()) return setError(t("contact.name_required"));
+    if (field === "email" && text.trim() && !isEmail(text.trim())) return setError(t("contact.email_invalid"));
     if (text.trim() === stored.trim()) return close();
     over.current = true;
     if (await saveField(app, contact, field, text)) close(text);

@@ -538,7 +538,12 @@ describe("contacts", () => {
     const b = contact("Marie Dubois", inProject);
     const third = contact("Marie", ALL_PROJECTS);
     const jobTitle = "Head of legal";
-    people.updateContact(store, a, { jobTitle, addressNote: "Formal, in French." }, "human");
+    people.updateContact(
+      store,
+      a,
+      { jobTitle, email: "marie@example.com", addressNote: "Formal, in French." },
+      "human",
+    );
     people.updateContact(store, b, { company: "Acme", addressNote: "Prefers e-mail." }, "human");
     reportTo({ kind: "topic", id: topic }, a);
     people.moveContact(store, { id: a, level: inProject }, "human");
@@ -568,6 +573,7 @@ describe("contacts", () => {
     const trace = people.mergeContacts(store, { from: a, into: b }, "human");
     expect(people.contact(store, b)).toMatchObject({
       ...{ name: "Marie Dubois", level: inProject, jobTitle, company: "Acme" },
+      email: "marie@example.com",
       addressNote: "Prefers e-mail.\n\nFormal, in French.",
     });
     const names = () => [records.topic(store, topic).report.to?.id, questions.question(store, q).askedTo?.id];
@@ -624,6 +630,9 @@ describe("contacts", () => {
     const id = contact("𝒜".repeat(80), inProject);
     const update = (patch: people.ContactPatch) => people.updateContact(store, id, patch, "human");
     expect(refusal(() => update({ company: "a".repeat(81) }))).toMatch(/^invalid: a company is 81/);
+    expect(refusal(() => update({ email: "marie at example" }))).toMatch(/^invalid: an e-mail address/);
+    update({ email: " marie@example.com " });
+    expect(people.contact(store, id).email).toBe("marie@example.com");
     update({ company: " Acme ", jobTitle: "x" });
     update({ jobTitle: " " });
     expect(people.contact(store, id)).toMatchObject({ company: "Acme", jobTitle: null });
