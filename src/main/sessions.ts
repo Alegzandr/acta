@@ -376,7 +376,8 @@ export class SessionManager {
           : await this.#resolve(entry, { prompt, kept, searchPath, current });
       if (!resolved || !current()) return;
       if ("phase" in resolved) {
-        if (resolved.phase === "ask") entry.prompt = prompt;
+        // Once a folder is chosen or the program is there, it still runs.
+        entry.prompt = prompt;
         this.#set(entry, { state: resolved });
         return;
       }

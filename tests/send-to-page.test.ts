@@ -54,6 +54,18 @@ test("a finished review is not the conversation of its page", async () => {
   expect(world.restart).toHaveBeenCalledWith(beside.key, "/acta:init");
 });
 
+test("a command never takes the place of one that has not run yet", async () => {
+  const at = (phase: "starting" | "ready" | "ask") => show(instance(1, { state: { phase } }));
+  show();
+  await sendToPage(PAGE, "/acta:transcript R-1");
+  for (const phase of ["starting", "ready", "ask"] as const) {
+    at(phase);
+    expect(await sendToPage(PAGE, "/acta:transcript R-2"), phase).toBe("busy");
+  }
+  expect(world.restart).not.toHaveBeenCalled();
+  expect(await sendToPage(PAGE, "/acta:transcript R-1")).toBe("sent");
+});
+
 test("a file mentioned while a review is in view brings the conversation back", async () => {
   const running = instance(2, { state: { phase: "running" } });
   show(review, running);
