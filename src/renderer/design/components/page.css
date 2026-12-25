@@ -378,6 +378,13 @@ button.a-fact:active {
 .a-state > :not(p, .a-state-title) {
   margin-top: var(--s3);
 }
+/* Other ways out, under a line that introduces them: the line goes with them. */
+.a-state > .a-button + p {
+  margin-top: var(--s4);
+}
+.a-state > .a-button + p ~ .a-button {
+  margin-top: 0;
+}
 .a-region > .a-state {
   padding: var(--s2) 0;
 }

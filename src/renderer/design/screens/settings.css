@@ -137,12 +137,19 @@
   font: var(--type-code-small);
   overflow-wrap: anywhere;
 }
+/* What is not a row brings its own room. */
+.a-settings-section .a-notice {
+  margin-top: var(--s4);
+}
 .a-setting-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s2);
   padding: var(--s1) 0;
+}
+.a-setting-line:last-child {
+  margin-bottom: var(--s3);
 }
 /* A command, or what one printed. */
 .a-code-box {
