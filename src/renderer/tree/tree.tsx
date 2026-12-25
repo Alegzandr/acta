@@ -15,6 +15,7 @@ import { useQuery } from "../data.ts";
 import { Icon, TreeRow as Row, tip, UnreadDot } from "../design/index.ts";
 import { exchangeDialog } from "../exchange/state.ts";
 import { due, today } from "../format.ts";
+import { useMark } from "../marks.ts";
 import { usePlaces } from "../places.ts";
 import { remove, rename, reorderTo } from "../record/actions.ts";
 import { epicActions, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "../record/facts.tsx";
@@ -96,6 +97,7 @@ export function Tree() {
   const { t, route, preferences, setPreferences, go } = app;
   const { data } = useQuery("records.trees", null);
   const trees = data ?? NO_TREES;
+  useMark("tree", data !== undefined);
   const vaults = useQuery("vault.projects", null).data;
   const unread = useQuery("seen.unread", null).data;
   const { live } = useSessions();
