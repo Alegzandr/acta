@@ -94,7 +94,7 @@ export function VoiceSettings() {
       <>
         {chosen.model === model ? (
           <>
-            <Icon of={Check} size={14} />
+            <Icon of={Check} />
             {t("voice.model.in_use")}
           </>
         ) : (

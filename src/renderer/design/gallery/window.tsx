@@ -45,6 +45,7 @@ export function SampleWindow({ selected, onOpen, onSearch, onMenu, openMenu, bar
   const add = { onAdd: nothing, addLabel: t("topic.new") };
   return (
     <Shell
+      mark={mark}
       titlebar={
         <Titlebar
           mark={mark}
@@ -94,7 +95,7 @@ export function SampleWindow({ selected, onOpen, onSearch, onMenu, openMenu, bar
             {topic("palette-topic", "Command palette", "planned", unread)}
             {row("closed-1", { kind: "ghost", title: t("tree.closed", { n: 1 }), open: false, depth: 2 })}
             {row("terminal", { kind: "epic", title: "Terminal", open: true, depth: 1, onPath: true, ...add })}
-            {topic("topic", "Embed the terminal bound to the project", "active", <Icon of={Bot} size={14} />)}
+            {topic("topic", "Embed the terminal bound to the project", "active", <Icon of={Bot} />)}
             {topic("scrollback", "Terminal scrollback", "blocked")}
             {topic("links", "Links in terminal output", "planned")}
             {row("closed-2", { kind: "ghost", title: t("tree.closed", { n: 3 }), open: false, depth: 2 })}

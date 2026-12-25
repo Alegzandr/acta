@@ -18,6 +18,7 @@ import { type Contact, type Question, refId, sameLevel, shortId } from "../../co
 import type { ToReport } from "../../core/store/contact-page.ts";
 import { dateText, longTime } from "../../shared/i18n/time.ts";
 import { act } from "../act.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -192,11 +193,16 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
               aria-haspopup="menu"
               onClick={(e) =>
                 openMenu(e.currentTarget, name, [
-                  { label: t("contact.rename"), keys: "F2", run: () => edit("name") },
-                  { label: t("contact.move"), keys: "M", run: () => void chooseLevel() },
-                  { label: t("contact.merge"), run: () => void chooseMerge() },
+                  { label: t("contact.rename"), icon: iconOf("contact.rename"), keys: "F2", run: () => edit("name") },
+                  { label: t("contact.move"), icon: iconOf("contact.move"), keys: "M", run: () => void chooseLevel() },
+                  { label: t("contact.merge"), icon: iconOf("contact.merge"), run: () => void chooseMerge() },
                   "line",
-                  { label: t("contact.delete"), danger: true, run: () => void remove() },
+                  {
+                    label: t("contact.delete"),
+                    icon: iconOf("contact.delete"),
+                    danger: true,
+                    run: () => void remove(),
+                  },
                 ])
               }
             />
@@ -376,7 +382,7 @@ function Work({ contact: { id, name } }: { contact: Contact }) {
   };
   const fold = (shown: boolean, toggle: () => void, label: string) => (
     <button type="button" className="a-fold-row" aria-expanded={shown} onClick={toggle}>
-      <Icon of={shown ? ChevronDown : ChevronRight} size={14} />
+      <Icon of={shown ? ChevronDown : ChevronRight} />
       {label}
     </button>
   );

@@ -31,7 +31,7 @@ export function isClosed(status: Status): boolean {
 export function StatusGlyph({ status, label }: { status: Status; label?: string }) {
   return (
     <span className="a-status" data-status={status} {...(label ? tip(label) : {})}>
-      <Icon of={STATUS_GLYPH[status]} size={14} />
+      <Icon of={STATUS_GLYPH[status]} />
       {label && <span className="a-visually-hidden">{label}</span>}
     </span>
   );

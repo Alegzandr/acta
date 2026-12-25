@@ -6,15 +6,30 @@ import { useStrings } from "../strings";
 import { Icon, IconButton, Kbd, tip } from "./controls";
 import { isClosed, type Status, StatusGlyph, UnreadDot } from "./marks";
 
-type ShellProps = { titlebar: ReactNode; sidebar?: ReactNode; children: ReactNode; status: ReactNode };
+type ShellProps = {
+  /** The app's mark, at the top of the sidebar. Without one, its name alone. */
+  mark?: string;
+  titlebar: ReactNode;
+  sidebar?: ReactNode;
+  children: ReactNode;
+  status: ReactNode;
+};
 
 /** `children` is the desk: sheets and the gutters between them. */
-export function Shell({ titlebar, sidebar, children, status }: ShellProps) {
+export function Shell({ mark, titlebar, sidebar, children, status }: ShellProps) {
   return (
     <div className="a-shell">
+      {sidebar && (
+        <div className="a-shell-side">
+          <div className="a-brand">
+            {mark && <img className="a-titlebar-mark" src={mark} alt="" />}
+            <span className="a-truncate">Acta</span>
+          </div>
+          <div className="a-shell-side-body">{sidebar}</div>
+        </div>
+      )}
       {titlebar}
-      <div className="a-body" data-sidebar={sidebar ? undefined : "hidden"}>
-        {sidebar}
+      <div className="a-body">
         <div className="a-desk">{children}</div>
       </div>
       {status}
@@ -23,16 +38,12 @@ export function Shell({ titlebar, sidebar, children, status }: ShellProps) {
 }
 
 type TitlebarProps = {
-  /** The app's mark, absent on macOS where the traffic lights sit. */
+  /** The app's mark while the sidebar, which carries it, is hidden. */
   mark?: string;
   /** Top-level menus, absent on macOS where the system draws them. */
-  menus?: { id: string; label: string; disabled?: boolean /** The letter Alt opens it with. */; letter?: string }[];
+  menus?: { id: string; label: string; disabled?: boolean }[];
   openMenu?: string;
-  /** From the keyboard: the letters are underlined. */
-  showLetters?: boolean;
   onMenu?: (id: string, anchor: HTMLElement) => void;
-  /** The pointer comes over a title: with a menu open, this one takes its place. */
-  onMenuEnter?: (id: string, anchor: HTMLElement) => void;
   onMenuKeyDown?: (event: KeyboardEvent) => void;
   navigation: ReactNode;
   toggles: ReactNode;
@@ -47,64 +58,29 @@ export function Titlebar(props: TitlebarProps) {
       <div className="a-titlebar-side">
         {props.mark && <img className="a-titlebar-mark" src={props.mark} alt="" />}
         {props.menus && (
-          <>
-            <div className="a-menubar-folded">
-              <IconButton
-                icon={Menu}
-                compact
-                label={t("menu.button")}
-                aria-haspopup="menu"
-                aria-expanded={props.openMenu !== undefined}
-                data-menu="all"
-                onMouseDown={(e) => e.preventDefault()}
-                onKeyDown={props.onMenuKeyDown}
-                onClick={(e) => props.onMenu?.("all", e.currentTarget)}
-              />
-            </div>
-            <div className="a-menubar" role="menubar" data-foldable>
-              {props.menus.map((menu) => (
-                <button
-                  key={menu.id}
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  aria-haspopup="menu"
-                  aria-expanded={props.openMenu === menu.id}
-                  aria-disabled={menu.disabled || undefined}
-                  data-menu={menu.id}
-                  // The focus stays where it was: the menu acts there.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onKeyDown={props.onMenuKeyDown}
-                  onPointerEnter={(e) => props.onMenuEnter?.(menu.id, e.currentTarget)}
-                  onClick={(e) => !menu.disabled && props.onMenu?.(menu.id, e.currentTarget)}
-                >
-                  {props.showLetters ? <Lettered text={menu.label} letter={menu.letter} /> : menu.label}
-                </button>
-              ))}
-            </div>
-          </>
+          <div className="a-menubar">
+            <IconButton
+              icon={Menu}
+              compact
+              label={t("menu.button")}
+              aria-haspopup="menu"
+              aria-expanded={props.openMenu !== undefined}
+              data-menu="all"
+              onMouseDown={(e) => e.preventDefault()}
+              onKeyDown={props.onMenuKeyDown}
+              onClick={(e) => props.onMenu?.("all", e.currentTarget)}
+            />
+          </div>
         )}
         {props.navigation}
       </div>
       <button type="button" className="a-command" onClick={props.onSearch}>
-        <Icon of={Search} size={14} />
+        <Icon of={Search} />
         <span className="a-truncate">{t("titlebar.search")}</span>
         <Kbd keys={props.searchKeys} />
       </button>
       <div className="a-titlebar-side">{props.toggles}</div>
     </header>
-  );
-}
-
-function Lettered({ text, letter = "" }: { text: string; letter?: string }) {
-  const at = text.toLowerCase().indexOf(letter);
-  if (at < 0 || letter === "") return text;
-  return (
-    <>
-      {text.slice(0, at)}
-      <u>{text[at]}</u>
-      {text.slice(at + 1)}
-    </>
   );
 }
 
@@ -227,7 +203,7 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
             onAuxClick={(e) => e.button === 1 && tab.closable !== false && onClose?.(tab.id)}
           >
             {tab.status && <StatusGlyph status={tab.status} />}
-            {tab.icon && <Icon of={tab.icon} size={14} />}
+            {tab.icon && <Icon of={tab.icon} />}
             <span className="a-truncate">{tab.title}</span>
             {tab.unread && <UnreadDot label={t("tree.unread")} />}
             {onClose && tab.closable !== false && (
@@ -241,7 +217,7 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
                   onClose(tab.id);
                 }}
               >
-                <Icon of={X} size={14} />
+                <Icon of={X} />
               </button>
             )}
           </div>
@@ -345,12 +321,12 @@ export function TreeRow(props: TreeRowProps) {
             props.onToggle?.();
           }}
         >
-          <Icon of={props.open ? ChevronDown : ChevronRight} size={props.kind === "ghost" ? 14 : 16} />
+          <Icon of={props.open ? ChevronDown : ChevronRight} />
         </span>
       ) : (
         <span className="a-tree-lead">
           {props.status && <StatusGlyph status={props.status} label={props.statusLabel} />}
-          {props.icon && <Icon of={props.icon} size={props.kind === "ghost" ? 14 : 16} />}
+          {props.icon && <Icon of={props.icon} size={18} />}
         </span>
       )}
       <span className="a-tree-title a-truncate">{props.naming || props.title}</span>
@@ -395,7 +371,7 @@ type StatusItemProps = {
 export function StatusItem({ icon, tone, tooltip, onClick, children }: StatusItemProps) {
   const inside = (
     <>
-      {icon && <Icon of={icon} size={14} />}
+      {icon && <Icon of={icon} />}
       <span className="a-truncate">{children}</span>
     </>
   );

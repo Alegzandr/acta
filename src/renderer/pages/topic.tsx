@@ -5,6 +5,7 @@ import { shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
 import { Files, useFiles } from "../attach/strip.tsx";
 import { useKeyNames } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -113,6 +114,7 @@ function useTimeline(topic: Topic, live: boolean) {
       },
       {
         label: t("entry.change_type"),
+        icon: iconOf("record.status"),
         run: () =>
           openMenu(
             at,
@@ -127,6 +129,7 @@ function useTimeline(topic: Topic, live: boolean) {
       "line",
       {
         label: t("common.delete"),
+        icon: iconOf("record.delete"),
         danger: true,
         keys: keyName("Delete"),
         run: () => deleteEntry(app, projectId, entry.id),

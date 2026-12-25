@@ -133,7 +133,7 @@
   font-weight: 600;
 }
 .md-alert:is([data-alert="tip"], [data-alert="important"]) {
-  --tone: var(--accent);
+  --tone: var(--accent-text);
 }
 .md-alert[data-alert="warning"] {
   --tone: var(--warning);
@@ -156,7 +156,7 @@
   color: inherit;
 }
 .md code[data-path]:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .md .md-image {
   display: inline-flex;
@@ -208,7 +208,7 @@
   height: 20px;
   margin-left: var(--s1);
   border-radius: var(--radius-sm);
-  color: var(--accent);
+  color: var(--accent-text);
   vertical-align: middle;
 }
 .md-back:hover {
@@ -216,7 +216,7 @@
 }
 .md-note {
   padding: 0 1px;
-  color: var(--accent);
+  color: var(--accent-text);
   font: var(--type-small);
   font-variant-numeric: tabular-nums;
   vertical-align: 4px;

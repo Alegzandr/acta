@@ -10,8 +10,8 @@ import type {
 import { useEffect, useState } from "react";
 import { useStrings } from "../strings";
 
-/** Every icon of the app: Lucide, 16 (14 for glyphs), a 1px stroke at 16. */
-export function Icon({ of: Glyph, size = 16 }: { of: LucideIcon; size?: 14 | 16 }) {
+/** Every icon of the app: Lucide, 16, or 18 in the sidebar. */
+export function Icon({ of: Glyph, size = 16 }: { of: LucideIcon; size?: 16 | 18 }) {
   return <Glyph size={size} strokeWidth={1.5} aria-hidden />;
 }
 
@@ -98,11 +98,11 @@ export function Filter({ label, value, clearLabel, onOpen, onClear }: FilterProp
         onKeyDown={(e) => value && e.key === "Backspace" && onClear()}
       >
         {value ? `${label}: ${value}` : label}
-        <Icon of={ChevronDown} size={14} />
+        <Icon of={ChevronDown} />
       </button>
       {value && (
         <button type="button" className="a-chip-clear" aria-label={clearLabel} {...tip(clearLabel)} onClick={onClear}>
-          <Icon of={X} size={14} />
+          <Icon of={X} />
         </button>
       )}
     </span>
@@ -117,7 +117,7 @@ export function Chip({ label, clearLabel, onClear }: { label: string; clearLabel
         {label}
       </span>
       <button type="button" className="a-chip-clear" aria-label={clearLabel} {...tip(clearLabel)} onClick={onClear}>
-        <Icon of={X} size={14} />
+        <Icon of={X} />
       </button>
     </span>
   );
@@ -227,7 +227,7 @@ export function SecretField({ label, invalid, ...rest }: Omit<FieldProps, "icon"
 export function FieldNote({ tone, children }: { tone?: "warning" | "danger"; children: ReactNode }) {
   return (
     <p className="a-field-note" data-tone={tone} role={tone === "danger" ? "alert" : undefined}>
-      {tone === "danger" && <Icon of={TriangleAlert} size={14} />}
+      {tone === "danger" && <Icon of={TriangleAlert} />}
       <span>{children}</span>
     </p>
   );
@@ -261,7 +261,7 @@ export function Checkbox({ checked, children, onChange, ...rest }: CheckboxProps
 export function CheckMark({ checked }: { checked: boolean | "mixed" }) {
   return (
     <span className="a-checkmark" data-on={checked !== false || undefined} aria-hidden>
-      {checked !== false && <Icon of={checked === "mixed" ? Minus : Check} size={14} />}
+      {checked !== false && <Icon of={checked === "mixed" ? Minus : Check} />}
     </span>
   );
 }

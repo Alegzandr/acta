@@ -16,6 +16,7 @@ import {
   viewTab,
 } from "../../shared/layout.ts";
 import { useKeys } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { VIEW_NAMES } from "../commands/registry.ts";
 import { useApp } from "../context.ts";
 import { IconButton, Sheet, type TabItem, TabStrip } from "../design/index.ts";
@@ -46,17 +47,29 @@ function useViewEntries(): (view: ViewId) => MenuAction[] {
     const at = spot?.place ?? (isPageView(view) ? "page" : null);
     const move = (place: Side | "page"): MenuAction => ({
       label: t(place === "page" ? "view.move_page" : MOVE[place]),
+      icon: iconOf(place === "page" ? "focus.page" : `area.${place}`),
       ...(at === place && { checked: true }),
       disabled: at === place,
       run: () => moveView(view, place),
     });
     return [
       ...[...SIDES, "page" as const].map(move),
-      { label: t("view.split_off"), disabled: !canSplitOff(layout, view), run: () => splitOffView(view) },
+      {
+        label: t("view.split_off"),
+        icon: iconOf("layout.split_right"),
+        disabled: !canSplitOff(layout, view),
+        run: () => splitOffView(view),
+      },
       "line",
-      { label: t("view.hide"), run: () => hideView(view) },
+      { label: t("view.hide"), icon: iconOf("tab.close"), run: () => hideView(view) },
       ...(spot && spot.place !== "page"
-        ? [{ label: t(`area.hide.${spot.place}`), run: () => hideArea(spot.place as Side) }]
+        ? [
+            {
+              label: t(`area.hide.${spot.place}`),
+              icon: iconOf(`area.${spot.place}`),
+              run: () => hideArea(spot.place as Side),
+            },
+          ]
         : []),
     ];
   };
@@ -88,7 +101,7 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
     const view = isPageTab(tab) ? pageViewOf(tab) : null;
     // What the commands do to the tab in front: this one comes there first.
     const command = (id: string, label: string, disabled: boolean, run: () => void): MenuAction => ({
-      ...{ label, keys: keys(id), disabled },
+      ...{ label, icon: iconOf(id), keys: keys(id), disabled },
       run() {
         show(tab);
         run();
@@ -96,14 +109,31 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
     });
     const alone = layout.page.groups.length < 2;
     return [
-      { label: t("tab.close"), keys: keys("tab.close"), disabled: lastPage, run: () => closeTab(tab) },
-      { label: t("tab.close_others"), disabled: lastPage, run: () => closeOthers(tab) },
+      {
+        label: t("tab.close"),
+        icon: iconOf("tab.close"),
+        keys: keys("tab.close"),
+        disabled: lastPage,
+        run: () => closeTab(tab),
+      },
+      {
+        label: t("tab.close_others"),
+        icon: iconOf("tab.close_others"),
+        disabled: lastPage,
+        run: () => closeOthers(tab),
+      },
       "line",
       command("layout.split_right", t("cmd.split_right"), !canSplitActive(layout, "row"), () => void split("row")),
       command("layout.tab_next_group", t("cmd.tab_next_group"), alone, () => void moveToGroup(1)),
       command("layout.tab_prev_group", t("cmd.tab_prev_group"), alone, () => void moveToGroup(-1)),
       ...(view ? (["line"] as const) : []),
-      ...(view ? SIDES.map((side) => ({ label: t(MOVE[side]), run: () => moveTabTo(tab, { area: side }) })) : []),
+      ...(view
+        ? SIDES.map((side) => ({
+            label: t(MOVE[side]),
+            icon: iconOf(`area.${side}`),
+            run: () => moveTabTo(tab, { area: side }),
+          }))
+        : []),
     ];
   };
   return (

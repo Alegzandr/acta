@@ -1,3 +1,4 @@
+import { ClipboardType, Copy, ExternalLink, Link } from "lucide-react";
 import {
   type ClipboardEvent,
   type MouseEvent,
@@ -153,15 +154,15 @@ function TextMenu({
   const items: MenuEntry[] = [
     ...(chosen
       ? [
-          { id: "copy", label: t("md.copy") },
-          { id: "plain", label: t("md.copy_plain") },
+          { id: "copy", label: t("md.copy"), icon: Copy },
+          { id: "plain", label: t("md.copy_plain"), icon: ClipboardType },
         ]
       : []),
     ...(chosen && link ? ["line" as const] : []),
     ...(link
       ? [
-          { id: "open", label: t("md.open_link") },
-          { id: "address", label: t("md.copy_link") },
+          { id: "open", label: t("md.open_link"), icon: ExternalLink },
+          { id: "address", label: t("md.copy_link"), icon: Link },
         ]
       : []),
   ];

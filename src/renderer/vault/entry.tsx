@@ -25,6 +25,7 @@ import {
   type VaultField,
 } from "../../core/vault/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
@@ -88,7 +89,7 @@ export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted
   if (username) actions.push({ label: t("vault.copy_username"), run: () => window.acta.copyText(username) });
   if (actions.length > 0) actions.push("line");
   actions.push(
-    { label: t("tree.rename"), run: () => setTitleOpen(true) },
+    { label: t("tree.rename"), icon: iconOf("record.rename"), run: () => setTitleOpen(true) },
     {
       ...{ label: t("vault.delete"), icon: Trash2, danger: true },
       run: () =>

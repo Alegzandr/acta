@@ -21,7 +21,7 @@ import { useTree } from "./use-tree.ts";
 
 const PAGE_ROWS = 12;
 /** `--height-row-tree`. */
-const ROW = 30;
+const ROW = 36;
 
 export function markOf(t: Translate, mark: Mark, from?: string): GitMark {
   const words = {
@@ -315,7 +315,7 @@ function Note({ row: { depth, note }, onRetry }: { row: TreeRow; onRetry: () => 
   };
   return (
     <FileNote depth={depth}>
-      {note === "failed" && <Icon of={TriangleAlert} size={14} />}
+      {note === "failed" && <Icon of={TriangleAlert} />}
       <span className="a-truncate">{note && words[note]}</span>
       {note === "failed" && (
         <Button variant="ghost" compact onClick={onRetry}>
