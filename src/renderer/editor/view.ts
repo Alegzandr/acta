@@ -22,6 +22,7 @@ import type { Translate } from "../../shared/i18n/index.ts";
 import { anchorOf, at as placeOf, plainText } from "../markdown/document.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import type { Drawing } from "../markdown/render.ts";
+import { type Place, wordsAfter } from "../voice/insert.ts";
 import {
   breakLine,
   type Change,
@@ -137,6 +138,14 @@ function formatted(draft: Draft, format: Exclude<Format, "link" | "source">): Ch
   }
 }
 
+/** Where dictated words go. */
+interface Dictated {
+  at: number;
+  /** The last change of the text was its own: the next words are part of the same step to undo. */
+  last: boolean;
+  late(text: string): void;
+}
+
 export class Editor {
   readonly view: EditorView;
   private readonly options: EditorOptions;
@@ -147,6 +156,11 @@ export class Editor {
   private shifted = false;
   /** Where the `/` of the open menu is. */
   private slash: number | null = null;
+  private readonly dictated = new Set<Dictated>();
+  /** Set while a dictation writes. */
+  private writing: Dictated | null = null;
+  /** What it held when it went away, for the words that come after. */
+  private left: EditorState | null = null;
 
   constructor(parent: HTMLElement, options: EditorOptions) {
     this.options = options;
@@ -159,7 +173,7 @@ export class Editor {
 
   /** The text to store: what was not edited is byte for byte what it was. */
   value(): string {
-    const { state } = this.view;
+    const state = this.left ?? this.view.state;
     return this.stored.after(state.field(changes), state.doc.toString());
   }
 
@@ -176,6 +190,7 @@ export class Editor {
   }
 
   destroy(): void {
+    this.left = this.view.state;
     this.view.destroy();
   }
 
@@ -189,6 +204,43 @@ export class Editor {
   insert(text: string): void {
     const { state } = this.view;
     this.dispatch(state.replaceSelection(state.toText(text.replace(/\r\n?/g, "\n"))), "input.command");
+  }
+
+  /** Words said, at the caret of now: typing elsewhere meanwhile never splits them. */
+  dictate(late: (text: string) => void): Place {
+    const dictated: Dictated = { at: this.view.state.selection.main.head, last: false, late };
+    this.dictated.add(dictated);
+    return {
+      write: (phrase) => this.writeDictated(dictated, phrase),
+      end: () => void this.dictated.delete(dictated),
+    };
+  }
+
+  private writeDictated(dictated: Dictated, phrase: string): void {
+    const state = this.left ?? this.view.state;
+    const { at } = dictated;
+    const insert = wordsAfter(state.sliceDoc(Math.max(0, at - 1), at), phrase);
+    if (!insert) return;
+    const { main } = state.selection;
+    const follows = main.empty && main.head === at;
+    const spec: TransactionSpec = {
+      changes: { from: at, insert },
+      ...(follows && { selection: { anchor: at + insert.length }, scrollIntoView: true }),
+      // CodeMirror joins what is composed to the step before it, however long ago that was.
+      ...(dictated.last
+        ? { userEvent: "input.type.compose" }
+        : { userEvent: "input.command", annotations: isolateHistory.of("full") }),
+    };
+    if (this.left) {
+      const { changes, state: next } = state.update(spec);
+      this.left = next;
+      for (const other of this.dictated) other.at = changes.mapPos(other.at, 1);
+      dictated.late(this.value());
+      return;
+    }
+    this.writing = dictated;
+    this.view.dispatch(spec);
+    this.writing = null;
   }
 
   run(format: Format): void {
@@ -382,7 +434,13 @@ export class Editor {
       }),
       EditorView.mouseSelectionStyle.of((view, event) => this.pointer(view, event)),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged) options.onChange();
+        if (update.docChanged) {
+          for (const dictated of this.dictated) {
+            dictated.at = update.changes.mapPos(dictated.at, 1);
+            dictated.last = dictated === this.writing;
+          }
+          options.onChange();
+        }
         if (update.docChanged || update.selectionSet) options.onMove();
         this.followSlash(update);
         if (update.focusChanged && !update.view.hasFocus) this.closeSlash();

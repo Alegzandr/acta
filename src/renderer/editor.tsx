@@ -1,5 +1,6 @@
 import { lazy, type Ref, type RefObject, Suspense, useRef } from "react";
 import type { Format } from "./editor/view.ts";
+import type { Place } from "./voice/insert.ts";
 import "./editor/editor.css";
 
 export type { Format };
@@ -9,6 +10,8 @@ export interface EditorHandle {
   value(): string;
   /** Puts text in place of the selection, as one step to undo. */
   insert(text: string): void;
+  /** Where words said from now on go: at the caret, followed through the edits around it. `late` gets the text when some come after the editor is gone. Null while it loads. */
+  dictate(late: (text: string) => void): Place | null;
   run(format: Format | "paste" | "pastePlain"): void;
   focus(): void;
 }

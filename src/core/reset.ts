@@ -29,13 +29,13 @@ import { isUnreadable } from "./recover.ts";
 import { SNAPSHOT_DIR } from "./snapshots.ts";
 import type { Store } from "./store/store.ts";
 import { vaultUuid } from "./store/vault.ts";
+import { MODELS_DIR } from "./voice/models.ts";
 
 const REQUEST_FILE = "reset-requested";
 const TOKEN = "reset.token";
 const ASIDE = "acta.resetting.db";
 /** Unfinished work, and the copies of files that are open in other apps. */
 const LEFTOVERS = ["import.partial.db", "import.partial.db-wal", "import.partial.db-shm", "import.work", "open"];
-export const MODELS_DIR = "models";
 const WEB_PROFILES = ["webview", "agent-browser"];
 
 export interface ResetOptions {

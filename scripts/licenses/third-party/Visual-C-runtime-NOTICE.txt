@@ -1,0 +1,7 @@
+Microsoft Visual C++ and OpenMP runtime (vcruntime140.dll, vcruntime140_1.dll,
+msvcp140.dll, vcomp140.dll), unmodified, beside whisper.cpp in the Windows package.
+
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+Distributable code of Visual Studio, given with Acta under the terms of its licence:
+visualstudio.microsoft.com/license-terms
