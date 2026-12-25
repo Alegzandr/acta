@@ -19,13 +19,14 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | Timeline: every entry headed by author, type and age | A **logbook**: days as headings, the hour at the left, the author's mark, the text. Claude Code's progress has no header; a decision or a discussion has its badge and its author | The ordinary case repeated its header on every entry. What is written is now what differs. |
 | Unread shown in the tree and on rows only | Also on each timeline entry written since the last visit, with their number beside "Timeline" | Coming back to a topic starts with what is new. |
 | Empty Transcripts region with a `+` | A region exists only while it holds something; adding is in the page's menu | An empty region is a box with nothing in it. |
-| Each region scrolls on its own | A record's page scrolls whole. Only a list and its reader scroll apart | No text cut in the middle at an arbitrary height, one scrollbar. |
+| A scrollbar at rest in Settings and in tall columns | It shows under the pointer or with the focus. One that goes sideways, or in a request to read through, always shows | Two bars side by side at rest say nothing. |
+| Each region scrolls on its own | A record's page scrolls whole. Only a list and its reader scroll apart, and a side taller than the window, which shows no bar of its own | No text cut in the middle at an arbitrary height, one scrollbar. |
 | Inbox, knowledge base, questions, contacts, trash, vault: six pages, each arranged in its own way (only the knowledge base had a reader beside its list) | One **list and reader** page: search and filters, the list, and what is chosen read beside it. `J` / `K` move the choice, `Enter` opens it as a page | Learned once, used six times. Going through notes, questions or contacts no longer means opening each and coming back. |
 | Filing a note by hand opens the palette as a picker | The destinations are listed beside the note, first one on `Enter`, narrowed by typing | The note stays in sight while its place is chosen, and the next note is one key away. |
 | Settings in two or three columns of regions | Section names at the left as an index, one row per setting, its name, hint and control on one line | Settings are looked up, not read: one place to scan instead of three. |
 | Settings rows 48 high, 8 over and under, sections 16 apart | Rows 68 or more, 16 over and under, 4 between a name and its hint, sections 24 apart and 24 inside | The user found them cramped (2026-12-25). They are read one by one, not scanned as a table. |
 | Overview: "More" unfolds the week and the epics | "Last 7 days" is a section of its own, one row per count, and it folds like any other. Epics are the table's group rows, with their progress | Two sections that fold replace a third way of hiding things. |
-| Topic table: columns by width alone | Columns that no row fills are not drawn; Entries is the first to go when room is short (1160), then Current state (1000), Report to (640), Questions (520) | The two texts get the room that rows of dashes took. |
+| Topic table: columns by width alone | Columns that no row fills are not drawn; Entries is the first to go when room is short (1160), then Current state (1000), Report to (720), Questions (640), Updated (480). Due always stays | The two texts get the room that rows of dashes took. |
 | Trash: a list, restored blind | The trash is a list and reader page too: what a deleted record held is read before it is restored | "Which of these two was it" no longer takes a restore and a delete. |
 | Imports by Claude Code: rows that unfold one at a time, "Show records" inside | A list and reader page, as the trash: the import read beside the list, its records under "What it wrote" | An import is read before it is undone, and one arrangement serves every list. |
 | Imports: a permanent count and "Show imports" in Settings, Go and the palette | The same places, only once an import exists | Nothing to look at before Claude Code has filled a project. |
@@ -50,7 +51,7 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 
 ## Page layouts
 
-A page is 1280 wide at most, centred, 32 from its edges, 16 under 640. It measures itself with CSS container queries, so a split, a docked tool or zoom each give it the layout of its own size, with no script. Two columns from 960; below, one.
+A page is 1280 wide at most, centred, 32 from its edges, 20 under 640. It measures itself with CSS container queries, so a split, a docked tool or zoom each give it the layout of its own size, with no script. Two columns from 960; below, one.
 
 | Page | From 960 | Below |
 |---|---|---|

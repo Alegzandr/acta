@@ -1,7 +1,7 @@
 /* Topic, epic and project pages: one page that scrolls, the matter at the left,
    what is around it in one card at the right. Narrow, that card goes under. */
 .a-topic-main {
-  gap: var(--s4);
+  gap: var(--room);
 }
 /* Sections that belong together share one card, a line between them. */
 .a-brief,
@@ -59,6 +59,8 @@
     z-index: 2;
     max-height: calc(100cqh - 2 * var(--s4));
     overflow: hidden auto;
+    /* The place of a bar would cut its lines short of the card's edge. */
+    scrollbar-width: none;
   }
 }
 /* The table comes first at every width: figures, then what they count. */

@@ -145,7 +145,7 @@ export async function detectTool(machine: Machine, tool: Tool): Promise<{ row: T
   const unknown = (reason: string) => ({ row: { ...row, state: "unknown" as const, reason }, file });
   if (ran === "timed_out") return unknown("no answer within 5 s");
   if (ran === "not_run") return unknown("it could not be run");
-  if (ran.code !== 0) return unknown("--version failed");
+  if (ran.code !== 0) return unknown(`${TOOL_COMMANDS[tool]} --version failed`);
   const version = parseVersion(ran.stdout);
   if (!version) return unknown("it did not print a version");
   return { row: { ...row, version, state: atLeast(version, MINIMUM[tool]) ? "ok" : "outdated" }, file };
