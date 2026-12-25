@@ -160,11 +160,19 @@ export const placeOf = (session: LiveSession): string => session.focus ?? `P-${s
 
 const RANK: Record<SessionState, number> = { waiting: 3, working: 2, idle: 1 };
 
-/** The strongest state among the sessions of a page, and how many there are. */
-export function here(live: LiveSession[], page: PageId): { state: SessionState; count: number } | null {
-  const states = live.filter((session) => placeOf(session) === page).map(({ state }) => state);
-  const state = states.sort((a, b) => RANK[b] - RANK[a])[0];
-  return state ? { state, count: states.length } : null;
+export interface Here {
+  state: SessionState;
+  count: number;
+  /** Null when several agents are there. */
+  agent: Provider | null;
+}
+/** The strongest state among the sessions of a page, how many there are, and whose. */
+export function here(live: LiveSession[], page: PageId): Here | null {
+  const there = live.filter((session) => placeOf(session) === page).sort((a, b) => RANK[b.state] - RANK[a.state]);
+  const [first] = there;
+  if (!first) return null;
+  const agent = there.every(({ provider }) => provider === first.provider) ? first.provider : null;
+  return { state: first.state, count: there.length, agent };
 }
 
 export const ofLaunch = (live: LiveSession[], token: string | null) =>

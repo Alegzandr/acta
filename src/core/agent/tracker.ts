@@ -58,7 +58,8 @@ function shownAt(session: Session) {
 export class Tracker {
   readonly #presence: Presence;
   #id: string;
-  #state: SessionState | "ended" = "idle";
+  /** Null until this process wrote one: another one may have said that the session works. */
+  #state: SessionState | "ended" | null = null;
   #writtenAt: number;
   #touched: KbTouch[] = [];
 

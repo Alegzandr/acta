@@ -343,10 +343,15 @@ export function handleIpc(context: Context): Running | null {
   providersChanged = () => {
     sessions.closeUnused();
     web.closeUnused();
+    settings?.check({ folders: true });
     send("agents.setups", agents.states);
     void Promise.all([agents.check(), ready?.check()]);
   };
-  settings = new SettingsKeeper(store, () => sessions.checkRules());
+  settings = new SettingsKeeper(
+    store,
+    () => sessions.checkRules(),
+    () => preferences.value.providers.includes("claude"),
+  );
   return { sessions, settings, vault: vault?.session ?? null, web, files, voice, agents, ready, changed: dataChanged };
 }
 

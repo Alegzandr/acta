@@ -91,7 +91,12 @@ export async function lastConversation(
 }
 
 /** Codex's own reviewer, on what is not committed in the folder: it says what it found, and ends. */
-export function reviewLaunch(program: AgentProgram, cwd: string): AgentLaunch | null {
+export function reviewLaunch(
+  program: AgentProgram,
+  cwd: string,
+  options: Parameters<typeof sessionEnv>[0],
+): AgentLaunch | null {
   const started = command(program, [ALONE.codex, "review", "--uncommitted"]);
-  return started && { spec: { ...started, cwd, env: {} }, leftOut: [], settingsLeftOut: false };
+  const env = { ...sessionEnv(options), ACTA_AGENT: "codex" };
+  return started && { spec: { ...started, cwd, env }, leftOut: [], settingsLeftOut: false };
 }

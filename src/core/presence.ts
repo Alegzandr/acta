@@ -113,6 +113,14 @@ export class Presence {
     );
   }
 
+  /** A terminal of Acta ended, and all that ran in it: Codex's reviewer has a session of its own there. */
+  endLaunch(token: string, now: number): void {
+    this.#run("UPDATE sessions SET state = 'ended', ended_at = @now WHERE launch = @token AND ended_at IS NULL", {
+      token,
+      now,
+    });
+  }
+
   setActivity(id: string, text: string, now: number): void {
     const line = activityLine(text);
     if (!line) return;

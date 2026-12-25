@@ -1,9 +1,9 @@
 /** Settings, the agents that are on: Acta's setup in each, then how Acta starts and shows them (components-app.md 5, ADR 0022). */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { isSetUp, NOT_CHECKED, setupStatus } from "../../shared/agent-setup.ts";
 import { named } from "../../shared/i18n/index.ts";
-import { ABOUT, defaultAgent, onlyAgent, PROVIDERS, type Provider } from "../../shared/providers.ts";
-import { busyTool } from "../../shared/ready.ts";
+import { ABOUT, defaultAgent, isProvider, onlyAgent, PROVIDERS, type Provider } from "../../shared/providers.ts";
+import { busyTool, type ReadyRow, signedInBy } from "../../shared/ready.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { Button, Segmented, Setting, SettingsSection, Switch } from "../design/index.ts";
@@ -21,6 +21,7 @@ export function AgentSettings({ asUser }: { asUser: boolean }) {
   const rows = useReadyRows(false);
   useReadyChecks();
   const { providers } = preferences;
+  const alone = onlyAgent(providers) !== null;
   // Gemini tells its limits to nobody but the person who asks it.
   const reports = providers.filter((agent) => agent !== "gemini");
   const silent = reports.find((agent) => !usage[agent]);
@@ -47,10 +48,19 @@ export function AgentSettings({ asUser }: { asUser: boolean }) {
           {t("ready.check_again")}
         </Button>
       </Setting>
-      <ReadyRows rows={rows} />
+      {alone && <ReadyRows rows={rows} />}
       {providers.map((agent) => (
-        <SetupRows key={agent} agent={agent} quiet={hasPrimary(rows)} />
+        <Fragment key={agent}>
+          {!alone && (
+            <>
+              <AgentHead agent={agent} />
+              <ReadyRows rows={rows.filter(({ row }) => ownerOf(row) === agent)} />
+            </>
+          )}
+          <SetupRows agent={agent} quiet={hasPrimary(rows)} />
+        </Fragment>
       ))}
+      {!alone && <ReadyRows rows={rows.filter(({ row }) => ownerOf(row) === null)} />}
       <OtherAgents on={providers} />
       <Setting label={t("folders.commit.as_user")} hint={t("settings.auto_commit.hint")}>
         <Switch
@@ -89,6 +99,21 @@ export function AgentSettings({ asUser }: { asUser: boolean }) {
         </Setting>
       )}
     </SettingsSection>
+  );
+}
+
+const ownerOf = (row: ReadyRow) => (isProvider(row) ? row : signedInBy(row));
+
+/** Over the rows of each, when there are several. */
+function AgentHead({ agent }: { agent: Provider }) {
+  const { t } = useApp();
+  const { name, account } = ABOUT[agent];
+  return (
+    <Setting label={name} hint={t("settings.agent_account", { account })} heading>
+      <Button variant="ghost" onClick={() => setupDialog.set({ ask: "off", agent })}>
+        {t("settings.agent_off.confirm")}
+      </Button>
+    </Setting>
   );
 }
 
@@ -136,18 +161,15 @@ function SetupRows({ agent, quiet }: { agent: Provider; quiet: boolean }) {
   // The checks are open while a step is missing; the reader's own choice wins.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const [what, setWhat] = useState(false);
-  const open = chosen ?? typeof status === "number";
+  const open = chosen ?? (alone && typeof status === "number");
   const done = check !== null && isSetUp(check);
   const words =
     typeof status === "number"
-      ? t("settings.status.partial", { n: status })
+      ? t(isClaude ? "settings.status.partial" : "settings.status.unfinished", { n: status })
       : t(status === "pending" ? "common.checking" : `settings.status.${status}`, about);
   return (
     <>
-      <Setting
-        check={done ? "done" : status === "pending" ? "unknown" : "missing"}
-        label={alone || status === "ready" ? words : `${ABOUT[agent].name}: ${words}`}
-      >
+      <Setting check={done ? "done" : status === "pending" ? "unknown" : "missing"} label={words}>
         {status === "unknown" && (
           <Button variant="ghost" disabled={busy} onClick={() => void window.acta.agents.check()}>
             {t("common.try_again")}
@@ -211,11 +233,6 @@ function SetupRows({ agent, quiet }: { agent: Provider; quiet: boolean }) {
         <Button variant="ghost" disabled={busy || !cli} onClick={() => setupDialog.set({ ask: "remove", agent })}>
           {t("settings.setup_remove", about)}
         </Button>
-        {!alone && (
-          <Button variant="ghost" onClick={() => setupDialog.set({ ask: "off", agent })}>
-            {t("settings.agents.remove", about)}
-          </Button>
-        )}
       </Setting>
     </>
   );

@@ -103,7 +103,7 @@ describe("live sessions", () => {
     expect(placeOf(live("a"))).toBe("T-12");
     expect(placeOf(live("a", { focus: null }))).toBe("P-1");
     const all = [live("a", { state: "idle" }), live("b", { state: "waiting" }), live("c", { focus: "E-1" })];
-    expect(here(all, "T-12")).toEqual({ state: "waiting", count: 2 });
+    expect(here(all, "T-12")).toEqual({ state: "waiting", count: 2, agent: "claude" });
     expect(here(all, "P-1")).toBeNull();
   });
 

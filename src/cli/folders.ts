@@ -2,7 +2,7 @@
 import path from "node:path";
 import { type Agent, ifThere, projectOf } from "../core/agent/agent.ts";
 import { Fence, plural, Text } from "../core/agent/render.ts";
-import { parseOwner } from "../core/agent/session.ts";
+import { agentIn, parseOwner } from "../core/agent/session.ts";
 import { autoMemoryOff, autoMemoryOffWhereAttached } from "../core/claude/auto-memory.ts";
 import { effectiveRules, foldersAt, isAutomatic, rulesOf, samePath } from "../core/claude/commit-rules.ts";
 import { type FolderPlan, planFolders } from "../core/claude/launch.ts";
@@ -82,7 +82,8 @@ async function link(cli: Cli, folder: string, options: LinkOptions): Promise<voi
       ? `ok ${folder} already linked to ${ownerId(owner)} (${role})`
       : `ok linked ${folder} to ${ownerId(owner)} (${role})`,
   );
-  if (options["keep-auto-memory"]) return;
+  // Linked by another agent: Claude Code may not even be here.
+  if (options["keep-auto-memory"] || (agentIn(process.env) ?? "claude") !== "claude") return;
   try {
     if (await autoMemoryOff(store, folder)) {
       cli.print(

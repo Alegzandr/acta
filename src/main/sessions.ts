@@ -199,6 +199,7 @@ export class SessionManager {
         exit: (code) => {
           if (!current()) return;
           this.#endRules(entry);
+          this.#endPresence([entry]);
           this.#set(entry, { rules: null, state: { phase: "ended", code } });
         },
       });
@@ -233,6 +234,7 @@ export class SessionManager {
     this.#entries.delete(key);
     entry.pty?.kill();
     this.#endRules(entry);
+    this.#endPresence([entry]);
     this.#publish();
     entry.once?.ended();
   }
@@ -425,7 +427,7 @@ export class SessionManager {
     // A folder used without saving it has no rules: commits are asked, as anywhere.
     const beginRules = () => (unsaved ? null : this.#beginRules(entry, owner, active.path, token));
     let launch: AgentLaunch | null;
-    if (entry.review) launch = reviewLaunch(program, plan.cwd);
+    if (entry.review) launch = reviewLaunch(program, plan.cwd, common);
     else if (provider === "claude") {
       const conversation = entry.first
         ? await pageConversation(store, page, plan.cwd, { alwaysNew, configDir: claudeConfigDir() })
@@ -450,8 +452,8 @@ export class SessionManager {
     }
     if (!launch) return { phase: "not_found" };
     const leftOut = [...plan.notFound, ...launch.leftOut];
-    // The reviewer commits nothing, and has no hooks to say how it goes.
-    if (entry.review) return { spec: launch.spec, leftOut: plan.notFound, rules: null, token: null };
+    // The reviewer commits nothing.
+    if (entry.review) return { spec: launch.spec, leftOut: plan.notFound, rules: null, token };
     if (unsaved) return { spec: launch.spec, leftOut, rules: null, token };
     if (launch.settingsLeftOut) this.#endRules(entry);
     if (!entry.ruled) log("sessions: the page's commit rules were not passed");
@@ -525,12 +527,13 @@ export class SessionManager {
   // ---- presence ----
 
   /** Ended with their terminal, whose hooks may have no time to say so. */
-  #endPresence(): void {
+  #endPresence(entries: Iterable<Entry> = this.#entries.values()): void {
     try {
-      for (const { shown } of this.#entries.values()) {
-        const session = isRunning(shown) ? ofLaunch(this.#live, shown.token) : undefined;
-        if (session) this.#presence?.setState(session.id, "ended", null, Date.now());
+      for (const { shown } of entries) {
+        if (shown.token) this.#presence?.endLaunch(shown.token, Date.now());
       }
+      // The watch sees what other processes write, not this.
+      if (this.#presence && !this.#quitting) this.#read(this.#presence.live(Date.now()));
     } catch (error) {
       log(`sessions: presence not ended (${errorKind(error)})`);
     }
