@@ -12,7 +12,6 @@ import {
   shell,
 } from "electron";
 import { api, isApiName, isCommand } from "../core/api.ts";
-import type { Setup } from "../core/claude/setup.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
@@ -25,8 +24,9 @@ import type { AppInfo, Result } from "../shared/ipc.ts";
 import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
 import { forgetRecords, type Preferences } from "../shared/preferences.ts";
+import { isProvider, type Provider } from "../shared/providers.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
-import { ClaudeSetup } from "./claude-setup.ts";
+import { AgentSetups, type AgentWork } from "./agent-setup.ts";
 import { ExchangeDesk, handleExchange } from "./exchange.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
@@ -70,8 +70,8 @@ export interface Context {
   /** Goes on with a new store, or looks for the database again; the page opens again. */
   reopen(store?: Store | "empty", notice?: Notice): Running | null;
   showLog(): void;
-  /** Acta's setup in Claude Code; null where this Acta may not do it. */
-  claudeSetup(): Setup | null;
+  /** Acta's setup in an agent; null where this Acta may not do it. */
+  agentWork(agent: Provider, store: Store): AgentWork | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
   /** The models of dictation, whisper.cpp, and the native modules of a packaged app. */
@@ -92,7 +92,7 @@ export interface Running {
   web: Web;
   files: FileDesk;
   voice: VoiceDesk;
-  claude: ClaudeSetup;
+  agents: AgentSetups;
   ready: ReadyDesk;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
@@ -100,18 +100,7 @@ export interface Running {
 
 /** Null without a database. Called again once there is one. */
 export function handleIpc(context: Context): Running | null {
-  const {
-    window,
-    zoom,
-    preferences,
-    store,
-    network,
-    openError,
-    claudeSetup,
-    openDir,
-    updated,
-    voice: voiceAt,
-  } = context;
+  const { window, zoom, preferences, store, network, openError, agentWork, openDir, updated, voice: voiceAt } = context;
   let { notice, fresh } = context;
   /** The reset signed out of the chat too, which then starts as new. */
   const signedOut = fresh && store !== null && !fs.existsSync(path.join(store.dir, "webview"));
@@ -120,6 +109,7 @@ export function handleIpc(context: Context): Running | null {
   };
   let settings: SettingsKeeper | null = null;
   let ready: ReadyDesk | null = null;
+  let providersChanged = () => {};
   const dataChanged: Running["changed"] = (what) => {
     followNetwork();
     send("changed");
@@ -176,11 +166,12 @@ export function handleIpc(context: Context): Running | null {
 
   handle("zoom", () => zoom.state);
   handle("preferences", (patch) => {
-    const { zoom: before } = preferences.value;
+    const { zoom: before, providers } = preferences.value;
     const next = preferences.update(patch as Partial<Preferences>);
     nativeTheme.themeSource = next.theme;
     send("preferences", next);
     if (next.zoom !== before) zoom.chosen();
+    if (next.providers.join() !== providers.join()) providersChanged();
     if ((patch as Partial<Preferences>).vaultLock) vault?.session.touch();
     return next;
   });
@@ -255,13 +246,15 @@ export function handleIpc(context: Context): Running | null {
 
   if (!store) return null;
   handle("network.route", () => network.route());
-  handle("network.test", () => network.test((place, answer) => send("network.answer", place, answer)));
+  handle("network.test", () =>
+    network.test((place, answer) => send("network.answer", place, answer), preferences.value.providers),
+  );
   handle("showDatabase", () => asked() && shell.showItemInFolder(path.join(store.dir, DB_FILE)));
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
   const pickFolder = async () => {
     const { filePaths } = await dialog.showOpenDialog(window, {
-      title: translate(preferences.value.language, "folders.picker"),
+      title: translate(preferences.value, "folders.picker"),
       properties: ["openDirectory", "createDirectory"],
     });
     return filePaths[0] ?? null;
@@ -281,6 +274,7 @@ export function handleIpc(context: Context): Running | null {
     chooseFolder: pickFolder,
     visible: () => isShown(window),
     environment: () => network.terminalEnv(),
+    version: app.getVersion(),
     waiting: () => {
       if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
     },
@@ -316,16 +310,22 @@ export function handleIpc(context: Context): Running | null {
   });
   window.webContents.on("did-navigate", () => voice.leave());
   handleVoice(voice, voiceAt.dir, handle, on, asked);
-  const claude = new ClaudeSetup({ store, setup: claudeSetup, changed: (state) => send("claude.setup", state) });
-  handle("claude.setup", () => claude.state);
-  handle("claude.check", () => claude.check());
+  const agents = new AgentSetups({
+    work: (agent) => agentWork(agent, store),
+    agents: () => preferences.value.providers,
+    changed: (states) => send("agents.setups", states),
+  });
+  handle("agents.setups", () => agents.states);
+  handle("agents.check", () => agents.check());
   handle(
-    "claude.install",
-    (project) => asked() && claude.install(Number.isSafeInteger(project) ? Number(project) : null),
+    "agents.install",
+    (agent, project) =>
+      asked() && isProvider(agent) && agents.install(agent, Number.isSafeInteger(project) ? Number(project) : null),
   );
-  handle("claude.remove", () => asked() && claude.remove());
+  handle("agents.remove", (agent) => asked() && isProvider(agent) && agents.remove(agent));
   ready = new ReadyDesk(
     {
+      agents: () => preferences.value.providers,
       folders: () => allFolders(store).map(({ path }) => path),
       changed: (state) => send("ready", state),
       session: (once) => sessions.start(null, null, { once }),
@@ -338,10 +338,16 @@ export function handleIpc(context: Context): Running | null {
     const known = TOOLS.find((one) => one === tool);
     return asked() && known && typeof command === "string" ? ready.install(known, command) : null;
   });
-  handle("ready.signIn", () => (asked() ? ready.signIn() : null));
-  window.on("focus", () => claude.focused());
+  handle("ready.signIn", (agent) => (asked() && isProvider(agent) ? ready.signIn(agent) : null));
+  window.on("focus", () => agents.focused());
+  providersChanged = () => {
+    sessions.closeUnused();
+    web.closeUnused();
+    send("agents.setups", agents.states);
+    void Promise.all([agents.check(), ready?.check()]);
+  };
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, web, files, voice, claude, ready, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, web, files, voice, agents, ready, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
@@ -359,7 +365,12 @@ export function handleSessions(sessions: SessionManager, handle: Register, on: R
   const prompt = (value: unknown) => (text(value) && /^\/acta:\P{Cc}*$/u.test(value) ? value : null);
 
   handle("sessions.state", () => sessions.state);
-  handle("sessions.start", (at, first) => (page(at) ? sessions.start(at, prompt(first)) : null));
+  handle("sessions.start", (at, first, agent) =>
+    page(at) ? sessions.start(at, prompt(first), isProvider(agent) ? { provider: agent } : {}) : null,
+  );
+  handle("sessions.review", (at) =>
+    page(at) && at !== null ? sessions.start(at, null, { provider: "codex", review: true }) : null,
+  );
   handle("sessions.restart", (key, first) => text(key) && sessions.restart(key, prompt(first)));
   handle("sessions.end", (key) => text(key) && sessions.end(key));
   handle("sessions.close", (key) => text(key) && sessions.close(key));

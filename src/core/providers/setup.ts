@@ -4,7 +4,7 @@
  * step looks before it acts, as `../claude/setup.ts` does.
  */
 import fs from "node:fs";
-import type { SetupCheck } from "../../shared/claude-setup.ts";
+import type { SetupCheck } from "../../shared/agent-setup.ts";
 import { ABOUT } from "../../shared/providers.ts";
 import { PLUGIN, type PluginSource } from "../claude/plugin.ts";
 import { isFile } from "../claude/program.ts";

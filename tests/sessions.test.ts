@@ -133,6 +133,7 @@ function app(dir = tempDir()) {
       chooseFolder: async () => chosen.dir,
       visible: () => true,
       environment: async () => ({}),
+      version: "0",
       waiting: () => chosen.waited++,
     });
   let sessions = start();
@@ -336,7 +337,13 @@ test("sessions that may have brought Acta down are not started again", () => {
   a.preferences.update({ resuming: true });
   const after = new SessionManager({
     ...{ store: a.store, preferences: a.preferences, changed: () => {}, dataChanged: () => {}, data: () => {} },
-    ...{ chooseFolder: async () => null, visible: () => true, environment: async () => ({}), waiting: () => {} },
+    ...{
+      chooseFolder: async () => null,
+      visible: () => true,
+      environment: async () => ({}),
+      waiting: () => {},
+      version: "0",
+    },
   });
   expect(after.state).toMatchObject({ skipped: true, instances: [] });
   expect(a.preferences.value).toMatchObject({ resuming: false, sessions: [] });
@@ -411,9 +418,12 @@ test("what the page sends is checked before it reaches a session", () => {
     channels.get(`sessions.${channel}`)?.(...args);
     return said[0];
   };
-  expect(send("start", "T-1", "/acta:triage N-4")).toEqual(["start", "T-1", "/acta:triage N-4"]);
-  expect(send("start", "T-1", "--mcp-config=x")).toEqual(["start", "T-1", null]);
-  expect(send("start", "T-1", "/acta:triage\nrm")).toEqual(["start", "T-1", null]);
+  expect(send("start", "T-1", "/acta:triage N-4")).toEqual(["start", "T-1", "/acta:triage N-4", {}]);
+  expect(send("start", "T-1", null, "codex")).toEqual(["start", "T-1", null, { provider: "codex" }]);
+  expect(send("start", "T-1", null, "copilot")).toEqual(["start", "T-1", null, {}]);
+  expect(send("review", null)).toBeUndefined();
+  expect(send("start", "T-1", "--mcp-config=x")).toEqual(["start", "T-1", null, {}]);
+  expect(send("start", "T-1", "/acta:triage\nrm")).toEqual(["start", "T-1", null, {}]);
   expect(send("start", "../T-1")).toBeUndefined();
   expect(send("open", "T-1#1", 1, { cols: 80, rows: 24 })).toEqual(["open", "T-1#1", 1, { cols: 80, rows: 24 }]);
   for (const size of [null, { cols: 1, rows: 1 }, { cols: 80.5, rows: 24 }, { cols: 1e9, rows: 24 }]) {

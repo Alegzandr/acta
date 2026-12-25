@@ -22,6 +22,7 @@ const ONLY_WHEN_THERE = new Set([
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
   ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate", "dictate.stop", "claude.setup"],
+  ...["claude.start_with", "codex.review"],
   ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
 ]);
 /** One line for two commands: the first while the second does not answer. */
@@ -69,7 +70,7 @@ const GO: Item[] = [
   ...["focus.projects", "focus.page", "focus.terminal", "focus.chat", "area.next", "area.previous"],
 ];
 const TOOLS: Item[] = [
-  ...["claude.start", "claude.restart", "claude.free_new", "line"],
+  ...["claude.start", "claude.start_with", "codex.review", "claude.restart", "claude.free_new", "line"],
   ...["chat.new", "chat.browser", "chat.sign_out", "line"],
   ...["browser.new", "browser.devtools", "browser.clear", "line"],
   ...["dictate", "line", "folder.vscode", "line"],

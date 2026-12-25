@@ -32,6 +32,7 @@ import {
   FileInput,
   FileOutput,
   FilePlus,
+  FileSearch,
   Files,
   FileText,
   FolderCog,
@@ -279,6 +280,8 @@ const ICONS: Record<string, LucideIcon> = {
   "trash.select_all": TextSelect,
 
   "claude.start": SquareTerminal,
+  "claude.start_with": Bot,
+  "codex.review": FileSearch,
   "claude.restart": RefreshCw,
   "claude.free_new": Bot,
   "claude.setup": ListChecks,

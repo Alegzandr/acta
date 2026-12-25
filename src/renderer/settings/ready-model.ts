@@ -1,14 +1,24 @@
-/** Ready for Claude Code in words and buttons (components-app.md 5), without React. */
+/** What the agents need, in words and buttons (components-app.md 5), without React. */
 import type { Choice, Plan } from "../../core/prereqs/commands.ts";
-import { MINIMUM, TOOL_NAMES, type Tool, type ToolRow, usesApiKey } from "../../core/prereqs/tools.ts";
-import type { Translate } from "../../shared/i18n/index.ts";
-import { busyTool, type Failure, type Job, type ReadyRow, type ReadyState } from "../../shared/ready.ts";
+import { MINIMUM, TOOL_COMMANDS, TOOL_NAMES, type Tool, type ToolRow, usesApiKey } from "../../core/prereqs/tools.ts";
+import { named, type Translate } from "../../shared/i18n/index.ts";
+import { ABOUT, isProvider, type Provider } from "../../shared/providers.ts";
+import {
+  busyTool,
+  type Failure,
+  type Job,
+  type ReadyRow,
+  type ReadyState,
+  rowOf,
+  signedInBy,
+  signInRow,
+} from "../../shared/ready.ts";
 
 export type ReadyAct =
   /** The confirmation, before anything runs. */
   | { do: "confirm"; ask: Asked }
   | { do: "download"; page: string }
-  | { do: "sign_in" }
+  | { do: "sign_in"; agent: Provider }
   | { do: "log"; tool: Tool }
   | { do: "terminal"; session: string }
   | { do: "check" };
@@ -42,18 +52,21 @@ export interface ReadyView {
   instead?: ReadyButton;
 }
 
-const isRequired = (row: ReadyRow) => row === "claude" || row === "signin";
+const isRequired = (row: ReadyRow) => isProvider(row) || signedInBy(row) !== null;
 
 /** GitHub CLI only where it is of use, and never on the first run. */
-export function rowsShown({ github, gh }: Pick<ReadyState, "github" | "gh">, firstRun: boolean): ReadyRow[] {
+export function rowsShown(
+  { github, gh }: Pick<ReadyState, "github" | "gh">,
+  { firstRun, agents }: Pick<Look, "firstRun" | "agents">,
+): ReadyRow[] {
   const useful = !firstRun && (github || (gh !== null && gh.state !== "missing"));
-  return ["claude", "signin", "git", ...(useful ? (["gh"] as const) : [])];
+  const own = agents.flatMap((agent): ReadyRow[] => [agent, signInRow(agent)]);
+  return [...own, "git", ...(useful ? (["gh"] as const) : [])];
 }
 
 /** The first run shows the block only once something is known to be missing. */
-export const firstRunShows = ({ claude, signIn, git }: ReadyState): boolean =>
-  (claude !== null && claude.state !== "ok") ||
-  (signIn !== null && signIn.state !== "in") ||
+export const firstRunShows = ({ agents, git }: ReadyState): boolean =>
+  Object.values(agents).some(({ tool, signIn }) => tool.state !== "ok" || signIn.state !== "in") ||
   (git !== null && git.state !== "ok");
 
 /** "0:42". Nothing for what ends at once. */
@@ -64,6 +77,8 @@ export function elapsedText(ms: number): string | null {
 }
 
 interface Look {
+  /** Those that are on. */
+  agents: readonly Provider[];
   windows: boolean;
   firstRun: boolean;
   now: number;
@@ -71,7 +86,7 @@ interface Look {
 
 /** The first required row that is not ready has the block's one primary button. The first run has its own: a folder. */
 export function readyRows(t: Translate, state: ReadyState, look: Look): ReadyView[] {
-  const views = rowsShown(state, look.firstRun).map((row) => rowView(t, state, row, look));
+  const views = rowsShown(state, look).map((row) => rowView(t, state, row, look));
   if (look.firstRun) return views;
   const first = views.find(({ row, mark, state: said }) => isRequired(row) && mark !== "done" && said !== null);
   const [main] = first?.buttons ?? [];
@@ -81,11 +96,11 @@ export function readyRows(t: Translate, state: ReadyState, look: Look): ReadyVie
 export const hasPrimary = (views: ReadyView[]) =>
   views.some(({ buttons }) => buttons.some(({ variant }) => variant === "primary"));
 
-function rowView(t: Translate, state: ReadyState, row: ReadyRow, { windows, now }: Look): ReadyView {
+function rowView(t: Translate, state: ReadyState, row: ReadyRow, { windows, now, agents }: Look): ReadyView {
   const variant = isRequired(row) ? "secondary" : "ghost";
   const base: ReadyView = {
-    ...{ row, name: t(`ready.${row}`), mark: "unknown", state: null, buttons: [] },
-    why: t(row === "git" && windows ? "ready.git.why_windows" : `ready.${row}.why`),
+    ...{ row, ...wordsOf(t, row, windows && agents.includes("claude")) },
+    ...{ mark: "unknown", state: null, buttons: [] },
   };
   const unknown = (reason: string): ReadyView => ({
     ...{ ...base, state: t("settings.check.unknown"), stateTip: reason },
@@ -101,8 +116,9 @@ function rowView(t: Translate, state: ReadyState, row: ReadyRow, { windows, now 
         : [],
   };
 
-  if (row === "signin") {
-    const { signIn } = state;
+  const agent = signedInBy(row);
+  if (agent) {
+    const signIn = state.agents[agent]?.signIn;
     if (signIn?.state === "in") {
       return usesApiKey(signIn)
         ? { ...base, mark: "done", state: t("ready.state.api_key"), stateTip: t("ready.state.api_key.tip") }
@@ -110,20 +126,20 @@ function rowView(t: Translate, state: ReadyState, row: ReadyRow, { windows, now 
     }
     if (!signIn || waiting) return waiting && signIn ? (waiting as ReadyView) : base;
     if (signIn.state === "unknown") return unknown(signIn.reason);
-    const without = signIn.state === "no_claude" && { disabled: t("ready.signin.needs_claude") };
-    const tip = t("ready.signin.hint");
+    const without = signIn.state === "no_program" && { disabled: t("ready.signin.needs_claude", named(agent)) };
+    const tip = t("ready.signin.hint", named(agent));
     return {
       ...{ ...base, state: t("ready.state.signed_out") },
-      buttons: [{ label: t("ready.signin_button"), act: { do: "sign_in" }, variant, tip, ...busy, ...without }],
+      buttons: [{ label: t("ready.signin_button"), act: { do: "sign_in", agent }, variant, tip, ...busy, ...without }],
     };
   }
 
-  const tool: Tool = row;
-  const found = state[tool];
+  const tool = row as Tool;
+  const found = rowOf(state, tool);
   if (!found) return base;
   const job = state.jobs[tool];
   if (job?.phase === "running") return installing(t, base, tool, job, now);
-  if (found.state === "ok") return { ...base, mark: "done", state: foundText(t, found) };
+  if (found.state === "ok") return { ...base, mark: "done", state: foundText(t, found, agents) };
   if (found.state === "unknown") return unknown(found.reason ?? "");
   if (waiting) return waiting as ReadyView;
 
@@ -145,6 +161,19 @@ function rowView(t: Translate, state: ReadyState, row: ReadyRow, { windows, now 
     ...{ ...base, mark: update ? "attention" : "unknown", state: lackText(t, tool, found) },
     buttons: choice ? [choiceButton(t, tool, choice, update, variant, busy)] : [],
   };
+}
+
+/** `bash`: Claude Code is on, on Windows. */
+function wordsOf(t: Translate, row: ReadyRow, bash: boolean): Pick<ReadyView, "name" | "why"> {
+  const agent = signedInBy(row);
+  if (agent) {
+    const about = { ...named(agent), account: ABOUT[agent].account };
+    const why = agent === "gemini" ? "ready.signin.why_gemini" : "ready.signin.why";
+    return { name: t("ready.signin", about), why: t(why, about) };
+  }
+  if (isProvider(row)) return { name: TOOL_NAMES[row], why: t("ready.agent.why") };
+  if (row === "git") return { name: t("ready.git"), why: t(bash ? "ready.git.why_windows" : "ready.git.why") };
+  return { name: t("ready.gh"), why: t("ready.gh.why") };
 }
 
 const logButton = (t: Translate, tool: Tool): ReadyButton => ({
@@ -175,8 +204,9 @@ function choiceButton(
   return { label: t(update ? "ready.update" : "ready.install"), act, variant, ...busy };
 }
 
-function foundText(t: Translate, { version, gitBash }: ToolRow): string {
-  const key = gitBash === null ? "found" : gitBash ? "with_bash" : "without_bash";
+function foundText(t: Translate, { version, gitBash }: ToolRow, agents: readonly Provider[]): string {
+  // Only Claude Code prefers it.
+  const key = gitBash === null || !agents.includes("claude") ? "found" : gitBash ? "with_bash" : "without_bash";
   return t(`ready.state.${key}`, { version: version ?? "" });
 }
 
@@ -199,7 +229,11 @@ export function confirmation(t: Translate, { tool, plan, update }: Asked, manage
   const { source, scope, runsIn, mayElevate } = plan;
   const remover = source === "winget" ? "winget" : source === "homebrew" ? "Homebrew" : manager;
   const removal =
-    source === "vendor" ? t("ready.uninstall.native") : source === "apple" || source === "npm" ? null : remover;
+    source === "vendor"
+      ? t("ready.uninstall.native", { program: name })
+      : source === "apple" || source === "npm"
+        ? null
+        : remover;
   const lines =
     source === "npm"
       ? []
@@ -207,7 +241,11 @@ export function confirmation(t: Translate, { tool, plan, update }: Asked, manage
           t(`ready.from.${source}`, { name }),
           t(scope === "machine" ? "ready.scope.system" : mayElevate ? "ready.scope.user_uac" : "ready.scope.user"),
           ...(source === "winget" ? [t("ready.agreements")] : []),
-          t(source === "vendor" ? "ready.updates.self" : `ready.updates.${source}`),
+          source !== "vendor"
+            ? t(`ready.updates.${source}`)
+            : tool === "claude"
+              ? t("ready.updates.self", named(tool))
+              : t("ready.updates.command", { command: `${TOOL_COMMANDS[tool]} update` }),
           ...(removal && !update ? [t("ready.uninstall", { manager: removal })] : []),
         ];
   const confirm =

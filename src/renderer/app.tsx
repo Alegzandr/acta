@@ -91,12 +91,20 @@ export function App({ info }: { info: AppInfo }) {
   useEffect(() => {
     const { notice, preferences: at } = info;
     if (!notice) return;
-    const { text, failed } = noticeText(translator(at.language), at.language, notice);
+    const { text, failed } = noticeText(translator(at.language, at.providers), at.language, notice);
     toast(text, failed ? "error" : undefined);
   }, [info, toast]);
 
   const context = useMemo<AppContext>(
-    () => ({ info, preferences, setPreferences, t: translator(preferences.language), route, go, toast }),
+    () => ({
+      info,
+      preferences,
+      setPreferences,
+      t: translator(preferences.language, preferences.providers),
+      route,
+      go,
+      toast,
+    }),
     [info, preferences, setPreferences, route, toast],
   );
   return (

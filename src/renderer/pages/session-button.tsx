@@ -1,10 +1,13 @@
+import { ABOUT, defaultAgent } from "../../shared/providers.ts";
 import { here, instancesOf, isRunning } from "../../shared/sessions.ts";
+import { useApp } from "../context.ts";
 import { SessionButton } from "../design/index.ts";
 import { startSession, useSessions } from "../sessions.ts";
 import { focusView } from "../workbench/focus.ts";
 
-/** Starts Claude Code on this page, or brings back the terminal of the one that is. */
+/** Starts the default agent on this page, or brings back the terminal of the one that is. */
 export function PageSessionButton({ page }: { page: string }) {
+  const { preferences } = useApp();
   const { live, instances } = useSessions();
   const session = here(live, page);
   const own = instancesOf(instances, page);
@@ -14,6 +17,7 @@ export function PageSessionButton({ page }: { page: string }) {
   return (
     <SessionButton
       state={state}
+      agent={ABOUT[defaultAgent(preferences.providers)].name}
       onClick={() => {
         // A session of another terminal is listed, and left alone.
         focusView(session && !inActa ? "sessions" : "terminal");

@@ -1,24 +1,43 @@
-/** Settings, "Claude Code": Acta's setup in it, then how Acta starts and shows it (components-app.md 5). */
+/** Settings, the agents that are on: Acta's setup in each, then how Acta starts and shows them (components-app.md 5, ADR 0022). */
 import { useState } from "react";
-import { isSetUp, setupStatus } from "../../shared/claude-setup.ts";
+import { isSetUp, NOT_CHECKED, setupStatus } from "../../shared/agent-setup.ts";
+import { named } from "../../shared/i18n/index.ts";
+import { ABOUT, defaultAgent, onlyAgent, PROVIDERS, type Provider } from "../../shared/providers.ts";
 import { busyTool } from "../../shared/ready.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
-import { Button, Setting, SettingsSection, Switch } from "../design/index.ts";
+import { Button, Segmented, Setting, SettingsSection, Switch } from "../design/index.ts";
 import { useSessions } from "../sessions.ts";
+import { useMenu } from "../vault/use-menu.tsx";
 import { ReadyRows, ready, useReadyChecks, useReadyRows } from "./ready.tsx";
 import { hasPrimary } from "./ready-model.ts";
-import { claudeSetup, setupDialog } from "./state.ts";
+import { setupDialog, setups } from "./state.ts";
 
-export function ClaudeSettings({ asUser }: { asUser: boolean }) {
+export function AgentSettings({ asUser }: { asUser: boolean }) {
   const app = useApp();
   const { t, info, preferences, setPreferences } = app;
   const { usage } = useSessions();
   const { checking, jobs } = ready.use();
   const rows = useReadyRows(false);
   useReadyChecks();
+  const { providers } = preferences;
+  // Gemini tells its limits to nobody but the person who asks it.
+  const reports = providers.filter((agent) => agent !== "gemini");
+  const silent = reports.find((agent) => !usage[agent]);
   return (
     <SettingsSection id="claude" title={t("settings.claude")}>
+      {providers.length > 1 && (
+        <Setting label={t("settings.default_agent")} hint={t("settings.default_agent.hint")}>
+          <Segmented
+            label={t("settings.default_agent")}
+            value={defaultAgent(providers)}
+            options={PROVIDERS.filter((agent) => providers.includes(agent)).map((value) => ({
+              ...{ value, label: ABOUT[value].name },
+            }))}
+            onChange={(first) => setPreferences({ providers: [first, ...providers.filter((one) => one !== first)] })}
+          />
+        </Setting>
+      )}
       <Setting label={t("ready.title")} hint={t("ready.hint")}>
         <Button
           variant="ghost"
@@ -29,7 +48,10 @@ export function ClaudeSettings({ asUser }: { asUser: boolean }) {
         </Button>
       </Setting>
       <ReadyRows rows={rows} />
-      <SetupRows quiet={hasPrimary(rows)} />
+      {providers.map((agent) => (
+        <SetupRows key={agent} agent={agent} quiet={hasPrimary(rows)} />
+      ))}
+      <OtherAgents on={providers} />
       <Setting label={t("folders.commit.as_user")} hint={t("settings.auto_commit.hint")}>
         <Switch
           label={t("folders.commit.as_user")}
@@ -45,13 +67,18 @@ export function ClaudeSettings({ asUser }: { asUser: boolean }) {
         />
       </Setting>
       {/* Until a report has arrived, the row says why the bar is empty. */}
-      <Setting label={t("settings.usage")} hint={usage ? undefined : t("usage.no_data.tip")}>
-        <Switch
+      {reports.length > 0 && (
+        <Setting
           label={t("settings.usage")}
-          on={!preferences.hideUsage}
-          onChange={(on) => setPreferences({ hideUsage: !on })}
-        />
-      </Setting>
+          hint={silent && t(silent === "codex" ? "usage.no_data.codex" : "usage.no_data.tip")}
+        >
+          <Switch
+            label={t("settings.usage")}
+            on={!preferences.hideUsage}
+            onChange={(on) => setPreferences({ hideUsage: !on })}
+          />
+        </Setting>
+      )}
       {info.platform === "win32" && (
         <Setting label={t("settings.flash_waiting")} hint={t("settings.flash_waiting.hint")}>
           <Switch
@@ -65,12 +92,45 @@ export function ClaudeSettings({ asUser }: { asUser: boolean }) {
   );
 }
 
+/** What Acta can also work with, named only in the menu of the button. */
+function OtherAgents({ on }: { on: Provider[] }) {
+  const { t } = useApp();
+  const [menu, openMenu] = useMenu();
+  const others = PROVIDERS.filter((agent) => !on.includes(agent));
+  if (others.length === 0) return null;
+  const label = t("settings.agents.add");
+  return (
+    <Setting label={t("settings.agents")} hint={t("settings.agents.hint")}>
+      <Button
+        variant="ghost"
+        aria-haspopup="menu"
+        onClick={(e) =>
+          openMenu(
+            e.currentTarget,
+            label,
+            others.map((agent) => ({
+              label: t("settings.agents.with", { ...named(agent), account: ABOUT[agent].account }),
+              run: () => setupDialog.set({ ask: "add", agent }),
+            })),
+          )
+        }
+      >
+        {label}
+      </Button>
+      {menu}
+    </Setting>
+  );
+}
+
 const STEPS = ["files", "plugin", "rule"] as const;
 
 /** `quiet`: something else comes first. */
-function SetupRows({ quiet }: { quiet: boolean }) {
-  const { t, toast } = useApp();
-  const state = claudeSetup.use();
+function SetupRows({ agent, quiet }: { agent: Provider; quiet: boolean }) {
+  const { t, toast, preferences } = useApp();
+  const state = setups.use()[agent] ?? NOT_CHECKED;
+  const isClaude = agent === "claude";
+  const about = { ...named(agent), program: ABOUT[agent].program };
+  const alone = onlyAgent(preferences.providers) !== null;
   const { check, busy, cli } = state;
   const status = setupStatus(state);
   // The checks are open while a step is missing; the reader's own choice wins.
@@ -81,12 +141,15 @@ function SetupRows({ quiet }: { quiet: boolean }) {
   const words =
     typeof status === "number"
       ? t("settings.status.partial", { n: status })
-      : t(status === "pending" ? "common.checking" : `settings.status.${status}`);
+      : t(status === "pending" ? "common.checking" : `settings.status.${status}`, about);
   return (
     <>
-      <Setting check={done ? "done" : status === "pending" ? "unknown" : "missing"} label={words}>
+      <Setting
+        check={done ? "done" : status === "pending" ? "unknown" : "missing"}
+        label={alone || status === "ready" ? words : `${ABOUT[agent].name}: ${words}`}
+      >
         {status === "unknown" && (
-          <Button variant="ghost" disabled={busy} onClick={() => void window.acta.claude.check()}>
+          <Button variant="ghost" disabled={busy} onClick={() => void window.acta.agents.check()}>
             {t("common.try_again")}
           </Button>
         )}
@@ -98,7 +161,7 @@ function SetupRows({ quiet }: { quiet: boolean }) {
       </Setting>
       {open &&
         status !== "pending" &&
-        STEPS.map((step) => {
+        STEPS.filter((step) => isClaude || step !== "rule").map((step) => {
           const found = check === null ? "unknown" : check[step] ? "done" : "missing";
           return (
             <Setting key={step} check={found} label={t(`settings.check.${step}`)}>
@@ -119,22 +182,25 @@ function SetupRows({ quiet }: { quiet: boolean }) {
           </Button>
         </Setting>
       )}
-      <Setting label={t("settings.setup.hint")}>
+      <Setting label={t("settings.setup.hint", about)}>
         <Button
           variant={done || quiet ? "secondary" : "primary"}
           disabled={busy || !cli}
-          onClick={() => setupDialog.set("install")}
+          onClick={() => setupDialog.set({ ask: "install", agent })}
         >
-          {t(done ? "settings.setup_again" : "settings.setup")}
+          {t(done ? "settings.setup_again" : "settings.setup", about)}
         </Button>
       </Setting>
+      {agent === "codex" && done && (
+        <Setting label={t("settings.trust_hooks")} hint={t("settings.trust_hooks.hint", about)} />
+      )}
       <Setting
         label={t("settings.setup.what")}
         below={
           what && (
             <>
-              <p>{t("settings.setup.details")}</p>
-              <p>{t("settings.plugin.hint")}</p>
+              <p>{t(isClaude ? "settings.setup.details" : "settings.setup.details.other", about)}</p>
+              {isClaude && <p>{t("settings.plugin.hint")}</p>}
             </>
           )
         }
@@ -142,9 +208,14 @@ function SetupRows({ quiet }: { quiet: boolean }) {
         <Button variant="ghost" aria-expanded={what} onClick={() => setWhat(!what)}>
           {t("common.details")}
         </Button>
-        <Button variant="ghost" disabled={busy || !cli} onClick={() => setupDialog.set("remove")}>
-          {t("settings.setup_remove")}
+        <Button variant="ghost" disabled={busy || !cli} onClick={() => setupDialog.set({ ask: "remove", agent })}>
+          {t("settings.setup_remove", about)}
         </Button>
+        {!alone && (
+          <Button variant="ghost" onClick={() => setupDialog.set({ ask: "off", agent })}>
+            {t("settings.agents.remove", about)}
+          </Button>
+        )}
       </Setting>
     </>
   );

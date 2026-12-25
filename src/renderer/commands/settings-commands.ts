@@ -2,12 +2,13 @@
 
 import { PROXY_MODES } from "../../shared/network.ts";
 import { TEXT_SIZES } from "../../shared/preferences.ts";
+import { onlyAgent } from "../../shared/providers.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { exchangeDialog, startImport } from "../exchange/state.ts";
 import { useActiveProject } from "../places.ts";
-import { checks, claudeSetup, isTesting, openSettings, setupDialog, testNetwork } from "../settings/state.ts";
+import { checks, isTesting, openSettings, setupDialog, setups, testNetwork } from "../settings/state.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault } from "../vault/state.ts";
 import { type CommandHandler, choice, useCommands } from "./use-commands.ts";
@@ -15,7 +16,7 @@ import { type CommandHandler, choice, useCommands } from "./use-commands.ts";
 export function useSettingsCommands(): void {
   const app = useApp();
   const { info, preferences, setPreferences } = app;
-  const { newConversations, flashWaiting, hideUsage, textSize } = preferences;
+  const { providers, newConversations, flashWaiting, hideUsage, textSize } = preferences;
   const door = useVaultDoor();
   const { unlocked, windowsHello } = useVault();
   const vault = useQuery("vault.info", null).data;
@@ -24,8 +25,15 @@ export function useSettingsCommands(): void {
   const windows = info.platform === "win32";
   const recovery = vault != null && vault.recoveryMadeAt !== null;
 
+  const setup = setups.use();
+  const only = onlyAgent(providers);
+
   useCommands({
-    "claude.setup": { run: () => setupDialog.set("install"), disabled: !claudeSetup.use().cli },
+    // With several, Settings has them side by side.
+    "claude.setup": {
+      run: () => (only ? setupDialog.set({ ask: "install", agent: only }) : openSettings(app, "claude")),
+      disabled: only !== null && !setup[only]?.cli,
+    },
     ...choice("text_size", TEXT_SIZES, textSize, (size) => setPreferences({ textSize: size })),
     "profile.name": { run: () => openSettings(app, "profile", "settings-profile-name") },
     "profile.job_title": { run: () => openSettings(app, "profile", "settings-profile-job") },
@@ -44,7 +52,7 @@ export function useSettingsCommands(): void {
     "network.test": {
       run() {
         openSettings(app, "network");
-        testNetwork();
+        testNetwork(providers);
       },
       disabled: isTesting(checks.use()),
     },

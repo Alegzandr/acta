@@ -341,6 +341,8 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
 type SessionButtonProps = {
   /** The state of the page's own Claude Code session, absent when it has none. */
   state?: "working" | "waiting" | "idle";
+  /** The one it starts. */
+  agent?: string;
   keys?: string;
   onClick: () => void;
 };
@@ -350,12 +352,13 @@ type SessionButtonProps = {
  * primary button starts a session here; once there is one, it says what the
  * session is doing and brings its terminal back.
  */
-export function SessionButton({ state, keys, onClick }: SessionButtonProps) {
+export function SessionButton({ state, agent, keys, onClick }: SessionButtonProps) {
   const t = useStrings();
+  const args = agent ? { agent } : undefined;
   if (!state) {
     return (
-      <Button variant="primary" icon={SquareTerminal} onClick={onClick} {...tip(t("tool.claude_start"), keys)}>
-        {t("page.start_claude")}
+      <Button variant="primary" icon={SquareTerminal} onClick={onClick} {...tip(t("tool.claude_start", args), keys)}>
+        {t("page.start_claude", args)}
       </Button>
     );
   }

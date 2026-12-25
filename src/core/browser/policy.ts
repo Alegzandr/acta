@@ -6,6 +6,14 @@
 
 /** The Claude account lives in the chat's own profile and is never automated (ADR 0009, ADR 0010). */
 const NEVER = ["claude.ai", "claude.com", "anthropic.com"];
+/** Nor are the accounts of the other providers (ADR 0022). Their documentation stays open. */
+const NEVER_ELSE = [
+  "chatgpt.com",
+  "auth.openai.com",
+  "platform.openai.com",
+  "gemini.google.com",
+  "aistudio.google.com",
+];
 
 /** `blocked`: the user's blocked sites. A host blocks its subdomains too. */
 export interface Policy {
@@ -34,6 +42,9 @@ export function check({ blocked }: Policy, raw: string): Checked {
   if (!host) return refused("the URL has no host");
   if (NEVER.some((domain) => under(host, domain))) {
     return refused(`${host} is never automated (the Claude account stays in the chat panel)`);
+  }
+  if (NEVER_ELSE.some((domain) => under(host, domain))) {
+    return refused(`${host} is never automated (the user's account there is theirs alone)`);
   }
   if (url.username || url.password) return refused("credentials in the URL");
   if (blocked.map(hostForm).some((domain) => domain && under(host, domain))) {

@@ -5,7 +5,10 @@
  * another one of the page by its number. The first line of each reply lists them.
  * One session drives a browser at a time (ADR 0010, decision 3).
  */
+
 import type { Duplex } from "node:stream";
+import { ABOUT, type Provider } from "../../shared/providers.ts";
+import type { Driver } from "../../shared/web.ts";
 import { ActaError } from "../error.ts";
 import { failed, type Reply, type Request, readRequest } from "./args.ts";
 import { type Host, run } from "./ops.ts";
@@ -13,6 +16,9 @@ import { BadLine, Closed, Conn, greetClient, type Hello, REQUEST_MAX } from "./w
 
 export const IN_USE = "the browser is in use by another Claude Code session";
 export const NO_PAGE = "no Acta page for this session: start Claude Code from a project, epic or topic in Acta";
+/** Claude Code reads the texts it was tuned on; the others are not told to start Claude Code. */
+const said = (text: string, agent: Provider) =>
+  agent === "claude" ? text : text.replace("another Claude Code", "another").replace("Claude Code", ABOUT[agent].name);
 /** After this long without a call, another session may take the browser: one that went away holds nothing for good. */
 const IDLE_MS = 300_000;
 const NOT_AN_OPERATION = "bad request: not one of Acta's operations";
@@ -33,7 +39,7 @@ export interface Pages {
   /** Null when no terminal of the app has this token. */
   pageOfLaunch(launch: string): string | null;
   /** Who drives it now. */
-  driven(page: string, n: number, driver: { session: string | null } | null): void;
+  driven(page: string, n: number, driver: Driver | null): void;
   busy(page: string, n: number, busy: boolean): void;
 }
 
@@ -107,7 +113,7 @@ export class Server {
     // Its terminal, or without one this very connection.
     const me = hello.launch === null ? `connection:${id}` : `launch:${hello.launch}`;
     const page = this.#pageOf(hello);
-    if (page === null) return failed(NO_PAGE);
+    if (page === null) return failed(said(NO_PAGE, hello.agent));
     let n: number;
     try {
       n = this.#target(page, me, hello.launch, request.args.browser);
@@ -116,8 +122,8 @@ export class Server {
     }
     const host = this.#pages.host(page, n);
     if (!host) return failed(`browser ${n} was closed; call again`);
-    const lease = this.#acquire(id, page, n, hello.session);
-    if (!lease) return failed(IN_USE);
+    const lease = this.#acquire(id, page, n, hello);
+    if (!lease) return failed(said(IN_USE, hello.agent));
     this.#pages.busy(page, n, true);
     try {
       const reply = await run(host, request);
@@ -149,14 +155,14 @@ export class Server {
   }
 
   /** Null while another session drives it. */
-  #acquire(holder: number, page: string, n: number, session: string | null): Lease | null {
+  #acquire(holder: number, page: string, n: number, { session, agent }: Hello): Lease | null {
     const key = `${page}/${n}`;
     const held = this.#leases.get(key);
     const mine = held?.holder === holder;
     if (held && !mine && (held.busy || performance.now() - held.usedAt < this.#idle)) return null;
     const lease = { holder, page, n, usedAt: performance.now(), busy: true };
     this.#leases.set(key, lease);
-    if (!mine) this.#pages.driven(page, n, { session });
+    if (!mine) this.#pages.driven(page, n, { session, agent });
     return lease;
   }
 

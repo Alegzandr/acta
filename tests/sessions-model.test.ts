@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { copiedText } from "../src/renderer/terminal/clipboard.ts";
 import { detail } from "../src/renderer/terminal/detail.ts";
-import { claudeIdle, QUIET_MS } from "../src/renderer/terminal/idle.ts";
+import { agentIdle, QUIET_MS } from "../src/renderer/terminal/idle.ts";
 import { keptByApp, terminalCommand } from "../src/renderer/terminal/keys.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 import { findLinks, isWebLink } from "../src/shared/links.ts";
@@ -207,7 +207,7 @@ describe("keys", () => {
 
 describe("whether Claude Code is idle", () => {
   const box = (typed: string) => ["╭──────────╮", `│ > ${typed} │`, "╰──────────╯", "  ? for shortcuts"];
-  const idle = (screen: string[], plain = screen, quiet = QUIET_MS) => claudeIdle(screen, plain, quiet);
+  const idle = (screen: string[], plain = screen, quiet = QUIET_MS) => agentIdle(screen, plain, quiet);
 
   test("an empty prompt on a still screen is idle", () => {
     expect(idle(box(""))).toBe(true);

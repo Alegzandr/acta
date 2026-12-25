@@ -1,5 +1,5 @@
 /** The commands of the app itself, which apply wherever the focus is. */
-import { UserRound } from "lucide-react";
+import { Bot, UserRound } from "lucide-react";
 import {
   canSplitActive,
   canSplitOff,
@@ -20,6 +20,7 @@ import {
   viewTab,
 } from "../../shared/layout.ts";
 import { LANGUAGES, TERMINAL_TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { ABOUT, isProvider, onlyAgent } from "../../shared/providers.ts";
 import { pageOf } from "../../shared/sessions.ts";
 import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
@@ -31,7 +32,7 @@ import { details } from "../people.ts";
 import { pick } from "../pick.tsx";
 import { useActiveProject } from "../places.ts";
 import { openQuestions } from "../questions/open.ts";
-import { startSession } from "../sessions.ts";
+import { startReview, startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault, vaultCall } from "../vault/state.ts";
@@ -88,6 +89,13 @@ export function useAppCommands(): void {
   const alone = (layout.page.groups[layout.focused]?.tabs.length ?? 0) < 2;
   const page = pageOf(route);
   const inProject = (run: (id: number) => void) => (projectId === null ? undefined : { run: () => run(projectId) });
+
+  const chooseAgent = () =>
+    pick({
+      label: app.t("tool.choose_agent"),
+      rows: preferences.providers.map((agent) => ({ id: agent, title: ABOUT[agent].name, icon: Bot })),
+      onPick: (agent) => isProvider(agent) && void startSession(page, undefined, agent),
+    });
 
   useCommands({
     "topic.new": { run: records.newTopic },
@@ -183,6 +191,9 @@ export function useAppCommands(): void {
     "area.previous": { run: () => focusArea(-1) },
 
     "claude.start": page === null ? undefined : { run: () => void startSession(page) },
+    "claude.start_with": onlyAgent(preferences.providers) === null ? { run: chooseAgent } : undefined,
+    "codex.review":
+      page !== null && preferences.providers.includes("codex") ? { run: () => void startReview(page) } : undefined,
     "claude.free_new": { run: () => void startSession(null) },
     "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
     "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,

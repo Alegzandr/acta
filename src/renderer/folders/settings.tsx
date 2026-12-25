@@ -92,7 +92,9 @@ export function FolderSettings({ folder, git, userName, file, onClose }: Props) 
                   {userName ? t("folders.commit.identity", { name: userName }) : t("folders.commit.no_identity")}
                 </FieldNote>
               )}
-              {file && <FieldNote>{fileLine(t, file, commitMode, asUser)}</FieldNote>}
+              {file && app.preferences.providers.includes("claude") && (
+                <FieldNote>{fileLine(t, file, commitMode, asUser)}</FieldNote>
+              )}
             </>
           )}
         </>

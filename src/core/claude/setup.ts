@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { SetupCheck } from "../../shared/claude-setup.ts";
+import type { SetupCheck } from "../../shared/agent-setup.ts";
 import { ABOUT, type Provider } from "../../shared/providers.ts";
 import { ActaError, invalid } from "../error.ts";
 import { storedForm } from "../folder-path.ts";

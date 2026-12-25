@@ -1,10 +1,11 @@
 /**
- * The web pages in Acta's window: chats on claude.ai (ADR 0009) and the
- * browsers of Claude Code (ADR 0010). Each belongs to a page, a project, an
+ * The web pages in Acta's window: the chats of the agents' providers (ADR 0009,
+ * 0022) and the browsers of the agents (ADR 0010). Each belongs to a page, a project, an
  * epic or a topic, and shows there only (docs/design/layout.md 4.5.1).
  */
 import type { Activity } from "../core/browser/ops.ts";
 import { allows, type Policy } from "../core/browser/policy.ts";
+import { ABOUT, isProvider, type Provider } from "./providers.ts";
 
 export const WEB_KINDS = ["chat", "browser"] as const;
 export type WebKind = (typeof WEB_KINDS)[number];
@@ -34,9 +35,16 @@ export type WebPhase =
   /** A debugging port is open on Acta: no browser. */
   | "refused";
 
+export interface Driver {
+  session: string | null;
+  agent: Provider;
+}
+
 export interface WebInstance {
   key: string;
   kind: WebKind;
+  /** Whose chat it is. A browser is whoever's drives it: null. */
+  site: Provider | null;
   /** `T-42`, `E-3`, `P-1`. */
   page: string;
   n: number;
@@ -50,7 +58,7 @@ export interface WebInstance {
   /** The token of the terminal whose session opened it. */
   launch: string | null;
   /** Who drives it now, by the record its session is about. */
-  driver: { session: string | null } | null;
+  driver: Driver | null;
   /** The user told Claude Code to stop. */
   stopped: boolean;
   busy: boolean;
@@ -80,14 +88,34 @@ export function nextNumber(used: readonly number[]): number | null {
 
 /** The longest address that is passed on. */
 export const URL_MAX = 8_192;
-export const CHAT_HOME = "https://claude.ai/new";
+interface Chat {
+  home: string;
+  /** The sign-in pages it offers, on hosts of their own. Null: it cannot be opened in the panel. */
+  signIn: readonly string[] | null;
+}
+const GOOGLE = "accounts.google.com";
+const APPLE = "appleid.apple.com";
+export const CHATS: Record<Provider, Chat> = {
+  claude: { home: "https://claude.ai/new", signIn: [GOOGLE, APPLE] },
+  codex: {
+    home: "https://chatgpt.com/",
+    signIn: ["auth.openai.com", GOOGLE, APPLE, "login.live.com", "login.microsoftonline.com"],
+  },
+  // Google refuses to sign anyone in inside another app.
+  gemini: { home: "https://gemini.google.com/app", signIn: null },
+};
+/** For the texts about it. */
+export const chatOf = (agent: Provider) => ({ who: ABOUT[agent].who, site: ABOUT[agent].site });
+export const inPanel = (agent: Provider): boolean => CHATS[agent].signIn !== null;
 
 /**
- * Where an address of the chat goes. Only claude.ai and the two sign-in
- * providers it offers stay in the panel, everything else on the web is for the
- * user's own browser.
+ * Where an address of a chat goes. Only its own site and the sign-in pages it
+ * offers stay in the panel, everything else on the web is for the user's own
+ * browser.
  */
-export function chatTarget(raw: string): "panel" | "outside" | "nowhere" {
+export function chatTarget(raw: string, agent: Provider = "claude"): "panel" | "outside" | "nowhere" {
+  const { signIn } = CHATS[agent];
+  const { site } = ABOUT[agent];
   let url: URL;
   try {
     url = new URL(raw);
@@ -95,22 +123,18 @@ export function chatTarget(raw: string): "panel" | "outside" | "nowhere" {
     return "nowhere";
   }
   if (url.href === "about:blank") return "panel";
-  if (url.protocol === "blob:") return url.origin === "https://claude.ai" ? "panel" : "nowhere";
+  if (url.protocol === "blob:") return signIn && url.origin === `https://${site}` ? "panel" : "nowhere";
   if ((url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname) return "nowhere";
   const { hostname: host } = url;
-  const ours =
-    host === "claude.ai" ||
-    host.endsWith(".claude.ai") ||
-    host === "accounts.google.com" ||
-    host === "appleid.apple.com";
+  const ours = signIn !== null && (host === site || host.endsWith(`.${site}`) || signIn.includes(host));
   return ours && url.protocol === "https:" && !url.port && !url.username && !url.password ? "panel" : "outside";
 }
 
-/** What claude.ai shows inside its page, artifacts for one, comes from other sites too. */
+/** What a chat shows inside its page, artifacts for one, comes from other sites too. */
 export const frameInChat = (raw: string): boolean => /^(?:https?|about|blob|data):/i.test(raw);
 
 /** Without its query and its fragment, which can hold a token. Null when there is nothing worth coming back to. */
-export function keptAddress(kind: WebKind, raw: string): string | null {
+export function keptAddress(kind: WebKind, raw: string, agent: Provider = "claude"): string | null {
   let url: URL;
   try {
     url = new URL(raw);
@@ -119,7 +143,7 @@ export function keptAddress(kind: WebKind, raw: string): string | null {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   // Not in the middle of a sign-in.
-  if (kind === "chat" && (chatTarget(raw) !== "panel" || !url.hostname.endsWith("claude.ai"))) return null;
+  if (kind === "chat" && (chatTarget(raw, agent) !== "panel" || !url.hostname.endsWith(ABOUT[agent].site))) return null;
   url.search = url.hash = url.username = url.password = "";
   return url.href;
 }
@@ -132,14 +156,21 @@ export const keptPrefix = (kind: WebKind) => KEPT[kind];
 
 export interface Kept {
   n: number;
+  /** Whose chat; Claude's without it, as before there was a choice. */
+  site?: Provider;
   /** A chat that never left its first page has none. */
   address: string | null;
 }
 
-/** As Acta 0.7 wrote them: `[[1,"https://claude.ai/chat/..."]]` for chats, `["https://..."]` for browsers. */
+/** As Acta 0.7 wrote them: `[[1,"https://claude.ai/chat/..."]]` for chats, with the agent after the address of another one's, `["https://..."]` for browsers. */
 export function writeKept(kind: WebKind, all: readonly Kept[]): string | null {
-  const kept = all.map(({ n, address }) => ({ n, address: address ? keptAddress(kind, address) : null }));
-  const lines = kind === "chat" ? kept.map(({ n, address }) => [n, address]) : kept.flatMap((k) => k.address ?? []);
+  const kept = all.map(({ n, address, site = "claude" }) => ({
+    ...{ n, site, address: address ? keptAddress(kind, address, site) : null },
+  }));
+  const lines =
+    kind === "chat"
+      ? kept.map(({ n, address, site }) => (site === "claude" ? [n, address] : [n, address, site]))
+      : kept.flatMap((k) => k.address ?? []);
   return lines.length > 0 ? JSON.stringify(lines) : null;
 }
 
@@ -160,9 +191,12 @@ export function readKept(kind: WebKind, text: string, policy: Policy): Kept[] {
       .map((address, i) => ({ n: i + 1, address }));
   }
   const read = lines.flatMap((line): Kept[] => {
-    const [n, raw] = Array.isArray(line) ? line : [];
+    const [n, raw, site = "claude"] = Array.isArray(line) ? line : [];
+    if (!isProvider(site) || !inPanel(site)) return [];
     if (!Number.isInteger(n) || n < 1 || n > WEB_PER_PAGE_MAX) return [];
-    return [{ n, address: typeof raw === "string" ? keptAddress(kind, raw) : null }];
+    return [
+      { n, address: typeof raw === "string" ? keptAddress(kind, raw, site) : null, ...(site !== "claude" && { site }) },
+    ];
   });
   return read.filter(({ n }, i) => read.findIndex((other) => other.n === n) === i);
 }

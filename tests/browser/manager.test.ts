@@ -6,7 +6,8 @@ import * as records from "../../src/core/store/records.ts";
 import type { Store } from "../../src/core/store/store.ts";
 import { type WebHost, WebManager } from "../../src/main/web/manager.ts";
 import type { View, ViewEvents } from "../../src/main/web/view.ts";
-import { CHAT_HOME, WEB_IDLE_MS, type WebKind } from "../../src/shared/web.ts";
+import type { Provider } from "../../src/shared/providers.ts";
+import { CHATS, WEB_IDLE_MS, type WebKind } from "../../src/shared/web.ts";
 import { openStore } from "../helpers.ts";
 import { FakeHost } from "./fake.ts";
 
@@ -61,6 +62,8 @@ class FakeView implements View {
   }
 }
 
+const CHAT_HOME = CHATS.claude.home;
+let agents: Provider[];
 let store: Store;
 let page: string;
 let views: FakeView[];
@@ -86,10 +89,12 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
   store = openStore();
   page = `P-${records.createProject(store, { title: "Alexandre" }, "human")}`;
+  agents = ["claude"];
   views = [];
   outside = [];
   host = {
     store,
+    agents: () => agents,
     create: (_kind, events) => {
       const view = new FakeView(events);
       views.push(view);
@@ -106,6 +111,31 @@ beforeEach(() => {
 afterEach(() => {
   manager.dispose();
   vi.useRealTimers();
+});
+
+test("a chat of another provider stays on its own site, and closes when its agent is turned off", async () => {
+  expect(manager.add("chat", page, "codex")).toBe(null);
+  agents = ["claude", "codex", "gemini"];
+  // Google signs nobody in inside another app.
+  expect(manager.add("chat", page, "gemini")).toBe(null);
+  const key = manager.add("chat", page, "codex") ?? "";
+  manager.place(key, HERE);
+  await settle();
+  const view = views.at(-1) as FakeView;
+  expect(view.did).toEqual(["load https://chatgpt.com/"]);
+  expect(view.events.allows("https://auth.openai.com/authorize", false)).toBe(true);
+  expect(view.events.allows("https://claude.ai/new", false)).toBe(false);
+  const again = new WebManager(host);
+  expect(again.state.instances).toMatchObject([{ site: "codex", n: 1 }]);
+  again.dispose();
+  agents = ["claude"];
+  manager.closeUnused();
+  expect(manager.state.instances).toEqual([]);
+  // Kept by an Acta that ended before it was turned off.
+  store.setLocalValue(`chat.instances.${page}`, '[[1,null,"codex"],[2,null]]');
+  const later = new WebManager(host);
+  expect(later.state.instances).toMatchObject([{ site: "claude", n: 2 }]);
+  later.dispose();
 });
 
 test("a chat opens when it is shown, and stays on claude.ai", async () => {

@@ -135,9 +135,10 @@ export class BrowserServer implements McpServer {
 
   async #link(): Promise<Link> {
     const store = this.#cli.store();
-    const { focus, projectId, token } = await resolveSession(store, placed(store, this.#launch), this.#launch.provider);
+    const agent = this.#launch.provider;
+    const { focus, projectId, token } = await resolveSession(store, placed(store, this.#launch), agent);
     const session = focus && ownerId(focus);
-    const hello = { session, page: session ?? (projectId === null ? null : `P-${projectId}`), launch: token };
+    const hello = { session, page: session ?? (projectId === null ? null : `P-${projectId}`), launch: token, agent };
     const app = store.localValue(APP_KEY);
     return store.openBeside((dir, key) => {
       const secret = key.derive(KEY_LABEL);

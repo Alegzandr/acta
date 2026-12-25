@@ -76,8 +76,8 @@ export interface LiveSession {
 export interface Sessions {
   instances: Instance[];
   live: LiveSession[];
-  /** The plan's limits, as Claude Code last reported them. */
-  usage: Usage | null;
+  /** The limits of each plan, as its agent last reported them. */
+  usage: Partial<Record<Provider, Usage>>;
   /** The last launch stopped while it started sessions again: this one did not, it could be why. */
   skipped: boolean;
 }
@@ -149,7 +149,7 @@ export function parseKept(text: unknown): { page: string; provider: Provider } |
 export function keptSessions(all: Instance[]): string[] {
   const phases: InstanceState["phase"][] = ["kept", "starting", "ready", "running", "missing", "not_found", "failed"];
   const kept = all
-    .filter(({ page, state }) => page !== null && phases.includes(state.phase))
+    .filter(({ page, title, state }) => page !== null && title === null && phases.includes(state.phase))
     .map(({ page, provider }) => (provider === "claude" ? `${page}` : `${page}:${provider}`));
   return [...new Set(kept)].slice(0, KEPT_MAX);
 }

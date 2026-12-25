@@ -1,4 +1,4 @@
-/** Ready for Claude Code: its rows, in Settings and on the first run, and what asks before an install. */
+/** Ready for the agents: the rows, in Settings and on the first run, and what asks before an install. */
 import { useEffect, useState } from "react";
 import { commandText } from "../../core/prereqs/commands.ts";
 import type { Tool } from "../../core/prereqs/tools.ts";
@@ -18,7 +18,7 @@ const asked = store<Asked | null>(null);
 
 /** The rows as they are now. Each second while an install runs. */
 export function useReadyRows(firstRun: boolean): ReadyView[] {
-  const { t, info } = useApp();
+  const { t, info, preferences } = useApp();
   const state = ready.use();
   const [now, setNow] = useState(Date.now);
   const running = busyTool(state) !== null;
@@ -28,7 +28,9 @@ export function useReadyRows(firstRun: boolean): ReadyView[] {
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
   }, [running]);
-  return readyRows(t, state, { windows: info.platform === "win32", firstRun, now });
+  return readyRows(t, state, {
+    ...{ agents: preferences.providers, windows: info.platform === "win32", firstRun, now },
+  });
 }
 
 /** Looks again when the block is shown, and when the window has the focus back. */
@@ -46,7 +48,7 @@ export function ReadyRows({ rows }: { rows: ReadyView[] }) {
   const [open, setOpen] = useState<Tool | null>(null);
   const act = (what: ReadyAct) => (what.do === "log" ? setOpen(what.tool) : run(what));
   return rows.map(({ row, name, why, mark, state, stateTip, buttons, reason, instead }) => {
-    const log = row !== "signin" && open === row ? jobs[row]?.log : undefined;
+    const log = open !== null && open === row ? jobs[open]?.log : undefined;
     const below = (reason || instead || log) && (
       <>
         {reason && <p>{reason}</p>}
@@ -170,7 +172,7 @@ function run(act: Exclude<ReadyAct, { do: "log" }>): void {
       void window.acta.openLink(act.page);
       return;
     case "sign_in":
-      void window.acta.ready.signIn().then(showSession);
+      void window.acta.ready.signIn(act.agent).then(showSession);
       return;
     case "terminal":
       showSession(act.session);

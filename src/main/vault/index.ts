@@ -62,7 +62,7 @@ export function startVault(parts: {
     store,
     window,
     preferences: () => preferences.value,
-    t: () => translator(preferences.value.language),
+    t: () => translator(preferences.value.language, preferences.value.providers),
     onWrite,
   });
   return { session, actions };

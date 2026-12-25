@@ -42,7 +42,7 @@ beforeEach(() => {
   sessions = [];
   desk = new ReadyDesk(
     {
-      ...{ folders: () => [], changed: () => {}, machine },
+      ...{ agents: () => ["claude"], folders: () => [], changed: () => {}, machine },
       session: (once) => `free#${sessions.push(once)}`,
     },
     false,
@@ -109,18 +109,18 @@ test("one install at a time, and only the command that was shown", { timeout: 60
 
 test("the sign-in waits in its session until it ends", { timeout: 60_000 }, async () => {
   await desk.check();
-  const key = await desk.signIn();
+  const key = await desk.signIn("claude");
   expect(key).toBe("free#1");
-  expect(desk.state.waits).toEqual({ signin: { in: "terminal", session: key } });
+  expect(desk.state.waits).toEqual({ "claude.signin": { in: "terminal", session: key } });
   // Asked again: the same one.
-  expect(await desk.signIn()).toBe(key);
+  expect(await desk.signIn("claude")).toBe(key);
   expect(sessions).toHaveLength(1);
   sessions[0]?.ended();
   expect(desk.state.waits).toEqual({});
   // Its tab, closed once another one waits, takes nothing from that one.
-  const next = await desk.signIn();
+  const next = await desk.signIn("claude");
   sessions[0]?.ended();
-  expect(desk.state.waits).toEqual({ signin: { in: "terminal", session: next } });
+  expect(desk.state.waits).toEqual({ "claude.signin": { in: "terminal", session: next } });
   await desk.check();
 });
 

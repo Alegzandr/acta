@@ -90,12 +90,8 @@ export async function lastConversation(
   return last && (await conversationExists(agent, home, last)) ? last : null;
 }
 
-// ---- what a session starts on ----
-
-/** Claude Code's `/acta:triage go`, as each of the others is asked for it. */
-export function promptFor(agent: "claude" | Other, prompt: string | null): string | null {
-  const [, skill, rest = ""] = /^\/acta:([\w-]+)(?:\s+(.*))?$/s.exec(prompt ?? "") ?? [];
-  if (agent === "claude" || !skill) return prompt;
-  if (agent === "codex") return `$acta:${skill}${rest && ` ${rest}`}`;
-  return `Use the ${skill} skill of the acta plugin${rest && `, with: ${rest}`}.`;
+/** Codex's own reviewer, on what is not committed in the folder: it says what it found, and ends. */
+export function reviewLaunch(program: AgentProgram, cwd: string): AgentLaunch | null {
+  const started = command(program, [ALONE.codex, "review", "--uncommitted"]);
+  return started && { spec: { ...started, cwd, env: {} }, leftOut: [], settingsLeftOut: false };
 }

@@ -2,12 +2,13 @@
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
-import type { SetupState } from "./claude-setup.ts";
+import type { SetupStates } from "./agent-setup.ts";
 import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
 import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
 import type { Preferences } from "./preferences.ts";
+import type { Provider } from "./providers.ts";
 import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
@@ -59,16 +60,16 @@ export interface Bridge {
     test(): Promise<void>;
     onAnswer(listener: (place: NetworkPlace, answer: NetworkAnswer) => void): () => void;
   };
-  /** Acta's plugin, rules and status line in Claude Code. */
-  claude: {
-    setup(): Promise<SetupState>;
-    onSetup(listener: (state: SetupState) => void): () => void;
+  /** Acta's plugin in the agents that are on, with its rules and status line in Claude Code. */
+  agents: {
+    setups(): Promise<SetupStates>;
+    onSetups(listener: (states: SetupStates) => void): () => void;
     check(): Promise<void>;
     /** Also turns Claude Code's own memory off in this project's folders. */
-    install(projectId: number | null): Promise<void>;
-    remove(): Promise<void>;
+    install(agent: Provider, projectId: number | null): Promise<void>;
+    remove(agent: Provider): Promise<void>;
   };
-  /** What Claude Code needs on this computer. */
+  /** What the agents need on this computer. */
   ready: ReadyBridge;
   /** The database file, selected in the system's file manager; or Acta's log. */
   showDatabase(): Promise<void>;
@@ -95,13 +96,15 @@ export interface Bridge {
   openInVsCode(folder: number): Promise<boolean>;
 }
 
-/** Claude Code in Acta's terminal. `key` names an instance, `run` one of its starts. */
+/** The agents in Acta's terminal. `key` names an instance, `run` one of its starts. */
 export interface SessionsBridge {
   state(): Promise<Sessions>;
   onChanged(listener: (sessions: Sessions) => void): () => void;
   onData(listener: (key: string, run: number, text: string) => void): () => void;
   /** The new instance's key; null at the limit. */
-  start(page: PageId, prompt?: string): Promise<string | null>;
+  start(page: PageId, prompt?: string, agent?: Provider): Promise<string | null>;
+  /** Codex reads what is not committed in the page's folder, and says what is wrong with it. */
+  review(page: PageId): Promise<string | null>;
   restart(key: string, prompt?: string): Promise<void>;
   end(key: string): Promise<void>;
   close(key: string): Promise<void>;
@@ -115,7 +118,7 @@ export interface SessionsBridge {
   drawn(key: string, run: number, length: number): void;
 }
 
-/** The chats and the browsers of Claude Code. `key` names one. What their pages hold never comes through here. */
+/** The chats and the browsers of the agents. `key` names one. What their pages hold never comes through here. */
 export interface WebBridge {
   state(): Promise<WebState>;
   onChanged(listener: (state: WebState) => void): () => void;
@@ -123,15 +126,15 @@ export interface WebBridge {
   onFocused(listener: (key: string) => void): () => void;
   /** A key that Acta keeps was pressed in a web page: the command it runs. */
   onCommand(listener: (id: string) => void): () => void;
-  /** A new one on `page`: its key, or null at the limit. */
-  open(kind: WebKind, page: string): Promise<string | null>;
+  /** A new one on `page`, a chat with `agent`: its key, or null at the limit. */
+  open(kind: WebKind, page: string, agent?: Provider): Promise<string | null>;
   close(key: string): Promise<void>;
   /** False for an address that Acta does not open there. */
   go(key: string, address: string): Promise<boolean>;
   /** Signs out of everything and closes them all. False when something could not be deleted. */
   clear(kind: WebKind): Promise<boolean>;
   /** The chat's page in the user's own browser, just after a key or a click. */
-  outside(key: string | null): Promise<void>;
+  outside(key: string | null, agent?: Provider): Promise<void>;
   /** Where it shows, in the page's own pixels. Null: off screen. */
   place(key: string, at: Rect | null): void;
   /** Gives the keyboard to its web page. */

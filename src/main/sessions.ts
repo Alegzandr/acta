@@ -20,16 +20,17 @@ import {
   planFolders,
 } from "../core/claude/launch.ts";
 import { pluginDir } from "../core/claude/plugin.ts";
-import { freshPath, resolveAgent } from "../core/claude/program.ts";
+import { freshPath, resolveAgent, withoutSession } from "../core/claude/program.ts";
 import { beginSession, endAllSessions, endSession, rulesState } from "../core/claude/session-rules.ts";
-import { readUsage, type Usage } from "../core/claude/usage.ts";
+import { readUsage } from "../core/claude/usage.ts";
 import { type Owner, shortId } from "../core/model.ts";
 import { Presence } from "../core/presence.ts";
-import { homeOf, lastConversation, otherLaunch, promptFor } from "../core/providers/launch.ts";
+import { homeOf, lastConversation, otherLaunch, reviewLaunch } from "../core/providers/launch.ts";
+import { askCodexUsage } from "../core/providers/usage.ts";
 import { addFolder, setFolderPath, visibleFolders } from "../core/store/folders.ts";
 import { epic, topic } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
-import type { Provider } from "../shared/providers.ts";
+import { defaultAgent, type Provider, promptFor } from "../shared/providers.ts";
 import {
   type Instance,
   type InstanceState,
@@ -53,6 +54,7 @@ const POLL_HIDDEN_MS = 2_000;
 /** The window waits meanwhile, and the next look tries again. */
 const OPEN_MS = 100;
 const USAGE_MS = 5_000;
+const CODEX_USAGE_MS = 5 * 60_000;
 /** Sessions expire without a write. */
 const EXPIRE_MS = 15_000;
 /** Sessions started again that lived this long did not bring Acta down. */
@@ -69,6 +71,7 @@ export interface SessionsHost {
   visible(): boolean;
   /** What a session needs to reach the internet, where the person's own environment does not say. */
   environment(): Promise<Record<string, string>>;
+  version: string;
   /** A session of Acta's began to wait for the user. */
   waiting(): void;
 }
@@ -82,6 +85,8 @@ export interface Once {
 
 export interface StartOptions {
   once?: Once | null;
+  /** Codex's reviewer, instead of a conversation. */
+  review?: boolean;
   /** Without it, the agent that starts by default. */
   provider?: Provider;
 }
@@ -100,6 +105,7 @@ interface Entry {
   /** Kept while a folder is asked for, so the session still starts on it. */
   prompt: string | null;
   once: Once | null;
+  review: boolean;
 }
 
 export class SessionManager {
@@ -108,7 +114,9 @@ export class SessionManager {
   /** Folders chosen without saving them, by project, until Acta quits. */
   readonly #unsaved = new Map<number, string>();
   #live: Sessions["live"] = [];
-  #usage: Usage | null = null;
+  #usage: Sessions["usage"] = {};
+  /** Codex is asked, which starts a process: not often, and only after it worked. */
+  #codexAskedAt = Number.NEGATIVE_INFINITY;
   #skipped = false;
   #presence: Presence | null = null;
   #timer: NodeJS.Timeout | null = null;
@@ -130,7 +138,8 @@ export class SessionManager {
   get state(): Sessions {
     return {
       instances: [...this.#entries.values()].map(({ shown }) => shown),
-      live: this.#live,
+      // One of an agent that is off is not shown, wherever it was started.
+      live: this.#live.filter(({ provider }) => this.#host.preferences.value.providers.includes(provider)),
       usage: this.#usage,
       skipped: this.#skipped,
     };
@@ -156,7 +165,7 @@ export class SessionManager {
   start(
     page: PageId,
     prompt: string | null,
-    { once = null, provider = this.#host.preferences.value.providers[0] ?? "claude" }: StartOptions = {},
+    { once = null, review = false, provider = defaultAgent(this.#host.preferences.value.providers) }: StartOptions = {},
   ): string | null {
     if (!once && !this.#host.preferences.value.providers.includes(provider)) return null;
     const used = [...this.#entries.values()].filter(({ shown }) => shown.page === page).map(({ shown }) => shown.n);
@@ -164,7 +173,9 @@ export class SessionManager {
     if (n === null) return null;
     const entry = this.#add(page, n, provider, { phase: "starting" });
     entry.once = once;
-    if (once) entry.shown = { ...entry.shown, title: once.title };
+    entry.review = review;
+    const title = once?.title ?? (review ? "Codex review" : null);
+    if (title) entry.shown = { ...entry.shown, title };
     void this.#launch(entry, prompt);
     return entry.shown.key;
   }
@@ -232,6 +243,9 @@ export class SessionManager {
     for (const { shown, once } of [...this.#entries.values()]) {
       if (!once && !providers.includes(shown.provider)) this.close(shown.key);
     }
+    const kept = Object.entries(this.#usage).filter(([agent]) => providers.includes(agent as Provider));
+    this.#usage = Object.fromEntries(kept);
+    this.#publish();
   }
 
   /** Folders, commit modes or pages changed: which sessions still have the rules they started with. */
@@ -322,6 +336,7 @@ export class SessionManager {
       first: false,
       prompt: null,
       once: null,
+      review: false,
     };
     this.#entries.set(key, entry);
     return entry;
@@ -333,9 +348,11 @@ export class SessionManager {
     const run = ++this.#runs;
     if (kept) this.#guardRestart();
     // The page's first session with an agent holds its last conversation; the others start their own.
-    entry.first = ![...this.#entries.values()].some(
-      (e) => e !== entry && e.first && e.shown.page === page && e.shown.provider === provider,
-    );
+    entry.first =
+      !entry.review &&
+      ![...this.#entries.values()].some(
+        (e) => e !== entry && e.first && e.shown.page === page && e.shown.provider === provider,
+      );
     entry.pty?.kill();
     this.#endRules(entry);
     Object.assign(entry, { pty: null, spec: null, prompt: null });
@@ -404,11 +421,12 @@ export class SessionManager {
 
     const alwaysNew = preferences.value.newConversations && !kept;
     const token = randomUUID();
-    const common = { focus, addDirs: plan.addDirs, token, instance: n, prompt: promptFor(provider, prompt) };
+    const common = { focus, addDirs: plan.addDirs, token, instance: n, prompt: prompt && promptFor(provider, prompt) };
     // A folder used without saving it has no rules: commits are asked, as anywhere.
     const beginRules = () => (unsaved ? null : this.#beginRules(entry, owner, active.path, token));
     let launch: AgentLaunch | null;
-    if (provider === "claude") {
+    if (entry.review) launch = reviewLaunch(program, plan.cwd);
+    else if (provider === "claude") {
       const conversation = entry.first
         ? await pageConversation(store, page, plan.cwd, { alwaysNew, configDir: claudeConfigDir() })
         : { id: randomUUID(), resume: false };
@@ -432,6 +450,8 @@ export class SessionManager {
     }
     if (!launch) return { phase: "not_found" };
     const leftOut = [...plan.notFound, ...launch.leftOut];
+    // The reviewer commits nothing, and has no hooks to say how it goes.
+    if (entry.review) return { spec: launch.spec, leftOut: plan.notFound, rules: null, token: null };
     if (unsaved) return { spec: launch.spec, leftOut, rules: null, token };
     if (launch.settingsLeftOut) this.#endRules(entry);
     if (!entry.ruled) log("sessions: the page's commit rules were not passed");
@@ -548,15 +568,32 @@ export class SessionManager {
   }
 
   #readUsage(): void {
-    const usage = readUsage(this.#host.store.dir);
+    const claude = this.#host.preferences.value.providers.includes("claude") && readUsage(this.#host.store.dir);
+    const { claude: _, ...others } = this.#usage;
+    const usage = { ...others, ...(claude && { claude }) };
     if (JSON.stringify(usage) === JSON.stringify(this.#usage)) return;
     this.#usage = usage;
+    this.#publish();
+  }
+
+  async #askCodex(): Promise<void> {
+    if (Date.now() - this.#codexAskedAt < CODEX_USAGE_MS) return;
+    this.#codexAskedAt = Date.now();
+    const env = { ...withoutSession(process.env), ...(await this.#host.environment()) };
+    const codex = await askCodexUsage(this.#host.version, env).catch(() => null);
+    if (!codex || this.#quitting) return;
+    this.#usage = { ...this.#usage, codex };
     this.#publish();
   }
 
   #read(live: Sessions["live"]): void {
     if (JSON.stringify(live) === JSON.stringify(this.#live)) return;
     const waiting = newlyWaiting(this.#live, live);
+    const rested = live.some(
+      ({ id, provider, state }) =>
+        provider === "codex" && state === "idle" && this.#live.some((was) => was.id === id && was.state === "working"),
+    );
+    if (rested && this.#host.preferences.value.providers.includes("codex")) void this.#askCodex();
     this.#live = live;
     if (waiting.length > 0 && this.#host.preferences.value.flashWaiting) this.#host.waiting();
     for (const entry of this.#entries.values()) {

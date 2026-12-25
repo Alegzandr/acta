@@ -1,13 +1,15 @@
 /**
- * Claude Code sessions as the page knows them, and which one each page shows.
+ * The agents' sessions as the page knows them, and which one each page shows.
  * Small, since it loads with the app: the terminal itself loads when it is
  * first shown.
  */
+
+import { type Provider, promptFor } from "../shared/providers.ts";
 import { type Instance, instancesOf, isRunning, type PageId, type Sessions } from "../shared/sessions.ts";
 import { store } from "./store.ts";
 import { focusView } from "./workbench/focus.ts";
 
-export const sessions = store<Sessions>({ instances: [], live: [], usage: null, skipped: false });
+export const sessions = store<Sessions>({ instances: [], live: [], usage: {}, skipped: false });
 window.acta.sessions.onChanged(sessions.set);
 void window.acta.sessions.state().then(sessions.set);
 export const useSessions = sessions.use;
@@ -32,15 +34,18 @@ export function select(page: PageId, key: string): void {
   selected.set({ ...selected.get(), [nameOf(page)]: key });
 }
 
-/** A new session on `page`, shown and focused. Nothing at the limit. */
-export async function startSession(page: PageId, prompt?: string): Promise<void> {
+async function showNew(page: PageId, started: Promise<string | null>): Promise<void> {
   focusView(viewOfPage(page));
-  const key = await window.acta.sessions.start(page, prompt);
+  const key = await started;
   if (key) select(page, key);
 }
+/** A new session on `page`, shown and focused: of the agent that starts by default, unless one is named. Nothing at the limit. */
+export const startSession = (page: PageId, prompt?: string, agent?: Provider): Promise<void> =>
+  showNew(page, window.acta.sessions.start(page, prompt, agent));
+export const startReview = (page: string): Promise<void> => showNew(page, window.acta.sessions.review(page));
 
 /**
- * Has Claude Code of `page` run `command`: typed for the user when its session
+ * Has the agent of `page` run `command`: typed for the user when its session
  * sits idle at its prompt, its first message when it is not running. "busy"
  * when it works or asks something: nothing is typed then.
  */
@@ -52,7 +57,7 @@ export async function sendToPage(page: PageId, command: string): Promise<"sent" 
     const { screens } = await import("./terminal/screens.ts");
     const screen = screens.get(instance.key);
     if (!screen?.idle) return "busy";
-    screen.send(command);
+    screen.send(promptFor(instance.provider, command));
   }
   return "sent";
 }

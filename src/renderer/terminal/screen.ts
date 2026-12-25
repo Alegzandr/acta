@@ -9,7 +9,7 @@ import "@xterm/xterm/css/xterm.css";
 import { findLinks, isWebLink } from "../../shared/links.ts";
 import type { Instance, Size } from "../../shared/sessions.ts";
 import { copiedText } from "./clipboard.ts";
-import { claudeIdle } from "./idle.ts";
+import { agentIdle } from "./idle.ts";
 import { type Command, keptByApp, terminalCommand } from "./keys.ts";
 
 const FONT = "JetBrains Mono NL";
@@ -148,7 +148,7 @@ export class Screen {
   get idle(): boolean {
     if (this.#ended) return false;
     const { screen, plain } = this.#text();
-    return claudeIdle(screen, plain, performance.now() - this.#lastOutput);
+    return agentIdle(screen, plain, performance.now() - this.#lastOutput);
   }
 
   /** Types a command for the user, as a paste, then Enter. */

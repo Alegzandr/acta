@@ -1,13 +1,25 @@
-/** What Claude Code needs on this computer (ADR 0013): the tools, what is known of each, and nothing that runs. */
+/** What the agents need on this computer (ADR 0013): the tools, what is known of each, and nothing that runs. */
+import { ABOUT } from "../../shared/providers.ts";
 import type { Os } from "../paths.ts";
 
-export const TOOLS = ["claude", "git", "gh"] as const;
+export const TOOLS = ["claude", "codex", "gemini", "git", "gh"] as const;
 export type Tool = (typeof TOOLS)[number];
 /** Never translated. */
-export const TOOL_NAMES: Record<Tool, string> = { claude: "Claude Code", git: "Git", gh: "GitHub CLI" };
+export const TOOL_NAMES: Record<Tool, string> = {
+  ...{ claude: ABOUT.claude.program, codex: ABOUT.codex.program, gemini: ABOUT.gemini.program },
+  ...{ git: "Git", gh: "GitHub CLI" },
+};
+/** What each is called on the disk. */
+export const TOOL_COMMANDS: Record<Tool, string> = {
+  ...{ claude: ABOUT.claude.command, codex: ABOUT.codex.command, gemini: ABOUT.gemini.command },
+  ...{ git: "git", gh: "gh" },
+};
 
 /** The oldest versions Acta accepts: what its integration is proven on, what Claude Code needs of git, and what GitHub still supports. */
-export const MINIMUM: Record<Tool, string> = { claude: "2.1.329", git: "2.31.0", gh: "2.47.0" };
+export const MINIMUM: Record<Tool, string> = {
+  ...{ claude: "2.1.329", codex: "0.180.0", gemini: "1.6.4" },
+  ...{ git: "2.31.0", gh: "2.47.0" },
+};
 
 /** How it was installed, read from its path: it decides how it is updated. */
 export type Kind = "native" | "winget" | "homebrew" | "npm" | "system" | "unknown";
@@ -25,11 +37,11 @@ export interface ToolRow {
 
 export const AUTH_METHODS = ["claude.ai", "oauth_token", "api_key", "api_key_helper", "third_party", "none"] as const;
 export type SignIn =
-  /** The method is all that is kept of `claude auth status`: never the account. */
+  /** The method is all that is kept of the answer: never the account. */
   | { state: "in"; method: (typeof AUTH_METHODS)[number] | "other" }
   | { state: "out" }
-  /** No Claude Code to ask. */
-  | { state: "no_claude" }
+  /** No program to ask. */
+  | { state: "no_program" }
   | { state: "unknown"; reason: string };
 
 export const usesApiKey = (signIn: SignIn) =>
