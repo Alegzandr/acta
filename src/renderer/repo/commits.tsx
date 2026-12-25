@@ -1,4 +1,5 @@
 /** The Commits view (docs/design/components-repo.md 5.R.5): the history of the working folder's repository. */
+
 import { ChevronDown, GitBranch, Search, X } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useReducer, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
@@ -23,6 +24,7 @@ import {
   tip,
 } from "../design/index.ts";
 import { pick as choose } from "../pick.tsx";
+import { NOT_THE_PAGE } from "../tree/model.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { claimFocus, focusView } from "../workbench/focus.ts";
 import { CHANGES, DetailsPane, type Pick } from "./details.tsx";
@@ -230,6 +232,7 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
   const chosen = pick === CHANGES ? null : pick;
   useCommands(
     {
+      ...NOT_THE_PAGE,
       "commits.copy_hash": chosen ? { run: () => void window.acta.copyText(chosen) } : undefined,
       "repo.mention": chosen ? { run: () => void mention(chosen) } : undefined,
     },

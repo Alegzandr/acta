@@ -6,6 +6,7 @@ import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { call, type Query, reload, useQuery } from "../data.ts";
 import { Button, type KnowledgeItem, LoadError, Notice, Page, PageState } from "../design/index.ts";
+import { useMark } from "../marks.ts";
 
 const KNOWLEDGE_ROWS = 6;
 
@@ -32,6 +33,7 @@ export function RecordPage<T>({ owner, query, children }: RecordPageProps<T>) {
   const { t } = useApp();
   const last = useRef<T>(undefined);
   if (query.data !== undefined) last.current = query.data;
+  useMark("page", last.current !== undefined);
   const gone = query.error?.code === "not_found";
   const title = t(`deleted.notice.${owner.level}`);
   if (query.error && !gone) return <LoadError onRetry={reload} />;

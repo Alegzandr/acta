@@ -188,11 +188,19 @@ const projectOf = (kind: RecordKind) =>
       ? "(SELECT project_id FROM topics t WHERE t.id = x.topic_id)"
       : "x.project_id";
 
+/**
+ * No index holds the entries in the trash, and reading every entry for them
+ * takes a quarter of a second on years of work: they are the ones that are in
+ * the index of all and not in the index of the live ones.
+ */
+const TRASHED_ENTRIES = `AND x.id IN (SELECT id FROM entries INDEXED BY entries_topic
+  EXCEPT SELECT id FROM entries INDEXED BY entries_live WHERE deleted_at IS NULL)`;
+
 const ROOTS = [
   ...ALL_KINDS.map(
     (kind) => `SELECT '${kind}' AS kind, x.id AS id, ${projectOf(kind)} AS projectId, ${KINDS[kind].label} AS label,
       x.deleted_at AS deletedAt, x.deleted_by AS deletedBy
-    FROM ${KINDS[kind].table} x WHERE x.deleted_at IS NOT NULL AND ${deletedAlone(kind)}`,
+    FROM ${KINDS[kind].table} x WHERE x.deleted_at IS NOT NULL ${kind === "entry" ? TRASHED_ENTRIES : ""} AND ${deletedAlone(kind)}`,
   ),
   `SELECT 'import', x.id, x.project_id, '', x.undone_at, x.undone_by
    FROM imports x WHERE x.undone_at IS NOT NULL AND ${waiting("x.uuid")}`,

@@ -17,6 +17,7 @@ import { projectOf, usePlaces } from "./places.ts";
 import { useRepoCommands } from "./repo/commands.ts";
 import { ClaudeStatus } from "./settings/claude-status.tsx";
 import { undoFrom } from "./undo.ts";
+import { updateReady } from "./update.ts";
 import { UsageStatus } from "./usage-status.tsx";
 import { VaultStatus } from "./vault/status.tsx";
 import { HandoffStatus } from "./web/status.tsx";
@@ -33,6 +34,7 @@ export function Shell() {
   const places = usePlaces();
   const { routes, at } = currentHistory(bench.use());
   windowed.use();
+  const ready = updateReady.use();
   const { left, desk } = useWorkbench();
   useAppCommands();
   useWebCommands();
@@ -101,7 +103,8 @@ export function Shell() {
           end={
             <>
               <ZoomStatus />
-              {info.updated && (
+              {ready && <StatusItem onClick={() => runCommand("update.restart")}>{t("update.ready")}</StatusItem>}
+              {info.updated && !ready && (
                 <StatusItem gives="version" onClick={() => runCommand("release_notes")}>
                   {t("update.done", { version: info.version })}
                 </StatusItem>

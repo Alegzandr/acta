@@ -144,6 +144,7 @@ export function placeOf(trees: ProjectTree[], route: Route | null): { path: stri
       return route.owner.level === "project" && found.key ? { ...found, key: `knowledge-${route.owner.id}` } : found;
     }
     case "questions":
+    case "newDocument":
       return { ...at(route.owner), key: null };
     default:
       return none;
@@ -290,17 +291,21 @@ export function anchored(before: { rows: TreeRow[]; laid: Laid }, rows: TreeRow[
 // ---- keys ----
 
 const nothing = { run() {}, disabled: true };
+/** For a row one cannot rename, move or delete here: the Edit menu would do it to the page in front. */
+export const NOT_THE_PAGE: CommandHandlers = {
+  "record.rename": nothing,
+  "record.move": nothing,
+  "record.delete": nothing,
+};
 /** For a row that is no record: without these, its keys would act on the page in front. */
 export const NO_RECORD: CommandHandlers = {
+  ...NOT_THE_PAGE,
   "record.open_new_tab": nothing,
-  "record.rename": nothing,
   "record.due": nothing,
   "record.report": nothing,
   "record.status": nothing,
-  "record.move": nothing,
   "record.reorder_up": nothing,
   "record.reorder_down": nothing,
-  "record.delete": nothing,
 };
 
 export const parentIndex = (rows: TreeRow[], at: number): number =>

@@ -172,7 +172,7 @@ function startNetwork(): void {
 }
 
 /** True when Acta is about to be replaced; else the window that said what the launch waited for, if one did. */
-async function updating(takesFocus: boolean): Promise<true | UpdaterWindow | null> {
+async function updating(takesFocus: boolean, ready: () => void): Promise<true | UpdaterWindow | null> {
   const current = app.isPackaged ? installed() : null;
   if (!current) return null;
   const said = new UpdaterWindow(preferences.value, takesFocus);
@@ -185,6 +185,7 @@ async function updating(takesFocus: boolean): Promise<true | UpdaterWindow | nul
     fetch: (url, init) => network.fetch(url, init),
     log,
     tell: (step) => said.show(step),
+    ready,
   }).atLaunch(startedByUpdater);
   return replaced || said;
 }
@@ -201,12 +202,21 @@ async function start(): Promise<void> {
   guardPermissions(() => preferences.value.voice.engine === "whisper");
   serveApp(path.join(__dirname, "../renderer"));
   const takesFocus = !process.argv.includes(NO_FOCUS);
-  const update = reset === "erased" ? null : await updating(takesFocus);
+  let downloaded = false;
+  let tellReady = () => {};
+  const update =
+    reset === "erased"
+      ? null
+      : await updating(takesFocus, () => {
+          downloaded = true;
+          tellReady();
+        });
   if (update === true) return;
   let empty = reset === "erased";
   const first = openStore({ empty });
   const { window, zoom } = createWindow(preferences, takesFocus);
   update?.giveWayTo(window);
+  tellReady = () => !window.isDestroyed() && window.webContents.send("update.ready");
   let running: Running | null = null;
   let store: Store | null = null;
   function begin(opened: OpenedStore, notice: Notice | null, fresh: boolean): Running | null {
@@ -215,6 +225,7 @@ async function start(): Promise<void> {
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
       ...{ claudeSetup, openDir: path.join(dir, "open"), restart, updated },
+      updateReady: () => downloaded,
       voice: {
         dir: modelsDir(dir),
         library: app.isPackaged ? path.join(process.resourcesPath, "whisper") : devWhisper(),
@@ -274,6 +285,7 @@ async function start(): Promise<void> {
     running?.sessions.dispose();
     running?.voice.dispose();
     preferences.flush();
+    running?.reader.dispose();
     store?.close();
   });
   // Out of the way of the first frame.

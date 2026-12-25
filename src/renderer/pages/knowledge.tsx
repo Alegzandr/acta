@@ -15,9 +15,10 @@ import type { KbFound, KbRows } from "../../core/store/kb-page.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { compactTime } from "../../shared/i18n/time.ts";
 import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { isTyping, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { call, useQuery } from "../data.ts";
+import { call, useQuery, useRevision } from "../data.ts";
 import {
   Button,
   Filter,
@@ -58,6 +59,7 @@ import {
   reasonText,
   toCheck,
 } from "../knowledge/model.ts";
+import { documentFromFile } from "../knowledge/new-document.tsx";
 import { EntryReader } from "../knowledge/reader.tsx";
 import { useChoice } from "../list-keys.ts";
 import { usePane } from "../pane.ts";
@@ -123,10 +125,11 @@ export function KnowledgePage({ owner }: { owner: Owner }) {
 function useGitFlags(owner: Owner, rows: KbRows): Record<number, GitFlag[]> {
   const [flags, setFlags] = useState<Record<number, GitFlag[]>>({});
   const id = ownerId(owner);
+  const revision = useRevision();
   const asked = useRef(0);
   const shown = useRef(0);
   // An answer of before the last change is still shown: while Claude Code writes, there would be none.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `id` stands for the owner, and new rows ask again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `id` stands for the owner, and each change asks again
   useEffect(() => {
     const mine = ++asked.current;
     void call("kb.gitFlags", { owner }).then((found) => {
@@ -134,7 +137,7 @@ function useGitFlags(owner: Owner, rows: KbRows): Record<number, GitFlag[]> {
       shown.current = mine;
       setFlags(found.ok);
     });
-  }, [id, rows]);
+  }, [id, rows, revision]);
   return flags;
 }
 
@@ -175,6 +178,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
   const found = useFound(owner, query);
   const unread = useQuery("seen.unread", null).data?.kb;
   const busy = scanning.use();
+  const item = useCommandItem();
   const [all, setAll] = useState(false);
   const [menu, openMenu] = useMenu();
   const { chip } = filters;
@@ -310,7 +314,11 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
   if (rows.live.length === 0 && rows.inactive.length === 0) {
     return (
       <Page head={head}>
-        <PageState title={t("kb.empty")} text={t("kb.empty_body")} />
+        <PageState
+          title={t("kb.empty")}
+          text={t("kb.empty_body")}
+          action={<Button onClick={() => void documentFromFile(app, owner, projectId)}>{t("cmd.kb_from_file")}</Button>}
+        />
         {menu}
       </Page>
     );
@@ -460,14 +468,14 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
                       onMenu={(anchor) => {
                         const { entry } = row;
                         const options = {
-                          ...{ t, places, commands },
+                          ...{ t, item, places, commands },
                           onEdit: () => openIn(entry.id, "edit"),
                           onHistory: () => openIn(entry.id, "history"),
                         };
                         openMenu(
                           anchor,
                           entry.title,
-                          rowMenu(options, entry, () => openPage(entry.id)),
+                          rowMenu(options, entry, (how) => go({ page: "kb", id: entry.id }, how)),
                         );
                       }}
                     />

@@ -5,7 +5,8 @@ import type { PurgePreview } from "../../core/store/purge.ts";
 import type { TrashDetail } from "../../core/store/trash-details.ts";
 import { dayTitle } from "../../shared/i18n/time.ts";
 import { act, liftText } from "../act.ts";
-import { useCommands } from "../commands/use-commands.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
+import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, usePaged, useQuery } from "../data.ts";
 import {
@@ -16,6 +17,7 @@ import {
   Item,
   ListGroup,
   ListPage,
+  type MenuOpener,
   Notice,
   Page,
   PageHead,
@@ -47,6 +49,7 @@ import {
   titleOf,
 } from "../trash/model.ts";
 import { click, extendTo, NOTHING, retain, step, toggle } from "../trash/selection.ts";
+import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
 
 /** Rows asked for together, and drawn before "Show all". */
@@ -72,6 +75,8 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   const details =
     useQuery("trash.details", { records: items.map(({ record }) => record).filter(isRecord) }).data ?? NO_DETAILS;
   const [held, setHeld] = useState(NOTHING);
+  const item = useCommandItem();
+  const [menu, openMenu] = useMenu();
   const [asked, setAsked] = useState<{ goes: PurgePreview; all: boolean } | null>(null);
 
   const rows = useMemo(() => items.filter(selectable).map(({ record }) => refId(record)), [items]);
@@ -253,8 +258,29 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
     const mod = app.info.platform === "darwin" ? e.metaKey : e.ctrlKey;
     setHeld(e.shiftKey ? extendTo(selection, rows, key) : mod ? toggle(selection, key) : click(key));
   };
+  /** For all that is chosen when the row is one of them, else for the row, which is then the one chosen. */
+  const rowMenu = (row: TrashItem, at: Parameters<MenuOpener>[0]) => {
+    const key = refId(row.record);
+    const among = chosen.includes(key);
+    if (!among) setHeld(click(key));
+    const back = heldBack(t, row, { items, chosen: [key], detail: details[key] }) === null;
+    openMenu(at, firstLine(row.label), [
+      item("trash.restore", {
+        run: () => runCommand("trash.restore", null),
+        disabled: among ? !canRestore : !back,
+        label: t("common.restore"),
+      }),
+      "line",
+      item("trash.delete", {
+        run: () => runCommand("trash.delete", null),
+        disabled: among ? !canDelete : !deletable(row),
+        label: t("trash.delete_selected"),
+      }),
+    ]);
+  };
   return (
     <>
+      {menu}
       <ListPage
         head={head}
         tools={
@@ -307,6 +333,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
                       end={<span {...tip(selectable(item) ? text : t("trash.kept_tip"))}>{text}</span>}
                       selected={chosen.includes(key)}
                       onOpen={() => {}}
+                      onMenu={selectable(item) ? (at) => rowMenu(item, at) : undefined}
                     />
                   );
                 })}
