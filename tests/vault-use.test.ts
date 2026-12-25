@@ -285,7 +285,7 @@ describe("vault_run", () => {
     const id = made("server");
     const { ok, text } = await run(id, { command: show("TOKEN"), env: { TOKEN: `V-${id}.password` } });
     expect(ok).toBe(true);
-    expect(text).toMatch(new RegExp(`^exit 0, [\\d.]+ s\\n\\[web page \\w+\\]\\n\\[V-${id}.password\\]\\n`));
+    expect(text).toMatch(new RegExp(`^exit 0, [\\d.]+ s\\n\\[command output \\w+\\]\\n\\[V-${id}.password\\]\\n`));
     expect(process.env.TOKEN).toBeUndefined();
     expect(asks[0]).toMatchObject({
       forSession: false,

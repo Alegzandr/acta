@@ -3,6 +3,7 @@
  * no `structuredContent`. Written by hand: a session keeps one of these
  * running, so it must stay small.
  */
+import type { Readable, Writable } from "node:stream";
 import { lines } from "./cli.ts";
 
 /** The newest first: a client that asks for another gets that one. */
@@ -99,8 +100,12 @@ export async function answer(server: McpServer, request: Request, signal?: Abort
 }
 
 /** Until the client closes our input. A slow call does not hold the next ones. */
-export async function serve(server: McpServer): Promise<void> {
-  const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
+export async function serve(
+  server: McpServer,
+  input: Readable = process.stdin,
+  output: Writable = process.stdout,
+): Promise<void> {
+  const send = (message: object) => output.write(`${JSON.stringify(message)}\n`);
   const running = new Set<Promise<void>>();
   const calls = new Map<unknown, AbortController>();
   const handle = async (request: Request) => {
@@ -113,8 +118,8 @@ export async function serve(server: McpServer): Promise<void> {
     if (request.method === "tools/list") server.started?.();
   };
   // Claude Code may be gone before the last answer.
-  process.stdout.on("error", () => {});
-  for await (const line of lines(process.stdin)) {
+  output.on("error", () => {});
+  for await (const line of lines(input)) {
     if (!line.trim()) continue;
     let request: unknown;
     try {

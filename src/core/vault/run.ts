@@ -235,7 +235,7 @@ export function runReply({ code, ended, output, cut, seconds }: RunAnswer, hide:
   const how = ended === "timeout" ? `stopped after ${time}` : `exit ${code ?? "by a signal"}, ${time}`;
   const text = cleanLines(hide(output));
   if (!text) return `${how}, no output`;
-  const fence = new Fence();
+  const fence = new Fence("command output");
   const room = RUN_BUDGET - how.length - fence.cost - 60;
   const shown = text.length > room ? text.slice(-room) : text;
   const rest = text.length - shown.length;

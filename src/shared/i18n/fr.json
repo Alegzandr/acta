@@ -2804,8 +2804,8 @@
   "vault.import.format.firefox": "Firefox",
   "vault.import.into": "Dans",
   "vault.import.choose": "Importer…",
-  "vault.import.access_off": "{Agent} n’a pas accès aux entrées importées tant que vous ne l’autorisez pas.",
-  "vault.import.access_off.several": "Aucun agent n’a accès aux entrées importées tant que vous ne l’autorisez pas.",
+  "vault.import.access_off": "Les accès importés restent fermés à {agent} tant que vous ne les ouvrez pas.",
+  "vault.import.access_off.several": "Les accès importés restent fermés aux agents tant que vous ne les ouvrez pas.",
   "vault.import.skipped": {
     "one": "{n} ligne n’a rien à protéger et est ignorée.",
     "other": "{n} lignes n’ont rien à protéger et sont ignorées."

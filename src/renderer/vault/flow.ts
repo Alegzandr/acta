@@ -1,6 +1,6 @@
 /** Which step of the vault's dialog comes next (components-vault.md 5): no React and no call. */
 import type { ForeignKey, VaultInfo } from "../../core/vault/model.ts";
-import type { ExportPreview } from "../../shared/vault.ts";
+import type { ExportPreview, SourceFile } from "../../shared/vault.ts";
 
 /** What opens the entries of a backup of another vault. */
 export type ForeignWith = keyof ForeignKey["opensWith"];
@@ -23,7 +23,8 @@ export type Step =
   | { name: "foreign" }
   | { name: "damaged" }
   /** What another password manager exported. */
-  | { name: "import"; found: ExportPreview };
+  | { name: "import"; found: ExportPreview }
+  | { name: "imported"; entries: number; source: SourceFile };
 
 /** How the vault is unlocked here; "hello" needs no dialog. */
 export function unlockStep(info: VaultInfo, windowsHello: boolean): Step | "hello" {

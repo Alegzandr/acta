@@ -1,16 +1,20 @@
 /** An agent's way to a value: what it sees, what the person is asked, and what an answer covers. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands, queries } from "../src/core/api.ts";
 import { fill } from "../src/core/browser/fill.ts";
 import { run } from "../src/core/browser/ops.ts";
 import { ALL_PROJECTS } from "../src/core/model.ts";
 import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
+import { moveToTrash } from "../src/core/store/trash.ts";
 import * as vaults from "../src/core/store/vault.ts";
+import { applyStep } from "../src/core/undo.ts";
 import { ANSWER_MS, type Caller, type FillRequest, LIST_BUDGET, vaultList } from "../src/core/vault/broker.ts";
 import { WORK } from "../src/core/vault/crypto.ts";
 import type { VaultAccess } from "../src/core/vault/model.ts";
 import { UnlockedVault } from "../src/core/vault/unlocked.ts";
 import { VaultBroker } from "../src/main/vault/broker.ts";
+import { accessChange } from "../src/renderer/steps.ts";
 import type { VaultAnswer, VaultAsks } from "../src/shared/vault.ts";
 import { FakeHost } from "./browser/fake.ts";
 import { openStore } from "./helpers.ts";
@@ -277,12 +281,47 @@ describe("what one answer covers", () => {
     expect(await isCovered(mine)).toBe(false);
   });
 
+  it("asked each time from now on: what the session was allowed is asked again", async () => {
+    await allow("allow_session");
+    change({ ask: "each_time" });
+    expect(broker.state.allowed).toEqual([]);
+    expect(await isCovered()).toBe(false);
+  });
+
   it("asked each time: no answer is offered for the session", async () => {
     change({ ask: "each_time" });
     void broker.fill(request());
     expect(broker.state.asks[0]?.forSession).toBe(false);
     expect(await answer("allow_session")).toBe(false);
   });
+});
+
+it("the access is undone and done again on its own, and not over a later change", () => {
+  const to = { ...ACCESS, on: false };
+  const step = accessChange(null, id, ACCESS, to);
+  vaults.setVaultAccess(store, { id, access: to });
+  vaults.updateVaultEntry(store, id, { title: "Later" }, "human");
+  expect(applyStep(store, step.undo, queries, commands)).toBe(true);
+  expect(vaults.entry(store, id)).toMatchObject({ title: "Later", access: ACCESS });
+  expect(applyStep(store, step.redo, queries, commands)).toBe(true);
+  expect(vaults.entry(store, id).access).toEqual(to);
+  vaults.setVaultAccess(store, { id, access: { ...to, run: true } });
+  expect(applyStep(store, step.undo, queries, commands)).toBe(false);
+});
+
+it("the activity comes by pages, the newest first, each line with its record while there is one", () => {
+  const topic = records.createTopic(store, { projectId: Number(page.slice(2)), title: "Sign in" }, "human");
+  const { uuid } = records.topic(store, topic);
+  const before = vaults.activity(store, id).total;
+  for (const [at, page] of [uuid, uuid, "gone", null].entries()) {
+    vaults.addActivity(store, id, { at: Date.now() + 1000 + at, actor: "claude", action: "sign_in", page });
+  }
+  const read = (offset: number) => queries["vault.activity"](store, { id, offset, limit: 3 });
+  expect(read(0).total).toBe(before + 4);
+  expect(read(0).items.map(({ record }) => record?.title ?? null)).toEqual([null, null, "Sign in"]);
+  expect(read(3).items[0]?.record).toEqual({ kind: "topic", id: topic, title: "Sign in" });
+  moveToTrash(store, { kind: "topic", id: topic }, "human");
+  expect(read(3).items[0]?.record).toBeNull();
 });
 
 describe("what an agent sees", () => {
@@ -355,6 +394,21 @@ describe("fill_credential", () => {
     const shot = await run(host, { op: "screenshot", args: {} } as never, filler());
     expect(shot.ok).toBe(false);
     expect(host.shots).toEqual([]);
+  });
+
+  it("the name goes into a field for an address", async () => {
+    host.inputs.set(5, ["type", "email"]);
+    await allowed({ field: "username" });
+    expect(host.typed.get(5)).toBe("alexandre");
+  });
+
+  it("a one-time code is six digits, and its seed goes nowhere", async () => {
+    vault.setSecret(store, id, "totp", Buffer.from("JBSWY3DPEHPK3PXP"), "human");
+    host.inputs.set(5, ["type", "text"]);
+    const reply = await allowed({ field: "totp" });
+    expect(reply.ok).toBe(true);
+    expect(host.typed.get(5)).toMatch(/^\d{6}$/);
+    expect(reply.text).not.toContain(host.typed.get(5));
   });
 
   it("a field left with text is replaced", async () => {

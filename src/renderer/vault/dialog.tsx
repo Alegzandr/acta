@@ -151,17 +151,17 @@ function StepView({ step, ...props }: StepProps & { step: Step }) {
       return <Damaged {...props} />;
     case "import":
       return <Import {...props} found={step.found} />;
+    case "imported":
+      return <Imported {...props} entries={step.entries} source={step.source} />;
   }
 }
 
 // ---- the export of another password manager ----
 
-function Import({ found, close, work }: StepProps & { found: ExportPreview }) {
+function Import({ found, go, close, work }: StepProps & { found: ExportPreview }) {
   const { t } = useApp();
   const trees = useQuery("records.trees", null).data ?? [];
-  const trash = useTrashSource();
   const [into, setInto] = useState<number | null>(null);
-  const [done, setDone] = useState<{ entries: number; source: SourceFile } | null>(null);
   const [menu, openMenu] = useMenu();
   const title = t("vault.import.title", { file: found.name });
   if (found.format === null) {
@@ -171,26 +171,6 @@ function Import({ found, close, work }: StepProps & { found: ExportPreview }) {
         text={t("vault.import.unknown")}
         onSubmit={close}
         actions={<Cancel close={close} work={work} label={t("common.close")} />}
-      />
-    );
-  }
-  if (done) {
-    return (
-      <DialogForm
-        title={t("vault.import.done", { n: done.entries })}
-        text={t("vault.import.plain_warning")}
-        onSubmit={() => {
-          trash(done.source);
-          close();
-        }}
-        actions={
-          <>
-            <Button onClick={close}>{t("vault.import.keep")}</Button>
-            <Button type="submit" variant="primary" data-autofocus>
-              {t("vault.import.trash")}
-            </Button>
-          </>
-        }
       />
     );
   }
@@ -205,7 +185,9 @@ function Import({ found, close, work }: StepProps & { found: ExportPreview }) {
         entries: t("vault.count", { n: found.entries }),
       })}
       onSubmit={() =>
-        work.run(vaultCall("importExport", { projectId: into }), (told) => (told ? setDone(told) : close()))
+        work.run(vaultCall("importExport", { projectId: into }), (told) =>
+          told ? go({ name: "imported", ...told }) : close(),
+        )
       }
       actions={
         <>
@@ -234,6 +216,29 @@ function Import({ found, close, work }: StepProps & { found: ExportPreview }) {
       <Problem work={work} />
       {menu}
     </DialogForm>
+  );
+}
+
+function Imported({ entries, source, close }: StepProps & { entries: number; source: SourceFile }) {
+  const { t } = useApp();
+  const trash = useTrashSource();
+  return (
+    <DialogForm
+      title={t("vault.import.done", { n: entries })}
+      text={t("vault.import.plain_warning")}
+      onSubmit={() => {
+        trash(source);
+        close();
+      }}
+      actions={
+        <>
+          <Button onClick={close}>{t("vault.import.keep")}</Button>
+          <Button type="submit" variant="primary" data-autofocus>
+            {t("vault.import.trash")}
+          </Button>
+        </>
+      }
+    />
   );
 }
 
