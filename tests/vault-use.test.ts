@@ -20,7 +20,7 @@ import { databaseVariables } from "../src/core/vault/run.ts";
 import { UnlockedVault } from "../src/core/vault/unlocked.ts";
 import { VaultBroker } from "../src/main/vault/broker.ts";
 import type { VaultAnswer, VaultAsk } from "../src/shared/vault.ts";
-import { openStore } from "./helpers.ts";
+import { openStore, tempDir } from "./helpers.ts";
 
 const SECRET = 'Alexandre-S3cr&t/p"4ss';
 const ACCESS: VaultAccess = { on: true, signIn: false, http: true, run: true, httpHosts: null, ask: "session" };
@@ -264,7 +264,7 @@ describe("vault_http", () => {
   it("a value written by the agent itself is a guess: no answer says that it is right", async () => {
     const id = made("api_token");
     const { text } = await http(id, { method: "POST", body: `key={{V-${id}.secret}}, ${SECRET}` });
-    expect(text).toMatch(/^locked: Acta locked its vault/);
+    expect(text).toMatch(/^locked: Acta's vault stayed locked/);
     expect([locks, heard.length]).toEqual([1, 0]);
     expect(vaults.activity(store, id).items[0]).toMatchObject({ outcome: "refused", target: null });
   });
@@ -275,7 +275,7 @@ describe("vault_http", () => {
     const headers = { A: `{{V-${id}.secret}}` };
     const body = Array.from({ length: 20 }, (_, n) => `1${482_900 + n}`).join(" ");
     const { text } = await http(id, { method: "POST", headers, body });
-    expect(text).toMatch(/^locked: Acta locked its vault/);
+    expect(text).toMatch(/^locked: Acta's vault stayed locked/);
     expect([locks, heard.length]).toEqual([1, 0]);
   });
 
@@ -286,6 +286,23 @@ describe("vault_http", () => {
     vault.setSecret(store, id, "password", Buffer.from("482917"), "human");
     for (let n = 0; n < 2; n++) expect((await http(id, { headers })).ok).toBe(true);
     expect(asks).toHaveLength(2);
+    expect(broker.state.allowed).toEqual([]);
+  });
+
+  it("what was allowed with a strong value neither confirms a code of the entry nor lasts when the value changes", async () => {
+    said = "allow_session";
+    const id = made("api_token");
+    vault.addSecretField(store, id, { name: "PIN", value: Buffer.from("482917") }, "human");
+    await http(id, { headers: { A: `{{V-${id}.PIN}}` } });
+    const headers = { A: `{{V-${id}.secret}}` };
+    await http(id, { method: "POST", headers, body: "none" });
+    expect(asks).toHaveLength(2);
+    const { text } = await http(id, { method: "POST", headers, body: "482916 482917 482918" });
+    expect(text).toContain("482916 482917 482918");
+    expect(asks).toHaveLength(2);
+    vault.setSecret(store, id, "password", Buffer.from("719283"), "human");
+    expect((await http(id, { method: "POST", headers, body: "none" })).ok).toBe(true);
+    expect(asks).toHaveLength(3);
     expect(broker.state.allowed).toEqual([]);
   });
 
@@ -342,14 +359,16 @@ describe("vault_http", () => {
   });
 });
 
-const show = (name: string) => (onWindows ? `echo !${name}!` : `echo "$${name}"`);
+const show = (name: string) => (onWindows ? `set ${name}` : `echo "$${name}"`);
 
 describe("vault_run", () => {
   it("gives the value to the command alone, and hides it in the output", async () => {
     const id = made("server");
     const { ok, text } = await run(id, { command: show("TOKEN"), env: { TOKEN: `V-${id}.password` } });
     expect(ok).toBe(true);
-    expect(text).toMatch(new RegExp(`^exit 0, [\\d.]+ s\\n\\[command output \\w+\\]\\n\\[V-${id}.password\\]\\n`));
+    expect(text).toMatch(
+      new RegExp(`^exit 0, [\\d.]+ s\\n\\[command output \\w+\\]\\n(?:TOKEN=)?\\[V-${id}.password\\]\\n`),
+    );
     expect(process.env.TOKEN).toBeUndefined();
     expect(asks[0]).toMatchObject({
       forSession: false,
@@ -412,12 +431,15 @@ describe("vault_run", () => {
 
   it.runIf(onWindows)("is not read again by cmd.exe with the value in it", async () => {
     const id = made("server");
-    const again = ["echo !TOKEN!| more", "call echo !TOKEN!", "for /f %i in ('echo !TOKEN!') do echo %i"];
-    for (const command of [...again, "cmd /c echo !TOKEN!"]) {
-      const { text } = await run(id, { command, env: { TOKEN: `V-${id}.password` } });
-      expect(text).toMatch(/cmd.exe could run a part of a value/);
+    const cwd = tempDir();
+    fs.writeFileSync(path.join(cwd, "say.cmd"), "@echo off\r\necho %*\r\n");
+    const env = { TOKEN: `V-${id}.password` };
+    for (const command of ["echo !TOKEN!| more", "say.cmd !TOKEN!", "%COMSPEC% /c echo !TO^KEN!"]) {
+      expect((await run(id, { command, env, cwd })).text).toMatch(/cmd.exe could run a part of this value/);
     }
-    expect((await run(id, { command: "echo Done!", env: { TOKEN: `V-${id}.password` } })).text).toContain("Done!");
+    expect((await run(id, { command: "echo Done!", env })).text).toContain("Done!");
+    vault.setSecret(store, id, "password", Buffer.from("Alexandre-S3cret-9"), "human");
+    expect((await run(id, { command: "say.cmd !TOKEN!", env, cwd })).text).toContain(`[V-${id}.password]`);
     asks = [];
     const { text } = await run(id, { command: "echo %TOKEN%", env: { TOKEN: `V-${id}.password` } });
     expect(text).toMatch(/write !TOKEN!/);
@@ -428,7 +450,7 @@ describe("vault_run", () => {
     const id = made("database");
     vaults.updateVaultEntry(store, id, { username: "alexandre" }, "human");
     const { text } = await run(id, { command: `${show("DB_USER")}&& ${show("DATABASE_URL")}` });
-    expect(text).toMatch(/\nalexandre\s*\n\[V-\d+\.DATABASE_URL\]/);
+    expect(text).toMatch(/\n(?:DB_USER=)?alexandre\s*\n(?:DATABASE_URL=)?\[V-\d+\.DATABASE_URL\]/);
     const entry = vaults.entry(store, id);
     const as = (engine: string) => {
       const fields = Object.entries({ engine, host: "db.example.com", port: null, database: "shop" });

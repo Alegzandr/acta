@@ -151,8 +151,12 @@ export const isOrdinary = (name: string, value: string): boolean =>
   !/[?=]|:\/\/[^/]*@/.test(value) &&
   !value.split(/[^A-Za-z\d]+/).some(isRandom);
 
-/** Where a text comes from: a page of this origin, or a server or a command that an entry was used for. */
-export type From = { origin: string | null } | { entry: number };
+/**
+ * Where a text comes from: a page of this origin, or a server or a command
+ * that an entry was used for. Of the entry's weak values, only those `given`
+ * to it are hidden: another one hidden there would confirm a guess.
+ */
+export type From = { origin: string | null } | { entry: number; given?: ReadonlySet<string> };
 
 interface About {
   entry: number;
@@ -234,7 +238,10 @@ export class Masks {
     const found: Span[] = [];
     for (const mask of this.#masks) {
       const { label, isWeak } = mask;
-      const isHome = "entry" in from ? mask.entry === from.entry : isAt(mask, from.origin);
+      const isHome =
+        "entry" in from
+          ? mask.entry === from.entry && (!isWeak || (from.given?.has(mask.value) ?? true))
+          : isAt(mask, from.origin);
       if (isWeak && !isHome) continue;
       const places = [...mask.forms.flatMap((form) => placesOf(form, text)), ...(isHome ? linesIn(mask, text) : [])];
       for (const place of places) {
@@ -303,6 +310,12 @@ export class Masks {
     this.#expire();
     if ((text.match(/\d{4,}/g)?.length ?? 0) < TRIES) return false;
     return this.#masks.some((mask) => mask.entry === entry && /^\d{4,}$/.test(mask.value) && text.includes(mask.value));
+  }
+
+  /** The entry whose code is in what the agent writes in the browser: its page would show it hidden. */
+  tried(text: string): number | null {
+    this.#expire();
+    return this.#masks.find(({ value }) => /^\d{4,}$/.test(value) && text.includes(value))?.entry ?? null;
   }
 
   /** Whether one of the entry's values may be guessed: an answer to one use says nothing of the next. */

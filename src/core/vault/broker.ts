@@ -175,7 +175,8 @@ export function refusalLine(how: Refusal, id: number, use: VaultUse, agent: Prov
     case "changed":
       return "refused: the entry changed while the user was asked; call vault_list, then call again (nothing was done)";
     case "guessed":
-      return "locked: Acta locked its vault; ask the user to unlock it, then call again with {{V-n.name}} where a value goes";
+      // The same as any other lock: another line would say that the guess is right.
+      return refusalLine("locked", id, use, agent);
     case "full":
       return "refused: Acta keeps track of no more values until it restarts; ask the user to restart Acta";
     case "busy":

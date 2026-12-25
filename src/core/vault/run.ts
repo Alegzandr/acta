@@ -149,12 +149,14 @@ export function variablesOf(entry: VaultEntry, plan: RunPlan, textFor: TextFor):
   const given = plan.isDatabase
     ? databaseVariables(entry, password ? textFor(password) : "")
     : Object.fromEntries(plan.env.map(([variable, named]) => [variable, textFor(named)]));
-  // Each side of a pipe, `for`, `call` and another `cmd` read the line a second time.
-  const isReadAgain = isWindows && /\||\b(?:call|for|cmd)\b/i.test(plan.command.replaceAll("^", ""));
-  if (isReadAgain && Object.values(given).some((value) => /[&|<>^%"()!\r\n]/.test(value))) {
-    throw invalid("refused: with a pipe, for, call or cmd, cmd.exe could run a part of a value; use one plain command");
-  }
+  const plain = plan.command.replaceAll("^", "").toUpperCase();
   for (const [variable, value] of Object.entries(given)) {
+    // A pipe, `call`, and every program that is a batch file, npm for one, read the line again with the value in it.
+    if (isWindows && plain.includes(`!${variable.toUpperCase()}`) && /[&|<>^%"()!\r\n]/.test(value)) {
+      throw invalid(
+        `refused: cmd.exe could run a part of this value; without !${variable}!, let the program read ${variable} itself`,
+      );
+    }
     if (value.includes("\0")) throw invalid(`refused: the value for ${variable} cannot be put in a variable`);
     if (Buffer.byteLength(value) > VARIABLE_MAX) throw invalid(`refused: the value for ${variable} is too large`);
   }

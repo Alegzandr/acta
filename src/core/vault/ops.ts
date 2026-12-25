@@ -110,7 +110,10 @@ async function allowed<P extends { wish: UseRequest["wish"] }>(
     return failed(line);
   };
   if (!got.taken) throw new Error("the values were not taken");
-  return { ...got.taken, entry: used.entry, chain: used.chain, refuse };
+  // What Acta itself makes of a value, as the address of a database, is strong or public.
+  const from = { entry: asked.entry, given: new Set(got.taken.texts.values()) };
+  const hide = (text: string) => masks.hide(text, from);
+  return { ...got.taken, hide, entry: used.entry, chain: used.chain, refuse };
 }
 const allText = (value: unknown): string =>
   typeof value === "object" && value !== null
@@ -169,7 +172,7 @@ async function http(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: Va
   if (masks.strayed(`${answer.text ?? ""}\n${JSON.stringify(answer.headers)}`, url.origin) !== null) {
     return failed(STRAYED);
   }
-  return done(httpReply(answer, (text) => masks.hide(text, { entry: entry.id }), args.max));
+  return done(httpReply(answer, got.hide, args.max));
 }
 
 // ---- vault_run ----
@@ -195,6 +198,6 @@ async function run(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: Vau
     if (error instanceof ActaError) return got.refuse(error.message);
     return got.refuse(caller.signal.aborted ? "cancelled" : `failed: the command did not start (${codeOf(error)})`);
   }
-  return done(runReply(answer, (text) => masks.hide(text, { entry: entry.id })));
+  return done(runReply(answer, got.hide));
 }
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "unknown";
