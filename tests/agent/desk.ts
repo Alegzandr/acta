@@ -62,8 +62,8 @@ export class Desk {
   readonly repo = new TestRepo();
   readonly store: Store;
   readonly cli: Cli;
-  /** False: the keyring is locked. */
-  opensInTime = true;
+  /** A keyring that may be locked, and what a process apart answers then. */
+  apart: Cli["apart"] | null = null;
   #out: string[] = [];
 
   constructor(store = openStore()) {
@@ -73,7 +73,8 @@ export class Desk {
       version: "0.0.0",
       store: () => store,
       existingStore: () => store,
-      opensInTime: () => this.opensInTime,
+      mayWait: () => this.apart !== null,
+      apart: (args, input) => this.apart?.(args, input) ?? null,
       dataDir: () => store.dir,
       print: (text) => void this.#out.push(text),
       warn: (text) => void this.#out.push(`warning: ${text}`),

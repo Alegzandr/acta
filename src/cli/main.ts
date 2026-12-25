@@ -23,18 +23,15 @@ declare const __ACTA_VERSION__: string;
 /** Built with `scripts/cli.mjs --dev`: the only build that takes the key file of a development run. */
 declare const __ACTA_DEV__: boolean;
 
-/** A keyring asks for its password for as long as the person takes. No other store asks. */
-const waitsForKey = (dir: string) => process.platform === "linux" && readMarker(dir) !== "file";
-
 /** Less than a hook has (10 s), what comes before and after counted. */
-const OPEN_MS = 6_000;
-/** Opens the store in a process that can be stopped: nothing in this one runs while the keyring is asked. */
-function opensApart(): boolean {
+const APART_MS = 6_000;
+/** Nothing in this process runs while a keyring is asked: only another one can be stopped. */
+function apart(args: string[], input: string): string | null {
   const script = isSea() ? [] : process.argv.slice(1, 2);
-  const { error } = spawnSync(process.execPath, [...script, "hook", "open"], {
-    ...{ input: "{}", stdio: ["pipe", "ignore", "ignore"], timeout: OPEN_MS, killSignal: "SIGKILL" },
+  const { status, stdout } = spawnSync(process.execPath, [...script, ...args], {
+    ...{ input, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"], timeout: APART_MS, killSignal: "SIGKILL" },
   });
-  return error === undefined;
+  return status === 0 ? stdout : null;
 }
 
 async function main(argv: string[]): Promise<void> {
@@ -48,7 +45,9 @@ async function main(argv: string[]): Promise<void> {
       opened ??= Store.open(where());
       return opened;
     },
-    opensInTime: () => opened !== null || !waitsForKey(where().dir) || opensApart(),
+    // A key file asks nobody.
+    mayWait: () => opened === null && process.platform === "linux" && readMarker(where().dir) !== "file",
+    apart,
     existingStore: () => (fs.existsSync(path.join(where().dir, DB_FILE)) ? cli.store() : null),
     print: (text) => void process.stdout.write(`${text}\n`),
     warn: (text) => void process.stderr.write(`${text}\n`),

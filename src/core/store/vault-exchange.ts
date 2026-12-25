@@ -180,7 +180,13 @@ function sharedTerms(store: Store, uuid: string): string | null {
     "SELECT uuid, name, secret, value FROM vault_fields WHERE entry_id = ? ORDER BY uuid",
     here.id,
   );
-  return JSON.stringify([here, fields]);
+  // A sealed variable may be a host too. The password itself changes without going elsewhere, unless another vault sealed it.
+  const sealed = store.all(
+    `SELECT field, key_id, CASE WHEN field LIKE 'field:%' THEN hex(sealed) END AS sealed
+     FROM vault_secrets WHERE entry_id = ? ORDER BY field`,
+    here.id,
+  );
+  return JSON.stringify([here, fields, sealed]);
 }
 
 /**

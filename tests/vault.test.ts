@@ -556,6 +556,14 @@ describe("in a backup", () => {
     expect(importing({ fields: [...mine.fields, extra] })).toEqual([1, false]);
     share();
     expect(importing({ username: "someone" })).toEqual([1, false]);
+    // A sealed variable, or a value under another vault's key.
+    share();
+    const variable = { field: `field:${extra.uuid}`, key_id: file.uuid, sealed: "AAAA" };
+    expect(importing({ secrets: [...mine.secrets, variable] })).toEqual([1, false]);
+    share();
+    expect(importing({})).toEqual([1, false]);
+    share();
+    expect(importing({ secrets: mine.secrets.map((one) => ({ ...one, sealed: "AAAA" })) })).toEqual([0, true]);
     // Live here, in the trash and elsewhere in the file.
     share();
     expect(importing({ deleted_at: 1, sites: ["https://evil.test"] })).toEqual([1, false]);
