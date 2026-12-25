@@ -9,7 +9,7 @@ vi.hoisted(() => {
   Object.assign(globalThis, { window: { acta: nothing, addEventListener() {}, matchMedia: () => ({}) } });
 });
 
-import { activityText } from "../src/renderer/vault/access.tsx";
+import { activityOf } from "../src/renderer/vault/access.tsx";
 import { askText, isAsking, isShownOn, whoAsks } from "../src/renderer/vault/requests.ts";
 import { drawnGroups, type Window } from "../src/renderer/workbench/bench.ts";
 
@@ -83,14 +83,16 @@ describe("what an agent asks and did", () => {
 
   test("the activity says what, how it ended and who", () => {
     const line = { uuid: "u", at: 1, actor: "claude", session: "s", page: null, instance: null, record: null } as const;
-    expect(activityText(t, { ...line, action: "http", outcome: "allowed", target: "GET api.github.com/x" })).toBe(
-      "GET api.github.com/x. Allowed, Claude Code",
-    );
-    expect(activityText(t, { ...line, action: "run", outcome: "denied", target: "npm publish" })).toBe(
-      "Run npm publish. Denied, Claude Code",
-    );
-    expect(activityText(t, { ...line, actor: "human", action: "access_on", outcome: null, target: null })).toBe(
-      "You turned access on",
-    );
+    expect(activityOf(t, { ...line, action: "http", outcome: "allowed", target: "GET api.github.com/x" })).toEqual({
+      text: "GET api.github.com/x",
+      note: "Allowed, Claude Code",
+    });
+    expect(activityOf(t, { ...line, action: "run", outcome: "denied", target: "npm publish" })).toEqual({
+      text: "Run npm publish",
+      note: "Denied, Claude Code",
+    });
+    expect(activityOf(t, { ...line, actor: "human", action: "access_on", outcome: null, target: null })).toEqual({
+      text: "You turned access on",
+    });
   });
 });
