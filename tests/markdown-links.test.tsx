@@ -67,9 +67,7 @@ test("a click on a box ticks it, and nothing around the text hears it", () => {
   const box = host.querySelector<HTMLElement>(".md-check");
   act(() => box?.click());
   act(() => void box?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
-  expect(onTick.mock.calls).toEqual([
-    [{ was: "- [ ] one", checked: true, nth: 0, among: 1, fenced: false, under: "" }],
-  ]);
+  expect(onTick.mock.calls).toEqual([[{ was: "- [ ] one", checked: true, nth: 0, among: 1, fenced: false, seen: 0 }]]);
   const press = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
   act(() => void box?.dispatchEvent(press));
   // The page would scroll.

@@ -51,7 +51,7 @@ describe("tasks", () => {
       nth: 0,
       among: 1,
       fenced: false,
-      under: "",
+      seen: 0,
     });
     expect(surface.tick(box(1))).toMatchObject({ was: "  - [x] two", checked: false });
     expect(surface.tick(box(2))).toMatchObject({ was: "> 1. [ ] three", checked: true });
@@ -99,7 +99,7 @@ describe("the keyboard, when the list changes", () => {
     const text = "## API\n\n- [ ] Write tests\n\n## UI\n\n- [ ] Write tests\n\n## End";
     show(text, { ticks: true });
     box(0).focus();
-    expect(surface.tick(box(0))).toMatchObject({ nth: 0, among: 2, under: "## API" });
+    expect(surface.tick(box(0))).toMatchObject({ nth: 0, among: 2 });
     const ticked = text.replace("[ ]", "[x]");
     show(ticked, { ticks: true });
     expect(document.activeElement).toBe(box(0));
@@ -108,7 +108,7 @@ describe("the keyboard, when the list changes", () => {
     box(1).focus();
     show(ticked, { ticks: true });
     expect(document.activeElement).toBe(box(1));
-    // Under another heading, it is not known to be the same.
+    // The sections changed places: which one it is now is not known for sure.
     show("## UI\n\n- [ ] Write tests\n\n## API\n\n- [ ] Write tests", { ticks: true });
     expect(document.activeElement).toBe(document.body);
   });

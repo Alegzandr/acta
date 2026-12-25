@@ -202,3 +202,19 @@ describe("links inside the text", () => {
     expect(editor.view.dom.querySelector<HTMLElement>(".ed-link")?.dataset.tip).toBe("Ctrl+click to open");
   });
 });
+
+test("dictated words go on inside the block that is chosen", () => {
+  for (const [block, text] of [
+    ["code", "```\nHello there.\n```"],
+    ["table", "| Column Hello there. |"],
+    ["h2", "## Hello there."],
+  ] as const) {
+    open("|");
+    const place = editor.dictate(() => {});
+    type("/");
+    editor.choose(block, "Column");
+    place.write("Hello there.");
+    expect(editor.value()).toContain(text);
+    if (block !== "h2") editor.destroy();
+  }
+});

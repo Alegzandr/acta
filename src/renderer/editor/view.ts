@@ -267,12 +267,16 @@ export class Editor {
     const { state } = this.view;
     const { slash } = this;
     if (slash === null) return;
+    // Words dictated where the menu was called go on inside the block.
+    const { head } = state.selection.main;
+    const here = [...this.dictated].filter(({ at }) => slash <= at && at <= head);
     this.closeSlash();
-    const typed = state.changes({ from: slash, to: state.selection.main.head });
+    const typed = state.changes({ from: slash, to: head });
     const without = state.update({ changes: typed, selection: { anchor: slash } }).state;
     const change = setBlock(draftOf(without), block, header);
     const written = change ? typed.compose(without.changes(change.edits)) : typed;
     this.dispatch({ changes: written, selection: change?.selection ?? { anchor: slash } }, "input.command");
+    for (const dictated of here) dictated.at = this.view.state.selection.main.to;
   }
 
   closeSlash(): void {

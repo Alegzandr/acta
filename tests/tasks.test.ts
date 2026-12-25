@@ -16,7 +16,7 @@ import { openStore } from "./helpers.ts";
 
 const at = (text: string, was: string, checked = true): Tick =>
   tickAt(text, text.split(/\r\n|\r|\n/).indexOf(was), checked) as Tick;
-const alone = (was: string, checked = true): Tick => ({ was, checked, nth: 0, among: 1, fenced: false, under: "" });
+const alone = (was: string, checked = true): Tick => ({ was, checked, nth: 0, among: 1, fenced: false, seen: 0 });
 
 describe("a task", () => {
   it("is a box after a list marker", () => {
@@ -73,16 +73,27 @@ describe("a task", () => {
   it("is told from others that say the same, or left alone", () => {
     const text = "## API\n- [ ] Write tests\n\n## UI\n- [ ] Write tests";
     const [api, ui] = [tickAt(text, 1, true) as Tick, tickAt(text, 4, true) as Tick];
-    const shifted = `1\n2\n3\n${text}`;
-    expect(tickTask(shifted, ui)).toMatchObject({ text: shifted.replace(/\[ \](?=[^[]*$)/, "[x]") });
-    // Ticked by someone else, and moved.
-    expect(tickTask(shifted.replace("[ ]", "[x]"), api)).toBe("same");
-    // One of them went: which is not known.
-    expect(tickTask("## UI\n- [ ] Write tests", api)).toBeNull();
-    expect(tickTask(`${text}\n- [x] Write tests`, ui)).toBeNull();
-    // As many, elsewhere.
-    for (const other of ["## UI\n- [ ] Write tests\n## API\n- [ ] Write tests", text.replace("API", "New")]) {
-      expect(tickTask(other, api)).toBeNull();
+    expect(tickTask(text, ui)).toMatchObject({ text: text.replace(/\[ \](?=[^[]*$)/, "[x]") });
+    // Whatever else was ticked, and however the lines end.
+    const crlf = text.replace("[ ]", "[x]").replaceAll("\n", "\r\n");
+    expect(tickTask(crlf, api)).toBe("same");
+    expect(tickTask(crlf, ui)).toMatchObject({ text: crlf.replace("[ ]", "[x]") });
+    const others = [
+      `1\n2\n3\n${text}`,
+      "## UI\n- [ ] Write tests",
+      `${text}\n- [x] Write tests`,
+      "## UI\n- [ ] Write tests\n\n## API\n- [ ] Write tests",
+      text.replace("API", "New"),
+    ];
+    for (const other of others) expect(tickTask(other, api), other).toBeNull();
+    for (const [one, two] of [
+      ["## API\n### Tasks\n- [ ] W\n", "## UI\n### Tasks\n- [ ] W\n"],
+      ["- API\n  - [ ] W\n", "- UI\n  - [ ] W\n"],
+      ["API\n---\n- [ ] W\n", "UI\n---\n- [ ] W\n"],
+      ["**API**\n- [ ] W\n", "**UI**\n- [ ] W\n"],
+    ] as const) {
+      const line = (one + two).split("\n").findIndex((l) => l.includes("[ ]"));
+      expect(tickTask(two + one, tickAt(one + two, line, true) as Tick)).toBeNull();
     }
     // One alone is itself under any heading.
     const only = tickAt("# A\n- [ ] Write tests", 1, true) as Tick;
