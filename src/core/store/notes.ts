@@ -22,6 +22,7 @@ import { createTopic, epic, project, topic } from "./records.ts";
 import { contactRef, type ReportRow, reportContactCols, STAMP_COLS } from "./rows.ts";
 import { required, type SqlValue, type Store } from "./store.ts";
 import { log } from "./timeline.ts";
+import { isTrashed } from "./trash-rows.ts";
 
 const COLS = `id, project_id AS projectId, text, author, filed_topic_id AS filedTopicId, filed_epic_id AS filedEpicId,
   filed_at AS filedAt, filed_by AS filedBy, answers AS answersId, filed_question_id AS filedQuestionId,
@@ -191,7 +192,10 @@ export function unfileNote(store: Store, id: number, author: Author): void {
   });
 }
 
-/** The undo of `unfileNote`: the fate exactly as `before` held it, and the files where the filing had put them. */
+/**
+ * The undo of `unfileNote`: the fate exactly as `before` held it, and the files
+ * where the filing had put them. They stay on the note when that is in the trash.
+ */
 export function restoreNoteFate(store: Store, before: Note, author: Author): void {
   const { id, filedTopicId, filedEpicId } = before;
   store.write(() => {
@@ -215,7 +219,7 @@ export function restoreNoteFate(store: Store, before: Note, author: Author): voi
     if (entryId !== undefined) to = { kind: "entry", id: entryId };
     else if (filedTopicId !== null) to = { kind: "topic", id: filedTopicId };
     else if (filedEpicId !== null) to = { kind: "epic", id: filedEpicId };
-    if (to) carryFromNotes(store, [id], to, author);
+    if (to && isTrashed(store, to) === false) carryFromNotes(store, [id], to, author);
   });
 }
 
