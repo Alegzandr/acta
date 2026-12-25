@@ -86,6 +86,22 @@ describe("the page", () => {
     ]);
   });
 
+  test("puts the most pressing topics of a day first, and says how pressing they are", async () => {
+    const page = await world();
+    const { town, topics } = seeded(page.store);
+    for (const priority of ["low", "critical"] as const) {
+      const id = records.createTopic(page.store, { projectId: town, title: priority, priority }, "human");
+      records.setDue(page.store, { record: { level: "topic", id }, dueOn: inDays(0) }, "human");
+    }
+    const { WeekPage } = await import("../src/renderer/pages/week.tsx");
+    await page.draw(<WeekPage />);
+    expect(titles("Next 7 days").slice(0, 3)).toEqual(["critical", "low", "Today"]);
+    const badges = () => [...document.querySelectorAll(".a-badge[data-tone=danger]")].map((one) => one.textContent);
+    expect(badges()).toContain("Critical");
+    await page.agent(() => records.updateTopic(page.store, topics.today, { priority: "high" }, "claude"));
+    expect(titles("Next 7 days").slice(0, 3)).toEqual(["critical", "Today", "low"]);
+  });
+
   test("the row that goes gives the keyboard to the next, and one renamed takes it back", async () => {
     const page = await world();
     const { topics, bank } = seeded(page.store);

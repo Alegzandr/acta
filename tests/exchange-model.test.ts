@@ -82,13 +82,13 @@ describe("the import", () => {
   const change = (more: Partial<ImportChange>): ImportChange =>
     ({
       ...{ title: "Tiles", status: null, isNew: false, renamedFrom: null, gains: GAINS },
-      changed: { status: false, state: false, description: false, due: false, report: false },
+      changed: { status: false, state: false, description: false, priority: false, due: false, report: false },
       ...more,
     }) as ImportChange;
 
   it("says what changes in a record, in a fixed order", () => {
     const gains = { ...GAINS, entries: 3, entriesChanged: 1, files: 1 };
-    const changed = { status: true, state: true, description: false, due: false, report: true };
+    const changed = { status: true, state: true, description: false, priority: false, due: false, report: true };
     expect(model.changeText(en, change({ status: "blocked", renamedFrom: "Floor", changed, gains }))).toBe(
       "renamed from Floor, now Blocked, current state updated, Report to changed, 3 new entries, 1 new file, 1 entry changed",
     );

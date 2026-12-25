@@ -13,6 +13,7 @@ import type { MenuAction } from "../vault/use-menu.tsx";
 interface RowActs {
   newTopic?: (() => void) | undefined;
   status?: MenuAction[] | undefined;
+  priority?: MenuAction[] | undefined;
   due(): void;
   report?: (() => void) | undefined;
   copyId?: () => void;
@@ -25,7 +26,7 @@ export function useRecordMenu(): (owner: Owner, acts: RowActs) => MenuAction[] {
   const { t, go } = useApp();
   const item = useCommandItem();
   const { instances } = useSessions();
-  return (owner, { newTopic, status, due, report, copyId, rename, epics, remove }) => {
+  return (owner, { newTopic, status, priority, due, report, copyId, rename, epics, remove }) => {
     const page = ownerId(owner);
     const route = ownerRoute(owner);
     const full = instancesOf(instances, page).length >= PER_PAGE_MAX;
@@ -35,6 +36,7 @@ export function useRecordMenu(): (owner: Owner, acts: RowActs) => MenuAction[] {
       "line",
       ...(newTopic ? [item("topic.new", { run: newTopic })] : []),
       ...(status ? [item("record.status", { submenu: status })] : []),
+      ...(priority ? [item("record.priority", { submenu: priority })] : []),
       item("record.due", { run: due }),
       ...(report ? [item("record.report", { run: report })] : []),
       ...(copyId ? [item("record.copy_id", { run: copyId })] : []),

@@ -12,6 +12,7 @@ import {
   type Owner,
   ownerId,
   type Place,
+  type Priority,
   type RecordRef,
   refId,
   shortId,
@@ -39,10 +40,11 @@ import { dueAck, dueArg } from "./due.ts";
 import { levelArg, levelWord, personArg } from "./people.ts";
 import { BUDGET, checkLength, clip, clipLine, FENCE_COST, fenced, finish, LIMIT, plural } from "./render.ts";
 import { parseOwner } from "./session.ts";
+import { priorityArg } from "./timeline.ts";
 
 type Field = Exclude<keyof CreateItem, "kind">;
 const FIELDS = {
-  topic: ["title", "description", "epic", "from_notes", "due", "report_to"],
+  topic: ["title", "description", "epic", "from_notes", "due", "priority", "report_to"],
   epic: ["title", "description", "from_notes", "due", "report_to"],
   note: ["title", "description", "report_to"],
   entry: ["topic", "from_notes"],
@@ -53,7 +55,7 @@ type Kind = keyof typeof FIELDS;
 /** In the order a refusal names them. */
 const ALL_FIELDS: Field[] = [
   ...(["title", "description", "epic", "topic", "from_notes"] as const),
-  ...(["due", "asked_to", "owner", "report_to", "level"] as const),
+  ...(["due", "priority", "asked_to", "owner", "report_to", "level"] as const),
 ];
 
 /** A record that exists, or an item of the same call by its index. */
@@ -66,6 +68,7 @@ type Plan =
       description: string;
       notes: Note[];
       due: IsoDate | null;
+      priority: Priority | null;
       reportTo: Ref | null;
       epic: Ref | null;
     }
@@ -204,7 +207,8 @@ class Planner {
         const description = item.description ?? clip(notes.map((n) => n.text.trim()).join("\n\n"), LIMIT.description);
         const record = { title, description, notes, due, reportTo };
         if (kind === "epic") return { kind, ...record };
-        return { kind, ...record, epic: this.#epic(item.epic?.trim(), what) };
+        const priority = about(what, () => priorityArg(item.priority)) ?? null;
+        return { kind, ...record, priority, epic: this.#epic(item.epic?.trim(), what) };
       }
       case "question": {
         if (!title) throw invalid(`${what}: a question needs its text in title`);

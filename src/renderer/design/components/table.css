@@ -39,7 +39,8 @@
   flex: 1 1 0;
   justify-content: flex-start;
 }
-.a-table-cell[data-column="status"] {
+.a-table-cell[data-column="status"],
+.a-table-cell[data-column="priority"] {
   flex-basis: 80px;
   justify-content: flex-start;
 }
@@ -73,6 +74,11 @@
 }
 @container table (width < 640px) {
   .a-table-cell[data-column="questions"] {
+    display: none;
+  }
+}
+@container table (width < 560px) {
+  .a-table-cell[data-column="priority"] {
     display: none;
   }
 }

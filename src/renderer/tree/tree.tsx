@@ -20,6 +20,7 @@ import { usePlaces } from "../places.ts";
 import { remove, rename, reorderTo } from "../record/actions.ts";
 import {
   epicActions,
+  priorityActions,
   type RecordFacts,
   recordCommands,
   statusActions,
@@ -166,7 +167,11 @@ export function Tree() {
     const reporting = row.kind === "project" ? null : row.record;
     const record: RecordFacts = {
       ...{ ...own, dueOn, epicId: topic?.epicId ?? (row.kind === "epic" ? row.record.id : null) },
-      ...{ status: topic?.status ?? null, closed: topic ? topicClosed(topic.status) : false },
+      ...{
+        status: topic?.status ?? null,
+        priority: topic?.priority ?? null,
+        closed: topic ? topicClosed(topic.status) : false,
+      },
       report: reporting && { to: reporting.reportTo, at: reporting.reported ? reporting.updatedAt : null, by: null },
     };
     const move = (by: -1 | 1) => {
@@ -191,6 +196,9 @@ export function Tree() {
       ...(topic && {
         "record.status": {
           run: () => openMenu(rowElement(key) ?? rectOf(key), t("tree.set_status"), statusActions(app, topic)),
+        },
+        "record.priority": {
+          run: () => openMenu(rowElement(key) ?? rectOf(key), t("tree.set_priority"), priorityActions(app, topic)),
         },
         "record.move": {
           run: () => openMenu(rowElement(key) ?? rectOf(key), t("tree.move_epic"), epicActions(app, places, topic)),
@@ -226,6 +234,7 @@ export function Tree() {
     return recordMenu(owner, {
       newTopic: act["topic.new"]?.run,
       status: topic ? statusActions(app, topic) : undefined,
+      priority: topic ? priorityActions(app, topic) : undefined,
       due: () => act["record.due"]?.run(),
       report: act["record.report"]?.run,
       rename: () => act["record.rename"]?.run(),
@@ -273,7 +282,7 @@ export function Tree() {
           return;
         }
         // The keys of the commands act on the row.
-        if ("semdr".includes(letter)) return;
+        if ("semdrp".includes(letter)) return;
       }
       handled();
       const text = going ? last.text + e.key : e.key;

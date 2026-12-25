@@ -32,7 +32,7 @@ export interface ImportChange {
   isNew: boolean;
   /** The title it has here, when the import changes it. */
   renamedFrom: string | null;
-  changed: { status: boolean; state: boolean; description: boolean; due: boolean; report: boolean };
+  changed: { status: boolean; state: boolean; description: boolean; due: boolean; priority: boolean; report: boolean };
   gains: Gains;
 }
 
@@ -49,6 +49,7 @@ interface Shown {
   state: string;
   description: string;
   due: string | null;
+  priority: string | null;
   report: string;
 }
 
@@ -92,7 +93,7 @@ const content = (store: Store, table: string, uuid: string) =>
 
 const shown = (store: Store, table: string, id: number) =>
   store.get<Shown>(
-    `SELECT title, ${table === "topics" ? "status" : "NULL AS status"}, state, description, due_on AS due,
+    `SELECT title, ${table === "topics" ? "status, priority" : "NULL AS status, NULL AS priority"}, state, description, due_on AS due,
             json_array(report_contact_id, reported_at) AS report FROM ${table} WHERE id = ?`,
     id,
   );
@@ -174,6 +175,7 @@ export function readBefore(store: Store, written: Written[]): () => ImportChange
         state: was.state !== now.state,
         description: was.description !== now.description,
         due: was.due !== now.due,
+        priority: was.priority !== now.priority,
         report: was.report !== now.report,
       };
       const renamedFrom = was.title === now.title ? null : was.title;

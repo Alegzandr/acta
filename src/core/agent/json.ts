@@ -55,7 +55,7 @@ export function briefJson(agent: Agent, args: Args["brief"]): string {
   const today = session.today();
   const due = (on: IsoDate | null, open: boolean) => ({ due: on, overdue: isOverdue(on, today, open) });
   const topicItem = (t: TopicSummary) => ({
-    ...{ id: shortId("topic", t.id), title: t.title, status: t.status },
+    ...{ id: shortId("topic", t.id), title: t.title, status: t.status, priority: t.priority },
     ...due(t.dueOn, isOpen(t.status)),
   });
   const epicItem = (e: EpicSummary) => ({
@@ -69,6 +69,7 @@ export function briefJson(agent: Agent, args: Args["brief"]): string {
       const latest = entries(store, t.id, {}, { limit: 3 });
       return {
         ...{ kind: "topic", title: t.title, description: t.description, status: t.status },
+        priority: t.priority,
         epic: t.epicId === null ? null : shortId("epic", t.epicId),
         ...{ state: t.state, state_updated_at: t.stateUpdatedAt, state_updated_by: t.stateUpdatedBy },
         idle_days: topicIdleDays(store, t.id, today),
@@ -204,6 +205,7 @@ export function recordJson({ store, session }: Agent, text: string): string {
   const { to, at } = record.report;
   return JSON.stringify({
     ...said,
+    ...(isTopic && { priority: topic(store, owner.id).priority }),
     ...due(record.dueOn, open),
     reported_at: at,
     ...(isUser && { report_to: to?.name ?? null, report_contact: to ? shortId("contact", to.id) : null }),

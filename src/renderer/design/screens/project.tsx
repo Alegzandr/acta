@@ -97,7 +97,7 @@ const UNDATED = ["open", "all", "closed"] as const;
 /** A column nobody fills is not drawn. */
 function columnsOf(groups: TopicGroupData[]): TopicColumn[] {
   const rows = groups.flatMap((group) => group.rows);
-  return (["state", "entries", "questions", "person", "due"] as const).filter((column) =>
+  return (["priority", "state", "entries", "questions", "person", "due"] as const).filter((column) =>
     rows.some((row) => row[column]),
   );
 }

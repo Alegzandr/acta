@@ -10,7 +10,7 @@ The left sidebar shows your projects, with their epics and topics. Each project 
 
 - Click a row to open it. `Mod+Enter` opens it in a new tab.
 - `Up` and `Down` move, `Left` and `Right` fold and unfold. `Space` shows the page and keeps the keyboard in the tree.
-- Type the first letters of a title to jump to it. A few letters are shortcuts instead: `S`, `M`, `D`, `E`, `J` and `K`.
+- Type the first letters of a title to jump to it. A few letters are shortcuts instead: `S`, `P`, `M`, `D`, `E`, `J` and `K`.
 - Drag a row to reorder it, or drop a topic on an epic to move it there. `Alt+Up` and `Alt+Down` do the same from the keyboard.
 - Right-click a row, or press `Shift+F10`, for its menu.
 
@@ -39,6 +39,12 @@ There is no confirmation, because you can take it back: `Mod+Z` undoes the last 
 | Dropped | Will not be done |
 
 Press `S` on a topic, then `1` to `6`. Claude Code also changes the status when the work changes.
+
+## Priority
+
+When some topics matter more than others, give them a priority: **Critical**, **High**, **Medium** or **Low**. It can also say how serious a finding is. Press `P` on a topic, then `1` to `4`, or `5` for none.
+
+The topic shows it under its title, in the project's table and in My week. Click "Priority" at the top of the table to put the most pressing topics first. Claude Code sees it too, and sets it when you ask.
 
 ## A topic's page
 

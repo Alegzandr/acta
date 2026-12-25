@@ -10,7 +10,7 @@ La barre latérale gauche montre vos projets, avec leurs epics et leurs sujets. 
 
 - Cliquez sur une ligne pour l’ouvrir. `Mod+Enter` l’ouvre dans un nouvel onglet.
 - `Up` et `Down` déplacent le curseur, `Left` et `Right` replient et déplient. `Space` affiche la page et garde le clavier dans l’arborescence.
-- Tapez les premières lettres d’un titre pour y aller. Quelques lettres sont plutôt des raccourcis : `S`, `M`, `D`, `E`, `J` et `K`.
+- Tapez les premières lettres d’un titre pour y aller. Quelques lettres sont plutôt des raccourcis : `S`, `P`, `M`, `D`, `E`, `J` et `K`.
 - Faites glisser une ligne pour changer l’ordre, ou déposez un sujet sur un epic pour l’y déplacer. `Alt+Up` et `Alt+Down` changent l’ordre au clavier.
 - Un clic droit sur une ligne, ou `Shift+F10`, ouvre son menu.
 
@@ -39,6 +39,12 @@ Aucune confirmation n’est demandée, car vous pouvez revenir en arrière : `M
 | Abandonné | Ne se fera pas |
 
 Sur un sujet, appuyez sur `S`, puis sur un chiffre de `1` à `6`. Claude Code change aussi le statut quand le travail évolue.
+
+## Priorité
+
+Quand des sujets comptent plus que d’autres, donnez-leur une priorité : **Critique**, **Haute**, **Moyenne** ou **Basse**. Elle peut aussi dire la gravité d’un constat. Sur un sujet, appuyez sur `P`, puis sur un chiffre de `1` à `4`, ou sur `5` pour n’en mettre aucune.
+
+Le sujet l’affiche sous son titre, dans le tableau du projet et dans « Ma semaine ». Cliquez sur « Priorité » en haut du tableau pour voir d’abord les sujets les plus pressants. Claude Code la voit aussi, et la change quand vous le demandez.
 
 ## La page d’un sujet
 

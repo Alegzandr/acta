@@ -164,6 +164,12 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
           at: now,
         };
         const { text } = typed.current;
+        // A digit written on a line picks it: "S, then 1 to 6".
+        const numbered = /^\d+$/.test(text) && items.find((item) => item !== "line" && item.keys === e.key);
+        if (numbered && numbered !== "line" && !numbered.disabled) {
+          onPick(numbered.id);
+          break;
+        }
         const from = text.length > 1 ? at : at + 1;
         const order = [...all.slice(from), ...all.slice(0, from)];
         order.find((row) => row.textContent?.toLowerCase().startsWith(text))?.focus();

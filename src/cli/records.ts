@@ -93,6 +93,7 @@ export const RECORD_COMMANDS: Record<string, Command> = {
       },
       epic: { type: "text", value: "E-n", about: "A topic's epic, or none" },
       due: { type: "text", value: "DATE", about: 'YYYY-MM-DD, or "" to clear' },
+      priority: { type: "text", value: "LEVEL", about: "A topic's: critical, high, medium, low or none" },
       "log-decision": { type: "flag", about: "A question answered on a topic: also log the answer as a decision" },
       reported: { type: "text", value: "BOOL", about: "Reported to its contact: true or false" },
       level: { type: "text", value: "LEVEL", about: "A contact's: all, P-n or E-n" },
@@ -104,7 +105,11 @@ export const RECORD_COMMANDS: Record<string, Command> = {
       json: { type: "flag", about: "Print the record's fields as JSON" },
       ...FILE,
     },
-    async run(cli, [id = ""], { status, epic, due, "log-decision": decision, reported, level, field, json, file }) {
+    async run(
+      cli,
+      [id = ""],
+      { status, epic, due, priority, "log-decision": decision, reported, level, field, json, file },
+    ) {
       if (reported !== undefined && reported !== "true" && reported !== "false") {
         throw invalid("--reported is true or false");
       }
@@ -117,7 +122,7 @@ export const RECORD_COMMANDS: Record<string, Command> = {
       }
       const agent = await agentHere(cli);
       const ack = update(agent, {
-        ...{ id, status, epic, due, level, ...fields },
+        ...{ id, status, epic, due, priority, level, ...fields },
         reported: reported === undefined ? undefined : reported === "true",
         log_decision: decision || undefined,
       });
@@ -155,6 +160,7 @@ export const RECORD_COMMANDS: Record<string, Command> = {
       epic: { type: "text", value: "E-n", about: "Of a new topic" },
       topic: { type: "text", value: "T-n", about: "For entry" },
       due: { type: "text", value: "DATE", about: "Due date, or a question's answer date: YYYY-MM-DD" },
+      priority: { type: "text", value: "LEVEL", about: "Of a new topic: critical, high, medium or low" },
       owner: { type: "text", value: "ID", about: "A question's: T-n, E-n or P-n (default: the focus)" },
       level: { type: "text", value: "LEVEL", about: "A contact's: all, P-n or E-n (default: the project)" },
       "from-notes": {

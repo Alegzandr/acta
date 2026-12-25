@@ -440,6 +440,11 @@ describe("the numbers the person agrees to", () => {
       change();
       expect((await w.preview(id)).edited).toBe(i + 1);
     }
+    // Ranked alone, then back.
+    updateTopic(store, 2, { priority: "critical" }, "human");
+    expect((await w.preview(id)).edited).toBe(changes.length + 1);
+    updateTopic(store, 2, { priority: null }, "human");
+    expect((await w.preview(id)).edited).toBe(changes.length);
     // One added is not one changed, and one deleted before does not go.
     updateTopic(store, w.topicOf("Added", 1), { title: "Added by Alexandre" }, "human");
     updateTopic(store, 2, { title: "The gates" }, "human");

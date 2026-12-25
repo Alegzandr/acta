@@ -1,7 +1,7 @@
 /** What a person does to a project, an epic or a topic, each with what undoes it. */
 import type { IsoDate } from "../../core/date.ts";
 import type { WireError } from "../../core/error.ts";
-import type { Entry, EntryKind, Owner, Report, Status, Topic } from "../../core/model.ts";
+import type { Entry, EntryKind, Owner, Priority, Report, Status, Topic } from "../../core/model.ts";
 import { act, liftText } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
@@ -16,6 +16,7 @@ import {
   epicChange,
   orderChange,
   placeChange,
+  priorityChange,
   reportChange,
   reportedChange,
   statusChange,
@@ -71,6 +72,20 @@ export function setStatus(app: AppContext, topic: Pick<Topic, "id" | "projectId"
     {
       change: () => statusChange(projectId, id, from, status),
     },
+  );
+}
+
+export function setPriority(
+  app: AppContext,
+  { id, projectId, priority: from }: Pick<Topic, "id" | "projectId" | "priority">,
+  priority: Priority | null,
+): void {
+  if (priority === from) return;
+  void act(
+    app,
+    "records.updateTopic",
+    { id, patch: { priority } },
+    { change: () => priorityChange(projectId, id, from, priority) },
   );
 }
 

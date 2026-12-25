@@ -12,6 +12,8 @@ import {
   type Owner,
   type Page,
   type PageRequest,
+  PRIORITIES,
+  type Priority,
   type Project,
   type ProjectSummary,
   type ProjectTree,
@@ -240,7 +242,14 @@ export function epics(store: Store, projectId?: number): ProjectEpic[] {
 
 export function createTopic(
   store: Store,
-  input: { projectId: number; epicId?: number | null; title: string; description?: string; status?: Status },
+  input: {
+    projectId: number;
+    epicId?: number | null;
+    title: string;
+    description?: string;
+    status?: Status;
+    priority?: Priority | null;
+  },
   author: Author,
 ): number {
   const title = required("title", input.title);
@@ -250,14 +259,15 @@ export function createTopic(
     if (epicId !== null) epicOf(store, epicId, input.projectId);
     const now = Date.now();
     const { id } = store.run(
-      `INSERT INTO topics (uuid, project_id, epic_id, title, description, status, position, created_at, updated_at, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO topics (uuid, project_id, epic_id, title, description, status, priority, position, created_at, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       newUuid(now),
       input.projectId,
       epicId,
       title,
       (input.description ?? "").trim(),
       oneOf("status", input.status ?? "draft", STATUSES),
+      priorityOf(input.priority ?? null),
       nextPosition(store, input.projectId, epicId),
       now,
       now,
@@ -268,6 +278,8 @@ export function createTopic(
   });
 }
 
+const priorityOf = (priority: Priority | null) => (priority === null ? null : oneOf("priority", priority, PRIORITIES));
+
 const nextPosition = (store: Store, projectId: number, epicId: number | null) =>
   store.value<number>(
     `SELECT coalesce(max(position) + 1, 0) FROM topics WHERE project_id = ? AND epic_id IS ? AND deleted_at IS NULL`,
@@ -277,7 +289,7 @@ const nextPosition = (store: Store, projectId: number, epicId: number | null) =>
 
 export function topic(store: Store, id: number): Topic {
   const row = store.get<Omit<Topic, "report"> & ReportRow>(
-    `SELECT id, project_id AS projectId, epic_id AS epicId, title, description, status, state,
+    `SELECT id, project_id AS projectId, epic_id AS epicId, title, description, status, priority, state,
             state_updated_at AS stateUpdatedAt, state_updated_by AS stateUpdatedBy, position,
             active_folder_id AS activeFolderId, due_on AS dueOn, ${reportCols("topics")}, ${STAMP_COLS}
      FROM topics WHERE id = ? AND deleted_at IS NULL`,
@@ -293,12 +305,14 @@ export interface TopicPatch {
   /** Replaces the current state; the previous one stays in the timeline. */
   state?: string;
   status?: Status;
+  /** Null for none. */
+  priority?: Priority | null;
   /** Null takes the topic out of any epic. */
   epicId?: number | null;
 }
 
 /**
- * Status changes, moves and state replacements are recorded in the timeline.
+ * Changes of status and priority, moves and state replacements are recorded in the timeline.
  * Returns the contacts a move widened so that the topic still sees them.
  */
 export function updateTopic(store: Store, id: number, patch: TopicPatch, author: Author): Lift[] {
@@ -307,11 +321,15 @@ export function updateTopic(store: Store, id: number, patch: TopicPatch, author:
     const now = Date.now();
     const title = newTitle(patch, cur);
     const status = oneOf("status", patch.status ?? cur.status, STATUSES);
+    const priority = priorityOf(patch.priority === undefined ? cur.priority : patch.priority);
     const target = patch.epicId === undefined ? cur.epicId : patch.epicId;
     // An epic the patch does not name is not asked after: an import may have left it in the trash.
     const to = patch.epicId == null ? null : epicOf(store, patch.epicId, cur.projectId);
     if (status !== cur.status) {
       systemEvent(store, id, { kind: "status", old: cur.status, new: status }, author, now);
+    }
+    if (priority !== cur.priority) {
+      systemEvent(store, id, { kind: "priority", old: cur.priority, new: priority }, author, now);
     }
     const state = patch.state === undefined ? cur.state : patch.state.trim();
     const newState = state !== cur.state;
@@ -329,11 +347,12 @@ export function updateTopic(store: Store, id: number, patch: TopicPatch, author:
       );
     }
     store.run(
-      `UPDATE topics SET title = ?, description = ?, status = ?, state = ?, state_updated_at = ?,
+      `UPDATE topics SET title = ?, description = ?, status = ?, priority = ?, state = ?, state_updated_at = ?,
               state_updated_by = ?, epic_id = ?, position = ?, updated_at = ?, updated_by = ? WHERE id = ?`,
       title,
       (patch.description ?? cur.description).trim(),
       status,
+      priority,
       state,
       newState ? now : cur.stateUpdatedAt,
       newState ? author : cur.stateUpdatedBy,
@@ -393,7 +412,7 @@ type TopicRow = ReportRow & Omit<TopicSummary, "reportTo" | "reported">;
 export function topicSummaries(store: Store, rest: string, ...params: SqlValue[]): TopicSummary[] {
   return store
     .all<TopicRow>(
-      `SELECT t.id, t.project_id AS projectId, t.epic_id AS epicId, t.title, t.status, t.position,
+      `SELECT t.id, t.project_id AS projectId, t.epic_id AS epicId, t.title, t.status, t.priority, t.position,
          t.updated_at AS updatedAt, t.updated_by AS updatedBy, t.due_on AS dueOn,
          ${reportContactCols("t")}, t.reported_at AS reportedAt
        FROM topics t LEFT JOIN epics e ON e.id = t.epic_id ${rest}`,

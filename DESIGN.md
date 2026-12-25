@@ -75,6 +75,7 @@ Max size 20px outside KPI figures. No italics but the ones a person or Claude Co
 - Charts: accent + two grays (#4B4F58, #B4B8C0). No rainbow, faint or no grid, direct value labels, square-dot legend on top.
 - Unread: a dot in `--text`, never the accent.
 - Statuses: Draft, Planned, Dropped neutral, Active accent, Blocked warning, Done success. In the tree, where a word does not fit, the shape of the glyph says it, uncoloured.
+- Priorities: Critical danger, High warning, Medium and Low neutral, and all neutral once the topic is closed. A topic without one shows nothing.
 - Icons: Lucide only, 1.5px stroke, 16px, 18px in the sidebar, `--text-muted`.
 
 ## States

@@ -40,7 +40,7 @@ import {
   UnknownPerson,
 } from "./people.ts";
 import { BUDGET, checkLength, clipLine, FENCE_COST, fenced, fitting, LIMIT, plural } from "./render.ts";
-import { statusArg } from "./timeline.ts";
+import { prioritySegment, statusArg } from "./timeline.ts";
 
 /** A record found: its line for the agent, its fields for `--json`. */
 interface Hit {
@@ -199,9 +199,9 @@ function topicHit(t: TopicSummary, today: IsoDate, full = false): Hit {
   const parent = t.epicId === null ? "" : ` · ${shortId("epic", t.epicId)}`;
   const due = (full ? dueSegment : shortDueSegment)(t.dueOn, today, open);
   return {
-    line: `${id} ${t.status}  ${clipLine(t.title, 80)}${parent}${due}${topicReport(t)}`,
+    line: `${id} ${t.status}  ${clipLine(t.title, 80)}${parent}${open ? prioritySegment(t.priority) : ""}${due}${topicReport(t)}`,
     json: {
-      ...{ id, kind: "topic", status: t.status, title: t.title },
+      ...{ id, kind: "topic", status: t.status, priority: t.priority, title: t.title },
       ...{ due: t.dueOn, overdue: isOverdue(t.dueOn, today, open), ...reportJson(t) },
     },
   };
@@ -427,7 +427,7 @@ function matching(
       hits.push({
         line: `${name} ${t.status}  ${clipLine(t.title, 60)} - ${text}`,
         json: {
-          ...{ id: name, kind: "topic", status: t.status, title: t.title, text },
+          ...{ id: name, kind: "topic", status: t.status, priority: t.priority, title: t.title, text },
           ...{ due: t.dueOn, overdue: isOverdue(t.dueOn, today, isOpen(t.status)), ...reportedJson(t.report) },
         },
       });

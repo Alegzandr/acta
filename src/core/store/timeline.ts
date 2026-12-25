@@ -25,6 +25,7 @@ const EVENTS: ReadonlySet<string> = new Set([
   "restored",
   "edited",
   "due",
+  "priority",
   "report",
   "reported",
   "import_created",

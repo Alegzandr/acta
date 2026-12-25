@@ -16,6 +16,13 @@ export const STATUSES = ["draft", "planned", "active", "blocked", "done", "dropp
 export type Status = (typeof STATUSES)[number];
 export const isOpen = (status: Status) => status !== "done" && status !== "dropped";
 
+/** How much a topic matters, or how grave what it tells is: the word is each person's to use. The first one comes first. */
+export const PRIORITIES = ["critical", "high", "medium", "low"] as const;
+export type Priority = (typeof PRIORITIES)[number];
+/** To sort by: a topic without one comes last. */
+export const priorityRank = (priority: Priority | null) =>
+  priority === null ? PRIORITIES.length : PRIORITIES.indexOf(priority);
+
 export type EntryKind = "progress" | "decision" | "discussion" | "system";
 
 /** What a system entry records; a newer build's event reads as "unknown". */
@@ -27,6 +34,7 @@ export type EventKind =
   | "restored"
   | "edited"
   | "due"
+  | "priority"
   | "report"
   | "reported"
   /** By an import (ADR 0020): `old` is its source, `new` its UUID. */
@@ -135,6 +143,7 @@ export interface Epic extends Omit<Project, "links"> {
 export interface Topic extends Epic {
   epicId: number | null;
   status: Status;
+  priority: Priority | null;
   stateUpdatedAt: number | null;
   stateUpdatedBy: Author | null;
 }
@@ -151,6 +160,7 @@ export interface TopicSummary {
   epicId: number | null;
   title: string;
   status: Status;
+  priority: Priority | null;
   position: number;
   dueOn: IsoDate | null;
   updatedAt: number;

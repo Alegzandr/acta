@@ -247,3 +247,5 @@ The tools, their texts, the commands, the hooks, the skills and what `acta setup
 - Usage limits whose window has reset are hidden until Claude Code reports new ones, not dimmed.
 
 Not verified: a signed-in Claude Code (PLAN.md, "By hand, with the user").
+
+- 2026-12-25: priority of a topic (docs/design/data.md, Priority). `create` and `update` take `priority` (`critical`, `high`, `medium`, `low`, and `none` to clear), refused on anything but a topic. A brief and a list of open topics say ` · high priority`. `tools/list` is bounded at 7,900 characters instead of 7,800: the two parameters cost about 130.

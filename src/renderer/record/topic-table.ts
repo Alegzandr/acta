@@ -1,6 +1,6 @@
 /** The topics of a project or an epic, as their table lists them (docs/design/components-records.md 5). */
 import { addDays, type IsoDate } from "../../core/date.ts";
-import { isOpen, type Progress, type ProjectTree, type TopicSummary } from "../../core/model.ts";
+import { isOpen, type Progress, type ProjectTree, priorityRank, type TopicSummary } from "../../core/model.ts";
 import type { OverviewFilter } from "../../core/store/overview.ts";
 import type { TopicFilter, TopicSort } from "../design/index.ts";
 
@@ -62,13 +62,17 @@ export interface Counts {
   questions: ReadonlyMap<number, number>;
 }
 
-/** Topics without a date come last both ways, and equal ones keep the tree's order. */
+/** Topics without a priority or a date come last both ways, and equal ones keep the tree's order. */
 function sorted(topics: TopicSummary[], { column, descending }: TopicSort, counts: Counts): TopicSummary[] {
   const way = descending ? -1 : 1;
   const compare = (a: TopicSummary, b: TopicSummary): number => {
     switch (column) {
       case "title":
         return way * a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
+      case "priority":
+        if (!a.priority || !b.priority) return Number(!a.priority) - Number(!b.priority);
+        // Down from the most pressing.
+        return way * (priorityRank(b.priority) - priorityRank(a.priority));
       case "due":
         if (!a.dueOn || !b.dueOn) return Number(!a.dueOn) - Number(!b.dueOn);
         return way * a.dueOn.localeCompare(b.dueOn);
@@ -115,7 +119,7 @@ export function shownGroups(groups: Group[], { view, today, counts, chosen }: Sh
   return groups.map((group) => ({ ...group, topics: kept(group.topics) })).filter(({ topics }) => topics.length > 0);
 }
 
-/** A first click sorts the way one looks for: the latest first, the earliest due first. */
+/** A first click sorts the way one looks for: the latest and the most pressing first, the earliest due first. */
 export function nextSort(now: TopicSort | null, column: TopicSort["column"]): TopicSort {
   if (now?.column === column) return { column, descending: !now.descending };
   return { column, descending: column !== "title" && column !== "due" };

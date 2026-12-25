@@ -4,7 +4,7 @@
  * does not apply now is shown disabled; one that does not exist here, such as
  * the chat outside Windows, is not shown.
  */
-import { STATUSES } from "../../core/model.ts";
+import { PRIORITIES, STATUSES } from "../../core/model.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { VIEWS } from "../../shared/layout.ts";
 import { THEMES, ZOOMS } from "../../shared/preferences.ts";
@@ -110,6 +110,12 @@ const STATUS: Item = {
   items: STATUSES.map((status) => `record.status.${status}`),
   keysOf: "record.status",
 };
+const PRIORITY: Item = {
+  id: "priority",
+  label: "menu.set_priority",
+  items: [...PRIORITIES, "none"].map((priority) => `record.priority.${priority}`),
+  keysOf: "record.priority",
+};
 const DUE = ["record.due", "record.due_clear"];
 const REPORT = ["record.report", "record.report_clear", "record.reported"];
 const OVERVIEW: Item = {
@@ -143,7 +149,7 @@ const FILE_ITEMS: Item[] = [
 ];
 /** By the kind of page. The others have nothing of their own. */
 const PAGE: Partial<Record<string, Item[]>> = {
-  topic: [STATUS, ...DUE, ...REPORT, "line", FOLDERS, "line", "message.write", "record.copy_id"],
+  topic: [STATUS, PRIORITY, ...DUE, ...REPORT, "line", FOLDERS, "line", "message.write", "record.copy_id"],
   epic: [...DUE, ...REPORT, "line", OVERVIEW, "line", FOLDERS, "line", "message.write", "record.copy_id"],
   project: [...DUE, "project.link_add", "line", OVERVIEW, "line", FOLDERS, "line", "message.write", "record.copy_id"],
   kb: [

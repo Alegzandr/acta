@@ -92,7 +92,7 @@ test("what a session costs before its first call", async () => {
   const session = new Desk().session();
   const { result } = (await session.rpc("tools/list")) as unknown as { result: { tools: { name: string }[] } };
   expect(result.tools.map(({ name }) => name)).not.toContain("hook");
-  expect(JSON.stringify(result).length).toBeLessThan(7_800);
+  expect(JSON.stringify(result).length).toBeLessThan(7_900);
 });
 
 test("every read stays within its budget on a crowded database", { timeout: 60_000 }, async () => {
