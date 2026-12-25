@@ -1544,8 +1544,6 @@
   "client.todo": "What is left to do",
   "client.ref.named": "“{title}”",
   "client.ref.topic": "another topic",
-  "client.ref.topics": "other topics",
-  "client.ref.and": "{list} and {last}",
   "client.ref.question": "a question",
   "client.ref.meeting": "the meeting",
   "client.ref.document": "a document",

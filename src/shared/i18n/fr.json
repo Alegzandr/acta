@@ -1605,8 +1605,6 @@
   "client.todo": "Reste à faire",
   "client.ref.named": "« {title} »",
   "client.ref.topic": "un autre sujet",
-  "client.ref.topics": "d’autres sujets",
-  "client.ref.and": "{list} et {last}",
   "client.ref.question": "une question",
   "client.ref.meeting": "la réunion",
   "client.ref.document": "un document",

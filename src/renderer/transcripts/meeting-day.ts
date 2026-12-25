@@ -31,23 +31,26 @@ function dayIn(text: string, today: IsoDate): IsoDate | null {
 const latest = (days: IsoDate[]) => days.sort().at(-1) ?? null;
 
 /** `Date: 28 December 2026` says it outright. */
-const LABEL = /^(?:date|meeting date|date (?:de|of) .*|le|on|when|quand|day|jour)\s?$/iu;
+const LABEL = /^(?:date|meeting date|date (?:de|of) .*|date et heure|date and time|le|on|when|quand|day|jour)\s?$/iu;
 /** `Kickoff: …`, `Compte rendu : …`. Any other word before a colon is someone who speaks. */
 const HEADING =
   /^(?:(?:the|le|la|les) )?(?:réunion|meeting|kick-?off|atelier|workshop|comité|committee|steering|point|call|appel|compte[ -]rendu|minutes|notes|transcription|transcript|title|titre|subject|objet|sujet)(?!\p{L})/iu;
 
 export function meetingDay(file: string | null, text: string, today: IsoDate): IsoDate | null {
-  const above: IsoDate[] = [];
   // Enough for the lines above a transcript, however long it is.
-  for (const line of text.split("\n", HEAD_LINES)) {
+  const lines = text.split("\n", HEAD_LINES).map((line) => ({ line, label: /^([^:]{1,60}): /.exec(line)?.[1] }));
+  for (const { line, label } of lines) {
+    const day = label && LABEL.test(label) ? dayIn(line.slice(0, HEAD_CHARS), today) : null;
+    if (day) return day;
+  }
+  const above: IsoDate[] = [];
+  for (const { line, label } of lines) {
     if (/^\[\d\d:\d\d:\d\d\] /.test(line)) break;
-    const label = /^([^:]{1,60}): /.exec(line)?.[1];
-    const isDate = label !== undefined && LABEL.test(label);
-    if (label !== undefined && !isDate && !HEADING.test(label) && !/\d/.test(label)) break;
+    // `Réunion du 28/12/2026 : lancement`, not `Speaker 1: …`.
+    if (label !== undefined && !HEADING.test(label) && !dayIn(label, today)) break;
     // A sentence is something said.
     if (line.length > HEAD_CHARS || (!label && /[.!?…]$/.test(line))) continue;
     const day = dayIn(line, today);
-    if (day && isDate) return day;
     if (day) above.push(day);
   }
   return latest(above) ?? (file ? dayIn(file, today) : null);

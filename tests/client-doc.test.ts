@@ -314,9 +314,13 @@ describe("the numbers of records", () => {
     ["Kept [see T-3#1, T-5 and R-1] today", "Kept today"],
     ["Kept [[T-3]] today", "Kept today"],
     ["Kept (T-3: Load contacts) today", "Kept (Load contacts) today"],
-    ["Waits for T-3, T-5.", "Waits for “Load contacts” and another topic."],
-    ["Waits for T-3/T-5", "Waits for “Load contacts” and another topic"],
-    ["Order: T-5, T-6, T-3", "Order: other topics and “Load contacts”"],
+    ["Waits for T-3, T-5.", "Waits for “Load contacts”, another topic."],
+    ["Waits for T-3/T-5", "Waits for “Load contacts”/another topic"],
+    ["Order: T-5, T-6, T-3", "Order: another topic, another topic, “Load contacts”"],
+    ["After T-3, T-5 can start.", "After “Load contacts”, another topic can start."],
+    ["At the meeting T-5 was dropped", "At the meeting another topic was dropped"],
+    ["Files to send: contract, K-4.", "Files to send: contract, a document."],
+    ["Our T-5 is late", "Another topic is late"],
     ["Which first? T-3.", "Which first? “Load contacts”."],
     ["The topics T-5 and T-6 are late", "The topics are late"],
     ["The T-5 is late", "Another topic is late"],
@@ -340,8 +344,10 @@ describe("the numbers of records", () => {
     );
     expect(cleaned("Attend T-3 et T-5", "fr")).toBe("Attend « Load contacts » et un autre sujet");
     expect(cleaned("Dépend de T-5", "fr")).toBe("Dépend d’un autre sujet");
-    expect(cleaned("Dépend de T-5 et T-6", "fr")).toBe("Dépend d’autres sujets");
+    expect(cleaned("Dépend de T-5 et T-6", "fr")).toBe("Dépend d’un autre sujet et un autre sujet");
     expect(cleaned("Le T-5 suit celui du T-6", "fr")).toBe("Un autre sujet suit celui d’un autre sujet");
+    expect(cleaned("Dépend de T-5 et T-3", "fr")).toBe("Dépend d’un autre sujet et « Load contacts »");
+    expect(cleaned("La R-1 a tranché, à la R-1", "fr")).toBe("La réunion a tranché, à la réunion");
     expect(cleaned("Issu de R-1, voir T-3", "fr")).toBe("Issu de la réunion, voir « Load contacts »");
   });
 
@@ -353,6 +359,9 @@ describe("the numbers of records", () => {
   });
 
   it.each([
+    "Freeze at T-3 days, gel à T-5 jours",
+    "T-3: freeze, T-1: dry run, T0: go-live",
+    "Requirement R-1, risque R-1",
     "Exercice N-1 (N-1), format A-4, V-2 of the API, C-19",
     "Vitamin K (K-2), visa (E-3), slip (T-4), fuel, E-85",
     "E-10: supply the fuel, c-19",

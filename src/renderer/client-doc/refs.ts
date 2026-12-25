@@ -31,6 +31,7 @@ const HAS = new RegExp(REF, "u");
 const GROUP = new RegExp(REFS, "gu");
 const BRACKETS = /[ \t\u00a0]{0,3}(\[\[|[([])([^()[\]]*)(?:\]\]|[)\]])/g;
 const CITED = new RegExp(String.raw`^\s{0,3}${LEAD}?${REFS}\s{0,3}$`, "u");
+const LEADS = new RegExp(LEAD, "u");
 /** At the start of a text: `R-1: what was said`. */
 const OPENING = new RegExp(String.raw`^\s{0,3}${SOURCE}\s{0,3}:\s{1,3}`, "u");
 /** After the last sentence, or the last comma: `The key is X. See R-1.` Not the last of a list. */
@@ -38,9 +39,20 @@ const CLOSING = new RegExp(
   String.raw`(?:(?<=[.!])\s{1,3}(?:${LEAD}${REFS}|${SOURCE})\.?$|(?:(?<!-\d{1,15})[,;]\s{1,3}|\s[-–—]\s)(?:${LEAD}${REFS}|${SOURCE})(?=\.?$))`,
   "u",
 );
-/** The kind of the record is said before its number: `the topics T-3 and T-5`. */
-const SAID_BEFORE =
-  /(?<!\p{L})(?:sujet|topic|epic|question|réunion|meeting|transcription|transcript|document|mémoire|memory|décision|decision)s?\s{1,3}$/iu;
+/** The kind of the record is said right before its number: `the topics T-3 and T-5`. */
+const SAID_BEFORE = {
+  topic: /(?<!\p{L})(?:sujet|topic|epic)s?\s{1,3}$/iu,
+  question: /(?<!\p{L})questions?\s{1,3}$/iu,
+  meeting: /(?<!\p{L})(?:réunion|meeting|transcription|transcript)s?\s{1,3}$/iu,
+  document: /(?<!\p{L})(?:document|mémoire|memory)s?\s{1,3}$/iu,
+  decision: /(?<!\p{L})(?:décision|decision)s?\s{1,3}$/iu,
+};
+/** Numbers that a project gives to its own things. */
+const THEIRS =
+  /(?<!\p{L})(?:requirement|exigence|risk|risque|rule|règle|ticket|bug|incident|test|step|étape|lot|phase|type|version|release)s?\s{1,3}$/iu;
+/** The days before a go-live: `T-3 days`, or any `T-3` where there is a `T0`. */
+const UNIT = /^\s{0,3}(?:days?|weeks?|hours?|months?|jours?|semaines?|heures?|mois|d|w|h|j)(?!\p{L})/iu;
+const COUNTDOWN = /(?<![\p{L}\p{N}])T(?:-?0|\s?\+\s?\d+)(?!\p{N})/u;
 
 /** The kinds that a text names as words of its sentence. The others look like words of the client: `A-4`, `C-19`. */
 const NAMED = { T: "topic", E: "topic", Q: "question", R: "meeting", K: "document", TE: "decision" } as const;
@@ -119,23 +131,48 @@ function cut(line: Line, pattern: RegExp, naming: Naming): Line {
   return found && ours(found[0], naming) ? edit(line, [[found.index, found.index + found[0].length, ""]]) : line;
 }
 
+/** After a colon the last one may be what is listed: only what is said to be a source goes. */
+function closing(line: Line, naming: Naming): Line {
+  const found = CLOSING.exec(line.text);
+  if (!found) return line;
+  const isListed = /:[^.!?]*$/.test(line.text.slice(0, found.index));
+  return isListed && !LEADS.test(found[0]) ? line : cut(line, CLOSING, naming);
+}
+
 /** Enough of the text before a number to know what leads to it. */
 const NEAR = 60;
 
 /** In a sentence, numbers give way to titles that the client reads too, or to what they are. */
 function words(line: Line, naming: Naming): Line {
+  const { known, titleOf, t } = naming;
   const edits: Edit[] = [];
+  const counts = COUNTDOWN.test(line.text);
   for (const { 0: group, index } of line.text.matchAll(GROUP)) {
-    const end = index + group.length;
     const before = line.text.slice(Math.max(0, index - NEAR), index);
-    const refs = [...group.matchAll(ONE)].map(([ref]) => ref);
-    const [first] = refs;
-    const title = refs.length === 1 && first ? naming.titleOf(recordOf(first)) : undefined;
-    const beside = title ? besideTitle(line.text, index, end, title) : null;
-    if (beside) edits.push(beside);
-    else {
-      const said = saying(refs, naming);
-      if (said) edits.push(inSentence(said, before, index, end));
+    if (THEIRS.test(before)) continue;
+    const named = [...group.matchAll(ONE)].flatMap(({ 0: ref, index: at }) => {
+      const id = recordOf(ref);
+      const kind = kindOf(id);
+      const [start, end] = [index + at, index + at + ref.length];
+      const isCount = /^T-\d+$/.test(ref) && (counts || UNIT.test(line.text.slice(end, end + 12)));
+      return kind && known.has(id) && !isCount ? [{ kind, start, end, title: titleOf(id) }] : [];
+    });
+    const [first] = named;
+    const isAll = named.length === [...group.matchAll(ONE)].length;
+    // The word before says it all.
+    if (
+      first &&
+      isAll &&
+      named.every(({ kind, title }) => !title && SAID_BEFORE[kind].test(before) && kind === first.kind)
+    ) {
+      edits.push([index - 1, index + group.length, ""]);
+      continue;
+    }
+    for (const { kind, start, end, title } of named) {
+      if (title)
+        edits.push(besideTitle(line.text, start, end, title) ?? [start, end, t("client.ref.named", { title })]);
+      else
+        edits.push(inSentence(t(`client.ref.${kind}`), line.text.slice(Math.max(0, start - NEAR), start), start, end));
     }
   }
   return edits.length > 0 ? edit(line, edits) : line;
@@ -152,53 +189,15 @@ function besideTitle(text: string, start: number, end: number, title: string): E
   return [start - (/\s$/.test(before) ? 1 : 0), end, ""];
 }
 
-interface Said {
-  text: string;
-  /** No title in it, nor a number that is not ours. */
-  isVague: boolean;
-}
+/** What stands before a number has no use before "another topic" or "the meeting", and French elides. */
+const ARTICLE = /(?<!\p{L})(le|la|les|the|an?|this|that|our|ce|cet|cette|ces|notre|nos|du|des|de|aux?)\s$/iu;
+const PREPOSITIONS: Record<string, string> = { du: "de ", des: "de ", de: "de ", au: "à ", aux: "à " };
 
-/** Null when none of them is to be changed. */
-function saying(refs: string[], { known, titleOf, t }: Naming): Said | null {
-  const others = refs.filter((ref) => {
-    const id = recordOf(ref);
-    return kindOf(id) === "topic" && known.has(id) && titleOf(id) === undefined;
-  }).length;
-  const changes = refs.map((ref) => {
-    const id = recordOf(ref);
-    const kind = kindOf(id);
-    if (!kind || !known.has(id)) return { text: ref, isOurs: false, isVague: false };
-    const title = titleOf(id);
-    if (title !== undefined) return { text: t("client.ref.named", { title }), isOurs: true, isVague: false };
-    const text = t(kind === "topic" && others > 1 ? "client.ref.topics" : `client.ref.${kind}`);
-    return { text, isOurs: true, isVague: true };
-  });
-  if (!changes.some(({ isOurs }) => isOurs)) return null;
-  const all = [...new Set(changes.map(({ text }) => text))];
-  const last = all.pop() as string;
-  return {
-    text: all.length > 0 ? t("client.ref.and", { list: all.join(", "), last }) : last,
-    isVague: changes.every(({ isVague }) => isVague),
-  };
-}
-
-/** The article before a number has no use before "another topic", and French elides. */
-const ARTICLE = /(?<!\p{L})(le|the|du|au)\s$/iu;
-const ARTICLES: Record<string, string> = { du: "de ", au: "à " };
-const elided = (text: string) => text.replace(/^de (?=un)/, "d’").replace(/^de (?=d’)/, "");
-
-function inSentence({ text, isVague }: Said, before: string, start: number, end: number): Edit {
-  if (isVague && SAID_BEFORE.test(before)) return [start - 1, end, ""];
-  let put = text;
-  let from = start;
-  const lead = (isVague && (ARTICLE.exec(before)?.[0] ?? /(?<!\p{L})de\s$/u.exec(before)?.[0])) || "";
-  if (lead) {
-    const word = lead.trim().toLowerCase();
-    from -= lead.length;
-    put = elided(`${word === "de" ? "de " : (ARTICLES[word] ?? "")}${text}`);
-  }
-  const opens = isVague && /(?:^|[.!?]\s{1,3})$/.test(before.slice(0, before.length - lead.length));
-  return [from, end, opens ? put.charAt(0).toUpperCase() + put.slice(1) : put];
+function inSentence(said: string, before: string, start: number, end: number): Edit {
+  const lead = ARTICLE.exec(before)?.[0] ?? "";
+  const put = `${PREPOSITIONS[lead.trim().toLowerCase()] ?? ""}${said}`.replace(/^de (?=un)/, "d’");
+  const opens = /(?:^|[.!?]\s{1,3})$/.test(before.slice(0, before.length - lead.length));
+  return [start - lead.length, end, opens ? put.charAt(0).toUpperCase() + put.slice(1) : put];
 }
 
 /** The address that is written beside the words of a link. */
@@ -214,7 +213,7 @@ export function cleanRuns(runs: Run[], naming: Naming): Run[] {
     line.text += text;
     for (let n = 0; n < text.length; n++) line.from.push(i);
   });
-  const cited = cut(cut(brackets(line, naming), OPENING, naming), CLOSING, naming);
+  const cited = closing(cut(brackets(line, naming), OPENING, naming), naming);
   // What is nothing but a number still says something.
   if (/[\p{L}\p{N}\ufffc]/u.test(cited.text)) line = cited;
   line = words(line, naming);

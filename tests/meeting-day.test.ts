@@ -18,6 +18,7 @@ it.each([
   ["Réunion du 28/12/2026 : lancement", "2026-12-28"],
   ["Contract of 12 January 2024, follow-up\nDate: 28/12/2026", "2026-12-28"],
   ["Date: 28/12/2026\nPrinted 30/12/2026", "2026-12-28"],
+  ["Kickoff\nLieu : Paris\nDate et heure : 28/12/2026 10:00", "2026-12-28"],
   ["Version 12 board 2026, 28.12.2026", "2026-12-28"],
 ])("reads the day above the transcript: %s", (head, day) => {
   expect(dayOf(`${head}\n\nAlexandre: Hello.\nMarie: Hi.`)).toBe(day);
@@ -38,7 +39,7 @@ it("reads it from the name of the file when the text has none", () => {
 
 it("takes no day that someone says, that is to come, or that has no year", () => {
   expect(dayOf("Alexandre: We signed on 3 November 2026.\nMarie: Yes.")).toBeNull();
-  for (const who of ["Le Goff", "Karim (Client)", "alexandre"])
+  for (const who of ["Le Goff", "Karim (Client)", "alexandre", "Speaker 1", "Alexandre (00:05)"])
     expect(dayOf(`${who}: We signed on 3 November 2026.\nMarie: Yes.`)).toBeNull();
   expect(dayOf("Hello, we signed on 3 November 2026.")).toBeNull();
   expect(dayOf("Next meeting: 28 January 2027")).toBeNull();
