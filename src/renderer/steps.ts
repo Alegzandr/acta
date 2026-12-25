@@ -81,7 +81,7 @@ export function textChange(
 
 /** One character of the text: what else was written in it since stays. */
 export function tickChange(projectId: number, of: TaskText, tick: Tick): DataChange {
-  const back: Tick = { line: tick.line, was: tickedLine(tick), checked: !tick.checked };
+  const back: Tick = { ...tick, was: tickedLine(tick), checked: !tick.checked };
   const step = (one: Tick): Step => ({
     expect: [so("tasks.canTick", { of, tick: one }, true)],
     calls: [run("tasks.tick", { of, tick: one })],

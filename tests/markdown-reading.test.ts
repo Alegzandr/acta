@@ -45,9 +45,9 @@ describe("tasks", () => {
 
   test("a click says the line as it was drawn", () => {
     show("Alexandre's list\r\n\r\n- [ ] one\r\n  - [x] two\n\n> 1. [ ] three", { ticks: true });
-    expect(surface.tick(box(0))).toEqual({ line: 2, was: "- [ ] one", checked: true });
-    expect(surface.tick(box(1))).toEqual({ line: 3, was: "  - [x] two", checked: false });
-    expect(surface.tick(box(2))).toEqual({ line: 5, was: "> 1. [ ] three", checked: true });
+    expect(surface.tick(box(0))).toEqual({ was: "- [ ] one", checked: true, nth: 0, among: 1, fenced: false });
+    expect(surface.tick(box(1))).toMatchObject({ was: "  - [x] two", checked: false });
+    expect(surface.tick(box(2))).toMatchObject({ was: "> 1. [ ] three", checked: true });
     expect(box(0).getAttribute("aria-label")).toBe("one");
     expect(box(0).tabIndex).toBe(0);
   });
@@ -71,6 +71,28 @@ describe("tasks", () => {
     expect(host.children).toHaveLength(count);
     expect(document.activeElement).toBe(box(1));
     expect(box(1).getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("the keyboard, when the list changes", () => {
+  const box = (index: number) => one(".md-check", index);
+  const list = "- [ ] one\n- [ ] two";
+
+  test("stays on its task, wherever it goes", () => {
+    show(list, { ticks: true });
+    box(1).focus();
+    show(`- [ ] zero\n${list.replace("[ ] two", "[x] two")}`, { ticks: true });
+    expect(document.activeElement).toBe(box(2));
+    const kept = box(2);
+    show(`First\n\n- [ ] zero\n${list.replace("[ ] two", "[x] two")}`, { ticks: true });
+    expect(document.activeElement).toBe(kept);
+  });
+
+  test("goes to no other one", () => {
+    show(list, { ticks: true });
+    box(1).focus();
+    show("- [ ] one\n- [ ] three", { ticks: true });
+    expect(document.activeElement).toBe(document.body);
   });
 });
 
@@ -109,6 +131,10 @@ describe("links inside the text", () => {
     surface.goTo(one(".md-back", 0));
     expect(document.activeElement).toBe(one(".md-note", 0));
     expect(host.querySelectorAll(".md-back")).toHaveLength(2);
+    show("Text\n\n[^1]: n");
+    expect(host.querySelectorAll(".md-back")).toHaveLength(0);
+    show("Text[^1]\n\n[^1]: n");
+    expect(host.querySelectorAll(".md-back")).toHaveLength(1);
   });
 });
 
@@ -118,7 +144,7 @@ describe("attached images", () => {
       id,
       { id, name: `plan-${id}.png`, kind: "image", hash: `h${id}`, pixels: { width: 800, height: 400 }, ...more },
     ] as [number, Attachment];
-  const files = new Map([file(1), file(2, { kind: "pdf", name: "plan.pdf" })]);
+  const files = new Map([file(1), file(2, { kind: "pdf", name: "plan.pdf" }), [3, null] as [number, null]]);
 
   test("alone in a paragraph, one takes its room before it is there", () => {
     show("![The plan](A-1)", { files });
@@ -137,10 +163,12 @@ describe("attached images", () => {
     expect(one(".md-image", 2).dataset.tip).toBe("File A-3 is not in this project.\nA-3");
     expect(one(".md-image", 3).dataset.tip).toContain("Not shown");
     // Not known yet: nothing false is said.
-    show("![y](A-3)", { files: null });
+    show("![y](A-3)", { files: new Map() });
     expect(one(".md-image").dataset.tip).toBeUndefined();
+    show("![y](A-3)", { files });
+    expect(one(".md-image").dataset.tip).toContain("File A-3 is not in this project.");
     // Files that arrive draw what names them.
-    show("![y](A-1)", { files: null });
+    show("![y](A-1)", { files: new Map() });
     show("![y](A-1)", { files });
     expect(one(".md-picture").dataset.picture).toBe("1");
   });
@@ -204,6 +232,15 @@ describe("copying", () => {
     expect(source(text, "Before", "let a;")).toBe("Before\n\n```js\nlet a;\n```");
     expect(source(text, "let b;", "After")).toBe("```js\nlet b;\n```\n\nAfter");
     expect(source(text, "Before", "After")).toBe(text);
+  });
+
+  test("indented code and character references come whole", () => {
+    expect(source("    code\n    two\n\nend", "code", "end")).toBe("    code\n    two\n\nend".replace(/^ {4}/gm, ""));
+    expect(source("a &copy; b", "a", "©")).toBe("a &copy;");
+    expect(source("**a** &hellip;", "a", "…")).toBe("**a** &hellip;");
+    expect(source("x &lt;b&gt;", "x", ">")).toBe("x &lt;b&gt;");
+    expect(source("x&nbsp;y &#233; z", "x", "é")).toBe("x&nbsp;y &#233;");
+    expect(source("so `&amp;` and &amp;amp; x", "so", "x")).toBe("so `&amp;` and &amp;amp; x");
   });
 
   test("cells copy as rows under their header", () => {

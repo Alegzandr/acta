@@ -30,8 +30,8 @@ export interface Drawing {
   paths: boolean;
   /** Whether a click ticks a task. */
   ticks?: boolean;
-  /** The files images may name, by id; `null` until they are known. Without it no image shows. */
-  files?: ReadonlyMap<number, Attachment> | null;
+  /** The files images may name, by id: `null` for one that is not there, nothing for one not known yet. Without it no image shows. */
+  files?: ReadonlyMap<number, Attachment | null>;
   /** Said after where a link leads: how to open it from an editor. */
   hint?: string;
   /** Filled with where each drawn text comes from, when given. */
@@ -269,7 +269,9 @@ class Renderer {
     const code = element("code", "", text);
     const language = languageOf(info);
     if (language) code.dataset.language = language;
-    this.from(code, node, node.type === "html" ? 0 : this.source(node).indexOf("\n") + 1);
+    const source = this.source(node);
+    const isBare = node.type === "html" || (node.type === "code" && !/^(?:`{3}|~{3})/.test(source));
+    this.from(code, node, isBare ? 0 : source.indexOf("\n") + 1);
 
     const copy = element("button", "md-copy", icon("copy"));
     copy.type = "button";
@@ -372,7 +374,7 @@ class Renderer {
     const id = files === undefined ? null : fileNamed(destination);
     if (id !== null) {
       const file = files?.get(id);
-      const isImage = files === null || file?.kind === "image";
+      const isImage = file === undefined || file?.kind === "image";
       const label = node.alt?.trim() || file?.name || shortId("attachment", id);
       const line = element("a", "md-image", icon(isImage ? "image" : "imageOff"), label);
       this.from(line, node);

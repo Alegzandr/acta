@@ -2,10 +2,14 @@
 
 /** What a click on a task box says: the text it was drawn from may be older than the stored one. */
 export interface Tick {
-  /** The line of the box in that text, from 0, and what it said there. */
-  line: number;
+  /** What the line of the box said. */
   was: string;
   checked: boolean;
+  /** Which of the lines that say this it is, ticked or not, from 0, and how many there were. */
+  nth: number;
+  among: number;
+  /** Whether the line looks like an example, between code fences. */
+  fenced: boolean;
 }
 
 export interface Ticked {
@@ -28,40 +32,77 @@ const setState = (line: string, at: number, checked: boolean) =>
 /** The line that `tick` leaves: what undoes it looks for that one. */
 export const tickedLine = ({ was, checked }: Tick): string => setState(was, taskAt(was), checked);
 
+const isChecked = (line: string, at: number) => /[xX]/.test(line[at] ?? "");
+
+/** The lines of `text`, with the endings between them, and without a byte order mark. */
+const linesOf = (text: string) => text.replace(/^\ufeff/, "").split(/(\r\n|\r|\n)/);
+
+const FENCE = /^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*(`{3,}|~{3,})(.*)$/;
+
 /**
- * `text` with the task ticked or cleared. The task is where it was seen, or
- * on the only line that still says the same. "same" when it is so already (a
+ * Where the lines are that say the same as `was`, ticked or not, and are as
+ * much in code as it. Fences are only looked at by line: what matters is that
+ * the text as drawn and as stored are read the same way.
+ */
+function twins(lines: string[], was: string, fenced: boolean): number[] {
+  const at = taskAt(was);
+  if (at < 0) return [];
+  const plain = setState(was, at, false);
+  const found: number[] = [];
+  let fence = "";
+  for (let i = 0; i < lines.length; i += 2) {
+    const line = lines[i] ?? "";
+    const [, signs = "", rest = ""] = FENCE.exec(line) ?? [];
+    if (signs && !fence) {
+      if (signs[0] === "~" || !rest.includes("`")) fence = signs;
+    } else if (fence && signs.startsWith(fence) && !rest.trim()) fence = "";
+    const same = line.length === was.length && taskAt(line) === at && setState(line, at, false) === plain;
+    if (same && (fence !== "") === fenced) found.push(i);
+  }
+  return found;
+}
+
+/** The click on the box of the line `index` of `text`, as it is drawn; `null` when that is no task. */
+export function tickAt(text: string, index: number, checked: boolean): Tick | null {
+  const lines = linesOf(text);
+  const was = lines[2 * index] ?? "";
+  for (const fenced of [false, true]) {
+    const all = twins(lines, was, fenced);
+    const nth = all.indexOf(2 * index);
+    if (nth >= 0) return { was, checked, nth, among: all.length, fenced };
+  }
+  return null;
+}
+
+/**
+ * Which line of `text` the task is on now, from 0. `null` when it is gone or
+ * changed, or when as many no longer say the same: which one was meant is not
+ * known then.
+ */
+export function lineOfTask(text: string, { was, nth, among, fenced }: Tick): number | null {
+  const all = twins(linesOf(text), was, fenced);
+  const found = all.length === among && Number.isInteger(nth) ? all[nth] : undefined;
+  return found === undefined ? null : found / 2;
+}
+
+/**
+ * `text` with the task ticked or cleared. "same" when it is so already (a
  * second click came before the text was drawn again), `null` when the task is
- * gone, changed, or there several times.
+ * not found for sure.
  */
 export function tickTask(text: string, tick: Tick): Ticked | "same" | null {
-  const { line, was, checked } = tick;
+  const { was, checked } = tick;
+  const index = lineOfTask(text, tick);
+  if (index === null) return null;
   const at = taskAt(was);
-  if (at < 0) return null;
   // The endings stay as they are, and so does a byte order mark.
-  const lines = text.split(/(\r\n|\r|\n)/);
-  const textOf = (index: number) => {
-    const found = lines[2 * index];
-    return index === 0 ? found?.replace(/^\ufeff/, "") : found;
-  };
-  // `[X]` and `[x]` say the same.
-  const isAs = (index: number, ticked: boolean) => {
-    const found = textOf(index)?.replace(/\[X\]/g, "[x]");
-    return found === (ticked ? setState(was, at, true) : setState(was, at, false)).replace(/\[X\]/g, "[x]");
-  };
-  let index = line;
-  if (!isAs(line, !checked)) {
-    if (isAs(line, checked)) return "same";
-    const same: number[] = [];
-    for (let i = 0; 2 * i < lines.length; i++) if (isAs(i, !checked)) same.push(i);
-    if (same.length !== 1) return null;
-    index = same[0] as number;
-  }
-  const mark = (lines[2 * index]?.length ?? 0) - was.length;
-  lines[2 * index] = setState(lines[2 * index] ?? "", at + mark, checked);
+  const lines = linesOf(text);
+  const line = lines[2 * index] ?? "";
+  if (isChecked(line, at) === checked) return "same";
+  lines[2 * index] = setState(line, at, checked);
   const said = [...was.slice(at + 2).trim()];
   return {
-    text: lines.join(""),
+    text: (text.startsWith("\ufeff") ? "\ufeff" : "") + lines.join(""),
     item: said.length > ITEM_MAX ? `${said.slice(0, ITEM_MAX).join("")}…` : said.join(""),
   };
 }

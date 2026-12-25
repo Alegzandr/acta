@@ -9,16 +9,14 @@ import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
 import type { TaskText } from "../src/core/store/ticks.ts";
 import * as timeline from "../src/core/store/timeline.ts";
-import { type Tick, taskAt, tickedLine, tickTask } from "../src/core/tasks.ts";
+import { type Tick, taskAt, tickAt, tickedLine, tickTask } from "../src/core/tasks.ts";
 import { applyStep, type Step } from "../src/core/undo.ts";
 import { tickChange } from "../src/renderer/steps.ts";
 import { openStore } from "./helpers.ts";
 
-const at = (text: string, was: string, checked = true): Tick => ({
-  line: text.split(/\r\n|\r|\n/).indexOf(was),
-  was,
-  checked,
-});
+const at = (text: string, was: string, checked = true): Tick =>
+  tickAt(text, text.split(/\r\n|\r|\n/).indexOf(was), checked) as Tick;
+const alone = (was: string, checked = true): Tick => ({ was, checked, nth: 0, among: 1, fenced: false });
 
 describe("a task", () => {
   it("is a box after a list marker", () => {
@@ -50,20 +48,20 @@ describe("a task", () => {
 
   it("changes by one character, whatever ends the lines", () => {
     const text = "\ufeff- [ ] one\r\n- [x] two\rend\n";
-    expect(tickTask(text, at("- [ ] one", "- [ ] one"))).toEqual({
+    expect(tickTask(text, alone("- [ ] one"))).toEqual({
       text: "\ufeff- [x] one\r\n- [x] two\rend\n",
       item: "one",
     });
-    expect(tickTask(text, { line: 1, was: "- [x] two", checked: false })).toMatchObject({
+    expect(tickTask(text, alone("- [x] two", false))).toMatchObject({
       text: "\ufeff- [ ] one\r\n- [ ] two\rend\n",
     });
   });
 
   it("is found again where the text moved, never mistaken for another", () => {
-    const seen = { line: 0, was: "- [ ] one", checked: true };
+    const seen = alone("- [ ] one");
     expect(tickTask("New line\n- [ ] one", seen)).toMatchObject({ text: "New line\n- [x] one" });
     // One written `[X]` was ticked again as `[x]`.
-    expect(tickTask("- [x] one", { line: 0, was: "- [X] one", checked: false })).toMatchObject({ text: "- [ ] one" });
+    expect(tickTask("- [x] one", alone("- [X] one", false))).toMatchObject({ text: "- [ ] one" });
     // Which of the two was meant is not known.
     expect(tickTask("- [ ] zero\n- [ ] one\n- [ ] one", seen)).toBeNull();
     expect(tickTask("- [ ] one, reworded", seen)).toBeNull();
@@ -72,9 +70,34 @@ describe("a task", () => {
     expect(tickedLine(seen)).toBe("- [x] one");
   });
 
+  it("is told from others that say the same, or left alone", () => {
+    const text = "## API\n- [ ] Write tests\n\n## UI\n- [ ] Write tests";
+    const [api, ui] = [tickAt(text, 1, true) as Tick, tickAt(text, 4, true) as Tick];
+    const shifted = `1\n2\n3\n${text}`;
+    expect(tickTask(shifted, ui)).toMatchObject({ text: shifted.replace(/\[ \](?=[^[]*$)/, "[x]") });
+    // Ticked by someone else, and moved.
+    expect(tickTask(shifted.replace("[ ]", "[x]"), api)).toBe("same");
+    // One of them went: which is not known.
+    expect(tickTask("## UI\n- [ ] Write tests", api)).toBeNull();
+    expect(tickTask(`${text}\n- [x] Write tests`, ui)).toBeNull();
+  });
+
+  it("is never an example in code", () => {
+    const seen = alone("- [ ] one");
+    expect(tickTask("```md\n- [ ] one\n```", seen)).toBeNull();
+    const text = "- a\n  ~~~\n  ```\n- [ ] one\n  ~~~~\n- [ ] one";
+    expect(tickTask(text, seen)).toMatchObject({ text: `${text.slice(0, -9)}- [x] one` });
+  });
+
+  it("asked for without sense changes nothing", () => {
+    for (const odd of [{}, { was: 1 }, { ...alone("- [ ] one"), nth: -1 }, { ...alone("- [ ] one"), nth: "length" }]) {
+      expect(tickTask("- [ ] one", odd as Tick)).toBeNull();
+    }
+  });
+
   it("names itself in few words", () => {
     const was = `- [ ] ${"é".repeat(80)}`;
-    expect(tickTask(was, { line: 0, was, checked: true })).toMatchObject({ item: `${"é".repeat(60)}…` });
+    expect(tickTask(was, alone(was))).toMatchObject({ item: `${"é".repeat(60)}…` });
   });
 });
 
@@ -84,7 +107,7 @@ describe("ticking a stored text", () => {
   let topic: Owner;
   const text = "Before\n\n- [ ] one\n- [x] two";
   const tick = at(text, "- [ ] one");
-  const back = { line: tick.line, was: tickedLine(tick), checked: false };
+  const back = { ...tick, was: tickedLine(tick), checked: false };
 
   beforeEach(() => {
     store = openStore();

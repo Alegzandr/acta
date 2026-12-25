@@ -35,30 +35,26 @@ interface Props {
   onTick?: ((tick: Tick) => void) | undefined;
 }
 
-type Files = NonNullable<Drawing["files"]>;
+export type Files = NonNullable<Drawing["files"]>;
 const NO_FILES: Files = new Map();
 
-/** What people and agents wrote, drawn (docs/design/components-editor.md 5). */
-export function Markdown({ projectId, ...props }: Props) {
-  const ids = useMemo(() => (projectId === undefined ? [] : filesNamed(props.text)), [projectId, props.text]);
-  if (projectId === undefined) return <Drawn {...props} />;
-  if (ids.length === 0) return <Drawn {...props} files={NO_FILES} />;
-  return <WithFiles {...props} projectId={projectId} ids={ids} />;
-}
-
-/** The files of the project among `ids`; `null` until they are known. */
-export function useFilesNamed(projectId: number, ids: number[]): Files | null {
+/** Looks for the files a text names. It draws nothing, and is there only while the text names some. */
+export function NamedFiles(props: { projectId: number; ids: number[]; onFound(files: Files): void }) {
+  const { projectId, ids, onFound } = props;
   const { data } = useQuery("files.inProject", { projectId, ids });
-  return useMemo(() => (data ? new Map(data.map((file) => [file.id, file])) : null), [data]);
+  // Until the answer for other files is there, those already found stay.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the answer is for these files
+  useEffect(() => {
+    if (data) onFound(new Map(ids.map((id) => [id, data.find((file) => file.id === id) ?? null])));
+  }, [data, onFound]);
+  return null;
 }
 
-function WithFiles({ projectId, ids, ...props }: Omit<Props, "projectId"> & { projectId: number; ids: number[] }) {
-  return <Drawn {...props} files={useFilesNamed(projectId, ids)} />;
-}
-
-type DrawnProps = Omit<Props, "projectId"> & { files?: Files | null };
-
-function Drawn({ text, role, onOpenPath, onTick, files }: DrawnProps) {
+/** What people and agents wrote, drawn (docs/design/components-editor.md 5). */
+export function Markdown({ text, role, onOpenPath, projectId, onTick }: Props) {
+  const ids = useMemo(() => (projectId === undefined ? [] : filesNamed(text)), [projectId, text]);
+  const [found, setFound] = useState(NO_FILES);
+  const files = projectId === undefined ? undefined : found;
   const { t } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const surface = useRef<Surface | null>(null);
@@ -134,6 +130,7 @@ function Drawn({ text, role, onOpenPath, onTick, files }: DrawnProps) {
         }}
       />
       {links.warning}
+      {projectId !== undefined && ids.length > 0 && <NamedFiles projectId={projectId} ids={ids} onFound={setFound} />}
       {menu && <TextMenu {...menu} onFollow={links.follow} onClose={() => setMenu(null)} />}
     </>
   );
@@ -201,7 +198,7 @@ function isOnSelection({ clientX: x, clientY: y }: MouseEvent): boolean {
 
 interface Links {
   onOpenPath?: ((path: string) => void) | undefined;
-  files?: Files | null | undefined;
+  files?: Files | undefined;
   /** Follows a link inside the text: to a heading, to a footnote and back. */
   goTo(link: HTMLElement): void;
 }
@@ -272,7 +269,7 @@ export function useLinks({ onOpenPath, files, goTo }: Links) {
 function showPicture(from: HTMLElement, id: number, files: Files): void {
   const all = from.closest(".ed, .md")?.querySelectorAll<HTMLElement>("[data-picture]") ?? [];
   const ids = new Set([...all].map(({ dataset }) => Number(dataset.picture)));
-  const shown = [...ids].map((one) => files.get(one)).filter((file): file is Attachment => file !== undefined);
+  const shown = [...ids].map((one) => files.get(one)).filter((file): file is Attachment => !!file);
   const at = shown.findIndex((file) => file.id === id);
   if (at >= 0) layer.set({ kind: "viewer", files: shown, at });
 }

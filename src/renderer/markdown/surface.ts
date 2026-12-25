@@ -4,11 +4,11 @@
  * and the scroll of a wide block. What is far down a long text follows when
  * the page has nothing better to do.
  */
-import { type Tick, taskAt } from "../../core/tasks.ts";
+import { lineOfTask, type Tick, tickAt } from "../../core/tasks.ts";
 import { Document, LEADS_INSIDE, normalise, type Part } from "./document.ts";
 import { highlight, paint } from "./highlight.ts";
 import { loadPictures } from "./pictures.ts";
-import { type Drawing, drawNotes, drawPart, type Origin, type Origins } from "./render.ts";
+import { type Drawing, drawNotes, drawPart, filesNamed, type Origin, type Origins } from "./render.ts";
 
 /** What is drawn at once: more than a window of text. */
 const AT_ONCE = 12 * 1024;
@@ -44,8 +44,9 @@ export class Surface {
 
   show(text: string, look: Omit<Drawing, "origins">): void {
     const drawing = { ...look, origins: this.origins };
-    const boxes = () => [...this.host.querySelectorAll<HTMLElement>(".md-check")];
-    const focused = boxes().indexOf(this.host.ownerDocument.activeElement as HTMLElement);
+    const { activeElement } = this.host.ownerDocument;
+    const focused = activeElement?.matches(".md-check") && this.host.contains(activeElement) ? activeElement : null;
+    const task = focused && this.tick(focused as HTMLElement);
     const kept = new Map<string, HTMLElement[][]>();
     const { drawing: last } = this;
     if (last?.t === drawing.t && last.paths === drawing.paths && last.ticks === drawing.ticks) {
@@ -71,11 +72,11 @@ export class Surface {
       budget -= slot.part.source.length;
       slot.nodes = drawPart(doc, slot.part, drawing);
     }
-    const notes = [...doc.facts.notes.values()].map(({ part }) => around(part)).join("\n");
+    const notes = [...doc.facts.notes.values()].map(({ part, cited }) => `${cited} ${around(part)}`).join("\n");
     if (this.notes.key !== notes) this.notes = { key: notes, node: drawNotes(doc, drawing) };
     this.place();
-    // The box just ticked was drawn again: the keyboard stays on it.
-    if (focused >= 0) boxes()[focused]?.focus({ preventScroll: true });
+    // The box just ticked was drawn again: the keyboard stays on that task, never goes to another.
+    if (task && !focused.isConnected) this.boxOf(task)?.focus({ preventScroll: true });
     this.later();
   }
 
@@ -93,11 +94,24 @@ export class Surface {
   tick(box: HTMLElement): Tick | null {
     const origin = box.hasAttribute("aria-disabled") ? null : this.origin(box);
     if (!origin) return null;
-    const before = this.text.slice(0, origin.from).split("\n");
-    const start = origin.from - (before.at(-1)?.length ?? 0);
-    const was = this.text.slice(start).split("\n", 1)[0] ?? "";
-    if (taskAt(was) < 0) return null;
-    return { line: before.length - 1, was, checked: box.getAttribute("aria-checked") !== "true" };
+    const line = this.text.slice(0, origin.from).split("\n").length - 1;
+    return tickAt(this.text, line, box.getAttribute("aria-checked") !== "true");
+  }
+
+  /** The box of a task of an earlier text, where it is now. */
+  private boxOf(task: Tick): HTMLElement | undefined {
+    const line = lineOfTask(this.text, task);
+    if (line === null) return;
+    const lines = this.text.split("\n");
+    const from = lines.slice(0, line).reduce((sum, { length }) => sum + length + 1, 0);
+    const to = from + (lines[line]?.length ?? 0);
+    const slot = this.slots.findLast(({ part }) => part.from <= from);
+    return [...(slot?.nodes ?? []), ...(this.notes.node ? [this.notes.node] : [])]
+      .flatMap((node) => [...node.querySelectorAll<HTMLElement>(".md-check")])
+      .find((box) => {
+        const at = this.origin(box)?.from ?? -1;
+        return from <= at && at <= to;
+      });
   }
 
   /** Follows a link inside the text: to a heading, to a footnote, and back. */
@@ -184,14 +198,17 @@ export class Surface {
 export function surroundings(doc: Document, files: Drawing["files"]): (part: Part) => string {
   const facts = factsKey(doc);
   const headings = doc.anchors.size > 0 ? JSON.stringify([...doc.anchors.keys()]) : "";
-  const images =
-    files === undefined
-      ? ""
-      : JSON.stringify(files && [...files.values()].map(({ id, hash, name, kind }) => [id, hash, name, kind]));
+  const images = (source: string) =>
+    JSON.stringify(
+      filesNamed(source).map((id) => {
+        const file = files?.get(id);
+        return file ? [id, file.hash, file.name, file.kind] : [id, file === null];
+      }),
+    );
   return ({ source }) => {
     if (!source.includes("[")) return "";
     const inside = facts || LEADS_INSIDE.test(source) ? headings : "";
-    return `${facts}${inside}${source.includes("![") ? images : ""}`;
+    return `${facts}${inside}${files && source.includes("![") ? images(source) : ""}`;
   };
 }
 

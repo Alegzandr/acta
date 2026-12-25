@@ -49,7 +49,7 @@ async function show(picture: HTMLElement): Promise<void> {
 }
 
 /** Has the pictures in `root` load when they are near. */
-export function loadPictures(root: Element, files: ReadonlyMap<number, Attachment>, t: Translate): void {
+export function loadPictures(root: Element, files: ReadonlyMap<number, Attachment | null>, t: Translate): void {
   for (const picture of root.querySelectorAll<HTMLElement>(".md-picture")) {
     const file = files.get(Number(picture.dataset.picture));
     if (!file || waiting.has(picture)) continue;

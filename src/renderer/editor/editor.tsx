@@ -24,8 +24,8 @@ import { Button, Icon, IconButton, TextField } from "../design/components/contro
 import { Menu, type MenuEntry } from "../design/components/overlay";
 import { type Early, type EditorHandle, type EditorProps, editorFocused, editorGone } from "../editor.tsx";
 import { type Anchor, Popover } from "../markdown/popover.tsx";
-import { type Drawing, filesNamed } from "../markdown/render.ts";
-import { useFilesNamed, useLinks } from "../markdown.tsx";
+import { filesNamed } from "../markdown/render.ts";
+import { type Files, NamedFiles, useLinks } from "../markdown.tsx";
 import { completeAddress, linkAt, removeLink, setLink } from "./commands.ts";
 import { type BlockName, choices } from "./slash.ts";
 import { SlashMenu } from "./slash-menu.tsx";
@@ -71,7 +71,6 @@ const COMMANDS = [
   ...(["bold", "italic", "code", "strike", "link", "text", "h1", "h2", "h3"] as const),
   ...(["bullets", "numbers", "tasks", "quote", "pastePlain"] as const),
 ];
-type Files = NonNullable<Drawing["files"]>;
 
 export default function MarkdownEditor({ early, ...props }: EditorProps & { early: Early }) {
   const { t, info, preferences, setPreferences } = useApp();
@@ -82,8 +81,8 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
   const [slash, setSlash] = useState<(Slash & { active: number }) | null>(null);
   const { projectId } = props;
   const [named, setNamed] = useState(() => (projectId === undefined ? [] : filesNamed(props.initial)));
-  const [found, setFound] = useState<Files | null>(null);
-  const files = projectId === undefined ? undefined : named.length > 0 ? found : NO_FILES;
+  const [found, setFound] = useState(NO_FILES);
+  const files = projectId === undefined ? undefined : found;
   const links = useLinks({
     onOpenPath: props.onOpenPath,
     files,
@@ -318,10 +317,11 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
             keys: id === "code" || id === "table" || id === "divider" ? undefined : keys(id),
           }))}
           active={slash.active}
-          at={editor.view.coordsAtPos(slash.from) ?? editor.view.dom.getBoundingClientRect()}
+          at={() => editor.view.coordsAtPos(slash.from)}
           field={editor.view.contentDOM}
           onActive={(active) => active !== slash.active && setSlash({ ...slash, active })}
           onPick={chosen}
+          onGone={() => editor.closeSlash()}
         />
       )}
       {editor && overlay?.kind === "bubble" && (
@@ -367,14 +367,6 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
 }
 
 const NO_FILES: Files = new Map();
-
-/** Looks for the files a text names, only while it names some. */
-function NamedFiles(props: { projectId: number; ids: number[]; onFound(files: Files | null): void }) {
-  const { onFound } = props;
-  const files = useFilesNamed(props.projectId, props.ids);
-  useEffect(() => onFound(files), [files, onFound]);
-  return null;
-}
 
 const inDrawn = (target: EventTarget): boolean => target instanceof Element && target.closest(".ed-block") !== null;
 

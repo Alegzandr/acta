@@ -149,6 +149,9 @@
 .md a:not([data-link], [data-path], [data-anchor]) {
   text-decoration: none;
 }
+.md a:not([data-link], [data-path], [data-anchor], .md-image) {
+  color: inherit;
+}
 .md a:not([data-link], [data-path], [data-anchor]):hover {
   color: inherit;
 }

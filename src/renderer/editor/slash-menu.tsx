@@ -14,28 +14,53 @@ interface Props {
   label: string;
   items: SlashItem[];
   active: number;
-  /** The `/`, on the screen. */
-  at: { left: number; top: number; bottom: number };
+  /** Where the `/` is on the screen now. */
+  at(): { left: number; top: number; bottom: number } | null;
   /** The text, which says to a screen reader what is chosen. */
   field: HTMLElement;
   onActive(index: number): void;
   onPick(index: number): void;
+  /** The `/` was scrolled out of sight. */
+  onGone(): void;
 }
 
 const GAP = 4;
 const EDGE = 8;
 
-export function SlashMenu({ label, items, active, at, field, onActive, onPick }: Props) {
+export function SlashMenu({ label, items, active, at, field, onActive, onPick, onGone }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: 0, top: 0 });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fewer items take less room
-  useLayoutEffect(() => {
-    if (!box.current) return;
+  const follow = () => {
+    const sign = at();
+    if (!box.current || !sign) return;
     const { width, height } = box.current.getBoundingClientRect();
-    const below = at.bottom + GAP;
-    const top = below + height > innerHeight - EDGE ? at.top - GAP - height : below;
-    setPlace({ left: Math.max(EDGE, Math.min(at.left, innerWidth - EDGE - width)), top: Math.max(EDGE, top) });
-  }, [at.left, at.top, at.bottom, items.length]);
+    const below = sign.bottom + GAP;
+    const top = Math.max(EDGE, below + height > innerHeight - EDGE ? sign.top - GAP - height : below);
+    const left = Math.max(EDGE, Math.min(sign.left, innerWidth - EDGE - width));
+    setPlace((last) => (last.left === left && last.top === top ? last : { left, top }));
+  };
+  // Fewer items take less room, and the text may have moved.
+  useLayoutEffect(follow);
+  const now = useRef({ at, follow, onGone });
+  now.current = { at, follow, onGone };
+  useEffect(() => {
+    const moved = (event: Event) => {
+      // The list scrolls too.
+      if (event.target === box.current) return;
+      const sign = now.current.at();
+      const under = sign ? document.elementsFromPoint(sign.left + 1, (sign.top + sign.bottom) / 2) : [];
+      // The text may have moved under the menu.
+      const seen = under.find((element) => !box.current?.contains(element));
+      if (seen && field.contains(seen)) now.current.follow();
+      else now.current.onGone();
+    };
+    document.addEventListener("scroll", moved, { capture: true, passive: true });
+    window.addEventListener("resize", moved);
+    return () => {
+      document.removeEventListener("scroll", moved, { capture: true });
+      window.removeEventListener("resize", moved);
+    };
+  }, [field]);
   useEffect(() => {
     field.setAttribute("aria-controls", "ed-slash");
     return () => {
