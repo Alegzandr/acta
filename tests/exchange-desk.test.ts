@@ -59,6 +59,10 @@ function desk(store: Store | null, lost: Lost | null = null, vault: VaultSession
       if (snapshotFails) throw new Error("the snapshot could not be taken");
       calls.push("snapshot");
     },
+    eraseSnapshots: async (records) => {
+      calls.push(`erase ${JSON.stringify(records)}`);
+      return { purged: true, snapshots: "gone", left: 0 };
+    },
     work: () => new Here(() => store ?? openStore(dir, keys)),
     keepSettings: (on) => calls.push(on ? "settings on" : "settings off"),
     vault,
@@ -427,4 +431,29 @@ it("the page's arguments are checked, and windows need the user's own action", a
   expect(await ask("exchange.startEmpty")).toMatchObject(wrong);
   expect(fs.existsSync(chosen.save)).toBe(false);
   expect(await ask("exchange.backup", what)).toMatchObject({ ok: { name: "a.acta-backup" } });
+});
+
+it("deletes the snapshots on the user's own press only, with records of the trash only", async () => {
+  const store = openStore(dir, keys);
+  let asked = true;
+  const handlers = new Map<string, (records: unknown) => Promise<Result<unknown>>>();
+  handleExchange(
+    desk(store),
+    () => {},
+    (channel, run) => void handlers.set(channel, run as never),
+    () => asked,
+  );
+  const send = (records: unknown) => handlers.get("exchange.eraseSnapshots")?.(records);
+  const records = [
+    { kind: "project", id: 1 },
+    { kind: "import", id: 2 },
+  ];
+  expect(await send(records)).toEqual({ ok: { purged: true, snapshots: "gone", left: 0 } });
+  expect(calls).toEqual([`erase ${JSON.stringify(records)}`, "folders changed"]);
+  for (const wrong of [null, [{ kind: "constructor", id: 1 }], [{ kind: "topic", id: "1" }], [null]]) {
+    expect(await send(wrong)).toMatchObject({ error: { code: "invalid" } });
+  }
+  asked = false;
+  expect(await send([])).toMatchObject({ error: { code: "invalid" } });
+  expect(calls).toHaveLength(2);
 });

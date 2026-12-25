@@ -11,8 +11,6 @@ import { useApp } from "../context.ts";
 import { call, usePaged, useQuery } from "../data.ts";
 import {
   Button,
-  Dialog,
-  DialogForm,
   Fact,
   Item,
   ListGroup,
@@ -33,9 +31,8 @@ import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { RECORD_ICONS } from "../record/icons.ts";
 import { useSlow } from "../repo/frame.tsx";
+import { ConfirmPurge } from "../trash/confirm.tsx";
 import {
-  confirmLines,
-  confirmTitle,
   contentText,
   deletable,
   firstLine,
@@ -347,30 +344,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
           </Button>
         )}
       </ListPage>
-      {asked && (
-        <Dialog label={confirmTitle(t, asked.goes.chosen.length, asked.all)} onClose={() => setAsked(null)}>
-          <DialogForm
-            title={confirmTitle(t, asked.goes.chosen.length, asked.all)}
-            onSubmit={() => purge(asked.goes.chosen)}
-            actions={
-              <>
-                <Button onClick={() => setAsked(null)} data-autofocus>
-                  {t("common.cancel")}
-                </Button>
-                <Button type="submit" variant="danger">
-                  {t("trash.confirm_delete")}
-                </Button>
-              </>
-            }
-          >
-            {confirmLines(t, asked.goes, asked.all).map((line) => (
-              <p key={line} className="a-dialog-text">
-                {line}
-              </p>
-            ))}
-          </DialogForm>
-        </Dialog>
-      )}
+      {asked && <ConfirmPurge {...asked} onClose={() => setAsked(null)} onDelete={purge} />}
     </>
   );
 }

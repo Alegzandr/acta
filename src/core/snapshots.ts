@@ -101,6 +101,24 @@ export function takeSnapshot(db: Database, dir: string, kind: SnapshotKind, prot
   return { path: file, kind, takenAt };
 }
 
+/**
+ * Deletes every snapshot but `keep`, whole or cut short, whatever retention says. How many could not go: another
+ * program holds them.
+ */
+export function dropOthers(dir: string, keep: Snapshot): number {
+  const folder = path.join(dir, SNAPSHOT_DIR);
+  let left = 0;
+  for (const name of fs.readdirSync(folder)) {
+    if (name === path.basename(keep.path) || !(name.startsWith("acta-") || name.startsWith(PARTIAL))) continue;
+    try {
+      fs.rmSync(path.join(folder, name), { force: true });
+    } catch {
+      left++;
+    }
+  }
+  return left;
+}
+
 /** What retention drops, from a list sorted newest first. */
 export function expired(all: readonly Snapshot[]): Snapshot[] {
   let runOldest = -1;

@@ -15,8 +15,10 @@ import { type Answer, isText } from "../core/answer.ts";
 import { type ApiName, api, isApiName, isCommand } from "../core/api.ts";
 import { DB_FILE, type OpenConfig, saysDamaged } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
+import type { TrashRef } from "../core/model.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
+import type { Erased } from "../core/store/maintenance.ts";
 import { type OpenFiles, openFiles } from "../core/store/open-files.ts";
 import type { Store } from "../core/store/store.ts";
 import { appMasks } from "../core/vault/masks.ts";
@@ -86,6 +88,8 @@ export interface Context {
   damaged(): void;
   /** Before an import, away from the main process. */
   snapshotFirst(): Promise<void>;
+  /** Deletes from the trash for good, then the older snapshots, as far from it. */
+  eraseSnapshots(records: TrashRef[]): Promise<Erased>;
   /** Where backups and imports are done. */
   exchangeWork(): ExchangeWork;
   /** A new version is on the disk. */
@@ -338,6 +342,7 @@ export function handleIpc(context: Context): Running | null {
     dataChanged,
     restart: context.restart,
     snapshotFirst: context.snapshotFirst,
+    eraseSnapshots: context.eraseSnapshots,
     work: context.exchangeWork,
     installing: () => ready?.installing ?? null,
     keepSettings: (on) => settings?.pause(!on),

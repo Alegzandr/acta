@@ -2,7 +2,9 @@
 import type { WireError } from "../core/error.ts";
 import type { Handover } from "../core/exchange/handover.ts";
 import type { ImportInto, ImportPlaces, ImportReport } from "../core/exchange/place.ts";
+import type { TrashRef } from "../core/model.ts";
 import type { ResetOptions } from "../core/reset.ts";
+import type { Erased } from "../core/store/maintenance.ts";
 import type { ClientDoc, DocFormat } from "./client-doc.ts";
 import type { Result } from "./ipc.ts";
 
@@ -71,6 +73,8 @@ export interface ExchangeBridge {
   import(into: ImportInto | null): Promise<Result<Imported | null>>;
   /** Forgets the file, its passphrase's key and what was read of it. */
   closeImport(): Promise<void>;
+  /** Deletes `records` from the trash for good, then every snapshot made until now, once a new one is read whole. */
+  eraseSnapshots(records: TrashRef[]): Promise<Result<Erased>>;
   /** Acta starts again. */
   restore(snapshot: string): Promise<Result<null>>;
   /** Folders that could not be reached: nothing was asked for. 0: Acta starts again, empty. */

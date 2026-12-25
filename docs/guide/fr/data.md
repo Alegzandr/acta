@@ -72,6 +72,14 @@ Certaines choses restent plus longtemps : un contact encore cité quelque part,
 
 Les instantanés pris avant contiennent encore ce qui a été supprimé définitivement, jusqu’à ce que de plus récents les remplacent. Cela prend environ cinq semaines d’utilisation pour les instantanés quotidiens et hebdomadaires. Un instantané pris avant un import, une restauration ou une mise à jour reste jusqu’à ce que de plus récents du même type le remplacent.
 
+### En fin de mission
+
+Pour ne rien garder d’un client dans Acta, supprimez le projet, puis, dans la corbeille, utilisez « Supprimer définitivement… » et cochez « Supprimer aussi les instantanés ». Acta prend d’abord un nouvel instantané de tout ce qui reste, le vérifie, puis supprime les autres. Vos autres projets gardent celui-là, mais aucun ne peut plus revenir à un jour antérieur.
+
+Le projet est déjà supprimé définitivement ? Utilisez Paramètres › Données › « Supprimer les instantanés… ».
+
+Acta n’a pas accès aux sauvegardes que vous avez enregistrées en fichiers, ni à ce que vous avez envoyé : supprimez-les vous-même.
+
 ## Réinitialiser Acta
 
 Paramètres › Données › « Réinitialiser Acta… » efface tout : projets, notes, accès et instantanés. C’est irréversible.

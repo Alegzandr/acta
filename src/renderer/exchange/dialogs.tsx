@@ -1,7 +1,8 @@
-/** The dialogs of components-app.md 5: Back up, Hand over topics, Export for the client, Import, Restore from snapshot, Reset. */
+/** The dialogs of components-app.md 5: Back up, Hand over topics, Export for the client, Import, Restore from snapshot, Delete the snapshots, Reset. */
 
 import { ExportForClient } from "../client-doc/dialog.tsx";
 import { Backup } from "./backup.tsx";
+import { EraseSnapshots } from "./erase.tsx";
 import { HandOver } from "./handover.tsx";
 import { Import } from "./import.tsx";
 import { Reset } from "./reset.tsx";
@@ -21,6 +22,8 @@ export default function ExchangeDialog({ asked }: { asked: Asked }) {
       return <Import name={asked.name} refused={asked.refused} onClose={close} />;
     case "snapshots":
       return <Snapshots onClose={close} />;
+    case "eraseSnapshots":
+      return <EraseSnapshots onClose={close} />;
     case "reset":
       return <Reset onClose={close} onBackup={() => exchangeDialog.set({ kind: "backup" })} />;
   }
