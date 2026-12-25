@@ -207,7 +207,9 @@ function View({ transcript }: { transcript: Transcript }) {
                 <FieldRow label={t("transcript.source")}>{transcript.source || t("transcript.pasted")}</FieldRow>
                 <FieldRow label={t("transcript.length")}>{t("transcript.lines", { n: transcript.lines })}</FieldRow>
               </Fields>
-              <p className="a-quiet">{t("transcript.added", { when: longTime(language, transcript.createdAt) })}</p>
+              <p className="a-quiet a-transcript-added">
+                {t("transcript.added", { when: longTime(language, transcript.createdAt) })}
+              </p>
             </Region>
           </>
         }

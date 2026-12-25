@@ -43,7 +43,8 @@
 .a-outcome[data-done] > svg {
   color: var(--success);
 }
-.a-outcome-action {
+.a-outcome-action,
+.a-transcript-added {
   margin-top: var(--s3);
 }
 

@@ -3,6 +3,7 @@
  * what the full-text search finds. With nothing found, Enter makes a topic.
  */
 import {
+  Circle,
   ExternalLink,
   File,
   FileText,
@@ -245,6 +246,7 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
 const ICONS: Partial<Record<SearchHit["record"]["kind"], LucideIcon>> = {
   project: Folder,
   epic: Layers,
+  topic: Circle,
   entry: MessageSquare,
   note: StickyNote,
   contact: User,
