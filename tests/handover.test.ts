@@ -5,6 +5,7 @@ import { exportFile } from "../src/core/exchange/export.ts";
 import type { ExportFile } from "../src/core/exchange/format.ts";
 import { type Handover, handoverFile } from "../src/core/exchange/handover.ts";
 import { importFile, previewImport } from "../src/core/exchange/import.ts";
+import { rename } from "../src/core/exchange/named.ts";
 import { importPlaces } from "../src/core/exchange/place.ts";
 import type { AttachOwner, Owner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
@@ -597,16 +598,49 @@ describe("numbers in texts", () => {
     expect(records.topic(store, 2).title).toBe("Sink, after T-1");
   });
 
-  it("only what goes with a handover is said, and what an older file does not say stays", () => {
+  it("come back right from a handover of one topic, and stay right after a second one", () => {
     const { store, project, tiles, sink } = kitchen();
-    const names = handoverFile(store, { projectId: project, epics: [], topics: [tiles] }).names;
-    const uuid = (table: string, id: number) => store.value<string>(`SELECT uuid FROM ${table} WHERE id = ?`, id);
-    expect(names).toEqual([]);
-    const both = handoverFile(store, { projectId: project, epics: [], topics: [tiles, sink] }).names;
-    expect(both).toContainEqual({ name: "T-2", uuid: uuid("topics", sink) });
-    expect(both).not.toContainEqual(expect.objectContaining({ name: "T-99" }));
     const there = second();
-    importFile(there, { ...exportFile(store, project), names: [] });
+    const hand = (topics: number[]) => handoverFile(store, { projectId: project, epics: [], topics });
+    importFile(there, hand([tiles, sink]));
+    const state = (s: Store, title: string) => texts(s).find((row) => row[1] === title)?.[2];
+    expect(state(there, "Tiles")).toMatch(/^Waits for T-3 /);
+    const before = state(store, "Tiles");
+
+    later();
+    records.updateTopic(there, 2, { description: "Changed" }, H);
+    const own = there.value<number>("SELECT id FROM projects WHERE title = 'Renovation'") as number;
+    importFile(store, handoverFile(there, { projectId: own, epics: [], topics: [2] }));
+    expect(records.topic(store, tiles)).toMatchObject({ description: "Changed" });
+    expect(state(store, "Tiles")).toBe(before);
+
+    later();
+    records.updateTopic(store, tiles, { description: "Again" }, H);
+    importFile(there, hand([tiles]));
+    expect(records.topic(there, 2)).toMatchObject({ description: "Again" });
+    expect(state(there, "Tiles")).toMatch(/^Waits for T-3 /);
+  });
+
+  it("stay as written when the file does not say what they mean", () => {
+    const { store, project } = kitchen();
+    const file = exportFile(store, project);
+    expect(file.names.map(({ name }) => name)).toEqual(["K-1", "T-1", "T-2", "T-2#1"]);
+    const there = second();
+    importFile(there, { ...file, names: [] });
     expect(texts(there)[1]?.[2]).toMatch(/^Waits for T-2 /);
+  });
+
+  it.each([
+    ["requirements R-1, R-2 and R-3, not R-4", "requirements R-1, R-2 and R-3, not R-104"],
+    ["requirement `R-1`, meeting `R-1`", "requirement `R-1`, meeting `R-101`"],
+    [
+      "T0 is Monday, run `deploy.sh`, at T-3 freeze\nSee T-3",
+      "T0 is Monday, run `deploy.sh`, at T-3 freeze\nSee T-103",
+    ],
+    ["T-1/T-2, T-3.", "T-101/T-102, T-103."],
+    ["T-1\n```\nT-2\n```\nT-3 ~~~ T-4\n~~~\nT-5", "T-101\n```\nT-2\n```\nT-103 ~~~ T-104\n~~~\nT-5"],
+    ["Exercice N-1, N-12", "Exercice N-1, N-112"],
+  ])("%s", (text, expected) => {
+    expect(rename(text, (name) => name.replace(/\d+/, (n) => String(Number(n) + 100)))).toBe(expected);
   });
 });

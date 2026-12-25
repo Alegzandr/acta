@@ -103,8 +103,8 @@ A database still in use at the start after "Reset Acta" is tried for five second
 
 A text names records by their numbers: "unblocks T-2". A number belongs to one installation, so after an import into an Acta that had other records, `T-2` named another topic, or none.
 
-- **In the file**, `names` gives the UUID of each record that a text names, `T-3#14` included, when that record is in the file too. A handover so says nothing of what was not ticked. Records still carry no number of their own.
+- **In the file**, `names` gives the UUID of each record that a text names, `T-3#14` included. A handover does so for a record that was not ticked too: the number is in the text already, a UUID says nothing more than when the record was made, and without it a text handed back would lose the right number it had. Records still carry no number of their own.
 - **The import** writes the number each of them has here in the texts it writes: titles, descriptions, current states, entries, notes, questions and answers, knowledge and its revisions. What is skipped is not touched, and `updated_at` does not move, so both sides still hold the same version.
 - **What stays as written**: transcripts, which are what was said, code (unless it is a number alone), addresses, countdowns (`T-3 days`), the project's own numbers ("requirement R-1") and the kinds that look like a client's words (`A-4`, `F-16`, `V-2`, `P-1`). The rules are those of the client's document (`src/shared/record-names.ts`).
 - **No new version**: a file without `names` imports as before, and an Acta that does not know it leaves the texts alone.
-- **Accepted**: the number of a record that is not in the file cannot be translated and keeps the sender's. If the colleague then hands that text back, it is read with the colleague's numbers.
+- **Accepted**: the number of a record that is not on the other side keeps the sender's. If the colleague has another record of that number, one that the sender has too, and hands the text back, it is read as that one.

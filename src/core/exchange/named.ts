@@ -3,7 +3,7 @@
  * one installation's: the file says which record each one means, and the import
  * writes the number that the record has here (ADR 0006).
  */
-import { hasCountdown, isCount, isTheirs, isYear, NEAR, RECORD_NAME } from "../../shared/record-names.ts";
+import { hasCountdown, isCount, isTheirs, isYear, NEAR, RECORD_NAME, RECORD_NAMES } from "../../shared/record-names.ts";
 import { ID_PREFIX } from "../model.ts";
 import type { Store } from "../store/store.ts";
 import { type ExportFile, TABLE, type XKind, type XName } from "./format.ts";
@@ -34,30 +34,41 @@ const FOLLOWED: Readonly<Record<string, string>> = {
 };
 
 const NAME = new RegExp(RECORD_NAME, "gu");
+const NAMES = new RegExp(RECORD_NAMES, "gu");
 /** Code is left as it is, unless it is nothing but a number. */
-const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]+`)/;
+const CODE = /^[ \t]*(?:```[\s\S]*?(?:^[ \t]*```|(?![\s\S]))|~~~[\s\S]*?(?:^[ \t]*~~~|(?![\s\S])))|`[^`\n]+`/gm;
 const ONLY_A_NUMBER = /^`[A-Z]{1,2}-\d+(?:#\d+)?`$/;
 
 /** `text` with each number that names a record replaced by what `put` answers. */
 export function rename(text: string, put: (name: string) => string): string {
   if (!/[A-Z]-[1-9]/.test(text)) return text;
-  return text
-    .split(CODE)
-    .map((part, i) => (i % 2 === 1 && !ONLY_A_NUMBER.test(part) ? part : renameIn(part, put)))
-    .join("");
+  const code = [...text.matchAll(CODE)].filter(([span]) => !ONLY_A_NUMBER.test(span));
+  let next = 0;
+  let out = "";
+  let from = 0;
+  // A countdown is said in its paragraph.
+  let line = { end: -1, counts: false };
+  for (const { 0: group, index } of text.matchAll(NAMES)) {
+    while (next < code.length && endOf(code[next] as RegExpExecArray) <= index) next++;
+    if ((code[next]?.index ?? text.length) <= index) continue;
+    // `requirement `R-1``: the mark of the code is not a word.
+    if (isTheirs(text.slice(Math.max(0, index - NEAR), index).replace(/`$/, ""))) continue;
+    if (index > line.end) {
+      const end = text.indexOf("\n", index);
+      line = { end: end < 0 ? text.length : end, counts: false };
+      line.counts = hasCountdown(text.slice(text.lastIndexOf("\n", index) + 1, line.end));
+    }
+    for (const { 0: name, index: within } of group.matchAll(NAME)) {
+      const [start, end] = [index + within, index + within + name.length];
+      if (isYear(name) || isCount(name, text.slice(end, end + 12), line.counts)) continue;
+      out += text.slice(from, start) + put(name);
+      from = end;
+    }
+  }
+  return out + text.slice(from);
 }
 
-function renameIn(text: string, put: (name: string) => string): string {
-  const counts = hasCountdown(text);
-  return text.replace(NAME, (name, at: number) => {
-    const end = at + name.length;
-    const isOther =
-      isYear(name) ||
-      isCount(name, text.slice(end, end + 12), counts) ||
-      isTheirs(text.slice(Math.max(0, at - NEAR), at));
-    return isOther ? name : put(name);
-  });
-}
+const endOf = ({ 0: span, index }: RegExpExecArray) => index + span.length;
 
 /** `T-3#2` as its table, its id, and the number of an entry in its topic. */
 function parsed(name: string) {
@@ -69,7 +80,10 @@ function parsed(name: string) {
 const entryUuid = (store: Store, topicId: number, seq: number) =>
   store.value<string>("SELECT uuid FROM entries WHERE topic_id = ? AND seq = ?", topicId, seq);
 
-/** What the numbers in the texts of `file` name, among the records that go with it. */
+/**
+ * What the numbers in the texts of `file` name. A record that does not go with
+ * it too: the other side may have it, and its text is right only if this says so.
+ */
 export function namesIn(store: Store, file: ExportFile): XName[] {
   const names = new Set<string>();
   const seen = (name: string) => {
@@ -83,15 +97,13 @@ export function namesIn(store: Store, file: ExportFile): XName[] {
   for (const kind of TEXT_KINDS) for (const row of file[kind]) look(row, TEXTS[kind]);
   for (const { revisions } of file.knowledge) for (const r of revisions) look(r, TEXTS.knowledge);
 
-  const lists = [file.topics, file.epics, file.questions, file.transcripts, file.knowledge, file.notes, file.contacts];
-  const carried = new Set([...lists, file.entries].flatMap((rows) => rows.map(({ uuid }) => uuid)));
   return [...names].sort().flatMap((name) => {
     const of = parsed(name);
     if (!of) return [];
     const { table, id, seq } = of;
     const uuid =
       seq === null ? store.value<string>(`SELECT uuid FROM ${table} WHERE id = ?`, id) : entryUuid(store, id, seq);
-    return uuid !== undefined && carried.has(uuid) ? [{ name, uuid }] : [];
+    return uuid === undefined ? [] : [{ name, uuid }];
   });
 }
 

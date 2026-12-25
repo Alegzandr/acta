@@ -5,7 +5,7 @@
  */
 import type { Block, Run } from "../../shared/client-doc.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
-import { hasCountdown, isCount, isTheirs, isYear, NEAR, RECORD_NAME } from "../../shared/record-names.ts";
+import { hasCountdown, isCount, isTheirs, isYear, NEAR, RECORD_NAME, RECORD_NAMES } from "../../shared/record-names.ts";
 import { bareAddress } from "./blocks.ts";
 
 export interface Naming {
@@ -17,8 +17,7 @@ export interface Naming {
 }
 
 const REF = RECORD_NAME;
-const AND = String.raw`\s{0,3}(?:,|&|\+|/|et|and)\s{0,3}`;
-const REFS = String.raw`${REF}(?:${AND}${REF}){0,20}`;
+const REFS = RECORD_NAMES;
 /** What leads to a source: it goes with it. */
 const LEAD = String.raw`(?:(?:[Vv]oir(?: aussi)?|[Cc]f\.?|[Ss]ee(?: also)?|[Ss]ources?|[Rr][ée]f\.?|[Ff]rom|[Ss]elon|[Dd]['’]après)\s{0,3}:?\s{0,3})`;
 /** What is a source without a word that says so: a meeting, an entry, a document. */
