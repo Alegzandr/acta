@@ -36,12 +36,13 @@ test("an address is completed, and what could mislead or run is refused", () => 
 test("a list is kept whole or refused", () => {
   expect(cleanLinks([{ name: " Dev\u202e\n1 ", url: "dev.example.com" }])).toEqual([{ ...DEV, name: "Dev 1" }]);
   // Undo compares what was sent with what was stored.
-  for (const name of ["a \u200b b", " \u202eDev\u200d ", "👨‍💻 Dev", "\u3164", "\u2800\u200b"]) {
+  for (const name of ["a \u200b b", " \u202eDev\u200d ", "👨‍💻 Dev", "\u3164", "\u2800\u200b", "\ufe0f \u034f"]) {
     const once = cleanLinks([{ ...DEV, name }]);
     expect(cleanLinks(once)).toEqual(once);
   }
   expect(cleanLinks([{ ...DEV, name: "👨‍💻 Dev" }])?.[0]?.name).toBe("👨‍💻 Dev");
   expect(cleanLinks([{ ...DEV, name: "\u3164\u2800" }])?.[0]?.name).toBe("dev.example.com");
+  expect(cleanLinks([{ ...DEV, name: "\ufe0f \u034f" }])?.[0]?.name).toBe("dev.example.com");
   expect(cleanLinks([{ name: "", url: "dev.example.com:8080/a" }])?.[0]?.name).toBe("dev.example.com:8080");
   for (const wrong of [
     null,

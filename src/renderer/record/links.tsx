@@ -9,6 +9,7 @@ import {
   linkAddress,
   linkHost,
   type ProjectLink,
+  webAddress,
 } from "../../shared/project-links.ts";
 import { act } from "../act.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
@@ -32,10 +33,14 @@ async function save(
   const written = await act(
     app,
     "records.setLinks",
-    { projectId, links },
-    { change: () => linksChange(projectId, from, links), done: () => done ?? null },
+    { projectId, links, base: from },
+    {
+      // Another change came first, and the page is about to show it.
+      change: (written) => (written ? linksChange(projectId, from, links) : null),
+      done: (written) => (written && done) || null,
+    },
   );
-  return "ok" in written;
+  return "ok" in written && written.ok;
 }
 
 interface Links {
@@ -68,15 +73,7 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
     to?.focus();
   }, [next, editing, links]);
 
-  /** One change at a time: another would start from the list as it was. */
-  const saving = useRef(false);
-  const write = async (to: ProjectLink[], done?: string) => {
-    if (saving.current) return false;
-    saving.current = true;
-    const saved = await save(app, projectId, links, to, done);
-    saving.current = false;
-    return saved;
-  };
+  const write = (to: ProjectLink[], done?: string) => save(app, projectId, links, to, done);
 
   const remove = async (at: number) => {
     const name = links[at]?.name ?? "";
@@ -218,7 +215,7 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
         </Labelled>
         {wrong && (
           <FieldNote tone="danger">
-            {t(address.trim().length > LINK_URL_MAX ? "links.too_long" : "links.invalid", { n: LINK_URL_MAX })}
+            {t(webAddress(address) !== null ? "links.too_long" : "links.invalid", { n: LINK_URL_MAX })}
           </FieldNote>
         )}
         <Labelled label={t("links.name")}>

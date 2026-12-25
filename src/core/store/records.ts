@@ -61,20 +61,29 @@ export function project(store: Store, id: number): Project {
   return { ...row, links: JSON.parse(row.links) };
 }
 
-/** All of them at once, in their order. */
-export function setLinks(store: Store, input: { projectId: number; links: ProjectLink[] }, author: Author): void {
+/**
+ * All of them at once, in their order. With `base`, the list the change was
+ * made on: false, and nothing written, when it is no longer the one here.
+ */
+export function setLinks(
+  store: Store,
+  input: { projectId: number; links: ProjectLink[]; base?: ProjectLink[] },
+  author: Author,
+): boolean {
   const links = cleanLinks(input.links);
   if (links === null) {
     throw invalid(
       `links are at most ${LINKS_MAX} http or https addresses, without a password, named in ${LINK_NAME_MAX} characters`,
     );
   }
-  store.write(() => {
-    project(store, input.projectId);
+  return store.write(() => {
+    const now = project(store, input.projectId).links;
+    if (input.base && JSON.stringify(cleanLinks(input.base)) !== JSON.stringify(now)) return false;
     store.run(
       "UPDATE projects SET links = ?, updated_at = ?, updated_by = ? WHERE id = ?",
       ...[JSON.stringify(links), Date.now(), author, input.projectId],
     );
+    return true;
   });
 }
 

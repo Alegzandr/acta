@@ -43,6 +43,10 @@ test("on the page: added, opened, renamed, moved and deleted, each undone", asyn
   await fill(0, `${TEST.url}${"x".repeat(2_300)}`);
   await submit();
   expect(document.querySelector("dialog [role=alert]")?.textContent).toMatch(/longer than 2,000/);
+  // Short as typed, too long as an address.
+  await fill(0, `${TEST.url}${"é".repeat(500)}`);
+  await submit();
+  expect(document.querySelector("dialog [role=alert]")?.textContent).toMatch(/longer than 2,000/);
   await fill(0, "https://old.example.com/");
   await submit();
   await act(async () => linkOf(1).focus());
@@ -95,5 +99,14 @@ test("on the page: added, opened, renamed, moved and deleted, each undone", asyn
   await page.settle();
   expect(document.activeElement?.textContent).toBe("Link");
   expect(await back()).toEqual(["Dev"]);
+
+  // The page still shows the list as it was: a change made on it takes nothing back.
+  records.setLinks(store, { projectId: project, links: [TEST] }, "human");
+  await act(async () => linkOf(0).focus());
+  await run("record.delete");
+  expect(now()).toEqual([TEST]);
+  await page.agent(() => records.setLinks(store, { projectId: project, links: [] }, "human"));
+  records.setLinks(store, { projectId: project, links: [DEV] }, "human");
+  await page.agent(() => {});
   expect(await back()).toEqual([]);
 });
