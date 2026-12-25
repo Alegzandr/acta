@@ -132,6 +132,12 @@ it("a long document is quoted around its first match", () => {
   expect(quoted("run check now", "--check")).toContain(`${SNIPPET_OPEN}check${SNIPPET_CLOSE}`);
   expect(quoted("see(heron)", "(heron)")).toContain(`${SNIPPET_OPEN}heron${SNIPPET_CLOSE}`);
   expect(quoted("une Škoda", "skoda")).toBe(`une ${SNIPPET_OPEN}Škoda${SNIPPET_CLOSE}`);
+  expect(quoted("la cafétéria, un café noir", "café noir")).toBe(
+    `la cafétéria, un ${SNIPPET_OPEN}café${SNIPPET_CLOSE} ${SNIPPET_OPEN}noir${SNIPPET_CLOSE}`,
+  );
+  expect(quoted("20 m² ici", "m²")).toContain(`${SNIPPET_OPEN}m²${SNIPPET_CLOSE}`);
+  // Accents without end: this took half a minute.
+  expect(quoted(`e${"\u0301".repeat(20_000)}${" ".repeat(40_000)}`, "e-b")).not.toContain(SNIPPET_OPEN);
   // A text without a space, and what a pattern would read.
   expect(quoted("x".repeat(60_000), "xx").length).toBeLessThan(60_010);
   expect(quoted("a (b", "(b")).toContain(SNIPPET_OPEN);

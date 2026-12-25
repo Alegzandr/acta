@@ -66,7 +66,7 @@ class Answer {
 
   subscribe(listener: () => void): () => void {
     // Shown at once, and asked again: what depends on the day or on the disk changes without a word.
-    if (!this.shown && this.#left) this.#wanted++;
+    if (!this.shown && this.#left && this.query !== NOTHING) this.#wanted++;
     this.#listeners.add(listener);
     this.ask();
     return () => {

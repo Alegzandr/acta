@@ -135,6 +135,15 @@ test("a page that comes back shows what it had, until the data changes", async (
   expect(asked).toHaveLength(3);
 });
 
+test("a page left and opened again before its answer waits for that one", async () => {
+  await show(1);
+  await show(0);
+  const drawn = await show(1);
+  expect(asked).toHaveLength(1);
+  await last().answer(1);
+  expect(drawn).toEqual([undefined, 1]);
+});
+
 test("a button that tries again asks again", async () => {
   await show(1);
   await last().answer(1);

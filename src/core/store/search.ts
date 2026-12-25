@@ -258,9 +258,16 @@ export function excerpt(body: string, fts: string): string {
   // Accents apart from their letters, which the index does not tell apart either.
   const text = body.normalize("NFD");
   const words = [...fts.matchAll(/"([^"]+)"(\*?)/g)].map(([, word = "", prefix]) => {
-    const parts = fold(word).match(/[\p{L}\p{N}]+/gu) ?? [];
+    const parts =
+      word
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .match(/[\p{L}\p{N}]+/gu) ?? [];
     const said = parts.map((part) => [...part].map((char) => `${char}\\p{M}*`).join(""));
-    return said.join("[^\\p{L}\\p{N}]+") + (prefix ? "[\\p{L}\\p{N}\\p{M}]*" : "(?![\\p{L}\\p{N}])");
+    return (
+      said.join("[^\\p{L}\\p{N}\\p{M}][^\\p{L}\\p{N}]*") +
+      (prefix ? "[\\p{L}\\p{N}\\p{M}]*" : "(?![\\p{L}\\p{N}\\p{M}])")
+    );
   });
   const word = new RegExp(`(?<![\\p{L}\\p{N}]\\p{M}*)(?:${words.join("|")})`, "giu");
   const at = Math.max(0, text.search(word));

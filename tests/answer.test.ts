@@ -2,7 +2,7 @@
 import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { type Answer, answer, isText } from "../src/core/answer.ts";
 import { KeyFile } from "../src/core/keys.ts";
 import { userStore } from "../src/core/open.ts";
@@ -11,7 +11,7 @@ import { Store } from "../src/core/store/store.ts";
 import { createEntry } from "../src/core/store/vault.ts";
 import { putBack } from "../src/core/store/vault-states.ts";
 import { Reader } from "../src/main/reader.ts";
-import { levels, openStore, tempDir } from "./helpers.ts";
+import { later, levels, openStore, tempDir } from "./helpers.ts";
 
 const never = () => expect.unreachable();
 const said = (one: Answer | null) => JSON.parse(one?.text ?? "null");
@@ -51,14 +51,14 @@ async function withThread() {
   vi.stubEnv("ACTA_DEV_KEY_FILE", "1");
   const { dir } = userStore({ released: false });
   const store = Store.open({ dir, keys: [new KeyFile(dir)] });
-  onTestFinished(() => store.close());
+  later(() => store.close());
   const thread = path.join(tempDir(), "reader.cjs");
   await build({
     ...{ entryPoints: ["src/main/reader-thread.ts"], outfile: thread, bundle: true, platform: "node" },
     ...{ external: ["electron"], loader: { ".sql": "text" }, logLevel: "error" },
   });
   const reader = new Reader(store);
-  onTestFinished(() => reader.dispose());
+  later(() => reader.dispose());
   return { store, reader, start: () => reader.start(thread, { released: false, nativeDir: process.cwd() }) };
 }
 const now = vi.spyOn(Reader.prototype, "now");
