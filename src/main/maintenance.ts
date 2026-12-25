@@ -1,5 +1,5 @@
 /**
- * The day's maintenance, in a thread of its own with its own connection: the
+ * The day's maintenance, and the snapshot before an import, in a thread of its own with its own connection: the
  * snapshot copies the whole database, seconds with many attached files, and
  * the window must keep answering. Runs once, says what it did and ends.
  */
@@ -13,6 +13,7 @@ import { errorKind } from "./log.ts";
 
 /** The key is not passed: the thread asks the system for it, as the app did. */
 export interface MaintenanceInput {
+  job: "daily" | "import";
   released: boolean;
   /** Where a packaged app has its native modules. */
   nativeDir: string | null;
@@ -23,20 +24,27 @@ export interface MaintenanceDone {
   changed: boolean;
   /** For the log: never content. */
   log: string[];
+  /** Nothing was done, and why. */
+  failed: string | null;
 }
 
-function run({ released, nativeDir }: MaintenanceInput): MaintenanceDone {
+function run({ job, released, nativeDir }: MaintenanceInput): MaintenanceDone {
   if (nativeDir) setNativeDir(nativeDir);
   let store: Store | null = null;
   try {
     store = Store.open(userStore({ released }));
+    if (job === "import") {
+      store.snapshot("import");
+      return { changed: false, log: [], failed: null };
+    }
     const trash = dailyMaintenance(store)?.trash;
     return {
+      failed: null,
       changed: Object.keys(trash?.counts ?? {}).length > 0,
       log: (trash?.failed ?? []).map(({ record, why }) => `trash: ${refId(record)} stays (${why})`),
     };
   } catch (error) {
-    return { changed: false, log: [`maintenance: ${errorKind(error)}`] };
+    return { changed: false, log: [`maintenance: ${errorKind(error)}`], failed: errorKind(error) };
   } finally {
     store?.close();
   }

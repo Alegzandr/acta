@@ -18,6 +18,7 @@ import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
+import { openFiles } from "../core/store/open-files.ts";
 import type { Store } from "../core/store/store.ts";
 import { openInVsCode } from "../core/vscode.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
@@ -74,6 +75,8 @@ export interface Context {
   fresh: boolean;
   /** Quits, then starts Acta again. */
   restart(): void;
+  /** Before an import, away from the main process. */
+  snapshotFirst(): Promise<void>;
   /** A new version is on the disk. */
   updateReady(): boolean;
   /** Goes on with a new store, or looks for the database again; the page opens again. */
@@ -172,6 +175,7 @@ export function handleIpc(context: Context): Running | null {
         const answer = reader?.now(name, null);
         return answer ? [{ name, answer }] : [];
       }),
+      openFiles: store ? openFiles(store) : {},
     };
   });
 
@@ -285,6 +289,7 @@ export function handleIpc(context: Context): Running | null {
     ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
     dataChanged,
     restart: context.restart,
+    snapshotFirst: context.snapshotFirst,
     installing: () => ready?.installing ?? null,
     keepSettings: (on) => settings?.pause(!on),
     reopen: (next, said) => context.reopen(next, said)?.vault ?? null,

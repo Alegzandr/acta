@@ -56,6 +56,8 @@ export interface ImportOptions {
   /** Where a file of one project goes; without it records go where the file puts them. */
   into?: ImportInto | undefined;
   author?: Author | undefined;
+  /** False when the caller took it. */
+  snapshot?: boolean | undefined;
   /** Runs in the import's own transaction once the file is merged: both are kept, or neither. */
   after?: ((report: ImportReport) => void) | undefined;
 }
@@ -64,7 +66,7 @@ export interface ImportOptions {
 export function importFile(store: Store, file: ExportFile, options: ImportOptions = {}): ImportReport {
   checkHeader(file.format, file.version);
   store.checkWritable();
-  store.snapshot("import");
+  if (options.snapshot !== false) store.snapshot("import");
   const report = store.write(() => {
     const merged = merge(store, file, options.author ?? "human", new Placing(store, file, options.into ?? null));
     options.after?.(merged);
@@ -107,7 +109,7 @@ export function reportIntoEmpty(file: ExportFile): ImportReport {
 }
 
 /** What `importFile` would do. Nothing is kept. */
-export function previewImport(store: Store, file: ExportFile, options: Omit<ImportOptions, "after"> = {}) {
+export function previewImport(store: Store, file: ExportFile, options: Omit<ImportOptions, "after" | "snapshot"> = {}) {
   checkHeader(file.format, file.version);
   return store.dryRun((): ImportPreview => {
     const place = new Placing(store, file, options.into ?? null);
