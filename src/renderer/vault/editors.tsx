@@ -49,18 +49,23 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
   const [value, setValue] = useState(first);
   const [error, setError] = useState<string | null>(null);
   const over = useRef(false);
-  const save = async (leaving: boolean) => {
-    if (over.current) return;
-    const by = leaving ? "leaving" : "enter";
-    if (value === first || (another && !value.trim())) {
-      over.current = true;
-      return onClose(by);
+  const saving = useRef(false);
+  /** How it was last asked to be saved: the field may be left while Enter still saves. */
+  const by = useRef<"enter" | "leaving">("enter");
+  const save = async (how: "enter" | "leaving") => {
+    by.current = how;
+    if (over.current || saving.current) return;
+    if (value !== first && !(another && !value.trim())) {
+      saving.current = true;
+      const wrong = await onSave(value);
+      saving.current = false;
+      // Given up meanwhile.
+      if (over.current) return;
+      if (wrong) return setError(wrong);
+      if (another && by.current === "enter") return setValue("");
     }
-    const wrong = await onSave(value);
-    if (wrong) return setError(wrong);
-    if (another && !leaving) return setValue("");
     over.current = true;
-    onClose(by);
+    onClose(by.current);
   };
   return (
     <>
@@ -76,9 +81,9 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
           setError(null);
           setValue(e.target.value);
         }}
-        onBlur={() => void save(true)}
+        onBlur={() => void save("leaving")}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) void save(false);
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) void save("enter");
           else if (e.key === "Escape") {
             e.stopPropagation();
             over.current = true;
@@ -120,9 +125,13 @@ export function SecretEditor(props: SecretEditorProps) {
   const [lines, setLines] = useState(long);
   const [shown, setShown] = useState(readable);
   const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
   const save = async () => {
+    if (saving.current) return;
     if (value === kept) return onClose();
+    saving.current = true;
     const wrong = await onSave(value);
+    saving.current = false;
     if (wrong) setError(wrong);
     else onClose();
   };
