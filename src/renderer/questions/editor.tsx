@@ -32,6 +32,8 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
   const place: Place = usePlaces().get(owner)?.place ?? { projectId, epicId: null };
   const [typed, setTyped] = useState<string | null>(null);
   const [person, setPerson] = useState<Person | null | undefined>(undefined);
+  /** The one of the last key, which this drawing may not have. */
+  const asked = useRef<Person | null | undefined>(undefined);
   const [picked, setPicked] = useState<IsoDate | null | undefined>(undefined);
   const [dating, setDating] = useState<Anchor | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
@@ -59,12 +61,12 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
     saving.current = true;
     const result = await revise(app, question, {
       ...(wording !== draft.base && wording !== question.text && { text: wording }),
-      ...(person !== undefined && { askedTo: person }),
+      ...(asked.current !== undefined && { askedTo: asked.current }),
       ...(picked !== undefined && { expectedOn: picked }),
     });
     saving.current = false;
     if (result === "saved") close();
-    else if (result === "person") setRefused(t("contact.out_of_scope", { name: person?.name ?? "" }));
+    else if (result === "person") setRefused(t("contact.out_of_scope", { name: asked.current?.name ?? "" }));
   };
   const count = counter(text);
   return (
@@ -124,6 +126,7 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
             error={refused}
             onChange={(next) => {
               setRefused(null);
+              asked.current = next;
               setPerson(next);
             }}
             onEnter={() => void save()}
