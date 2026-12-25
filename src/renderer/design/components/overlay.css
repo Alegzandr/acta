@@ -110,6 +110,11 @@
 .a-dialog[data-size="wide"] {
   width: min(720px, calc(100vw - 48px));
 }
+/* What is read before it is decided on: a sheet and what goes on it. */
+.a-dialog[data-size="full"] {
+  width: min(1120px, calc(100vw - 48px));
+  height: calc(100vh - 96px);
+}
 /* The palette and quick capture hang from the command field. */
 .a-dialog[data-size="palette"] {
   margin: 48px auto auto;

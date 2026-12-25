@@ -194,6 +194,10 @@ GitHub release.
 - Dates less than six months old keep their day after New Year ("18 Dec", not "Dec 2026").
 - A new vault entry made from the vault's own page goes to the project you are working on,
   not to all projects.
+- "Export for the client…", in the File menu and in the menu of a project, writes a Word or
+  PDF document that anyone can read: the state of the topics, decisions, open questions and
+  what is left to do, for the whole project or the last 7 days. You see the sheet and choose
+  what goes in; the vault, notes and files never do.
 
 ## 0.7.0 (2026-12-16)
 

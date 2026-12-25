@@ -53,6 +53,14 @@ export function useRecordMenu(): (owner: Owner, acts: RowActs) => MenuAction[] {
         detail: t("cmd.handover_hint"),
         run: () => exchangeDialog.set({ kind: "handover", record: owner }),
       }),
+      ...(owner.level === "project"
+        ? [
+            item("data.client", {
+              detail: t("cmd.client_hint"),
+              run: () => exchangeDialog.set({ kind: "client", projectId: owner.id }),
+            }),
+          ]
+        : []),
       "line",
       item("record.rename", { run: rename }),
       ...(epics ? [item("record.move", { submenu: epics })] : []),

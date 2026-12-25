@@ -11,7 +11,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0003](0003-storage.md) | Encrypted storage and key management | accepted on all three systems |
 | [0004](0004-packaging-and-updates.md) | Packaging, silent install and auto-update | accepted (macOS and Linux paths to be proven) |
 | [0005](0005-claude-code-integration.md) | Claude Code integration | accepted (parts to be proven in M3) |
-| [0006](0006-import-export-and-backups.md) | Import, export and backups | accepted |
+| [0006](0006-import-export-and-backups.md) | Import, export and backups | accepted, amended by 0024 |
 | [0007](0007-knowledge-base.md) | Knowledge base: documents and agent memory | accepted |
 | [0008](0008-working-folders.md) | Working folders | accepted, amended by 0011 |
 | [0009](0009-claude-chat-panel.md) | Claude chat panel (embedded claude.ai) | accepted with conditions; hosted by Electron since 2026-12-24 |
@@ -29,6 +29,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0021](0021-electron-rewrite.md) | Acta in Electron, React and TypeScript | accepted; where queries run and how the page holds data amended by 0022 |
 | [0022](0022-speed.md) | Speed: a thread that reads, shared answers, budgets | accepted |
 | [0023](0023-several-agents.md) | Claude, Codex and Gemini | accepted (hand checks pending) |
+| [0024](0024-client-export.md) | Export for the client (Word, PDF) | accepted (hand checks pending) |
 
 
 Template:

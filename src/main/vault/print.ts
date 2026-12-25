@@ -3,7 +3,7 @@
  * memory. Acta writes nothing to a file, and what the printer does with the
  * page is the person's. Not on Linux, where Chromium goes through a file.
  */
-import { BrowserWindow } from "electron";
+import { BrowserWindow, session } from "electron";
 
 export const PRINTS = process.platform !== "linux";
 
@@ -29,12 +29,14 @@ export function recoveryPage(words: string[], { heading, date, hint }: Record<"h
 }
 
 export async function printPage(html: string): Promise<Printed> {
+  // Kept in memory, apart from the app's own. Without the empty list Chromium fetches a dictionary from Google.
+  const apart = session.fromPartition("vault-print");
+  apart.setSpellCheckerLanguages([]);
   const window = new BrowserWindow({
     show: false,
     webPreferences: {
       ...{ sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, spellcheck: false },
-      // Kept in memory, apart from the app's own.
-      partition: "vault-print",
+      session: apart,
     },
   });
   try {

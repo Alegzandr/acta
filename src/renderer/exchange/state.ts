@@ -7,6 +7,8 @@ export type Asked =
   | { kind: "backup" }
   /** `record`: the row of the tree it was asked on. */
   | { kind: "handover"; record?: Owner }
+  /** A project for its client; without it, the one in front. */
+  | { kind: "client"; projectId?: number }
   | { kind: "import"; name: string; refused: WireError | null }
   | { kind: "snapshots" }
   | { kind: "reset" };
