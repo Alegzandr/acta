@@ -12,10 +12,12 @@ import { isDeepStrictEqual } from "node:util";
 import { samePath } from "../claude/commit-rules.ts";
 import { ifThere, invalid } from "../error.ts";
 import {
+  AUTHORS,
   type Author,
   type Import,
   type ImportKind,
   importId,
+  isAgent,
   isVisible,
   type RecordRef,
   recordOfImport,
@@ -441,7 +443,7 @@ function namedByWhatStays(store: Store, id: number, rows: Rows, { items, reverts
  * numbers moved, with nothing written.
  */
 export const undoRows = (store: Store, id: number, expected: UndoPreview, author: Author): boolean => {
-  if (author === "claude") throw invalid("only the user undoes an import");
+  if (isAgent(author)) throw invalid("only the user undoes an import");
   const done = store.write(() => {
     const plan = undoPlan(store, id);
     const { link } = plan.preview;
@@ -486,7 +488,7 @@ export const undoRows = (store: Store, id: number, expected: UndoPreview, author
 /** `<ms> <author>`, as `reported` and `verified` hold it. */
 function mark(text: string | undefined): { at: number; by: Author | null } | null {
   const [at = "", by = ""] = text?.split(" ") ?? [];
-  return /^\d+$/.test(at) ? { at: Number(at), by: by === "human" || by === "claude" ? by : null } : null;
+  return /^\d+$/.test(at) ? { at: Number(at), by: AUTHORS.find((author) => author === by) ?? null } : null;
 }
 
 /** Writes the values back as ordinary edits, each in its history. */

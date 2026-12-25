@@ -14,7 +14,17 @@ import {
   VERDICTS,
   type Verdict,
 } from "../kb-quality.ts";
-import type { Author, KbFlag, KbKind, KbPair, KbPairKind, KbPairState, Owner, Status } from "../model.ts";
+import {
+  AUTHORS,
+  type Author,
+  type KbFlag,
+  type KbKind,
+  type KbPair,
+  type KbPairKind,
+  type KbPairState,
+  type Owner,
+  type Status,
+} from "../model.ts";
 import { entry, IN_EPIC, rollup, scopeCondition } from "./kb.ts";
 import { type OwnerRow, ownerOf } from "./owners.ts";
 import type { SqlValue, Store } from "./store.ts";
@@ -47,7 +57,7 @@ export const pairState = (store: Store, x: number, y: number, kind: KbPairKind) 
 
 /** A trace comes back through the page: the columns SQL does not check are checked here. */
 export function checkAuthor(author: Author): void {
-  if (author !== "human" && author !== "claude") throw invalid("unknown author");
+  if (!AUTHORS.includes(author)) throw invalid("unknown author");
 }
 
 function insertPair(store: Store, x: number, y: number, pair: Omit<KbPair, "a" | "b">): void {

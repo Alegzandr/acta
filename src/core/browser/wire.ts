@@ -8,6 +8,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
+import { isProvider, type Provider } from "../../shared/providers.ts";
 import { currentOs, type Os } from "../paths.ts";
 import { clip } from "./policy.ts";
 
@@ -163,6 +164,7 @@ export interface Hello {
   page: string | null;
   /** `ACTA_LAUNCH`: the terminal of Acta that started it. */
   launch: string | null;
+  agent: Provider;
 }
 
 /** The app's side. Throws what to log, never a key. */
@@ -183,7 +185,8 @@ export async function greetClient(conn: Conn, key: Buffer): Promise<Hello> {
       const value = hello[name];
       return typeof value === "string" && value.trim() ? clip(value.trim(), max) : null;
     };
-    return { session: field("session", 24), page: field("page", 24), launch: field("launch", 64) };
+    const agent = isProvider(hello.agent) ? hello.agent : "claude";
+    return { session: field("session", 24), page: field("page", 24), launch: field("launch", 64), agent };
   } finally {
     clearTimeout(late);
   }

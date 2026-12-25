@@ -16,7 +16,7 @@ beforeEach(() => {
   Object.assign(window, {
     acta: {
       onChanged: () => {},
-      claude: { onSetup: () => {}, setup: () => Promise.resolve({}) },
+      agents: { onSetups: () => {}, setups: () => Promise.resolve({}) },
       network: { onAnswer: () => {} },
       voice: { onState: () => {}, state: () => Promise.resolve(null) },
       call: (name: string, args: unknown) => {

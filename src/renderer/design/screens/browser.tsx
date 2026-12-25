@@ -15,20 +15,21 @@ type BrowserViewProps = {
   onForward: () => void;
   onReload: () => void;
   /** Absent while no session drives it. */
-  driver?: { stopped: boolean; onToggle: () => void };
+  driver?: { stopped: boolean; agent?: string; onToggle: () => void };
   more?: ReactNode;
-  /** The last thing Claude Code did here, or that it was stopped. */
+  /** The last thing the agent did here, or that it was stopped. */
   activity?: string;
-  /** Claude Code hands over: sign in, a choice, a captcha. */
-  handoff?: { message: string; onDone: () => void };
+  /** The agent hands over: sign in, a choice, a captcha. */
+  handoff?: { message: string; agent?: string; onDone: () => void };
   /** The web view's place, or a PageState when there is none. */
   children: ReactNode;
 };
 
-/** Claude Code's browser. The person can use it at any time. */
+/** The agents' browser. The person can use it at any time. */
 export function BrowserView(props: BrowserViewProps) {
   const t = useStrings();
   const { driver, handoff, activity } = props;
+  const named = (agent?: string) => (agent ? { agent, Agent: agent } : undefined);
   const [typed, setTyped] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const type = (text: string | null) => {
@@ -74,7 +75,7 @@ export function BrowserView(props: BrowserViewProps) {
             <IconButton
               compact
               icon={driver.stopped ? Play : Square}
-              label={t(driver.stopped ? "browser.resume" : "browser.stop")}
+              label={t(driver.stopped ? "browser.resume" : "browser.stop", named(driver.agent))}
               onClick={driver.onToggle}
             />
           )}
@@ -92,7 +93,7 @@ export function BrowserView(props: BrowserViewProps) {
         {handoff ? (
           <div className="a-browser-line" data-handoff role="status">
             <Icon of={Bot} />
-            <span>{t("browser.handoff", { message: handoff.message })}</span>
+            <span>{t("browser.handoff", { ...named(handoff.agent), message: handoff.message })}</span>
             <Button compact variant="primary" onClick={handoff.onDone}>
               {t("browser.done")}
             </Button>

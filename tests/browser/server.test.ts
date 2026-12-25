@@ -8,9 +8,14 @@ import { Conn, endpoint, greetServer, type Hello, PROTOCOL, proof, REPLY_MAX } f
 import { consoleOf, FakeHost, FakePages } from "./fake.ts";
 
 const KEY = Buffer.alloc(32, 9);
-const NOBODY: Hello = { session: null, page: null, launch: null };
+const NOBODY: Hello = { session: null, page: null, launch: null, agent: "claude" };
 /** A session that the terminal `launch` of `page` started. */
-const from = (page: string, launch: string): Hello => ({ session: page, page, launch: `${page}/${launch}` });
+const from = (page: string, launch: string): Hello => ({
+  session: page,
+  page,
+  launch: `${page}/${launch}`,
+  agent: "claude",
+});
 
 async function connect(server: Server, hello: Hello, key = KEY) {
   const [mine, theirs] = duplexPair();
@@ -61,13 +66,15 @@ describe("browsers of a page", () => {
     pages.add("T-51");
     pages.launches.set("real", "T-42");
     const server = new Server(pages, KEY);
-    const forged = await connect(server, { session: "T-51", page: "T-51", launch: "real" });
+    const forged = await connect(server, { session: "T-51", page: "T-51", launch: "real", agent: "claude" });
     expect((await forged.look(1)).ok).toBe(true);
     expect(pages.seen).toEqual(["T-42/1 T-51"]);
-    const unknown = await connect(server, { session: null, page: "T-51", launch: "gone" });
+    const unknown = await connect(server, { session: null, page: "T-51", launch: "gone", agent: "claude" });
     expect(await unknown.look(1)).toEqual({ ok: false, text: NO_PAGE });
-    const outside = await connect(server, { session: null, page: "T-51", launch: null });
+    const outside = await connect(server, { session: null, page: "T-51", launch: null, agent: "codex" });
     expect((await outside.look(1)).ok).toBe(true);
+    const lost = await connect(server, { ...NOBODY, agent: "codex" });
+    expect((await lost.look()).text).toBe(NO_PAGE.replace("Claude Code", "Codex"));
   });
 
   test("the caller's own comes first", () => {

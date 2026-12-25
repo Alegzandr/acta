@@ -265,6 +265,8 @@ export const COMMANDS: readonly Command[] = [
   command("page", "trash.select_all", "cmd.select_all", { keys: "Mod+A", fields: true }),
 
   command("tools", "claude.start", "tool.claude_start", { keys: "Ctrl+Shift+`" }),
+  command("tools", "claude.start_with", "tool.choose_agent"),
+  command("tools", "codex.review", "tool.review_changes"),
   command("tools", "claude.restart", "cmd.claude_restart"),
   command("tools", "claude.free_new", "tool.free_new"),
   command("tools", "claude.setup", "cmd.setup"),

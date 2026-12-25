@@ -4,7 +4,7 @@ import { useApp } from "../context.ts";
 import { reload, useQuery } from "../data.ts";
 import { LoadError, PageHead, SettingsPage as SettingsScreen } from "../design/index.ts";
 import { AppearanceSettings } from "../settings/appearance.tsx";
-import { ClaudeSettings } from "../settings/claude.tsx";
+import { AgentSettings } from "../settings/claude.tsx";
 import { AboutSettings, DataSettings } from "../settings/data.tsx";
 import { FolderSettings, useLostFolders } from "../settings/folders.tsx";
 import { NetworkSettings } from "../settings/network.tsx";
@@ -101,7 +101,7 @@ export function SettingsPage() {
     >
       <AppearanceSettings />
       <ProfileSettings profile={profile.data} />
-      <ClaudeSettings asUser={asUser.data === true} />
+      <AgentSettings asUser={asUser.data === true} />
       {lost.length > 0 && <FolderSettings lost={lost} />}
       <VoiceSettings />
       <VaultSettings info={vault.data ?? null} />

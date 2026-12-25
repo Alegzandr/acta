@@ -5,7 +5,7 @@ import { Worker } from "node:worker_threads";
 import { app, type BrowserWindow, dialog, Menu, shell } from "electron";
 import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
-import { runClaude, type Setup } from "../core/claude/setup.ts";
+import { runAgent, runClaude } from "../core/claude/setup.ts";
 import { DB_FILE } from "../core/db.ts";
 import { ActaError, toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
@@ -29,6 +29,8 @@ import { modelsDir } from "../core/voice/models.ts";
 import { addedNames } from "../shared/env.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translator } from "../shared/i18n/index.ts";
+import type { Provider } from "../shared/providers.ts";
+import { type AgentWork, claudeWork, otherWork } from "./agent-setup.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
 import { NOTICE_KEY } from "./exchange.ts";
@@ -228,7 +230,7 @@ async function start(): Promise<void> {
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ claudeSetup, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
+      ...{ agentWork, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
       updateReady: () => downloaded,
       voice: {
         dir: modelsDir(dir),
@@ -242,7 +244,7 @@ async function start(): Promise<void> {
         const again = given ? { store: given, openError: null, lost: null } : openStore({ empty });
         const begun = begin(again, said ?? null, next !== undefined);
         window.webContents.reload();
-        if (begun) void begun.claude.check();
+        if (begun) void begun.agents.check();
         if (begun) void begun.ready.atLaunch();
         return begun;
       },
@@ -296,7 +298,7 @@ async function start(): Promise<void> {
   setTimeout(() => {
     afterStart(store)
       .catch((error) => log(`after start: ${errorKind(error)}`))
-      .then(() => Promise.all([running?.claude.check(), running?.ready.atLaunch()]));
+      .then(() => Promise.all([running?.agents.check(), running?.ready.atLaunch()]));
   }, AFTER_START_MS);
 }
 
@@ -310,7 +312,7 @@ function askBeforeQuitting(window: BrowserWindow, installing: () => string | nul
     event.preventDefault();
     if (asking) return;
     asking = true;
-    const t = translator(preferences.value.language);
+    const t = translator(preferences.value.language, preferences.value.providers);
     const question = {
       ...{ type: "question" as const, message: t("quit.title"), detail: t("quit.installing", { name }) },
       ...{ buttons: [t("quit.confirm"), t("common.cancel")], defaultId: 1, cancelId: 1, noLink: true },
@@ -378,13 +380,17 @@ function updatePlugin(exe: string): void {
 /** Built by `node scripts/cli.mjs --dev`. */
 const DEV_CLI = path.join(__dirname, "../cli-dev", currentOs === "windows" ? "acta.exe" : "acta");
 
-/** Development data is never registered in the person's own Claude Code. */
-function claudeSetup(): Setup | null {
-  if (!app.isPackaged && !process.env.CLAUDE_CONFIG_DIR) return null;
-  return {
-    ...{ dataDir: dir, exe: app.isPackaged ? exportedCli() : DEV_CLI, version: app.getVersion() },
-    ...{ claudeDir: path.resolve(claudeConfigDir()), claude: runClaude },
-  };
+/** Development data is never registered in the person's own agents: each needs a place of its own then. */
+const DEV_PLACE: Record<Provider, string> = {
+  claude: "CLAUDE_CONFIG_DIR",
+  codex: "CODEX_HOME",
+  gemini: "ACTA_DEV_AGENTS",
+};
+function agentWork(agent: Provider, store: Store): AgentWork | null {
+  if (!app.isPackaged && !process.env[DEV_PLACE[agent]]) return null;
+  const source = { dataDir: dir, exe: app.isPackaged ? exportedCli() : DEV_CLI, version: app.getVersion() };
+  if (agent !== "claude") return otherWork({ ...source, agent, run: (args) => runAgent(agent, args) });
+  return claudeWork(store, { ...source, claudeDir: path.resolve(claudeConfigDir()), claude: runClaude });
 }
 
 async function afterStart(store: Store | null): Promise<void> {

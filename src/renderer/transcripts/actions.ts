@@ -2,6 +2,7 @@
 import type { IsoDate } from "../../core/date.ts";
 import type { Transcript } from "../../core/model.ts";
 import type { TranscriptPatch } from "../../core/store/transcripts.ts";
+import { defaultAgent } from "../../shared/providers.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
@@ -63,6 +64,8 @@ export function remove(app: AppContext, { id, projectId }: Transcript, leave: ()
   });
 }
 
-export function copyCommand({ t, toast }: AppContext, id: number): void {
-  void window.acta.copyText(processCommand(id)).then(() => toast(t("common.copied")));
+export function copyCommand({ t, toast, preferences }: AppContext, id: number): void {
+  void window.acta
+    .copyText(processCommand(id, defaultAgent(preferences.providers)))
+    .then(() => toast(t("common.copied")));
 }

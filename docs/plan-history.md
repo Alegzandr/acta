@@ -418,6 +418,9 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Memories unfold and are edited on topic, epic and project pages: `src/renderer/knowledge/section.tsx`, `unfolded.tsx`
 - [x] Group folds of the lists and of the topic table: `src/renderer/group-folds.ts`, the walk of the keys in `list-keys.ts`
 
+## Codex and Gemini
+- [x] ADR 0023 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4
+
 ## Small items finished in Electron (2026-12-25)
 - [x] Working folders dragged to reorder: `src/renderer/row-drag.tsx`, taken out of the tree's drag, which uses it too. The neighbouring rows do not shift: a line says where the row will land, as in the tree
 - [x] The Guide in the app (`F1`): `src/renderer/guide/` reads `docs/guide` as it is. A section under `<!-- only with: ... -->` shows only to who uses one of these agents

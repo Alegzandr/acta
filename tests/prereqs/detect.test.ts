@@ -59,18 +59,18 @@ test("a tool is found, too old, unknown or missing", async () => {
     "git.exe --version": says("Alexandre's garbage"),
     "gh.exe --version": "timed_out",
   });
-  const found = await detect(machine);
-  expect(found.claude).toMatchObject({ state: "outdated", version: "2.1.100", gitBash: null });
+  const found = await detect(machine, ["claude"]);
+  expect(found.agents.claude?.tool).toMatchObject({ state: "outdated", version: "2.1.100", gitBash: null });
   expect(found.git).toMatchObject({ state: "unknown", gitBash: false, reason: "it did not print a version" });
   expect(found.gh).toMatchObject({ state: "unknown", reason: "no answer within 5 s" });
-  expect(found.signIn).toEqual({ state: "unknown", reason: "claude could not be run" });
+  expect(found.agents.claude?.signIn).toEqual({ state: "unknown", reason: "claude could not be run" });
   expect(checkFailures(found)).toBe(
-    "prereqs: could not check git (it did not print a version), gh (no answer within 5 s), signed in (claude could not be run)",
+    "prereqs: could not check git (it did not print a version), gh (no answer within 5 s), claude signed in (claude could not be run)",
   );
 
-  const none = await detect(fake("windows", [], {}).machine);
-  expect([none.claude.state, none.git.state, none.gh.state]).toEqual(["missing", "missing", "missing"]);
-  expect(none.signIn).toEqual({ state: "no_claude" });
+  const none = await detect(fake("windows", [], {}).machine, ["claude"]);
+  expect([none.agents.claude?.tool.state, none.git.state, none.gh.state]).toEqual(["missing", "missing", "missing"]);
+  expect(none.agents.claude?.signIn).toEqual({ state: "no_program" });
   expect(checkFailures(none)).toBeNull();
 });
 
@@ -84,16 +84,16 @@ test("on Windows a program anywhere wins over a shim", async () => {
 
 test("of the sign-in only the method is kept", async () => {
   const signIn = async (status: Outcome) =>
-    detect(fake("linux", ["/bin/claude"], { "--version": says("2.1.330"), "auth status": status }).machine);
+    detect(fake("linux", ["/bin/claude"], { "--version": says("2.1.330"), "auth status": status }).machine, ["claude"]);
   const account = {
     ...{ loggedIn: true, authMethod: "claude.ai", email: "alexandre@example.com" },
     ...{ orgName: "Alexandre's org", subscriptionType: "max" },
   };
   const found = await signIn(says(JSON.stringify(account)));
-  expect(found.signIn).toEqual({ state: "in", method: "claude.ai" });
+  expect(found.agents.claude?.signIn).toEqual({ state: "in", method: "claude.ai" });
   expect(JSON.stringify(found)).not.toMatch(/alexandre|org|max/i);
 
-  const method = async (status: Outcome) => (await signIn(status)).signIn;
+  const method = async (status: Outcome) => (await signIn(status)).agents.claude?.signIn;
   expect(await method(says('{"authMethod":"api_key"}'))).toEqual({ state: "in", method: "api_key" });
   expect(await method(says('{"authMethod":"alexandre@example.com"}'))).toEqual({ state: "in", method: "other" });
   expect(await method(says("not json"))).toEqual({ state: "in", method: "other" });
@@ -166,4 +166,18 @@ test("a remote on GitHub is read from the repository's config, a worktree's too"
   expect(await anyGithubRemote([tree])).toBe(true);
   expect(await anyGithubRemote([main])).toBe(true);
   expect(await anyGithubRemote([path.join(dir, "none")])).toBe(false);
+});
+
+test("only the agents that are on are looked for, each by its own command", async () => {
+  const { machine, calls } = fake("linux", ["/bin/claude", "/bin/codex", "/bin/agy"], {
+    "--version": says("codex-cli 0.180.0"),
+    "login status": says("Logged in using ChatGPT"),
+    "login --status": says("", 1),
+  });
+  const found = await detect(machine, ["codex", "gemini"]);
+  expect(found.agents.codex).toMatchObject({ tool: { state: "ok" }, signIn: { state: "in", method: "other" } });
+  expect(found.agents.gemini?.signIn).toEqual({ state: "out" });
+  expect(calls.filter((call) => !/git|gh /.test(call)).toSorted()).toEqual([
+    ...["/bin/agy --version", "/bin/agy login --status", "/bin/codex --version", "/bin/codex login status"],
+  ]);
 });

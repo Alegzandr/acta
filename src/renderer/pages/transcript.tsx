@@ -16,6 +16,7 @@ import { useMemo, useRef, useState } from "react";
 import { type EntryKind, type Owner, shortId, type Transcript } from "../../core/model.ts";
 import type { OutputRow } from "../../core/store/transcript-outputs.ts";
 import { longTime } from "../../shared/i18n/time.ts";
+import { defaultAgent } from "../../shared/providers.ts";
 import type { Route } from "../../shared/route.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
@@ -182,7 +183,7 @@ function View({ transcript }: { transcript: Transcript }) {
                     })
                   : undefined
               }
-              command={processCommand(id)}
+              command={processCommand(id, defaultAgent(app.preferences.providers))}
               onCopy={() => copyCommand(app, id)}
             >
               {outputs.length > 0 && outputs.map((output) => <Output key={output.uuid} output={output} />)}

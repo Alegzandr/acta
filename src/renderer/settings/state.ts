@@ -1,6 +1,7 @@
 /** What Settings shows that lives longer than its page. */
-import type { SetupState } from "../../shared/claude-setup.ts";
-import { NETWORK_PLACES, type NetworkAnswer, type NetworkPlace } from "../../shared/network.ts";
+import type { SetupStates } from "../../shared/agent-setup.ts";
+import { type NetworkAnswer, type NetworkPlace, placesFor } from "../../shared/network.ts";
+import type { Provider } from "../../shared/providers.ts";
 import type { AppContext } from "../context.ts";
 import { store } from "../store.ts";
 import { forgetPlace } from "../workbench/kept-place.ts";
@@ -26,12 +27,13 @@ export function openSettings({ go }: Pick<AppContext, "go">, section: Section, f
   go({ page: "settings" });
 }
 
-export const claudeSetup = store<SetupState>({ check: null, checked: false, busy: false, cli: null });
-window.acta.claude.onSetup(claudeSetup.set);
-void window.acta.claude.setup().then(claudeSetup.set);
+/** Of the agents that are on. */
+export const setups = store<SetupStates>({});
+window.acta.agents.onSetups(setups.set);
+void window.acta.agents.setups().then(setups.set);
 
-/** A question about the setup, asked over whatever page is shown. */
-export const setupDialog = store<"install" | "remove" | null>(null);
+/** A question about an agent, asked over whatever page is shown. `add` and `off`: whether Acta works with it. */
+export const setupDialog = store<{ ask: "install" | "remove" | "add" | "off"; agent: Provider } | null>(null);
 
 export type Checks = Partial<Record<NetworkPlace, NetworkAnswer | "running">>;
 /** Empty until the connection was tested. */
@@ -46,10 +48,10 @@ export const isTesting = (found = checks.get()): boolean => Object.values(found)
 let testing: Promise<void> | null = null;
 /** Asked for while another is still answering: once, however often it is pressed. */
 let next = false;
-export function testNetwork(): void {
+export function testNetwork(agents: readonly Provider[] = ["claude"]): void {
   if (isTesting()) return;
   const start = () => {
-    checks.set(Object.fromEntries(NETWORK_PLACES.map(({ id }) => [id, "running"])));
+    checks.set(Object.fromEntries(placesFor(agents).map(({ id }) => [id, "running"])));
     testing = window.acta.network.test().finally(() => {
       testing = null;
     });

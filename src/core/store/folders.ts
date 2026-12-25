@@ -14,6 +14,7 @@ import {
   type CommitMode,
   FOLDER_ICONS,
   type Folder,
+  isAgent,
   type Owner,
   ownerId,
   shortId,
@@ -220,7 +221,7 @@ export interface CommitSettings {
 }
 
 export function setCommitSettings(store: Store, input: CommitSettings, author: Author): void {
-  if (author === "claude") throw invalid("Commit modes are set by the user in Acta.");
+  if (isAgent(author)) throw invalid("Commit modes are set by the user in Acta.");
   const mode = oneOf("mode", input.mode, COMMIT_MODES);
   store.write(() => {
     folder(store, input.id);

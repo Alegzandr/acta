@@ -10,9 +10,6 @@ type Files = Record<string, string>;
 const FILES = { en: () => import("./en.ts"), fr: () => import("./fr.ts") };
 const loaded = new Map<Language, Files>();
 
-/** The agents that are on. Until the preferences name them, Claude Code alone. */
-const agentsOn = (preferences: Preferences & { providers?: readonly string[] }) => preferences.providers;
-
 export function readTexts(files: Files, agents?: readonly string[]): Texts {
   const byName = new Map(Object.entries(files).map(([path, text]) => [path.split("/").at(-1), text]));
   return Object.fromEntries(CHAPTERS.map((one) => [one, readChapter(byName.get(`${one}.md`) ?? "", agents)])) as Texts;
@@ -22,8 +19,7 @@ export const loadFiles = async (language: Language): Promise<Files> => (await FI
 
 /** Null until they are there. */
 export function useTexts(preferences: Preferences): Texts | null {
-  const { language } = preferences;
-  const agents = agentsOn(preferences);
+  const { language, providers } = preferences;
   const [, setLoaded] = useState(loaded.size);
   useEffect(() => {
     if (loaded.has(language)) return;
@@ -33,5 +29,5 @@ export function useTexts(preferences: Preferences): Texts | null {
     });
   }, [language]);
   const files = loaded.get(language);
-  return useMemo(() => files && readTexts(files, agents), [files, agents]) ?? null;
+  return useMemo(() => files && readTexts(files, providers), [files, providers]) ?? null;
 }

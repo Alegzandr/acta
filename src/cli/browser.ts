@@ -1,21 +1,23 @@
 /**
  * `acta mcp browser`: the nine tools of Acta's browser for one session of
- * Claude Code (ADR 0010). The pages live in the app: each call goes to it over
+ * an agent (ADR 0010). The pages live in the app: each call goes to it over
  * a connection that both sides prove, and the app is started when it is closed.
  */
 import { spawn } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { launchFromEnv, resolveSession } from "../core/agent/session.ts";
+import { type Launch, launchFromEnv, placed, resolveSession } from "../core/agent/session.ts";
 import { ARGS, isOp, type Op, type Reply, type Request, readRequest } from "../core/browser/args.ts";
 import { Closed, Conn, endpoint, greetServer, type Hello, KEY_LABEL, REPLY_MAX } from "../core/browser/wire.ts";
 import { invalid } from "../core/error.ts";
 import { ownerId } from "../core/model.ts";
 import { APP_KEY, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
+import type { Provider } from "../shared/providers.ts";
 import type { Cli } from "./cli.ts";
 import { type McpServer, serve, type ToolInfo, type ToolResult } from "./mcp.ts";
+import { sessionOf, withoutAsking } from "./server.ts";
 import { refused } from "./tools.ts";
 
 export const INSTRUCTIONS =
@@ -76,21 +78,25 @@ export class BrowserServer implements McpServer {
   readonly name = "acta-browser";
   readonly version: string;
   readonly instructions = INSTRUCTIONS;
-  readonly tools = BROWSER_TOOLS;
+  readonly tools;
+  readonly #launch: Launch;
   readonly #cli: Cli;
   readonly #startMs: number;
   #conn: Conn | null = null;
   /** One after the other: they act on the same page. */
   #last: Promise<unknown> = Promise.resolve();
 
-  constructor(cli: Cli, startMs = START_MS) {
+  constructor(cli: Cli, startMs = START_MS, launch = launchFromEnv()) {
+    this.#launch = launch;
+    this.tools = launch.provider === "codex" ? BROWSER_TOOLS.map(withoutAsking) : BROWSER_TOOLS;
     this.#cli = cli;
     this.#startMs = startMs;
     this.version = cli.version;
   }
 
-  call(name: string, args: Record<string, unknown>): Promise<ToolResult> | null {
+  call(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<ToolResult> | null {
     if (!isOp(name)) return null;
+    this.#launch.sessionId ??= sessionOf(this.#launch.provider, meta);
     const answered = this.#last.then(async () => result(await this.#ask(readRequest({ op: name, args }))));
     this.#last = answered.catch(() => {});
     return answered.catch(refused);
@@ -130,9 +136,10 @@ export class BrowserServer implements McpServer {
 
   async #link(): Promise<Link> {
     const store = this.#cli.store();
-    const { focus, projectId, token } = await resolveSession(store, launchFromEnv(), "claude");
+    const agent = this.#launch.provider;
+    const { focus, projectId, token } = await resolveSession(store, placed(store, this.#launch), agent);
     const session = focus && ownerId(focus);
-    const hello = { session, page: session ?? (projectId === null ? null : `P-${projectId}`), launch: token };
+    const hello = { session, page: session ?? (projectId === null ? null : `P-${projectId}`), launch: token, agent };
     const app = store.localValue(APP_KEY);
     return store.openBeside((dir, key) => {
       const secret = key.derive(KEY_LABEL);
@@ -165,10 +172,11 @@ async function reach({ address, key, hello }: Link): Promise<Conn | null> {
   return conn;
 }
 
-/** What Claude Code and Acta's terminal set for this session alone, and Anthropic's credentials. */
+/** What the agent and Acta's terminal set for this session alone, and Anthropic's credentials. */
 export const isOfSession = (name: string): boolean =>
-  /^(?:CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PLUGIN_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|ANTHROPIC_|MCP_)/i.test(name) ||
-  /^ACTA_(?:PROJECT|EPIC|TOPIC|TERMINAL|LAUNCH|INSTANCE)$/i.test(name);
+  /^(?:CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PLUGIN_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|ANTHROPIC_|MCP_|CODEX_(?:THREAD|SESSION)_ID$|ANTIGRAVITY_CONVERSATION_ID$)/i.test(
+    name,
+  ) || /^ACTA_(?:PROJECT|EPIC|TOPIC|TERMINAL|LAUNCH|INSTANCE|AGENT)$/i.test(name);
 
 /** What is left for an Acta started from a session: neither the session's, nor what Acta gave the terminal for the network. */
 export function envOfApp(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -197,4 +205,5 @@ function result({ ok, text, image }: Reply): ToolResult {
   };
 }
 
-export const serveBrowser = (cli: Cli) => serve(new BrowserServer(cli));
+export const serveBrowser = (cli: Cli, provider: Provider) =>
+  serve(new BrowserServer(cli, START_MS, launchFromEnv(process.env, process.cwd(), provider)));

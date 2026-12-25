@@ -49,6 +49,8 @@ const STALE = "not written: something changed since that dry run. Now:";
 const NO_CODE =
   "no such code: codes last an hour, serve once, and only the last three dry runs are kept. Run the outline again without confirm.";
 const LOST = "this session's folder cannot be read";
+const UNKNOWN_FOLDER =
+  "this session's folder is not known: the user links it with `acta link` in it, then this can run again";
 
 /** Where Claude Code's settings are. */
 export interface SettingsHome {
@@ -227,7 +229,9 @@ export class Desk {
     // Written: what the user was told of these files is what is there.
     for (const [file, hash] of held.checked) this.#tell(file, { hash, checked: true });
     const { done, keepMemory } = written;
-    const memory = keepMemory ? "" : await turnMemoryOff(store, place.root, done.importId);
+    // It is Claude Code's own memory, and its settings: another agent leaves them alone, as `acta link` does.
+    const memory =
+      keepMemory || session.provider !== "claude" ? "" : await turnMemoryOff(store, place.root, done.importId);
     return answer(ackText(done, memory));
   }
 }
@@ -300,6 +304,8 @@ class Place {
 
   async #find({ home, configDir, managedDir }: SettingsHome): Promise<void> {
     const { store, session } = this.#agent;
+    // Gemini runs its servers in the plugin's own folder: that is not the user's.
+    if (session.dir === null && session.provider === "gemini") throw invalid(UNKNOWN_FOLDER);
     const dir = session.dir ?? process.cwd();
     const git = await inspect(dir);
     // One folder record for a repository and its worktrees: the main checkout (ADR 0005, 5).

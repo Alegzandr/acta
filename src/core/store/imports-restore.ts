@@ -5,7 +5,7 @@
  */
 import { samePath } from "../claude/commit-rules.ts";
 import { ifThere, invalid } from "../error.ts";
-import type { Author, Import, Lift, TrashRef } from "../model.ts";
+import { type Author, type Import, isAgent, type Lift, type TrashRef } from "../model.ts";
 import { allFolders } from "./folders.ts";
 import { type Facts, type Field, fieldHash, importRecord, liveFacts } from "./imports.ts";
 import { marksBack } from "./imports-purge.ts";
@@ -161,7 +161,7 @@ export function restoreImport(
   id: number,
   author: Author,
 ): Refused | { restored: RestoredImport; lifts: Lift[] } | null {
-  if (author === "claude") throw invalid("only the user restores an import");
+  if (isAgent(author)) throw invalid("only the user restores an import");
   const found = ifThere(() => importRecord(store, id));
   if (!found) return "gone";
   if (found.undoneAt === null) return null;

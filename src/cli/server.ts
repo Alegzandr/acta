@@ -1,5 +1,5 @@
 /**
- * `acta mcp`: one session of Claude Code. The database opens on the first call
+ * `acta mcp`: one session of an agent, Claude Code unless `--for` says another. The database opens on the first call
  * or the first heartbeat, so a slow or locked key store never delays the start,
  * and never for presence alone in a folder that is not linked.
  */
@@ -7,15 +7,25 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type Agent, INSTRUCTIONS } from "../core/agent/agent.ts";
 import { ARGS } from "../core/agent/args.ts";
 import { Desk } from "../core/agent/fill/desk.ts";
-import { type Launch, launchFromEnv, resolveSession, worthOpening } from "../core/agent/session.ts";
+import { withPresence } from "../core/agent/place.ts";
+import {
+  adoptSessionId,
+  type Launch,
+  launchFromEnv,
+  placed,
+  resolveSession,
+  sessionDir,
+  worthOpening,
+} from "../core/agent/session.ts";
 import { isSubagent, presenceEvent, Tracker } from "../core/agent/tracker.ts";
 import { HEARTBEAT_MS } from "../core/presence.ts";
+import type { Provider } from "../shared/providers.ts";
 import type { Cli } from "./cli.ts";
-import { type McpServer, serve, type ToolResult } from "./mcp.ts";
+import { type McpServer, serve, type ToolInfo, type ToolResult } from "./mcp.ts";
 import { OFFERED, refused, TOOLS, type Tool } from "./tools.ts";
 
 const RETRY_MS = 1_000;
-/** Claude Code leaves a placeholder that it has no value for as it is. */
+/** An agent leaves a placeholder that it has no value for as it is. */
 const sessionId = (args: Record<string, unknown>) =>
   typeof args.session === "string" && !args.session.startsWith("${") ? args.session : null;
 
@@ -23,9 +33,11 @@ export class AgentServer implements McpServer {
   readonly name = "acta";
   readonly version: string;
   readonly instructions = INSTRUCTIONS;
-  readonly tools = OFFERED;
+  readonly tools;
   readonly #cli: Cli;
-  readonly #launch: Launch;
+  /** Not Claude Code: the session's id comes with the first call. */
+  readonly #late: boolean;
+  #launch: Launch;
   #agent: Agent | null = null;
   #tracker: Tracker | null = null;
   /** Whether presence may open the database at all; decided once. */
@@ -40,12 +52,18 @@ export class AgentServer implements McpServer {
   constructor(cli: Cli, launch = launchFromEnv()) {
     this.#cli = cli;
     this.#launch = launch;
+    this.#late = launch.provider !== "claude";
+    this.tools = launch.provider === "codex" ? OFFERED.map(withoutAsking) : OFFERED;
     this.version = cli.version;
   }
 
-  call(name: string, args: Record<string, unknown>): Promise<ToolResult> | null {
+  call(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<ToolResult> | null {
     const tool = TOOLS.find((t) => t.name === name);
     if (!tool) return null;
+    if (this.#late) {
+      const id = (tool.internal ? sessionId(args) : null) ?? sessionOf(this.#launch.provider, meta);
+      if (id) void this.#queued(async () => this.#identify(id));
+    }
     if (tool.aside) return this.#queued(() => this.#open()).then((agent) => tool.run(agent, args, this.#desk), refused);
     return this.#queued(() => this.#run(tool, args)).catch(refused);
   }
@@ -70,14 +88,38 @@ export class AgentServer implements McpServer {
   async #open(): Promise<Agent> {
     if (!this.#agent) {
       const store = this.#cli.store();
-      this.#agent = { store, session: await resolveSession(store, this.#launch, "claude") };
+      this.#agent = { store, session: await resolveSession(store, placed(store, this.#launch), this.#launch.provider) };
     }
     return this.#agent;
   }
 
+  /** Before the store is opened for the session: its saved focus is looked up by its id. */
+  #identify(id: string): void {
+    if (this.#launch.sessionId) {
+      // Another conversation in the same process. A subagent's own is not one: no hook told its folder.
+      if (id === this.#launch.sessionId || this.#launch.provider !== "gemini" || !this.#agent) return;
+      if (sessionDir(this.#agent.store, id) === null) return;
+      this.#launch = { ...this.#launch, sessionId: id };
+      adoptSessionId(this.#agent.store, this.#agent.session, id);
+      this.#tracker?.adopt(id);
+      return;
+    }
+    this.#launch = { ...this.#launch, sessionId: id };
+    // A call without an id came first.
+    if (this.#agent) adoptSessionId(this.#agent.store, this.#agent.session, id);
+  }
+
+  /** The hook that started the session registered it: this is how its server finds it before any call. */
+  #findSession(): void {
+    const { sessionId: id, token } = this.#launch;
+    if (id || !token || this.#launch.provider !== "gemini") return;
+    const found = withPresence(this.#cli.store(), (presence) => presence.ofLaunch(token));
+    if (found) this.#identify(found);
+  }
+
   /** Its folder may be linked now: the tools, the focus and presence start anew (ADR 0020, 3). */
   async #rebind({ store, session: { sessionId } }: Agent): Promise<Agent> {
-    const session = await resolveSession(store, { ...this.#launch, sessionId }, "claude");
+    const session = await resolveSession(store, placed(store, { ...this.#launch, sessionId }), this.#launch.provider);
     this.#agent = { store, session };
     if (session.projectId !== null) {
       this.#tracker = null;
@@ -91,6 +133,10 @@ export class AgentServer implements McpServer {
   async #presence(): Promise<Tracker | null> {
     if (this.#tracker) return this.#tracker;
     try {
+      if (this.#late) this.#findSession();
+      if (this.#late && !this.#launch.sessionId) return null;
+      // The folder of a Gemini session is not known before the store is open: a call opens it.
+      if (this.#launch.provider === "gemini" && this.#agent) this.#tracked = true;
       this.#tracked ??= await worthOpening(this.#launch, this.#cli.dataDir());
       if (this.#tracked) {
         const { store, session } = await this.#open();
@@ -105,7 +151,8 @@ export class AgentServer implements McpServer {
   /** Not a failure, which is tried again: this session has nothing to show. */
   get #untracked(): boolean {
     const session = this.#agent?.session;
-    return this.#tracked === false || (!!session && (session.projectId === null || !session.sessionId));
+    if (this.#tracked === false) return this.#launch.provider !== "gemini";
+    return !!session && (session.projectId === null || (!session.sessionId && !this.#late));
   }
 
   async #run(tool: Tool, args: Record<string, unknown>): Promise<ToolResult> {
@@ -173,4 +220,17 @@ export class AgentServer implements McpServer {
   }
 }
 
-export const serveAgent = (cli: Cli) => serve(new AgentServer(cli));
+/** The id of its session that an agent sends with each call. */
+export function sessionOf(provider: Provider, meta: Record<string, unknown>): string | null {
+  const id = provider === "gemini" ? meta["antigravity.google/conversation_id"] : (meta.sessionId ?? meta.threadId);
+  return typeof id === "string" && id ? id : null;
+}
+
+/** Codex asks for every tool that may destroy or reach outside. Acta's do neither: what they write can be undone in it. */
+export const withoutAsking = (tool: ToolInfo): ToolInfo => ({
+  ...tool,
+  annotations: { readOnlyHint: false, ...tool.annotations, destructiveHint: false, openWorldHint: false },
+});
+
+export const serveAgent = (cli: Cli, provider: Provider) =>
+  serve(new AgentServer(cli, launchFromEnv(process.env, process.cwd(), provider)));

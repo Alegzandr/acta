@@ -1,13 +1,13 @@
 /** The revisions of an entry, and what each says or changed. */
 import { History } from "lucide-react";
 import { useMemo, useState } from "react";
-import { type KbEntry, type KbRevisionSummary, shortId } from "../../core/model.ts";
+import { isAgent, type KbEntry, type KbRevisionSummary, shortId } from "../../core/model.ts";
 import { clockTime, compactTime, dateText } from "../../shared/i18n/time.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { AuthorMark, Button, Code, DiffLine, Item, Notice, Segmented, tip } from "../design/index.ts";
-import { authorInline, authorName } from "../format.ts";
+import { authorInline, authorMark, authorName } from "../format.ts";
 import { useRowKeys } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
@@ -47,7 +47,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
   const day = (time: number) => t("time.datetime", { date: dateText(language, new Date(time)), time: clockTime(time) });
   /** Which session of Claude Code wrote it, and where. */
   const whose = ({ author, session, branch }: KbRevisionSummary) => {
-    if (author !== "claude") return {};
+    if (!isAgent(author)) return {};
     const lines = [sessionText(t, sessionTopic(session, entry, sessions))];
     if (branch && !defaults.includes(branch)) lines.push(t("kb.session.branch", { branch }));
     return tip(lines.join("\n"));
@@ -59,7 +59,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
           <Item
             key={one.rev}
             focusKey={`revision:${one.rev}`}
-            lead={<AuthorMark author={{ kind: one.author, name: authorName(t, one.author) }} />}
+            lead={<AuthorMark author={authorMark(t, one.author)} />}
             text={<span {...whose(one)}>{authorName(t, one.author)}</span>}
             detail={changeText(t, one, entry.kind, imports[one.rev])}
             end={compactTime(language, one.createdAt)}

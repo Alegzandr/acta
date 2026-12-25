@@ -33,6 +33,7 @@ const ONLY_WHEN_THERE = new Set([
     "dictate.stop",
     "claude.setup",
   ],
+  ...["claude.start_with", "codex.review"],
   ...["claude.fill", "go.imports"],
   ...["viewer.find", "viewer.go_to_line", "viewer.source", "viewer.rendered", "viewer.fit", "viewer.actual"],
   ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
@@ -92,7 +93,7 @@ const GO: Item[] = [
   ...["focus.projects", "focus.page", "focus.terminal", "focus.chat", "area.next", "area.previous"],
 ];
 const TOOLS: Item[] = [
-  ...["claude.start", "claude.restart", "claude.free_new", "claude.fill", "line"],
+  ...["claude.start", "claude.start_with", "codex.review", "claude.restart", "claude.free_new", "claude.fill", "line"],
   ...["chat.new", "chat.browser", "chat.sign_out", "line"],
   ...["browser.new", "browser.devtools", "browser.clear", "line"],
   ...["dictate", "line", "folder.vscode", "line"],

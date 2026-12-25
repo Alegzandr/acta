@@ -14,7 +14,7 @@ import {
   mergedDeleted,
   type Placing,
 } from "../exchange/place.ts";
-import type { Author } from "../model.ts";
+import { AUTHORS, type Author, isAgent } from "../model.ts";
 import { newUuid } from "../time.ts";
 import {
   BUILTIN_NAMES,
@@ -235,7 +235,7 @@ function putFields(store: Store, id: number, x: XVaultEntry, own: string): Set<s
  * never replaced: an older master password never opens it again.
  */
 export function mergeVault(store: Store, vault: XVault, author: Author, place: Placing, report: ImportReport): void {
-  if (author === "claude") {
+  if (isAgent(author)) {
     report.vault = { kind: "skipped" };
     return;
   }
@@ -268,7 +268,7 @@ export function mergeVault(store: Store, vault: XVault, author: Author, place: P
       store.run(
         `INSERT INTO vault_activity (uuid, entry_id, at, actor, action, outcome, session, page, instance, target)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uuid) DO NOTHING`,
-        ...[line.uuid, id, line.at, oneOf<Author>("actor", line.actor as Author, ["human", "claude"])],
+        ...[line.uuid, id, line.at, oneOf<Author>("actor", line.actor as Author, AUTHORS)],
         ...[known(VAULT_ACTIONS, line.action), line.outcome && known(VAULT_OUTCOMES, line.outcome)],
         ...[line.session, line.page, line.instance, line.target],
       );

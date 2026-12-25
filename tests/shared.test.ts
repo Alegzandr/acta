@@ -4,19 +4,57 @@ import { expect, test } from "vitest";
 import { PreferencesFile } from "../src/main/preferences.ts";
 import en from "../src/shared/i18n/en.json";
 import fr from "../src/shared/i18n/fr.json";
-import { translate, translator } from "../src/shared/i18n/index.ts";
+import { named, translate, translator } from "../src/shared/i18n/index.ts";
 import { compactTime, dayTitle, longTime, momentTime } from "../src/shared/i18n/time.ts";
 import { DEFAULTS, parsePreferences } from "../src/shared/preferences.ts";
+import { type Provider, promptFor } from "../src/shared/providers.ts";
 import { parseRoute, type Route, routeKey } from "../src/shared/route.ts";
 import { tempDir } from "./helpers.ts";
 
 test("both languages hold the same keys and placeholders", () => {
   const placeholders = (message: unknown) =>
-    [...new Set(JSON.stringify(message).match(/\{\w+\}/g) ?? [])].filter((p) => p !== "{n}").sort();
+    [...new Set(JSON.stringify(message).match(/\{\w+\}/g) ?? [])]
+      .map((p) => (p === "{Agent}" ? "{agent}" : p))
+      .filter((p, i, all) => p !== "{n}" && all.indexOf(p) === i)
+      .sort();
   expect(Object.keys(fr).sort()).toEqual(Object.keys(en).sort());
   for (const [key, message] of Object.entries(en)) {
     expect(placeholders((fr as Record<string, unknown>)[key]), key).toEqual(placeholders(message));
   }
+});
+
+test("a text names the one agent that is on, or none of them when several are", () => {
+  const several = Object.keys(en).filter((key) => key.endsWith(".several"));
+  for (const key of several) expect(en, key).toHaveProperty([key.slice(0, -".several".length)]);
+  for (const catalogue of [en, fr]) for (const key of several) expect(catalogue).toHaveProperty([key]);
+  const say = (providers: Provider[], args?: Record<string, string>) =>
+    translate({ language: "en", providers }, "quit.body", { project: "Atelier", ...args });
+  expect(say(["claude"])).toBe("Claude Code is still running in the terminal of Atelier.");
+  expect(say(["codex"])).toBe("Codex is still running in the terminal of Atelier.");
+  expect(say(["codex", "claude"])).toBe("An agent is still running in the terminal of Atelier.");
+  expect(say(["codex", "claude"], named("gemini"))).toBe("Gemini is still running in the terminal of Atelier.");
+  // Without words of its own for several, it still reads.
+  const readers = { en: "The agent could not be started. Try again.", fr: expect.stringMatching(/^L’agent /) };
+  for (const language of ["en", "fr"] as const) {
+    expect(translate({ language, providers: ["codex", "gemini"] }, "terminal.failed")).toEqual(readers[language]);
+  }
+});
+
+test("the agents in use: Claude Code alone until something else is chosen", () => {
+  expect(DEFAULTS.providers).toEqual(["claude"]);
+  expect(parsePreferences({ language: "fr" }).providers).toEqual(["claude"]);
+  expect(parsePreferences({ providers: ["codex", "copilot", "codex", "claude"] }).providers).toEqual([
+    "codex",
+    "claude",
+  ]);
+  expect(parsePreferences({ providers: [] }).providers).toEqual(["claude"]);
+});
+
+test("Acta's commands are asked of each agent in its own way", () => {
+  expect(promptFor("claude", "/acta:triage N-4")).toBe("/acta:triage N-4");
+  expect(promptFor("codex", "/acta:triage N-4")).toBe("$acta:triage N-4");
+  expect(promptFor("gemini", "/acta:triage")).toBe("Use the triage skill of the acta plugin.");
+  expect(promptFor("gemini", "/acta:transcript R-3")).toBe("Use the transcript skill of the acta plugin, with: R-3.");
 });
 
 test("plurals and numbers follow the language", () => {

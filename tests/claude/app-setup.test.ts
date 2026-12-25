@@ -6,8 +6,14 @@ import { type Setup, type Step, setupCheck } from "../../src/core/claude/setup.t
 import { invalid } from "../../src/core/error.ts";
 import { addFolder } from "../../src/core/store/folders.ts";
 import { createProject } from "../../src/core/store/records.ts";
-import { ClaudeSetup } from "../../src/main/claude-setup.ts";
-import { claudeStatus, type SetupState, setupStatus } from "../../src/shared/claude-setup.ts";
+import { AgentSetups, type AgentWork, claudeWork } from "../../src/main/agent-setup.ts";
+import {
+  claudeStatus,
+  NOT_CHECKED,
+  type SetupState,
+  type SetupStates,
+  setupStatus,
+} from "../../src/shared/agent-setup.ts";
 import { openStore, tempDir } from "../helpers.ts";
 
 const steps = (done: Record<string, boolean>): Step[] =>
@@ -46,12 +52,17 @@ function made(claude: Setup["claude"] = async () => "[]") {
   };
   fs.writeFileSync(setup.exe, "");
   const states: SetupState[] = [];
-  const options = { store, setup: () => setup as Setup | null, changed: (state: SetupState) => states.push(state) };
-  return { home, store, setup, states, options, app: new ClaudeSetup(options) };
+  const options = {
+    work: () => claudeWork(store, setup) as AgentWork | null,
+    agents: () => ["claude"] as const,
+    changed: ({ claude }: SetupStates) => claude && states.push(claude),
+  };
+  const app = new AgentSetups(options);
+  return { home, store, setup, states, options, app, now: () => app.states.claude ?? NOT_CHECKED };
 }
 
 test("installs, turns Claude Code's memory off in the project's folders alone, and removes both", async () => {
-  const { home, store, setup, app } = made();
+  const { home, store, setup, app, now } = made();
   const folderOf = (title: string) => {
     const folder = path.join(home, title);
     fs.mkdirSync(folder);
@@ -60,39 +71,39 @@ test("installs, turns Claude Code's memory off in the project's folders alone, a
     return { id, local: path.join(folder, ".claude", "settings.local.json") };
   };
   const [atelier, other] = [folderOf("Atelier"), folderOf("Other")];
-  await app.install(atelier.id);
+  await app.install("claude", atelier.id);
   expect(JSON.parse(fs.readFileSync(atelier.local, "utf8"))).toMatchObject({ autoMemoryEnabled: false });
   expect(fs.existsSync(other.local)).toBe(false);
-  expect(app.state).toMatchObject({ checked: true, busy: false, cli: setup.exe });
+  expect(now()).toMatchObject({ checked: true, busy: false, cli: setup.exe });
   // This claude says that nothing is installed.
-  expect(app.state.check).toEqual({ files: true, plugin: false, rule: true });
+  expect(now().check).toEqual({ files: true, plugin: false, rule: true });
 
-  await app.remove();
+  await app.remove("claude");
   expect(fs.existsSync(atelier.local)).toBe(false);
-  expect(app.state.check).toEqual({ files: false, plugin: false, rule: false });
+  expect(now().check).toEqual({ files: false, plugin: false, rule: false });
   store.close();
 });
 
 test("checks asked for together run once, and a refusal still ends", async () => {
   let calls = 0;
-  const { store, states, app } = made(async () => {
+  const { store, states, app, now } = made(async () => {
     calls++;
     throw invalid("claude said no");
   });
   await Promise.all([app.check(), app.check()]);
   expect(calls).toBe(2);
   expect(states.map(({ busy }) => busy)).toEqual([true, false]);
-  expect(app.state.check).toEqual({ files: false, plugin: false, rule: false });
+  expect(now().check).toEqual({ files: false, plugin: false, rule: false });
   // Too soon after the last one.
   app.focused();
-  expect(app.state.busy).toBe(false);
+  expect(now().busy).toBe(false);
   store.close();
 });
 
 test("nothing is touched where this Acta may not", async () => {
   const { store, options } = made();
-  const app = new ClaudeSetup({ ...options, setup: () => null });
-  await app.install(null);
-  expect(app.state).toEqual({ check: null, checked: true, busy: false, cli: null });
+  const app = new AgentSetups({ ...options, work: () => null });
+  await app.install("claude", null);
+  expect(app.states.claude).toEqual({ check: null, checked: true, busy: false, cli: null });
   store.close();
 });

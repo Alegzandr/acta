@@ -17,6 +17,11 @@ Claude Code, the chat and the agent browser connect by themselves: Claude Code a
 
 Without a connection, everything else works: your projects, notes, knowledge, search and dictation.
 
+<!-- only with: codex gemini -->
+### With Codex or Gemini
+
+Codex and the ChatGPT chat connect to OpenAI, Gemini to Google. After a Codex session has worked, Acta asks Codex how much of your plan is used, and Codex asks OpenAI.
+
 ## Behind a proxy
 
 Most of the time there is nothing to do. Each part finds the proxy its own way:
