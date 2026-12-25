@@ -164,6 +164,7 @@ test("why a check gave no answer is said in the language of the app", () => {
   expect(said("no answer within 5 s")).toBe("Pas de réponse en 5 s.");
   expect(said("claude could not be run")).toBe("Impossible de le lancer.");
   expect(said("it did not print a version")).toBe("Il n’a pas indiqué de version.");
+  expect(said("git --version failed")).toBe("git --version a échoué.");
   expect(said("claude auth status failed")).toBe("claude auth status a échoué.");
 });
 

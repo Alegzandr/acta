@@ -42,6 +42,6 @@
 }
 @container page (width < 560px) {
   .a-guide-text > article {
-    padding-inline: var(--s4);
+    padding-inline: var(--room);
   }
 }

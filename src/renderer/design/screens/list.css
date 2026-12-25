@@ -72,7 +72,7 @@
 }
 .a-list-fold > .a-region-chevron {
   top: 4px;
-  left: 0;
+  left: calc(var(--room) - 16px);
 }
 .a-list-fold:is(:hover, :focus-visible, [aria-expanded="false"]) > .a-region-chevron {
   opacity: 1;

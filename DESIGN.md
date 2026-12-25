@@ -37,7 +37,7 @@ Values live in `src/renderer/design/tokens.css` and are measured by `node src/re
 | `--warning-soft` | `#fdeee6` | `rgb(190 80 20 / 20%)` | Badge |
 | `--shadow-pop` | `0 8px 24px rgb(20 22 26 / 10%)` | `0 8px 24px rgb(0 0 0 / 50%)` | Popovers and dialogs only |
 
-Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, and the code, diff and terminal colours.
+Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: `--room` 20 (inside a card and between two), translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, and the code, diff and terminal colours.
 
 Accent: one saturated color. Never two. Dark theme: lighten if on-accent contrast < 4.5:1.
 
@@ -124,5 +124,5 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 | Profile and logout at the bottom of the sidebar | Contacts, vault, trash and settings | Acta has no account. |
 | Table scrolls horizontally below 1280 | Its least useful columns go first | The page stands beside a terminal: the title and the due date stay in sight without scrolling sideways. |
 | 16px between cards and inside them | 20px (`--room`) | The user asked on 2026-12-25 for a little more air. The page keeps its 32px edges. |
-| Not said | A scrollbar's thumb shows under the pointer or while its list has the focus | A page and its list side by side each drew a bar at rest. |
+| Not said | A scrollbar's thumb shows under the pointer or while its list has the focus. One that goes sideways, or that a request must be read through, always shows | A page and its list side by side each drew a bar at rest. |
 | Not said | Rows of a tree nest by 12px, a split page keeps its list and its reader on one card | Acta has projects, epics and topics, and lists that are read in place. |

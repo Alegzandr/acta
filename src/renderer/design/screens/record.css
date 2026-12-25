@@ -59,6 +59,8 @@
     z-index: 2;
     max-height: calc(100cqh - 2 * var(--s4));
     overflow: hidden auto;
+    /* The place of a bar would cut its lines short of the card's edge. */
+    scrollbar-width: none;
   }
 }
 /* The table comes first at every width: figures, then what they count. */

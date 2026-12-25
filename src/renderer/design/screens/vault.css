@@ -65,6 +65,11 @@
   overflow: hidden auto;
   flex: none;
 }
+/* What is left to read before the answer is always announced. */
+.a-approval::-webkit-scrollbar-thumb,
+.a-approval ::-webkit-scrollbar-thumb {
+  background-color: var(--fill-pressed);
+}
 .a-approval[data-state="late"] {
   border-color: var(--border);
   color: var(--text-muted);

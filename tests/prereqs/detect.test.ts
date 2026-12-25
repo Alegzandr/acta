@@ -52,6 +52,11 @@ test("Apple's git is never run before its tools are known to be there", async ()
   expect(brew.calls).toEqual(["/opt/homebrew/bin/git --version"]);
 });
 
+test("a version that fails names its program", async () => {
+  const { machine } = fake("windows", ["C:\\bin\\git.exe"], { "git.exe --version": { code: 1, stdout: "" } });
+  expect((await detectTool(machine, "git")).row).toMatchObject({ state: "unknown", reason: "git --version failed" });
+});
+
 test("a tool is found, too old, unknown or missing", async () => {
   const files = ["claude", "git", "gh"].map((name) => `C:\\bin\\${name}.exe`);
   const { machine } = fake("windows", files, {
