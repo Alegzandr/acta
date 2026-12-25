@@ -329,6 +329,28 @@ const checks: Record<string, () => Promise<void>> = {
     assert.equal(await page.webContents.executeJavaScript("window.check()"), "ok");
     page.destroy();
   },
+  "Esc never closes a dialog that the app keeps open": async () => {
+    const page = new BrowserWindow({ width: 900, height: 600, show: false });
+    await page.loadFile(path.join(dir, "page.html"));
+    const { debugger: tools } = page.webContents;
+    tools.attach();
+    const pressEsc = async () => {
+      const key = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+      await tools.sendCommand("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+      await tools.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+    };
+    await run(page.webContents, "busyDialog()");
+    for (const times of [1, 2, 3]) {
+      await pressEsc();
+      assert.equal(await run(page.webContents, "dialogState()"), `true,${times}`);
+    }
+    // From a field that keeps its keys, the browser closes it: it is there again at once.
+    await run(page.webContents, "document.querySelector('dialog input').focus()");
+    for (let times = 0; times < 3; times++) await pressEsc();
+    await sleep(100);
+    assert.match(await run(page.webContents, "dialogState()"), /^true,/);
+    page.destroy();
+  },
 };
 
 async function main(): Promise<void> {

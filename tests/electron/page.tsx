@@ -1,7 +1,7 @@
-/** What only a real page can tell: the selection of a transcript, and the status bar when it is short. Run by `web-views.ts`. */
+/** What only a real page can tell: the selection of a transcript, the status bar when it is short, and Esc in a dialog. Run by `web-views.ts`. */
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { StatusBar, StatusItem, TranscriptRow } from "../../src/renderer/design/index.ts";
+import { Dialog, StatusBar, StatusItem, TranscriptRow } from "../../src/renderer/design/index.ts";
 import { linesOf } from "../../src/renderer/transcripts/model.ts";
 import { BLOCK, chosenText } from "../../src/renderer/transcripts/selection.ts";
 import "../../src/renderer/design/index.css";
@@ -90,7 +90,22 @@ function statusBar(): void {
   same(steps.join(), "0,1,2,3,4,5", "the steps of the status bar");
 }
 
+let asked = 0;
+
 Object.assign(window, {
+  /** A dialog that refuses to close, as one that writes does. */
+  busyDialog() {
+    const field = <input onKeyDown={(e) => e.stopPropagation()} />;
+    flushSync(() =>
+      root.render(
+        <Dialog label="Import" onClose={() => asked++}>
+          <button type="button">Alexandre</button>
+          {field}
+        </Dialog>,
+      ),
+    );
+  },
+  dialogState: () => [document.querySelector("dialog")?.matches(":modal"), asked].join(),
   check: () => {
     try {
       selection();
