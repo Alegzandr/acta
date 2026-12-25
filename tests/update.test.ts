@@ -20,9 +20,10 @@ interface Setup {
   body?: Buffer;
   fetch?: (url: string) => Promise<Response>;
   dir?: string;
+  apply?: () => Promise<void>;
 }
 
-function updater({ assets = [asset], body = PACKAGE, fetch, dir = path.join(tempDir(), "update") }: Setup = {}) {
+function updater({ assets = [asset], body = PACKAGE, fetch, apply, dir = path.join(tempDir(), "update") }: Setup = {}) {
   const applied: string[] = [];
   const asked: string[] = [];
   const lines: string[] = [];
@@ -30,7 +31,7 @@ function updater({ assets = [asset], body = PACKAGE, fetch, dir = path.join(temp
   const serve = async (url: string) =>
     url.endsWith(".json") ? Response.json({ Assets: assets }) : new Response(new Uint8Array(body));
   const made = new Updater({
-    installed: { version: "0.8.0", apply: async (from) => void applied.push(from) },
+    installed: { version: "0.8.0", apply: apply ?? (async (from) => void applied.push(from)) },
     dir,
     channel: "linux-x64",
     base: "https://feed.test/",
@@ -78,6 +79,25 @@ test("a package from an earlier launch is applied offline", async () => {
   const second = updater({ dir: first.dir, fetch: () => Promise.reject(new Error("offline")) });
   expect(await second.updater.atLaunch(false)).toBe(true);
   expect(second.asked).toEqual([]);
+});
+
+test("a package that cannot be applied is dropped, and the feed is asked", async () => {
+  const first = updater();
+  await first.updater.atLaunch(true);
+  await expect.poll(() => fs.existsSync(path.join(first.dir, "releases.linux-x64.json"))).toBe(true);
+  let tries = 0;
+  const apply = async () => {
+    tries++;
+    throw new Error("no");
+  };
+  const newer = { ...asset, Version: "0.10.0", FileName: "Acta-0.10.0-linux-x64-full.nupkg" };
+  const second = updater({ dir: first.dir, apply, assets: [newer] });
+  expect(await second.updater.atLaunch(false)).toBe(false);
+  await expect.poll(() => second.lines.at(-1)).toBe("ready");
+  // Once in a launch, whatever the feed has.
+  expect(tries).toBe(1);
+  expect(second.steps).toEqual([{ step: "restarting" }, { step: "failed" }]);
+  expect(fs.readdirSync(first.dir).sort()).toEqual([newer.FileName, "releases.linux-x64.json"]);
 });
 
 test.each([

@@ -192,7 +192,16 @@ export class Updater {
       }
     };
     const pending = mayApply ? this.#pending() : null;
-    if (pending) return apply(pending.Version);
+    if (pending) {
+      if (await apply(pending.Version)) return true;
+      // Kept, it would fail at each launch, and hide every later version.
+      mayApply = false;
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch (error) {
+        log(`update: package not deleted (${String((error as { code?: unknown }).code ?? "error")})`);
+      }
+    }
 
     let downloading: () => void = () => {};
     const startedDownload = new Promise<"downloading">((resolve) => {
