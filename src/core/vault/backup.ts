@@ -61,8 +61,8 @@ export async function openBackupKey(vault: XVault, passphrase: Buffer): Promise<
 }
 
 /**
- * Seals the entries of another vault again under the one unlocked here, in the
- * import's own `write`, right after the merge. True when it did; otherwise the
+ * Seals the entries of another vault again under the one unlocked here, in one
+ * `write`, after the merge. True when it did; otherwise the
  * key is for the unlock that follows (`UnlockedVault.reseal`).
  */
 export function resealImported(

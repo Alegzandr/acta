@@ -76,6 +76,7 @@ export const mainBuilds = (dev) => [
   })),
   { ...nodeOptions(dev), entryPoints: ["src/main/maintenance.ts"], outfile: "dist/main/maintenance.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/reader-thread.ts"], outfile: "dist/main/reader.cjs" },
+  { ...nodeOptions(dev), entryPoints: ["src/main/exchange-thread.ts"], outfile: "dist/main/exchange.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/voice/worker.ts"], outfile: "dist/main/voice.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/vault/bundle-reader.ts"], outfile: "dist/main/bundle.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/certs.ts"], outfile: "dist/main/certs.cjs" },

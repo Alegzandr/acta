@@ -1,6 +1,5 @@
 /** Backups, handovers, imports, snapshots, reset, and a database that does not open: what the page asks for and is told. */
 import type { WireError } from "../core/error.ts";
-import type { ImportChanges } from "../core/exchange/changes.ts";
 import type { Handover } from "../core/exchange/handover.ts";
 import type { ImportInto, ImportPlaces, ImportReport } from "../core/exchange/place.ts";
 import type { ResetOptions } from "../core/reset.ts";
@@ -16,7 +15,8 @@ export interface SavedFile {
 
 export interface Preview {
   report: ImportReport;
-  changes: ImportChanges;
+  /** `ImportChanges`, in JSON: thousands of rows cross to the page as one text. */
+  changes: string;
 }
 
 export interface OpenedBackup extends Preview {

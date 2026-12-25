@@ -275,18 +275,6 @@ describe("export and import", () => {
     expect(refusal(() => importFile(copy, file))).toMatch(/^read_only/);
     expect(fs.existsSync(path.join(dir, "snapshots"))).toBe(false);
   });
-
-  it("keep what runs after the merge, or neither", () => {
-    const { store } = populated();
-    const copy = openStore();
-    const after = () => {
-      copy.setLocalValue("after", "1");
-      throw new Error("stop");
-    };
-    expect(() => importFile(copy, exported(store), { after })).toThrow("stop");
-    expect(copy.localValue("after")).toBeNull();
-    expect(records.projects(copy)).toEqual([]);
-  });
 });
 
 describe("a merge", () => {

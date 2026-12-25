@@ -7,11 +7,14 @@
  */
 import type { Database, Statement } from "better-sqlite3";
 import { copyFrom } from "../copy.ts";
-import { connect, migrate, type OpenConfig, type Opened, openDatabase, withInitLock } from "../db.ts";
+import { BUSY_TIMEOUT_MS, connect, migrate, type OpenConfig, type Opened, openDatabase, withInitLock } from "../db.ts";
 import { ActaError, invalid } from "../error.ts";
 import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
 import { listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
+
+/** Longer than any import writes. */
+const IMPORT_TIMEOUT_MS = 120_000;
 
 export type SqlValue = string | number | bigint | Buffer | null;
 
@@ -120,6 +123,11 @@ export class Store {
   /** Until the commit: rows that name each other may go in any order. Only inside `write`. */
   deferForeignKeys(): void {
     this.#db.pragma("defer_foreign_keys = ON");
+  }
+
+  /** While an import writes from a thread: a write here waits for its end rather than fail after 5 s. */
+  waitForOthers(long: boolean): void {
+    this.#db.pragma(`busy_timeout = ${long ? IMPORT_TIMEOUT_MS : BUSY_TIMEOUT_MS}`);
   }
 
   // ---- compatibility and changes (ADR 0003, 0004) ----

@@ -10,6 +10,11 @@ import { unreadableName } from "../src/core/recover.ts";
 import { addFolder } from "../src/core/store/folders.ts";
 import { createProject, createTopic, projects } from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
+import { createEntry, foreignKeys } from "../src/core/store/vault.ts";
+import { type BackupKey, backupWrap, resealImported } from "../src/core/vault/backup.ts";
+import { UnlockedVault } from "../src/core/vault/unlocked.ts";
+import { LocalWork } from "../src/main/exchange-work.ts";
+import type { VaultSession } from "../src/main/vault/session.ts";
 import type { Lost, Notice } from "../src/shared/exchange.ts";
 import type { Result } from "../src/shared/ipc.ts";
 import { exported, openStore, refused, tempDir } from "./helpers.ts";
@@ -25,6 +30,11 @@ vi.mock("electron", () => ({
 }));
 const { ExchangeDesk, handleExchange, NOTICE_KEY } = await import("../src/main/exchange.ts");
 
+/** On the test's own store, which stays open. */
+class Here extends LocalWork {
+  override end(): void {}
+}
+
 const secret = () => Buffer.from("four words of Alexandre");
 let dir: string;
 let keys: MemoryKeyStore;
@@ -37,7 +47,7 @@ const opened = (store: Store | "empty" | undefined) => {
   return store;
 };
 
-function desk(store: Store | null, lost: Lost | null = null) {
+function desk(store: Store | null, lost: Lost | null = null, vault: VaultSession | null = null) {
   return new ExchangeDesk({
     window: {} as never,
     dataChanged: (what) => calls.push(what?.folders ? "folders changed" : "changed"),
@@ -47,8 +57,9 @@ function desk(store: Store | null, lost: Lost | null = null) {
       if (snapshotFails) throw new Error("the snapshot could not be taken");
       calls.push("snapshot");
     },
+    work: () => new Here(() => store ?? openStore(dir, keys)),
     keepSettings: (on) => calls.push(on ? "settings on" : "settings off"),
-    vault: null,
+    vault,
     config: { dir, keys: [keys] },
     reopen: (store, notice) => {
       reopened.push({ store, notice });
@@ -147,6 +158,54 @@ describe("a backup", () => {
     expect(await there.choose()).toMatchObject({ name: "photo.jpg", refused: { code: "invalid" } });
     expect(await refused(there.open(secret()))).toMatch(/^invalid/);
   });
+});
+
+describe("a backup of another vault", () => {
+  const master = () => Buffer.from("master password of Alexandre");
+  /** What the desk asks of the vault's session. */
+  const sessionOf = (store: Store, vault: UnlockedVault, failing = false) =>
+    ({
+      backupWrap: (passphrase: Buffer) => backupWrap(vault, passphrase),
+      resealImported: (...[file, key, report]: Parameters<VaultSession["resealImported"]>) =>
+        !failing && store.write(() => resealImported(store, file, key, vault, report)),
+      keepForUnlock: ({ key }: BackupKey) => calls.push(`kept ${key.some((byte) => byte !== 0)}`),
+      adopt: () => calls.push("adopted"),
+    }) as unknown as VaultSession;
+  const withVault = async (store: Store) => {
+    const projectId = createProject(store, { title: "Garden" }, "human");
+    const vault = await UnlockedVault.create(store, [{ by: "password", secret: master() }]);
+    const id = createEntry(store, { level: { projectId, epicId: null }, title: "Mail", kind: "login" }, "human");
+    store.write(() => vault.setSecret(store, id, "password", Buffer.from("made up"), "human"));
+    return vault;
+  };
+
+  it.each([false, true])("is sealed again under this one at once, or waits: %s", async (failing) => {
+    const from = openStore();
+    chosen.save = path.join(tempDir(), "a.acta-backup");
+    await desk(from, null, sessionOf(from, await withVault(from))).backup(null, true, secret());
+    const store = openStore(dir, keys);
+    const there = desk(store, null, sessionOf(store, await withVault(store), failing));
+    chosen.open = chosen.save;
+    await there.choose();
+    expect(await there.open(secret())).toMatchObject({ vault: { opened: true }, report: { vault: { kind: "other" } } });
+    const imported = await there.import(null);
+    expect(there.writing).toBeNull();
+    expect(imported?.report.vault).toEqual({ kind: "other", waiting: failing ? 1 : 0 });
+    expect(foreignKeys(store)).toHaveLength(failing ? 1 : 0);
+    expect(calls.filter((call) => call.startsWith("kept"))).toEqual(failing ? ["kept true"] : []);
+  });
+});
+
+it("says when an import may write, until it is over, failed or not", async () => {
+  const { file } = await backedUp();
+  const there = desk(openStore(dir, keys));
+  chosen.open = file;
+  await there.choose();
+  expect(there.writing).toBeNull();
+  const opening = refused(there.open(Buffer.from("another one")));
+  await expect(there.writing).resolves.toBeUndefined();
+  expect(await opening).toMatch(/^wrong_passphrase/);
+  expect(there.writing).toBeNull();
 });
 
 it("counts for an empty Acta what an import there would create", () => {

@@ -33,6 +33,7 @@ import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import type { FileKept, FileProblem } from "../shared/vault.ts";
 import { AgentSetups, type AgentWork } from "./agent-setup.ts";
 import { ExchangeDesk, handleExchange } from "./exchange.ts";
+import type { ExchangeWork } from "./exchange-work.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
@@ -83,6 +84,8 @@ export interface Context {
   restart(): void;
   /** Before an import, away from the main process. */
   snapshotFirst(): Promise<void>;
+  /** Where backups and imports are done. */
+  exchangeWork(): ExchangeWork;
   /** A new version is on the disk. */
   updateReady(): boolean;
   /** Goes on with a new store, or looks for the database again; the page opens again. */
@@ -97,6 +100,10 @@ export interface Context {
   /** The first launch of this version, on a computer that had an older one. */
   updated: boolean;
 }
+
+/** What may write to the database waits for an import that does: here, it would hold the window until then. */
+const mayWrite = (channel: string, name: unknown): boolean =>
+  channel === "call" ? isApiName(name) && isCommand(name) : /^(vault|sessions|files|voice)\b/.test(channel);
 
 const NO_SUCH_CALL: Result<never> = {
   error: { code: "internal", message: "internal error (no such call)", data: {} },
@@ -127,6 +134,7 @@ export function handleIpc(context: Context): Running | null {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
   let settings: SettingsKeeper | null = null;
+  let exchange: ExchangeDesk | null = null;
   let ready: ReadyDesk | null = null;
   let providersChanged = () => {};
   /** The page's first answers, until it takes them or the data changes. */
@@ -150,7 +158,8 @@ export function handleIpc(context: Context): Running | null {
     ipcMain.removeHandler(channel);
     ipcMain.handle(channel, (event, ...args) => {
       if (!trusted(event)) throw new Error("refused");
-      return action(...args);
+      const writing = mayWrite(channel, args[0]) ? exchange?.writing : null;
+      return writing ? writing.then(() => action(...args)) : action(...args);
     });
   };
 
@@ -309,11 +318,12 @@ export function handleIpc(context: Context): Running | null {
     return installing;
   });
   handle("showLog", () => asked() && context.showLog());
-  const exchange = new ExchangeDesk({
+  exchange = new ExchangeDesk({
     ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
     dataChanged,
     restart: context.restart,
     snapshotFirst: context.snapshotFirst,
+    work: context.exchangeWork,
     installing: () => ready?.installing ?? null,
     keepSettings: (on) => settings?.pause(!on),
     reopen: (next, said) => context.reopen(next, said)?.vault ?? null,
