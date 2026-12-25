@@ -9,7 +9,7 @@ void window.acta.browser.state().then(setup.set);
 
 /** What pages of extensions ask, the oldest first. */
 export const asks = store<ExtensionAsk[]>([]);
-window.acta.browser.onAsk((ask) => asks.set([...asks.get(), ask]));
+window.acta.browser.onAsks(asks.set);
 
 export const profileName = (t: Translate, { name }: Pick<BrowserProfile, "name">): string =>
   name ?? t("browser.profile.main");

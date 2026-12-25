@@ -27,6 +27,8 @@ export interface Installed {
   id: string;
   name: string;
   version: string;
+  /** Of its files: another one at each install, the same version included. */
+  folder: string;
   source: "store" | "file";
   /** Its author's public key. */
   key: string;
@@ -48,8 +50,10 @@ type Values = Record<string, unknown>;
 
 /** What an extension keeps, whatever the profile. */
 export interface Kept {
-  /** Null: it has not said yet. */
+  /** Null: it has not said yet, or they are not shared. */
   settings: Record<Area, Values> | null;
+  /** They were too much once: each profile has its own from then on. */
+  apart: boolean;
   menus: Values[];
   /** The version that each profile last ran. */
   ran: Record<string, string>;
@@ -121,11 +125,16 @@ export class SetupBook {
       profiles: this.#now.profiles.filter(({ id }) => id !== profile),
       extensions: this.#now.extensions.map((one) => ({ ...one, off: one.off.filter((id) => id !== profile) })),
     });
+    this.forgetRuns(profile);
+    return true;
+  }
+
+  /** Nothing is left there of what the extensions kept: they start as in a new profile. */
+  forgetRuns(profile: string): void {
     for (const { id } of this.#now.extensions) {
       const { [profile]: _, ...ran } = this.kept(id).ran;
       this.keep(id, { ran });
     }
-    return true;
   }
 
   /** Two with the same name could not be told apart. Agents read it between quotes. */
@@ -186,7 +195,13 @@ export class SetupBook {
   kept(id: string): Kept {
     let kept = this.#kept.get(id);
     if (!kept) {
-      kept = { settings: null, menus: [], ran: {}, ...parsed<Partial<Kept>>(this.#store.localValue(KEPT + id)) };
+      kept = {
+        settings: null,
+        apart: false,
+        menus: [],
+        ran: {},
+        ...parsed<Partial<Kept>>(this.#store.localValue(KEPT + id)),
+      };
       this.#kept.set(id, kept);
     }
     return kept;
@@ -200,9 +215,13 @@ export class SetupBook {
     this.#timer ??= setTimeout(() => this.flush(), WRITE_MS);
   }
 
-  /** False when they are too much to be kept for every profile: then each has its own. */
+  /** False when they are too much to be kept for every profile: each has its own from then on. */
   keepSettings(id: string, settings: Record<Area, Values>): boolean {
-    if (JSON.stringify(settings).length > SETTINGS_MAX) return false;
+    if (this.kept(id).apart) return false;
+    if (JSON.stringify(settings).length > SETTINGS_MAX) {
+      this.keep(id, { settings: null, apart: true });
+      return false;
+    }
     this.keep(id, { settings });
     return true;
   }

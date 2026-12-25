@@ -549,6 +549,38 @@ test("another profile opens the page again with its sign-ins, and is kept", asyn
   expect(manager.setProfile(chat.key, "4f")).toBe(false);
 });
 
+test("another profile while the browser starts: it opens there", async () => {
+  known.set("4f", "Admin");
+  const create = host.create;
+  let slow = true;
+  host.create = (...given) => {
+    const view = create(...given);
+    if (slow) view.start = () => new Promise((done) => setTimeout(done, 5_000));
+    return view;
+  };
+  const key = manager.add("browser", page) ?? "";
+  manager.place(key, HERE);
+  manager.go(key, "http://localhost/");
+  await settle();
+  slow = false;
+  expect(manager.setProfile(key, "4f")).toBe(true);
+  await settle();
+  expect(shown(key)).toMatchObject({ profile: "4f", phase: "open" });
+  // The first one ends, and changes nothing.
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(shown(key)).toMatchObject({ profile: "4f", phase: "open" });
+  expect(views.map(({ closed }) => closed)).toEqual([true, false]);
+});
+
+test("only a profile that is there is cleared", async () => {
+  const cleared: string[] = [];
+  host.clear = async (_kind, profile) => void cleared.push(profile);
+  expect(await manager.clear("browser", "../..")).toBe(false);
+  expect(await manager.clear("chat", "../..")).toBe(false);
+  expect(await manager.clear("browser")).toBe(true);
+  expect(cleared).toEqual(["main"]);
+});
+
 test("what an extension opens comes beside its page, in the same profile, never elsewhere", async () => {
   known.set("4f", "Admin");
   const { key } = await opened("browser");

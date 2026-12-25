@@ -32,7 +32,9 @@ export function BrowserSettings() {
     setLooking(true);
     const answered = await window.acta.browser.update();
     setLooking(false);
-    toast(t(answered ? "extension.update.done" : "extension.update.failed"), answered ? undefined : "error");
+    if (answered !== "done") return toast(t(`extension.update.${answered}`), "error");
+    const waits = setup.get().extensions.some(({ waiting }) => waiting);
+    toast(t(waits ? "extension.update.waiting" : "extension.update.done"));
   };
   return (
     <SettingsSection id="browser" title={t("settings.browser")}>

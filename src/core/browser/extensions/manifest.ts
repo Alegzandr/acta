@@ -51,7 +51,8 @@ const isJson = (value: unknown): value is Json => typeof value === "object" && v
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((one): one is string => typeof one === "string") : [];
 const isSites = (one: string) => one === "<all_urls>" || one.includes("://");
-const isEverySite = (one: string) => one === "<all_urls>" || /^(?:\*|https?):\/\/\*\/\*?$/.test(one);
+// Whatever the port and the path: every site has a page there.
+const isEverySite = (one: string) => one === "<all_urls>" || /^(?:\*|https?):\/\/\*(?::[^/]*)?(?:\/|$)/.test(one);
 
 function parse(file: Buffer | undefined): Json | null {
   try {

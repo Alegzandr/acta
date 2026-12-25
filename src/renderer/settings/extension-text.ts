@@ -5,4 +5,7 @@ export const accessText = (
   t: Translate,
   access: BrowserExtension["access"],
   list: (words: string[]) => string,
-): string => (access === "all" ? t("extension.access.all") : t("extension.access.some", { sites: list(access) }));
+): string => {
+  if (access === "all") return t("extension.access.all");
+  return access.length === 0 ? t("extension.access.none") : t("extension.access.some", { sites: list(access) });
+};

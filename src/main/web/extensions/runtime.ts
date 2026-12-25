@@ -18,6 +18,8 @@ const ACTED_MS = 5_000;
 const WELCOME_MS = 10_000;
 /** A worker is there by then, on a slow computer too. */
 const START_MS = 15_000;
+/** For a removed extension to empty what it kept. Else it goes at the next start. */
+const EMPTY_MS = 3_000;
 const MISSED_MAX = 100;
 const ANSWER_MS = 2_000;
 const TRIES_MAX = 4;
@@ -86,6 +88,8 @@ interface Loaded {
   /** To be told once, when it listens. */
   installed: Json | null;
   started: boolean;
+  /** Its worker emptied what it kept. */
+  emptied: (() => void) | null;
 }
 
 const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -144,14 +148,14 @@ export class ExtensionRuntime {
     return this.#work;
   }
 
-  runs(id: string, version: string): boolean {
-    return this.#loaded.get(id)?.extension.version === version;
+  runs(id: string, folder: string): boolean {
+    return this.#loaded.get(id)?.extension.folder === folder;
   }
 
-  /** Another version than the one that runs is installed. */
-  isBehind({ id, version }: Installed): boolean {
-    const running = this.#loaded.get(id)?.extension.version;
-    return running !== undefined && running !== version;
+  /** Other files than those that run are installed. */
+  isBehind({ id, folder }: Installed): boolean {
+    const running = this.#loaded.get(id)?.extension.folder;
+    return running !== undefined && running !== folder;
   }
 
   isLoaded(url: string): boolean {
@@ -159,7 +163,7 @@ export class ExtensionRuntime {
   }
 
   async #sync(): Promise<void> {
-    const { book, profile, session, folder } = this.#options;
+    const { book, profile, session } = this.#options;
     const wanted = this.#tabs.size > 0 ? book.in(profile) : [];
     for (const [id, { unheard }] of this.#loaded) {
       if (wanted.some((one) => one.id === id)) continue;
@@ -171,48 +175,39 @@ export class ExtensionRuntime {
     if (wanted.length === 0) this.#gate.toRequests();
     // Extensions that change requests do not then, and the rest of them works.
     else await this.#gate.toRules().catch((error) => log(`web: the gate (${errorKind(error)})`));
-    await Promise.all(
-      wanted
-        .filter(({ id }) => !this.#loaded.has(id))
-        .map(async (extension) => {
-          const { id, version } = extension;
-          const { ran, settings } = book.kept(id);
-          const before = ran[profile];
-          this.#loaded.set(id, {
-            ...{
-              extension,
-              origin: `chrome-extension://${id}`,
-              heard: new Set(),
-              missed: [],
-              unheard: new Map(),
-              button: new Map(),
-              panel: new Map(),
-            },
-            ...{ onClick: false, actedAt: Number.NEGATIVE_INFINITY, loadedAt: performance.now(), shares: false },
-            isNew: before === undefined && settings !== null,
-            installed:
-              before === undefined
-                ? { reason: "install" }
-                : before === version
-                  ? null
-                  : { reason: "update", previousVersion: before },
-            started: false,
-          });
-          try {
-            const { id: given } = await session.extensions.loadExtension(folder(extension));
-            if (given !== id) throw new Error("another id");
-            this.failed.delete(id);
-            if (before !== version) book.keep(id, { ran: { ...book.kept(id).ran, [profile]: version } });
-          } catch (error) {
-            // Its own words name a path.
-            log(`web: an extension did not start (${errorKind(error)})`);
-            this.#loaded.delete(id);
-            this.failed.add(id);
-          }
-        }),
-    );
+    await Promise.all(wanted.filter(({ id }) => !this.#loaded.has(id)).map((extension) => this.#load(extension)));
     for (const tab of this.#tabs) tab.buttonsChanged();
     this.#options.changed();
+  }
+
+  async #load(extension: Installed): Promise<void> {
+    const { book, profile, session, folder } = this.#options;
+    const { id, version } = extension;
+    const { ran, settings } = book.kept(id);
+    const before = ran[profile];
+    this.#loaded.set(id, {
+      ...{ extension, origin: `chrome-extension://${id}`, heard: new Set(), missed: [], unheard: new Map() },
+      ...{ button: new Map(), panel: new Map(), onClick: false, actedAt: Number.NEGATIVE_INFINITY },
+      ...{ loadedAt: performance.now(), shares: false, isNew: before === undefined && settings !== null },
+      installed:
+        before === undefined
+          ? { reason: "install" }
+          : before === version
+            ? null
+            : { reason: "update", previousVersion: before },
+      ...{ started: false, emptied: null },
+    });
+    try {
+      const { id: given } = await session.extensions.loadExtension(folder(extension));
+      if (given !== id) throw new Error("another id");
+      this.failed.delete(id);
+      if (before !== version) book.keep(id, { ran: { ...book.kept(id).ran, [profile]: version } });
+    } catch (error) {
+      // Its own words name a path.
+      log(`web: an extension did not start (${errorKind(error)})`);
+      this.#loaded.delete(id);
+      this.failed.add(id);
+    }
   }
 
   // ---- its pages ----
@@ -535,8 +530,16 @@ export class ExtensionRuntime {
         return this.#start(loaded);
       case "settings.first":
         if (!from && isJson(first) && isJson(first.local) && isJson(first.sync)) {
+          const { settings } = this.#options.book.kept(id);
+          // Another profile was first.
+          if (settings) return settings;
           this.#options.book.keepSettings(id, { local: first.local, sync: first.sync });
         }
+        return;
+      case "settings.now":
+        return from ? null : this.#options.book.kept(id).settings;
+      case "settings.cleared":
+        if (!from) loaded.emptied?.();
         return;
       case "settings.changed":
         if (!from && isArea(first) && isJson(second) && Array.isArray(third)) {
@@ -582,34 +585,70 @@ export class ExtensionRuntime {
 
   /** What its worker puts in place of what this profile has. Each other start of it finds everything there. */
   #start(loaded: Loaded): { kept: Kept["settings"]; isNew: boolean; isFirst: boolean } {
-    const { id } = loaded.extension;
-    const { settings } = this.#options.book.kept(id);
-    if (loaded.shares) return { kept: null, isNew: false, isFirst: false };
+    const { settings, apart } = this.#options.book.kept(loaded.extension.id);
+    const isFirst = settings === null && !apart;
+    if (loaded.shares) return { kept: null, isNew: false, isFirst };
     loaded.shares = true;
-    return { kept: settings, isNew: loaded.isNew, isFirst: settings === null };
+    return { kept: settings, isNew: loaded.isNew, isFirst };
   }
 
   #settings({ extension: { id } }: Loaded, area: Area, values: Json, gone: string[]): void {
     const { book } = this.#options;
-    const settings = book.kept(id).settings ?? { local: {}, sync: {} };
+    const { settings } = book.kept(id);
+    // Not said yet, or each profile has its own: a part of them would pass for all.
+    if (!settings) return;
     const now = settings[area];
     const changed = Object.entries(values).filter(([key, value]) => JSON.stringify(now[key]) !== JSON.stringify(value));
     const left = gone.filter((key) => key in now);
-    // Another profile's own echo.
     if (changed.length === 0 && left.length === 0) return;
     const next = { ...now, ...Object.fromEntries(changed) };
     for (const key of left) delete next[key];
-    if (book.keepSettings(id, { ...settings, [area]: next }))
-      this.shared?.(id, area, Object.fromEntries(changed), left);
+    if (book.keepSettings(id, { ...settings, [area]: next })) this.shared?.(id);
   }
 
-  /** Set by who knows the other profiles. */
-  shared: ((id: string, area: Area, values: Json, gone: string[]) => void) | null = null;
+  /** Set by who knows the other profiles, for `shareSettings`. */
+  shared: ((id: string) => void) | null = null;
 
-  /** Another profile changed them. */
-  receive(id: string, area: Area, values: Json, gone: string[]): void {
-    if (this.#loaded.get(id)?.shares) this.#wake(id, "settings.put", [area, values, gone]);
+  shares(id: string): boolean {
+    return this.#loaded.get(id)?.shares ?? false;
   }
+
+  /** They changed: its worker takes them as Acta has them by then. */
+  receive(id: string): void {
+    this.#wake(id, "settings.changed", []);
+  }
+
+  /** The user removed it: what it kept here goes, which only its own worker can empty while Chromium runs. */
+  forget(extension: Installed): Promise<void> {
+    this.#work = this.#work
+      .then(() => this.#forget(extension))
+      .catch((error) => log(`web: an extension was not emptied (${errorKind(error)})`));
+    return this.#work;
+  }
+
+  async #forget(extension: Installed): Promise<void> {
+    const { id } = extension;
+    if (!this.#loaded.has(id)) await this.#load(extension);
+    const loaded = this.#loaded.get(id);
+    if (!loaded) return;
+    if (extension.asks.includes("storage")) {
+      await new Promise<void>((done) => {
+        loaded.emptied = done;
+        setTimeout(done, EMPTY_MS);
+        this.#wake(id, "settings.clear", []);
+      });
+    }
+    await this.#options.session.clearStorageData({ origin: loaded.origin });
+  }
+}
+
+/**
+ * To every profile that runs it, the one that changed them included: two that
+ * change the same thing at once end up with the same.
+ */
+export function shareSettings(runtimes: Iterable<ExtensionRuntime>, id: string): void {
+  const sharing = [...runtimes].filter((one) => one.shares(id));
+  if (sharing.length > 1) for (const one of sharing) one.receive(id);
 }
 
 /** Where a menu opens in a page: a part of Electron's own. */

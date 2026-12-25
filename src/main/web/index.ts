@@ -94,7 +94,7 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
   window.webContents.on("did-navigate", () => manager.hideAll());
 
   desk.manager = manager;
-  handleWeb(manager, handle, on);
+  handleWeb(manager, options.asked, handle, on);
   desk.handle(manager, handle);
   on("web.place", (key, at) => {
     if (!isText(key) || !(at === null || isRect(at))) return;
@@ -137,7 +137,7 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
 }
 
 /** What the page sends is checked here: a wrong argument is dropped. */
-function handleWeb(manager: WebManager, handle: Register, on: Register): void {
+function handleWeb(manager: WebManager, asked: () => boolean, handle: Register, on: Register): void {
   handle("web.state", () => manager.state);
   handle("web.open", (kind, page, agent) =>
     isKind(kind) && isText(page) && parsePage(page)
@@ -146,7 +146,10 @@ function handleWeb(manager: WebManager, handle: Register, on: Register): void {
   );
   handle("web.close", (key) => isText(key) && manager.close(key));
   handle("web.go", (key, address) => isText(key) && isText(address, URL_MAX) && manager.go(key, address));
-  handle("web.clear", (kind, profile) => isKind(kind) && manager.clear(kind, isText(profile) ? profile : undefined));
+  handle(
+    "web.clear",
+    (kind, profile) => isKind(kind) && asked() && manager.clear(kind, isText(profile) ? profile : undefined),
+  );
   for (const action of ["back", "forward", "reload", "done", "toggleDevTools", "focus"] as const) {
     on(`web.${action}`, (key) => isText(key) && manager[action](key));
   }

@@ -340,26 +340,61 @@ export function installApis(bridge: ExtensionBridge): void {
   const SETTLE_MS = 3_000;
   /** Until then what it writes is what it starts with, not what the user chose. */
   let settled = false;
+  /** What Acta puts, by area and key, until Chromium says that it changed: not a choice to share again. */
+  const puts = new Map<string, string | undefined>();
+  const OWN_MS = 2_000;
   const put = async (area: Area, values: Any, gone: string[]) => {
+    const all = [...Object.entries(values), ...gone.map((key) => [key, undefined] as const)];
+    const written = all.map(([key, value]) => [`${area} ${key}`, JSON.stringify(value)] as const);
+    for (const [key, value] of written) puts.set(key, value);
     if (gone.length > 0) await areas[area].remove(gone);
     if (Object.keys(values).length > 0) await areas[area].set(values);
+    setTimeout(() => {
+      for (const [key, value] of written) if (puts.get(key) === value) puts.delete(key);
+    }, OWN_MS);
+  };
+  const isOwn = (area: Area, key: string, value: unknown) => {
+    const name = `${area} ${key}`;
+    if (!puts.has(name) || puts.get(name) !== JSON.stringify(value)) return false;
+    puts.delete(name);
+    return true;
   };
   const replace = async (kept: Kept) => {
     for (const area of ["local", "sync"] as const) {
       const now = (await areas[area].get(null)) as Any;
+      const differs = ([key, value]: [string, unknown]) => JSON.stringify(now[key]) !== JSON.stringify(value);
       await put(
         area,
-        kept[area],
+        Object.fromEntries(Object.entries(kept[area]).filter(differs)),
         Object.keys(now).filter((key) => !(key in kept[area])),
       );
     }
   };
+  /** As Acta has them now, whatever they were when it said that they changed. */
+  const take = async () => {
+    const kept = (await ask("settings.now")) as Kept | null;
+    if (kept) await replace(kept);
+  };
+  /** One after the other, and one for all those that wait. */
+  let work = Promise.resolve();
+  let takes = false;
+  const takeNext = () => {
+    if (takes) return;
+    takes = true;
+    work = work
+      .then(() => {
+        takes = false;
+        return take();
+      })
+      .catch(() => {});
+  };
   const share = async () => {
     /** A worker that a change woke hears of it before Acta answered. */
-    const waiting: unknown[][] = [];
+    let waiting: unknown[][] = [];
     chrome.storage.onChanged.addListener((changes: Record<string, Any>, area: Area) => {
       if (!(area in areas)) return;
-      const entries = Object.entries(changes);
+      const entries = Object.entries(changes).filter(([key, { newValue }]) => !isOwn(area, key, newValue));
+      if (entries.length === 0) return;
       const values = Object.fromEntries(
         entries.flatMap(([key, { newValue }]) => (newValue === undefined ? [] : [[key, newValue]])),
       );
@@ -372,19 +407,25 @@ export function installApis(bridge: ExtensionBridge): void {
     if (kept) await replace(kept);
     if (kept && isNew) {
       await new Promise((later) => setTimeout(later, SETTLE_MS));
-      await replace(kept);
+      await take();
+    }
+    if (isFirst) {
+      waiting = [];
+      const all = { local: await areas.local.get(null), sync: await areas.sync.get(null) };
+      const others = (await ask("settings.first", all)) as Kept | undefined;
+      if (others) await replace(others);
     }
     settled = true;
-    if (isFirst) void ask("settings.first", { local: await areas.local.get(null), sync: await areas.sync.get(null) });
-    else if (!kept) for (const change of waiting) void ask("settings.changed", ...change);
+    if (!kept) for (const change of waiting) void ask("settings.changed", ...change);
+  };
+  const clear = async () => {
+    await Promise.all([areas.local.clear(), areas.sync.clear()]);
+    await ask("settings.cleared");
   };
 
   bridge.listen((name, args) => {
-    if (name === "settings.put") {
-      const [area, values, gone] = args as [Area, Any, string[]];
-      void put(area, values, gone);
-      return;
-    }
+    if (name === "settings.changed") return takeNext();
+    if (name === "settings.clear") return void clear();
     const listeners = events.get(name);
     if (!listeners) return;
     const hear = (heard: unknown[]) => {
@@ -400,7 +441,7 @@ export function installApis(bridge: ExtensionBridge): void {
       () => {},
     );
   });
-  if (isWorker && chrome.storage?.local) void share();
+  if (isWorker && chrome.storage?.local) work = share().catch(() => {});
   // Electron has none.
   const { prompt } = bridge;
   if (prompt) set(globalThis as Any, "prompt", (message = "", value = "") => prompt(String(message), String(value)));

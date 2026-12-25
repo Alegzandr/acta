@@ -16,7 +16,7 @@ import { zip } from "../../src/main/client-doc/zip.ts";
 import { SetupBook } from "../../src/main/web/browser-setup.ts";
 import { openProfile } from "../../src/main/web/electron-view.ts";
 import { ExtensionLibrary } from "../../src/main/web/extensions/library.ts";
-import { ExtensionRuntime } from "../../src/main/web/extensions/runtime.ts";
+import { ExtensionRuntime, shareSettings } from "../../src/main/web/extensions/runtime.ts";
 import { ExtendedView } from "../../src/main/web/extensions/view.ts";
 import type { ExtensionButton, ExtensionPanel } from "../../src/shared/browser-setup.ts";
 import { translate } from "../../src/shared/i18n/index.ts";
@@ -125,7 +125,8 @@ async function main(): Promise<void> {
   const library = new ExtensionLibrary({
     ...{ dir: path.join(dir, "extensions"), book, chrome: "150", language: () => "fr", changed() {} },
     fetch: () => Promise.reject(new Error("offline")),
-    runs: (id, version) => runtimes.some((one) => one.runs(id, version)),
+    runs: (id, folder) => runtimes.some((one) => one.runs(id, folder)),
+    forget: async (one) => void (await Promise.all(runtimes.map((runtime) => runtime.forget(one)))),
   });
 
   const file = path.join(dir, "made-up.zip");
@@ -140,6 +141,7 @@ async function main(): Promise<void> {
 
   const opened: string[] = [];
   const questions: string[] = [];
+  let shares = 0;
   /** A profile with its extensions, and a browser of it. */
   const profile = (name: string) => {
     const chromium: Session = openProfile(path.join(dir, name));
@@ -159,8 +161,9 @@ async function main(): Promise<void> {
       },
       ...{ go() {}, front() {}, close() {} },
     });
-    runtime.shared = (...change) => {
-      for (const other of runtimes) if (other !== runtime) other.receive(...change);
+    runtime.shared = (id) => {
+      shares++;
+      shareSettings(runtimes, id);
     };
     runtimes.push(runtime);
     const browser = async (address: string) => {
@@ -289,6 +292,23 @@ async function main(): Promise<void> {
   assert.ok(!opened.includes("second https://welcome.example/"));
   ok("settings are the same in every profile, and a new one shows no welcome page");
 
+  // Many at once, in both: they end up the same, and it stops there.
+  shares = 0;
+  const count = (from: number) =>
+    run(again, `for (let n = ${from}; n < ${from + 10}; n++) void chrome.storage.local.set({ n })`);
+  await count(0);
+  await until(() => book.kept(id).settings?.local.n === 9, "the last of ten");
+  await sleep(1_500);
+  assert.ok(shares <= 10, `shared ${shares} times`);
+  assert.equal(book.kept(id).settings?.local.n, 9);
+  again.close();
+  await until(() => !pageOf("popup"), "the popup's end again");
+  const there = await openPopup(two.view);
+  assert.equal(await run(there, "chrome.storage.local.get().then(({ n }) => n)"), 9);
+  there.close();
+  await until(() => !pageOf("popup"), "the second popup's end again");
+  ok("quick changes are shared once each, and do not come back");
+
   book.change(id, { off: ["second"] });
   await second.runtime.sync();
   assert.equal(two.now().buttons.length, 0);
@@ -298,6 +318,24 @@ async function main(): Promise<void> {
   two.view.close();
   await until(() => namesIn(first.chromium) === "", "their end with the last browser");
   ok("off in one profile only, and gone with the last browser");
+
+  // It runs nowhere then: installed again, it finds nothing of before.
+  const removed = book.extensions[0];
+  assert.ok(removed);
+  await library.remove(id);
+  await Promise.all(runtimes.map((one) => one.sync()));
+  assert.equal(namesIn(first.chromium) + namesIn(second.chromium), "");
+  // With its key, it is the same one.
+  const manifest = JSON.stringify({ ...JSON.parse(FILES["manifest.json"]), key: removed.key });
+  fs.writeFileSync(file, zip(Object.entries({ ...FILES, "manifest.json": manifest })));
+  const back = await library.findFile(file);
+  assert.ok("found" in back && library.install(back.found.token));
+  assert.equal(book.extensions[0]?.id, id);
+  const three = await first.browser(`${site}/main.aspx?third`);
+  const fresh = await until(() => book.kept(id).settings, "its settings at the start");
+  assert.deepEqual(fresh.local, {});
+  three.view.close();
+  ok("removed, it leaves no settings behind");
   app.exit(0);
 }
 

@@ -2,7 +2,13 @@
 import { app, type BrowserWindow, dialog, type Session } from "electron";
 import { cleanName } from "../../core/browser/extensions/manifest.ts";
 import type { Store } from "../../core/store/store.ts";
-import { type BrowserSetup, type ExtensionAsk, type Found, MAIN_PROFILE } from "../../shared/browser-setup.ts";
+import {
+  type BrowserSetup,
+  type ExtensionAsk,
+  type Found,
+  MAIN_PROFILE,
+  type UpdateAnswer,
+} from "../../shared/browser-setup.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { URL_MAX } from "../../shared/web.ts";
 import type { Register } from "../ipc.ts";
@@ -10,10 +16,10 @@ import { errorKind, log } from "../log.ts";
 import { type Installed, SetupBook } from "./browser-setup.ts";
 import { openProfile } from "./electron-view.ts";
 import { ExtensionLibrary } from "./extensions/library.ts";
-import { ExtensionRuntime, type Tab } from "./extensions/runtime.ts";
+import { ExtensionRuntime, shareSettings, type Tab } from "./extensions/runtime.ts";
 import { ExtendedView } from "./extensions/view.ts";
 import type { WebManager } from "./manager.ts";
-import { extensionsDir, forgetProfiles, gateDir, ProfileFolder } from "./profiles.ts";
+import { extensionsDir, forgetExtensions, forgetProfiles, gateDir, ProfileFolder } from "./profiles.ts";
 import type { ViewEvents } from "./view.ts";
 
 /** After a browser opened: it has better to do first. */
@@ -41,7 +47,7 @@ export class BrowserDesk {
   readonly #options: DeskOptions;
   readonly #opened = new Map<string, Opened>();
   readonly #keys = new Map<Tab, string>();
-  readonly #asks = new Map<number, (answer: string | null) => void>();
+  readonly #asks = new Map<number, { ask: ExtensionAsk; from: Tab; answer(text: string | null): void }>();
   readonly #library: ExtensionLibrary;
   readonly #extensionsWork = !app.commandLine.hasSwitch("no-sandbox");
   readonly book: SetupBook;
@@ -58,20 +64,22 @@ export class BrowserDesk {
       store.dir,
       this.book.profiles.map(({ id }) => id),
     );
+    this.#forgetExtensions();
     this.#library = new ExtensionLibrary({
       dir: extensionsDir(store.dir),
       book: this.book,
       chrome: process.versions.chrome ?? "",
       language: options.language,
       fetch: options.fetch,
-      runs: (id, version) => [...this.#opened.values()].some(({ runtime }) => runtime.runs(id, version)),
+      runs: (id, folder) => [...this.#opened.values()].some(({ runtime }) => runtime.runs(id, folder)),
+      forget: (extension) => this.#forget(extension),
       changed: () => {
         for (const { runtime } of this.#opened.values()) void runtime.sync();
         this.#publish();
       },
     });
     options.window.webContents.on("did-navigate", () => {
-      for (const id of [...this.#asks.keys()]) this.#answer(id, null);
+      this.#unask(() => true);
     });
   }
 
@@ -159,10 +167,11 @@ export class BrowserDesk {
         this.#library.tidy();
       },
     });
-    runtime.shared = (id, area, values, gone) => {
-      for (const other of this.#opened.values()) {
-        if (other.runtime !== runtime) other.runtime.receive(id, area, values, gone);
-      }
+    runtime.shared = (id) => {
+      shareSettings(
+        [...this.#opened.values()].map((one) => one.runtime),
+        id,
+      );
     };
     return { session, runtime };
   }
@@ -175,15 +184,21 @@ export class BrowserDesk {
   view(profile: string, events: ViewEvents, key: string): ExtendedView {
     const { window, t } = this.#options;
     const { session, runtime } = this.#open(profile);
-    const view = new ExtendedView({
+    const view: ExtendedView = new ExtendedView({
       ...{ window, profile: session, runtime, events, t, preload: this.#options.preload },
       runs: this.#extensionsWork,
       open: (url) => void this.#manager?.openBeside(this.#keys.get(view) ?? "", url, true, true),
-      ask: (extension, message, value) => this.#ask(extension, message, value),
+      ask: (extension, message, value) => this.#ask(view, extension, message, value),
     });
     this.#keys.set(view, key);
-    view.contents.once("destroyed", () => this.#keys.delete(view));
-    this.#timer ??= setTimeout(() => void this.#update(false), UPDATE_AFTER_MS);
+    view.contents.once("destroyed", () => {
+      this.#keys.delete(view);
+      this.#unask(({ from }) => from === view);
+    });
+    this.#timer ??= setTimeout(() => {
+      this.#timer = undefined;
+      void this.#update(false);
+    }, UPDATE_AFTER_MS);
     return view;
   }
 
@@ -196,7 +211,10 @@ export class BrowserDesk {
     } catch (error) {
       left = error;
     }
-    if (folder.path !== before) this.#opened.delete(profile);
+    if (folder.path !== before) {
+      this.#opened.delete(profile);
+      this.book.forgetRuns(profile);
+    }
     await empty(session);
     if (left) throw left;
   }
@@ -215,13 +233,25 @@ export class BrowserDesk {
 
   // ---- extensions ----
 
-  async #update(asked: boolean): Promise<boolean> {
+  /** In the profiles that Chromium holds, their own workers do it. In the others, their files go. */
+  async #forget(extension: Installed): Promise<void> {
+    const { ran } = this.book.kept(extension.id);
+    const held = [...this.#opened].filter(([profile]) => ran[profile] !== undefined);
+    await Promise.all(held.map(([, { runtime }]) => runtime.forget(extension)));
+    this.#forgetExtensions();
+  }
+
+  #forgetExtensions(): void {
+    const installed = this.book.extensions.map(({ id }) => id);
+    forgetExtensions(this.#options.store.dir, installed, this.folders);
+  }
+
+  async #update(asked: boolean): Promise<UpdateAnswer> {
     try {
-      await this.#library.update(asked);
-      return true;
+      return (await this.#library.update(asked)) ? "done" : "partly";
     } catch (error) {
       log(`web: no news of the extensions (${errorKind(error)})`);
-      return false;
+      return "failed";
     }
   }
 
@@ -242,18 +272,33 @@ export class BrowserDesk {
     void this.#opened.get(profile)?.runtime.sync();
   }
 
-  #ask({ name }: Installed, message: string, value: string): Promise<string | null> {
+  #ask(from: Tab, { name }: Installed, message: string, value: string): Promise<string | null> {
     const id = ++this.#asked;
     const ask: ExtensionAsk = { id, extension: name, message: cleanName(message, 500), value };
-    return new Promise((resolve) => {
-      this.#asks.set(id, resolve);
-      this.#options.send("browser.ask", ask);
+    return new Promise((answer) => {
+      this.#asks.set(id, { ask, from, answer });
+      this.#sayAsks();
     });
   }
 
   #answer(id: number, answer: string | null): void {
-    this.#asks.get(id)?.(answer);
+    const asked = this.#asks.get(id);
+    if (!asked) return;
     this.#asks.delete(id);
+    asked.answer(answer);
+    this.#sayAsks();
+  }
+
+  /** Nobody waits for the answer any more. */
+  #unask(which: (one: { from: Tab }) => boolean): void {
+    for (const [id, one] of [...this.#asks]) if (which(one)) this.#answer(id, null);
+  }
+
+  #sayAsks(): void {
+    this.#options.send(
+      "browser.asks",
+      [...this.#asks.values()].map(({ ask }) => ask),
+    );
   }
 
   /** What the page sends is checked here. What installs or deletes comes just after a key or a click. */
@@ -279,12 +324,12 @@ export class BrowserDesk {
     handle("browser.findFile", () => (asked() ? this.#findFile() : null));
     handle("browser.install", (token) => isId(token) && asked() && this.#library.install(token));
     handle("browser.removeExtension", (id) => {
-      if (isId(id) && asked()) this.#library.remove(id);
+      if (isId(id) && asked()) return this.#library.remove(id);
     });
     handle("browser.switchIn", (id, profile, on) => {
       if (isId(id) && isId(profile) && typeof on === "boolean" && asked()) this.#switchIn(id, profile, on);
     });
-    handle("browser.update", () => asked() && this.#update(true));
+    handle("browser.update", () => (asked() ? this.#update(true) : "failed"));
     handle("browser.allow", (id) => isId(id) && asked() && this.#library.allow(id));
   }
 }

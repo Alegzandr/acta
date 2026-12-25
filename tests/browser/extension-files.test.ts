@@ -116,6 +116,9 @@ describe("the manifest", () => {
     // What it may ask for later, and the page that is open, are given at once here.
     expect(read({ optional_host_permissions: ["https://*/*"] }).access).toBe("all");
     expect(read({ permissions: ["activeTab"] }).access).toBe("all");
+    for (const site of ["https://*:443/*", "https://*/a*", "http://*/"]) {
+      expect(read({ host_permissions: [site] }).access).toBe("all");
+    }
     expect(read({ content_scripts: [{ matches: ["<all_urls>"] }] }).access).toBe("all");
   });
 

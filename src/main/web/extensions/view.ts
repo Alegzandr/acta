@@ -334,8 +334,8 @@ export class ExtendedView implements View, Tab {
         return;
       }
       void this.#ask(extension, message, value).then((answer) => {
-        event.returnValue = answer;
         if (contents.isDestroyed()) return;
+        event.returnValue = answer;
         runtime.acted(extension.id);
         this.#lay();
         contents.focus();

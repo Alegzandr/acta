@@ -69,6 +69,9 @@ export const FIND_PROBLEMS = [
 export type FindProblem = (typeof FIND_PROBLEMS)[number];
 export type Found = { found: FoundExtension } | { problem: FindProblem };
 
+/** Of a search for new versions. */
+export type UpdateAnswer = "done" | "partly" | "failed";
+
 /** Offered by name to whoever has no extension yet: what works on Dynamics 365 every day. */
 export const LEVEL_UP = "bjnkkhimoaclnddigpphpgkfgeggokam";
 

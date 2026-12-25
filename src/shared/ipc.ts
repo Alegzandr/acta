@@ -5,7 +5,7 @@ import type { WireError } from "../core/error.ts";
 import type { OpenFiles } from "../core/store/open-files.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
 import type { SetupStates } from "./agent-setup.ts";
-import type { BrowserSetup, ExtensionAsk, Found } from "./browser-setup.ts";
+import type { BrowserSetup, ExtensionAsk, Found, UpdateAnswer } from "./browser-setup.ts";
 import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
@@ -173,12 +173,12 @@ export interface BrowserBridge {
   removeExtension(id: string): Promise<void>;
   switchIn(id: string, profile: string, on: boolean): Promise<void>;
   /** Looks for new versions. False when the store did not answer. */
-  update(): Promise<boolean>;
+  update(): Promise<UpdateAnswer>;
   /** The new version that asks for more. */
   allow(id: string): Promise<boolean>;
   press(key: string, extension: string): Promise<void>;
   closePanel(key: string): Promise<void>;
-  onAsk(listener: (ask: ExtensionAsk) => void): () => void;
+  onAsks(listener: (asks: ExtensionAsk[]) => void): () => void;
   answer(id: number, text: string | null): Promise<void>;
 }
 

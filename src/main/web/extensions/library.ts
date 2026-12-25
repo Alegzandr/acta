@@ -48,7 +48,9 @@ export interface LibraryOptions {
   language(): string;
   fetch(url: string, options: { signal: AbortSignal }): Promise<Response>;
   /** It runs in an open browser: its files must stay. */
-  runs(id: string, version: string): boolean;
+  runs(id: string, folder: string): boolean;
+  /** Removed: what it kept goes, in every profile. */
+  forget(extension: Installed): Promise<void>;
   /** What is installed changed. */
   changed(id: string): void;
 }
@@ -65,15 +67,15 @@ export class ExtensionLibrary {
   readonly #options: LibraryOptions;
   /** The last one shown to the user, by its token. */
   #shown: (Prepared & { token: string }) | null = null;
-  #checking: Promise<void> | null = null;
+  #checking: Promise<boolean> | null = null;
 
   constructor(options: LibraryOptions) {
     this.#options = options;
     this.#tidy();
   }
 
-  folder({ id, version }: Pick<Installed, "id" | "version">): string {
-    return path.join(this.#options.dir, id, version);
+  folder({ id, folder }: Pick<Installed, "id" | "folder">): string {
+    return path.join(this.#options.dir, id, folder);
   }
 
   // ---- found, then installed ----
@@ -92,10 +94,10 @@ export class ExtensionLibrary {
     return this.#show(async () => {
       if ((await fs.promises.stat(file)).size > PACKAGE_MAX) throw new Refused("damaged");
       return this.#prepare(await fs.promises.readFile(file), "file");
-    });
+    }, "damaged");
   }
 
-  async #show(prepare: () => Promise<Prepared>): Promise<Found> {
+  async #show(prepare: () => Promise<Prepared>, otherwise: FindProblem = "offline"): Promise<Found> {
     this.#shown = null;
     try {
       const prepared = await prepare();
@@ -113,7 +115,7 @@ export class ExtensionLibrary {
       if (error instanceof BadExtension) return { problem: error.why === "not_one" ? "damaged" : error.why };
       if (error instanceof BadArchive) return { problem: "damaged" };
       log(`web: an extension could not be read (${errorKind(error)})`);
-      return { problem: "offline" };
+      return { problem: otherwise };
     }
   }
 
@@ -127,53 +129,64 @@ export class ExtensionLibrary {
   }
 
   /** Its files go once nothing runs them. */
-  remove(id: string): void {
+  async remove(id: string): Promise<void> {
+    const extension = this.#options.book.extension(id);
+    if (!extension) return;
+    // What it kept is asked for first: the book forgets it.
+    const forgotten = this.#options.forget(extension);
     this.#options.book.removeExtension(id);
+    await forgotten;
     this.#options.changed(id);
     this.#tidy();
   }
 
   // ---- new versions ----
 
-  /** Once a day at most, unless the user asks. */
-  update(asked: boolean): Promise<void> {
+  /** Once a day at most, unless the user asks. False when a new version could not be had. */
+  update(asked: boolean): Promise<boolean> {
     const { book } = this.#options;
-    if (!asked && Date.now() - book.checkedAt < CHECK_EVERY_MS) return Promise.resolve();
+    if (!asked && Date.now() - book.checkedAt < CHECK_EVERY_MS) return Promise.resolve(true);
     this.#checking ??= this.#update().finally(() => {
       this.#checking = null;
     });
     return this.#checking;
   }
 
-  async #update(): Promise<void> {
+  async #update(): Promise<boolean> {
     const { book, fetch } = this.#options;
     const all = book.extensions.filter(({ source }) => source === "store");
-    if (all.length === 0) return;
-    book.checked(Date.now());
+    if (all.length === 0) return true;
     const url = this.#url("updatecheck", all);
     const answer = await fetch(url, { signal: AbortSignal.timeout(CHECK_MS) });
     if (!answer.ok) throw new Error("the store did not answer");
     const newer = newVersions(await answer.text());
+    book.checked(Date.now());
+    let missed = 0;
     for (const { id, version, waiting } of all) {
       const next = newer.get(id);
       if (!next || !isNewer(next, version) || waiting?.version === next) continue;
       try {
-        await this.#updateOne(id);
+        if (!(await this.#updateOne(id))) missed++;
       } catch (error) {
+        missed++;
         log(`web: an extension was not updated (${errorKind(error)})`);
       }
     }
+    return missed === 0;
   }
 
-  async #updateOne(id: string): Promise<void> {
+  async #updateOne(id: string): Promise<boolean> {
     const { book } = this.#options;
     const next = await this.#download(id);
     const now = book.extension(id);
     // Removed, or updated by hand, meanwhile.
-    if (!now || !isNewer(next.extension.version, now.version)) return;
+    if (!now || !isNewer(next.extension.version, now.version)) return true;
     const { version, access, missing, asks } = next.extension;
-    if (asksMore(now.asks, asks).length > 0) return book.change(id, { waiting: { version, access, missing } });
-    this.#put({ ...next, extension: { ...next.extension, off: now.off } });
+    if (asksMore(now.asks, asks).length > 0) {
+      book.change(id, { waiting: { version, access, missing } });
+      return true;
+    }
+    return this.#put({ ...next, extension: { ...next.extension, off: now.off } });
   }
 
   /** The user said yes to a version that asks for more. False when it could not be had, or is another one by now. */
@@ -244,6 +257,7 @@ export class ExtensionLibrary {
     return {
       extension: {
         ...{ id, name, version, source, key, access, missing, asks, popup, hasButton, panel, options },
+        folder: `${version}-${randomBytes(4).toString("hex")}`,
         ...{ off: [], waiting: null, icon: iconOf(files, manifest) },
       },
       files: forElectron(files, manifest, key),
@@ -260,24 +274,18 @@ export class ExtensionLibrary {
     return before?.key ?? newKey();
   }
 
-  /** Whole or not at all. */
+  /** Whole or not at all. Always in a new folder: what runs keeps the files it has. */
   #put({ extension, files }: Prepared): boolean {
     const folder = this.folder(extension);
-    const beside = `${folder}.${randomBytes(4).toString("hex")}.new`;
     try {
-      // The same version again, from a file: what runs keeps the files it has.
-      if (!this.#options.runs(extension.id, extension.version)) {
-        for (const [name, content] of files) {
-          const file = path.join(beside, name);
-          fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-          fs.writeFileSync(file, content, { mode: 0o600 });
-        }
-        fs.rmSync(folder, { recursive: true, force: true });
-        fs.renameSync(beside, folder);
+      for (const [name, content] of files) {
+        const file = path.join(folder, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+        fs.writeFileSync(file, content, { mode: 0o600 });
       }
     } catch (error) {
       log(`web: an extension was not installed (${errorKind(error)})`);
-      fs.rmSync(beside, { recursive: true, force: true });
+      remove(folder);
       return false;
     }
     this.#options.book.install(extension);
@@ -291,9 +299,9 @@ export class ExtensionLibrary {
     const { dir, book, runs } = this.#options;
     for (const id of list(dir)) {
       const installed = book.extension(id);
-      for (const version of list(path.join(dir, id))) {
-        if (installed?.version === version || runs(id, version)) continue;
-        remove(path.join(dir, id, version));
+      for (const folder of list(path.join(dir, id))) {
+        if (installed?.folder === folder || runs(id, folder)) continue;
+        remove(path.join(dir, id, folder));
       }
       if (!installed && list(path.join(dir, id)).length === 0) remove(path.join(dir, id));
     }

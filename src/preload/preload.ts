@@ -82,7 +82,7 @@ const bridge: Bridge = {
     allow: (id) => invoke("browser.allow", id),
     press: (key, extension) => invoke("browser.press", key, extension),
     closePanel: (key) => invoke("browser.closePanel", key),
-    onAsk: (listener) => subscribe("browser.ask", listener),
+    onAsks: (listener) => subscribe("browser.asks", listener),
     answer: (id, text) => invoke("browser.answer", id, text),
   },
   files: {

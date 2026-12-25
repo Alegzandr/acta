@@ -164,6 +164,8 @@ export class WebManager implements Pages {
     if (entry.view) this.#closeView(entry, "the user moved this browser to another profile; call again to go on");
     entry.before = "";
     entry.popup = false;
+    // One that was starting ends by itself: the next does not wait for it.
+    entry.opening = null;
     this.#set(entry, { profile, phase: "closed", error: null, canBack: false, canForward: false });
     this.#save("browser", entry.shown.page);
     this.place(key, place);
@@ -326,6 +328,7 @@ export class WebManager implements Pages {
   /** Signs out of everything there and closes them all. False when something was left behind. */
   async clear(kind: WebKind, profile: string = MAIN_PROFILE): Promise<boolean> {
     const what = clearKey(kind, profile);
+    if (kind === "chat" ? profile !== MAIN_PROFILE : !this.#host.profiles.has(profile)) return false;
     if (this.#clearing.has(what)) return false;
     this.#clearing.add(what);
     const isOf = ({ shown }: Entry) => shown.kind === kind && shown.profile === profile;
@@ -395,11 +398,14 @@ export class WebManager implements Pages {
   /** With its view, ready. Throws the line for Claude Code that says why not. */
   #open(entry: Entry): Promise<void> {
     if (entry.view && !entry.opening) return Promise.resolve();
-    entry.opening ??= this.#make(entry).finally(() => {
+    if (entry.opening) return entry.opening;
+    const opening = this.#make(entry).finally(() => {
+      if (entry.opening !== opening) return;
       entry.opening = null;
       this.#focusAwaited(entry);
     });
-    return entry.opening;
+    entry.opening = opening;
+    return opening;
   }
 
   async #make(entry: Entry): Promise<void> {
@@ -418,6 +424,7 @@ export class WebManager implements Pages {
       view = this.#host.create(kind, this.#eventsOf(entry), profile, key);
       entry.view = view;
       await within(START_MS, "no answer in 10 s", view.start());
+      if (entry.view !== view) throw new Error("closed meanwhile");
       await entry.agent?.setUp(view);
       if (entry.view !== view) throw new Error("closed meanwhile");
     } catch (error) {

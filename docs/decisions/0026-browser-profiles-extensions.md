@@ -12,13 +12,13 @@ Dynamics 365 consultants work with several accounts on the same sites. With one 
 
 **1. A profile is a name and its sign-ins, nothing else.** No link to a project, no suggested structure. The first one always exists and keeps the folder that the browser had. A browser has one profile, changed from the button beside its address, and a new browser starts in the one used last. Up to 20.
 
-**2. All the rest is shared by itself.** Extensions, their settings (`chrome.storage`, up to 2 MB each) and their menus are the same in every profile, a new one included. The one exception to set is an extension turned off in a profile. The chat has its own sign-in whatever the browser's profile, and Claude Code drives a browser of any profile: with several, the list of its browsers names them. The links of a project are offered in every browser that has no page yet.
+**2. All the rest is shared by itself.** Extensions, their settings (`chrome.storage`, up to 2 MB each) and their menus are the same in every profile, a new one included. An extension that keeps more than that has settings of its own in each profile, from then on. The one exception to set is an extension turned off in a profile. The chat has its own sign-in whatever the browser's profile, and Claude Code drives a browser of any profile: with several, the list of its browsers names them. The links of a project are offered in every browser that has no page yet.
 
 **3. The user alone installs.** By the address of the extension in the Chrome Web Store or from a `.crx` or `.zip`, after a dialog that says what it may read. Every call that installs, updates or removes needs a key or a click just before. No agent tool, no web page and no import reaches any of it.
 
 **4. A package is checked before anything is written.** The CRX3 signature of its author, whose key is its id, then an archive whose names cannot lead elsewhere. Manifest V3 only, as in Chrome.
 
-**5. Updates come by themselves**, looked for at most once a day after a browser opens, from the store's own address, with only the ids and versions of what is installed. One that asks for more waits for the user. A new version runs once the browsers of the profile were closed. From a file, there are none.
+**5. Updates come by themselves**, looked for at most once a day after a browser opens, from the store's own address, with only the ids and versions of what is installed. One that asks for more waits for the user. A new version runs once the browsers of the profile were closed. From a file, there are none. Each install has a folder of its own, the same version again included: what runs keeps its files.
 
 **6. Acta gives extensions the parts of `chrome` that Electron lacks** (`src/preload/extension-apis.ts`, `src/main/web/extensions/runtime.ts`): tabs, windows, the button with its popup and badge, side panel, context menus, commands of `runtime`, `prompt`. What is still missing is named in the dialog. Written here: `electron-chrome-extensions` is GPL-3 or paid.
 
@@ -35,6 +35,7 @@ Nothing without an extension. With Level up on a page: 20 to 30 MB, 45 with its 
 - Claude in Chrome itself cannot run here: it needs `debugger`, native messaging and tab groups. Acta's own tools do that work, in every profile.
 - claude.ai stays refused in the browser (ADR 0010). It is in the chat panel.
 - Extension settings are written in clear by Chromium in the profile's folder, as cookies are. What Acta shares is in the encrypted database, as are the names of the profiles. A folder is named by an opaque id.
+- Removed, an extension empties what it kept in the profiles opened since the start. In the others its files go at once, and whatever is left goes at the next start.
 - A backup holds neither profiles nor extensions.
 
 ## Evidence
