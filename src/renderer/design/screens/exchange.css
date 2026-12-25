@@ -50,9 +50,16 @@
 /* --- Handover: what goes --- */
 .a-picks {
   max-height: 280px;
-  margin: 0 calc(-1 * var(--s2));
-  border-radius: var(--radius-sm);
+  padding: var(--s1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   overflow: hidden auto;
+}
+/* It takes the keys as a field does, and shows it the same way. */
+.a-picks:focus {
+  outline: 0;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .a-pick {
   display: flex;
