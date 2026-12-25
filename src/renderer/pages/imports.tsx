@@ -57,9 +57,13 @@ function Imports({ all }: { all: ListedImport[] }) {
   const project = useActiveProject();
   const [view, setView] = useView<ImportsView>(IMPORTS_VIEW, { scope: "auto", chosen: null });
   const [reading, setReading] = useState(false);
+  const own = all.filter(({ projectId }) => projectId === project);
+  const choosable = own.length > 0 && own.length < all.length;
+  const scope = choosable && view.scope !== "all" ? "project" : "all";
+  const shown = scope === "all" ? all : own;
   // Those not shown before this page was opened, while it stays: the dots say which are new.
   const [unseen, setUnseen] = useState<readonly number[]>([]);
-  const fresh = all.filter(isUnseen).map(({ id }) => id);
+  const fresh = shown.filter(isUnseen).map(({ id }) => id);
   const key = fresh.join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `fresh`, new at each render
   useEffect(() => {
@@ -73,10 +77,6 @@ function Imports({ all }: { all: ListedImport[] }) {
     return () => window.removeEventListener("focus", mark);
   }, [key]);
 
-  const own = all.filter(({ projectId }) => projectId === project);
-  const choosable = own.length > 0 && own.length < all.length;
-  const scope = choosable && view.scope !== "all" ? "project" : "all";
-  const shown = scope === "all" ? all : own;
   const at = useChoice({
     ids: shown.map(({ id }) => id),
     chosenId: view.chosen,
@@ -170,7 +170,11 @@ function ImportReader({ one, onShow }: { one: ListedImport; onShow(id: number): 
     when: undoneAt === null ? "" : longTime(language, undoneAt),
     author: authorInline(t, undoneBy ?? "human"),
   });
-  const line = (label: string, value: ReactNode) => <FieldRow label={label}>{value}</FieldRow>;
+  const line = (label: string, value: ReactNode) => (
+    <FieldRow label={label} open>
+      <span className="a-field-text">{value}</span>
+    </FieldRow>
+  );
   let way: ReactNode;
   if (blocked?.why === "newer") {
     way = (
@@ -277,8 +281,14 @@ function Records({ id }: { id: number }) {
                 icon={RECORD_ICONS[one.record.kind]}
                 focusKey={`record:${key}`}
                 text={one.label}
-                detail={one.isTrashed ? `${key}, ${t("contact.in_trash")}` : key}
-                end={<Badge>{t(one.isNew ? "imports.new" : "imports.record_updated")}</Badge>}
+                detail={key}
+                end={
+                  one.isTrashed ? (
+                    <Badge>{t("contact.in_trash")}</Badge>
+                  ) : (
+                    !one.isNew && <Badge>{t("imports.record_updated")}</Badge>
+                  )
+                }
                 onOpen={() => {
                   if (!one.isTrashed) void open(one, false);
                 }}

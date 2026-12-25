@@ -47,8 +47,7 @@ test("the notice counts what was written, and closes with the older ones", async
   const notice = () => queries["imports.notice"](w.store, { id: 1 });
   const text = () => noticeText(t, notice() as never);
   const folder = w.repo.split(/[\\/]/).at(-1);
-  // The project itself is not one of the records it was filled with.
-  expect(text()).toBe(`Claude Code created this project from the folder ${folder}: 10 records.`);
+  expect(text()).toBe(`Claude Code created this project from the folder ${folder}: 11 records.`);
   await w.fill('topic "Dock gates" [csv:9]\n');
   expect(text()).toBe("Claude Code imported 1 record into this project.");
   await w.fill('topic "Dock gates at night" [csv:9]\n');
@@ -139,7 +138,7 @@ test("the dialog says only what applies, and whether there is a way back", () =>
       "The project Harbour goes to the trash, with everything in it.",
       "65 records go to the trash, 4 of them added since the import.",
       "1 of the import’s records was changed since it was written.",
-      "harbour is no longer linked, and Acta’s settings for Claude Code are removed from it.",
+      "The folder harbour is no longer linked, and Acta’s settings for Claude Code are removed from it.",
       "1 setting stays: it was changed since.",
     ],
     way: "You can restore the import from the trash for 30 days.",
@@ -157,13 +156,13 @@ test("the dialog says only what applies, and whether there is a way back", () =>
   expect(of({})).toEqual({ lines: ["Nothing of it is left to take back. It is marked undone."], way: null });
   const link = (part: object) => of({ link: { ...LINK, ...part } }).lines;
   expect(link({ shared: true, settings: 0 })).toEqual([
-    "harbour is no longer linked here. It stays linked elsewhere in Acta, with its settings.",
+    "The folder harbour is no longer linked here. It stays linked elsewhere in Acta, with its settings.",
   ]);
   expect(link({ settings: 0, unreachable: true })).toEqual([
-    "harbour is no longer linked.",
+    "The folder harbour is no longer linked.",
     "The folder could not be reached; it keeps Acta’s settings for Claude Code.",
   ]);
-  expect(link({ unlinked: false })).toEqual(["Acta’s settings for Claude Code are removed from harbour."]);
+  expect(link({ unlinked: false })).toEqual(["Acta’s settings for Claude Code are removed from the folder harbour."]);
 });
 
 test("an undo that no longer does what was read does nothing", async () => {

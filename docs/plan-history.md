@@ -392,3 +392,6 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 ## Files and commits in Electron
 - [x] Files and Commits views, the file viewer and the diffs (2026-12-24): `src/core/git/`, `src/core/files/`, `src/core/on-disk.ts` and `src/renderer/repo/`. Git runs only through `src/core/git/run.ts`: no hook, monitor, filter, extension or worktree that the repository's config names is followed. Images are shown up to 50 MB and 128 megapixels, texts up to 2 GB
 - [x] The guard of automatic commits (`guard.ts`, `shell.ts`): besides the Rust rules, scripts that come by the input, expanded options, and a branch or a setting changed earlier in the same command are refused
+
+## First fill in bulk in Electron
+- [x] `/acta:init`, the `fill` tool, `acta fill` and `acta imports`, undo, the undone import in the trash, and the app side (2026-12-25, ADR 0020 and its amendment): `src/core/fill/`, `src/core/store/imports*.ts`, `src/renderer/imports/`, schema 15. The random-order tests of the Rust branch are ported and were run over 600 seeds on topics and 400 on people

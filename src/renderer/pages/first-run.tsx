@@ -1,12 +1,10 @@
 /** The window before there is a project (docs/design/screens.md 8.5): one thing to do, and what is missing for it. */
-import { useEffect } from "react";
 import type { Route } from "../../shared/route.ts";
 import { act } from "../act.ts";
 import { openCapture } from "../capture/open.ts";
 import { useKeys } from "../commands/hints.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
-import { useQuery } from "../data.ts";
 import { Button, FirstRun } from "../design/index.ts";
 import { startImport } from "../exchange/state.ts";
 import { addFolder } from "../folders/actions.ts";
@@ -20,13 +18,7 @@ export const isFirstRun = (route: Route | null, places: Places) =>
 
 /** A tab with nowhere to go. */
 export function NoPage() {
-  const { route, go } = useApp();
-  // Claude Code filled the first project from a folder: there is no place to keep here.
-  const [first] = useQuery("seen.unread", null).data?.imports ?? [];
-  const arrived = route === null ? first?.projectId : undefined;
-  useEffect(() => {
-    if (arrived !== undefined) go({ page: "project", id: arrived });
-  }, [arrived, go]);
+  const { route } = useApp();
   return isFirstRun(route, usePlaces()) ? <FirstRunPage /> : null;
 }
 

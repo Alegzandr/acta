@@ -29,7 +29,7 @@ export function useStartSteps(tree: ProjectTree | undefined, page: string): Star
     ...(fill
       ? [
           {
-            ...{ id: "fill", title: t("cmd.fill"), done: filled },
+            ...{ id: "fill", title: t("onboarding.fill"), done: filled },
             hint: t(fill.ready ? "onboarding.fill_tip" : "onboarding.fill_needs_setup"),
             onOpen: () => void fill.run(),
           },

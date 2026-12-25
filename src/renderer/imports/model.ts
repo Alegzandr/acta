@@ -42,8 +42,7 @@ const nameOf = (path: string) => folderName({ name: "", path });
 export function noticeText(t: Translate, one: Import): string {
   const created = total(importCounts(one, "created"));
   if (one.createdProject && one.folderPath) {
-    // The project is what the sentence is about: it is not one of its own records.
-    const records = t("count.records", { n: created - 1 });
+    const records = t("count.records", { n: created });
     return t("imports.notice.created", { folder: nameOf(one.folderPath), records });
   }
   return created > 0
