@@ -1,4 +1,5 @@
 /** Tasks of a Markdown text, ticked where they are read: one character of the text changes. */
+import { fenceReader } from "./fences.ts";
 
 /** What a click on a task box says: the text it was drawn from may be older than the stored one. */
 export interface Tick {
@@ -39,8 +40,6 @@ const isChecked = (line: string, at: number) => /[xX]/.test(line[at] ?? "");
 /** The lines of `text`, with the endings between them, and without a byte order mark. */
 const linesOf = (text: string) => text.replace(/^\ufeff/, "").split(/(\r\n|\r|\n)/);
 
-const FENCE = /^(?:[ \t>]|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))*(`{3,}|~{3,})(.*)$/;
-
 /**
  * Where the lines are that say the same as `was`, ticked or not, and are as
  * much in code as it. Fences are only looked at by line: what matters is that
@@ -51,15 +50,12 @@ function twins(lines: string[], was: string, fenced: boolean): number[] {
   if (at < 0) return [];
   const plain = setState(was, at, false);
   const found: number[] = [];
-  let fence = "";
+  const isCode = fenceReader();
   for (let i = 0; i < lines.length; i += 2) {
     const line = lines[i] ?? "";
-    const [, signs = "", rest = ""] = FENCE.exec(line) ?? [];
-    if (signs && !fence) {
-      if (signs[0] === "~" || !rest.includes("`")) fence = signs;
-    } else if (fence && signs.startsWith(fence) && !rest.trim()) fence = "";
+    const code = isCode(line);
     const same = line.length === was.length && taskAt(line) === at && setState(line, at, false) === plain;
-    if (same && (fence !== "") === fenced) found.push(i);
+    if (same && code === fenced) found.push(i);
   }
   return found;
 }

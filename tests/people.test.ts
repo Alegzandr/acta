@@ -486,6 +486,52 @@ describe("contacts", () => {
     expect([level(narrow), level(wide)]).toEqual([inEpic, ALL_PROJECTS]);
   });
 
+  it("come apart in the trash too, and with a trace that does not say its records", () => {
+    const { store, project, topic, loose, epic, onTopic, inProject, contact, ask, reportTo } = setup();
+    const [a, b] = [contact("Marie", inProject), contact("Marie Dubois", inProject)];
+    const q = ask(onTopic, "Sign?", a);
+    const live = ask(onTopic, "When?", a);
+    const n = notes.addNote(store, { projectId: project, text: "Tell Marie" }, "human");
+    const [one, both] = [1, 2].map(() => insertTranscript(store, { project_id: project, topic_id: topic })) as [
+      number,
+      number,
+    ];
+    insert(store, "transcript_people", { transcript_id: one, contact_id: a, position: 1 });
+    insert(store, "transcript_people", { transcript_id: both, contact_id: a, position: 1 });
+    insert(store, "transcript_people", { transcript_id: both, contact_id: b, position: 2 });
+    reportTo({ kind: "topic", id: loose }, a);
+    reportTo({ kind: "epic", id: epic }, a);
+    reportTo({ kind: "note", id: n }, a);
+    const gone = [
+      ...[["questions", q] as const, ["topics", loose] as const, ["epics", epic] as const, ["notes", n] as const],
+      ...[["transcripts", one] as const, ["transcripts", both] as const],
+    ];
+    for (const [table, id] of gone) trash(store, table, id);
+    const named = () => {
+      const of = (table: string, column: string, id: number) =>
+        store.value<number>(`SELECT ${column} FROM ${table} WHERE id = ?`, id);
+      return [
+        ...[of("questions", "asked_contact_id", q), of("topics", "report_contact_id", loose)],
+        ...[of("epics", "report_contact_id", epic), of("notes", "report_contact_id", n)],
+        ...store
+          .all<{ id: number }>("SELECT contact_id AS id FROM transcript_people ORDER BY transcript_id, contact_id")
+          .map(({ id }) => id),
+      ];
+    };
+    const before = people.contact(store, b);
+    const uses = [{ kind: "question", id: live } as const];
+    const trace = people.mergeContacts(store, { from: a, into: b }, "human");
+    expect(named()).toEqual([b, b, b, b, b, b]);
+    people.unmergeContacts(store, { from: a, before, uses, trace }, "human");
+    expect(named()).toEqual([a, a, a, a, a, a, b]);
+    expect(questions.question(store, live).askedTo?.id).toBe(a);
+
+    const { rows: _, ...old } = people.mergeContacts(store, { from: a, into: b }, "human");
+    people.unmergeContacts(store, { from: a, before, uses, trace: old }, "human");
+    expect(questions.question(store, live).askedTo?.id).toBe(a);
+    expect(named()[0]).toBe(b);
+  });
+
   it("merge into the wider level, and come apart again", () => {
     const { store, project, topic, loose, onLoose, inProject, inEpic, contact, ask, reportTo, level } = setup();
     const a = contact("Marie", inEpic);

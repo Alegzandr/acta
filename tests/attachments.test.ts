@@ -3,7 +3,14 @@ import { cleanName, describe as describeFile, isTextLike, kindOf } from "../src/
 import type { AttachOwner } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import { sweepFiles } from "../src/core/store/blobs.ts";
-import { addNote, fileNotes, unfileNote } from "../src/core/store/notes.ts";
+import {
+  addNote,
+  fileNotes,
+  note as noteOf,
+  noteToEntry,
+  restoreNoteFate,
+  unfileNote,
+} from "../src/core/store/notes.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { moveToTrash, restore } from "../src/core/store/trash.ts";
 import { MS_PER_DAY as DAY } from "../src/core/time.ts";
@@ -178,6 +185,42 @@ describe("files", () => {
     expect([names(store, to), names(store, owner)]).toEqual([["first.txt"], ["plan.txt"]]);
     attachments.moveAttachments(store, [file.id], to, H);
     expect(names(store, to)).toEqual(["first.txt", "plan.txt"]);
+  });
+
+  it("come back to their note out of the trash, when they went there with what it was filed in", () => {
+    const { store, owner, note, topic, epic } = setup();
+    const entryId = () => noteToEntry(store, { id: note, topicId: topic }, H).id;
+    const cases = [
+      () => ({ kind: "entry", id: entryId() }) as const,
+      () => {
+        fileNotes(store, { notes: [note], to: { level: "topic", id: topic } }, H);
+        return { kind: "topic", id: topic } as const;
+      },
+      () => {
+        fileNotes(store, { notes: [note], to: { level: "epic", id: epic } }, H);
+        return { kind: "epic", id: epic } as const;
+      },
+    ];
+    add(store, owner, "plan.txt", "plan");
+    for (const file of cases) {
+      const alone = add(store, owner, "alone.txt", "alone");
+      const holder = file();
+      const filed = noteOf(store, note);
+      moveToTrash(store, { kind: "attachment", id: alone.id }, H);
+      moveToTrash(store, holder, H);
+      unfileNote(store, note, H);
+      expect([holder.kind, names(store, owner)]).toEqual([holder.kind, ["plan.txt"]]);
+      expect(attachments.attachmentAny(store, alone.id).deletedAt).not.toBeNull();
+      // Its undo never puts them in the trash: on the topic of an entry, else they stay.
+      restoreNoteFate(store, filed, H);
+      expect(names(store, holder.kind === "entry" ? { kind: "topic", id: topic } : owner)).toEqual(["plan.txt"]);
+      unfileNote(store, note, H);
+      restore(store, holder, H);
+      expect([names(store, holder), names(store, owner)]).toEqual([[], ["plan.txt"]]);
+      restore(store, { kind: "attachment", id: alone.id }, H);
+      expect(names(store, holder)).toEqual(["alone.txt"]);
+      moveToTrash(store, { kind: "attachment", id: alone.id }, H);
+    }
   });
 
   it("keep a thumbnail the page drew", () => {
