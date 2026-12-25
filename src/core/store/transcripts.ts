@@ -1,5 +1,5 @@
 /**
- * Meeting transcripts on a topic or an epic (ADR 0016). Only the user adds,
+ * Meeting transcripts on a project, an epic or a topic (ADR 0016). Only the user adds,
  * edits and deletes them; Claude Code reads them and marks them processed with
  * what came out. The text never changes once added.
  */
@@ -8,9 +8,11 @@ import { invalid, notFound } from "../error.ts";
 import {
   type Author,
   type ContactRef,
+  clampPage,
   isAgent,
   type Owner,
-  ownerId,
+  type Page,
+  type PageRequest,
   type RecordKind,
   type RecordRef,
   refId,
@@ -22,7 +24,7 @@ import { collapse, length } from "../text.ts";
 import { newUuid } from "../time.ts";
 import { MAX_CHARS, MAX_LINES } from "../transcript.ts";
 import { oneLine } from "../transcript-lines.ts";
-import { type OwnerRow, ownerIds, ownerOf, placeOfOwner, touch } from "./owners.ts";
+import { type OwnerRow, ownedBy, ownerIds, ownerOf, placeOfOwner, touch } from "./owners.ts";
 import { checkRef, followMerges, type Picked, pickContact } from "./people.ts";
 import { STAMP_COLS } from "./rows.ts";
 import type { SqlValue, Store } from "./store.ts";
@@ -33,7 +35,6 @@ const PEOPLE_MAX = 30;
 const OUTPUTS_MAX = 100;
 
 export interface NewTranscript {
-  /** A topic or an epic. */
   owner: Owner;
   title: string;
   metOn?: string | null;
@@ -59,7 +60,7 @@ const OUTPUT_TABLES: Partial<Record<RecordKind, string>> = {
 
 type Row = Omit<Transcript, "owner" | "participants" | "outputs"> & OwnerRow & { outputs: string };
 
-/** The live transcripts of live topics and epics that a condition selects. */
+/** The live transcripts, in no topic or epic of the trash, that a condition selects. */
 const select = (store: Store, where: string, ...params: SqlValue[]): Transcript[] =>
   store
     .all<Row>(
@@ -124,17 +125,33 @@ export function transcriptText(store: Store, id: number): string {
   return text;
 }
 
-/** The transcripts on one topic or epic. */
+/** The transcripts on this very project, epic or topic. */
 export const transcripts = (store: Store, { level, id }: Owner): Transcript[] =>
-  select(
-    store,
-    `${level === "topic" ? "topic_id" : level === "epic" ? "epic_id" : "project_id"} = ? ORDER BY ${ORDER}`,
-    id,
-  );
+  select(store, `${ownedBy(level)} ORDER BY ${ORDER}`, id);
 
-export function transcriptsUnder(store: Store, owner: Owner): Transcript[] {
+/** What a list shows of one. */
+export interface TranscriptRow extends Pick<Transcript, "id" | "owner" | "title" | "metOn"> {
+  processed: boolean;
+}
+
+/** The owner's own first, then those of what it holds. */
+export function transcriptsUnder(store: Store, owner: Owner, page?: PageRequest): Page<TranscriptRow> {
   const [where, ...ids] = under(owner);
-  return select(store, `${where} ORDER BY ${ORDER}`, ...ids);
+  const { offset, limit } = clampPage(page);
+  const from = `FROM transcripts x WHERE ${LIVE} AND ${where}`;
+  const items = store
+    .all<OwnerRow & Omit<TranscriptRow, "owner" | "processed"> & { processed: number }>(
+      `SELECT id, project_id AS projectId, epic_id AS epicId, topic_id AS topicId, title, met_on AS metOn,
+              processed_at IS NOT NULL AS processed
+       ${from} ORDER BY (${ownedBy(owner.level)}) IS NOT TRUE, ${ORDER} LIMIT ? OFFSET ?`,
+      ...[...ids, owner.id, limit, offset],
+    )
+    .map(({ projectId, epicId, topicId, processed, ...row }) => ({
+      ...row,
+      owner: ownerOf({ projectId, epicId, topicId }),
+      processed: processed === 1,
+    }));
+  return { items, total: store.value<number>(`SELECT count(*) ${from}`, ...ids) ?? 0, offset };
 }
 
 /** Those a contact took part in. */
@@ -224,7 +241,6 @@ export function addTranscript(store: Store, input: NewTranscript, author: Author
   const text = lines.join("\n");
   const chars = length(text);
   if (chars > MAX_CHARS) throw invalid(`a transcript has ${chars} characters; the limit is ${MAX_CHARS}`);
-  if (owner.level === "project") throw invalid(`a transcript goes on a topic or an epic, not on ${ownerId(owner)}`);
   return store.write(() => {
     const { projectId, epicId, topicId } = ownerIds(store, owner);
     const now = Date.now();

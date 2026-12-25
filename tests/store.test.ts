@@ -9,8 +9,10 @@ import { baseDirsFromEnv, dataDir, legacyDataDir } from "../src/core/paths.ts";
 import { MIGRATIONS, SCHEMA_VERSION } from "../src/core/schema.ts";
 import { dailyMaintenance } from "../src/core/store/maintenance.ts";
 import * as records from "../src/core/store/records.ts";
+import { search } from "../src/core/store/search.ts";
 import { Store } from "../src/core/store/store.ts";
 import * as timeline from "../src/core/store/timeline.ts";
+import { addTranscript, transcript, transcriptText } from "../src/core/store/transcripts.ts";
 import { legacyFixture, openStore, tempDir } from "./helpers.ts";
 
 const digest = (dir: string) =>
@@ -82,6 +84,43 @@ describe("opening", () => {
       expect(records.projects(store)[0]?.title).toBe("Kept");
       expect(store.snapshots().map((s) => s.kind)).toEqual(["migration"]);
     }
+  });
+
+  it("keeps the transcripts, their people and their words when they may be on a project", () => {
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    keys.key = Key.generate();
+    const db = connect(path.join(dir, DB_FILE), keys.key, { create: true });
+    for (const sql of MIGRATIONS.slice(0, 16)) db.exec(sql);
+    db.pragma("user_version = 16");
+    db.exec(`
+      INSERT INTO projects (id, uuid, title, position, created_at, updated_at, updated_by)
+        VALUES (1, 'p', 'Kept', 0, 1, 1, 'human');
+      INSERT INTO epics (id, uuid, project_id, title, position, created_at, updated_at, updated_by)
+        VALUES (2, 'e', 1, 'Epic', 0, 1, 1, 'human');
+      INSERT INTO contacts (id, uuid, project_id, name, name_key, created_by, created_at, updated_at, updated_by)
+        VALUES (3, 'c', 1, 'Alexandre', 'alexandre', 'human', 1, 1, 'human');
+      INSERT INTO transcripts (id, uuid, project_id, epic_id, title, met_on, source, text, lines, chars, processed_at,
+                               processed_by, outputs, created_by, created_at, updated_at, updated_by)
+        VALUES (7, 't', 1, 2, 'Sync', '2026-12-01', 'sync.vtt', 'Alexandre: the ledger', 1, 21, 5, 'claude',
+                '[{"kind":"epic","uuid":"e"}]', 'human', 2, 3, 'human');
+      INSERT INTO transcript_people (transcript_id, contact_id, position) VALUES (7, 3, 0)`);
+    db.close();
+    const store = openStore(dir, keys);
+    const owner = { level: "epic", id: 2 };
+    expect(transcript(store, 7)).toMatchObject({
+      ...{ owner, title: "Sync", metOn: "2026-12-01", source: "sync.vtt", lines: 1, chars: 21, createdAt: 2 },
+      ...{ processedAt: 5, processedBy: "claude", outputs: [{ record: { kind: "epic", id: 2 } }] },
+      participants: [{ id: 3, name: "Alexandre" }],
+    });
+    expect(transcriptText(store, 7)).toBe("Alexandre: the ledger");
+    const found = (text: string) => search(store, { text }).items.map(({ record }) => record);
+    expect(found("ledger")).toEqual([{ kind: "transcript", id: 7 }]);
+    const added = { owner: { level: "project", id: 1 }, title: "Steering", text: "Marie: the budget" } as const;
+    expect(found("budget")).toEqual([]);
+    const id = addTranscript(store, added, "human");
+    expect(found("budget")).toEqual([{ kind: "transcript", id }]);
+    expect(store.all("PRAGMA foreign_key_check")).toEqual([]);
   });
 });
 

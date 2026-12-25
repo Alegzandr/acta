@@ -180,7 +180,7 @@ export const ARGS = {
     size: text("Image: full."),
   }),
   transcript: object({
-    id: text("R-n to read; T-n or E-n to list."),
+    id: text("R-n to read; T-n, E-n or P-n to list."),
     lines: text("e.g. 1-150."),
     processed: text('Mark id processed: ids filed from it (T-12#14, Q-3), or "".'),
   }),

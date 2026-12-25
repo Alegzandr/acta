@@ -295,6 +295,7 @@ const ICONS: Record<string, LucideIcon> = {
   "transcript.find": Search,
   "transcript.date": CalendarClock,
   "transcript.person": UserPlus,
+  "transcript.process": Bot,
   "transcript.copy_command": Copy,
   "transcript.not_processed": RotateCcw,
   "trash.restore": RotateCcw,

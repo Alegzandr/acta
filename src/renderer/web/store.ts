@@ -5,7 +5,6 @@
 
 import { MessageCircle } from "lucide-react";
 import { ABOUT, isProvider, type Provider } from "../../shared/providers.ts";
-import { pageOf } from "../../shared/sessions.ts";
 import {
   inPanel,
   instancesOf,
@@ -18,6 +17,7 @@ import { NEXT_INSTANCE, PREVIOUS_INSTANCE } from "../../shared/web-keys.ts";
 import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { pick } from "../pick.tsx";
+import { useSessionPage } from "../session-page.ts";
 import { store } from "../store.ts";
 import { focusView } from "../workbench/focus.ts";
 import { stepInstance } from "../workbench/instance-keys.ts";
@@ -51,13 +51,13 @@ export async function openWeb(kind: WebKind, page: string, agent?: Provider): Pr
 
 /** An agent works in a browser of the page on screen, or waits for the user there. */
 export function useWebMark(): boolean {
-  const page = pageOf(useApp().route);
+  const page = useSessionPage();
   return web.use().instances.some((i) => i.page === page && (i.busy || i.handoff !== null));
 }
 
 /** Wherever the keyboard is. */
 export function useWebCommands(): void {
-  const page = pageOf(useApp().route);
+  const page = useSessionPage();
   const { shown } = useOwn("chat", page);
   const { t, preferences } = useApp();
   const panels = preferences.providers.filter(inPanel);

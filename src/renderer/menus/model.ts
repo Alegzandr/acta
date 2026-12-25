@@ -164,7 +164,7 @@ const PAGE: Partial<Record<string, Item[]>> = {
   contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
   transcript: [
     ...["transcript.find", "line", "transcript.date", "transcript.person"],
-    ...["transcript.copy_command", "transcript.not_processed"],
+    ...["line", "transcript.process", "transcript.copy_command", "transcript.not_processed"],
   ],
   imports: ["imports.undo"],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],

@@ -8,7 +8,7 @@ Acta does not record meetings. It takes the text that another tool made, such as
 
 ### Add one
 
-1. Open the topic or the epic the meeting was about.
+1. Open the topic or the epic the meeting was about, or the project for a meeting about all of it.
 2. Use File › Add a transcript.
 3. Paste the text, drop a file, or choose one: `.vtt`, `.srt`, `.txt`, `.md` or `.docx`.
 4. Check the title, the date and the people. Acta offers the speakers it finds in the text.
@@ -22,14 +22,14 @@ Press `Mod+F` on its page to find a word or a name. Select lines to copy them: e
 
 ### Process it
 
-Start Claude Code on that topic or epic, and type `/acta:transcript`. It reads the whole text, then files what came out of it:
+Choose "Process with Claude Code" on its page. Claude Code starts in the terminal beside it, reads the whole text, then files what came out of it:
 
 - decisions, in the timeline;
 - questions put to someone, with the person and the date;
 - actions, as new topics or next steps;
 - facts worth keeping, as memories.
 
-The transcript's page then lists everything that came out of it. If the result is not right, use Page › Mark as not processed and run the command again.
+The transcript's page then lists everything that came out of it. If the result is not right, use Page › Mark as not processed and process it again.
 
 Claude Code never changes or deletes a transcript.
 

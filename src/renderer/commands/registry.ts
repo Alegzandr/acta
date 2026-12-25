@@ -258,6 +258,7 @@ export const COMMANDS: readonly Command[] = [
   command("page", "transcript.find", "cmd.transcript_find", { keys: "Mod+F" }),
   command("page", "transcript.date", "cmd.transcript_date", { keys: "D" }),
   command("page", "transcript.person", "cmd.transcript_person", { keys: "P" }),
+  command("page", "transcript.process", "transcript.process"),
   command("page", "transcript.copy_command", "ready.copy_command", { keys: "C" }),
   command("page", "transcript.not_processed", "transcript.mark_not_processed"),
   command("page", "imports.undo", "cmd.import_undo"),

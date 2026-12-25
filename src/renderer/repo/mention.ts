@@ -1,7 +1,8 @@
 /** Types a file, a folder or a commit at the prompt of the page's Claude Code, and leaves the sentence to the user. */
 import { type Mention, mentionText } from "../../shared/mention.ts";
-import { type Instance, isRunning, ofLaunch, type PageId, pageOf, parsePage } from "../../shared/sessions.ts";
+import { type Instance, isRunning, ofLaunch, type PageId, parsePage } from "../../shared/sessions.ts";
 import { useApp } from "../context.ts";
+import { sessionPageOf } from "../session-page.ts";
 import { conversationOn, select, sessions, startSession, useSelected, viewOfPage } from "../sessions.ts";
 import { currentRoute, go } from "../workbench/bench.ts";
 import { focusView } from "../workbench/focus.ts";
@@ -19,7 +20,7 @@ export function useMention(): (page: PageId, mention: Mention) => void {
   return async (page, mention) => {
     const owner = parsePage(page);
     // The terminal shows the sessions of the page in front.
-    if (owner && pageOf(currentRoute()) !== page) go({ page: owner.level, id: owner.id });
+    if (owner && sessionPageOf(currentRoute()) !== page) go({ page: owner.level, id: owner.id });
     const list = waiting.get(page);
     if (list) return void list.push(mention);
 

@@ -52,9 +52,11 @@ const people = (text: string): number[] =>
 function ownerArg(agent: Agent, text: string | undefined): Owner {
   projectOf(agent);
   const owner = text === undefined ? agent.session.focus : parseOwner(text);
-  if (!owner || owner.level === "project") {
+  if (!owner) {
     throw invalid(
-      text === undefined ? "no focus topic or epic here: pass --owner T-n or E-n" : "--owner takes T-n or E-n",
+      text === undefined
+        ? "no focus topic or epic here: pass --owner T-n, E-n or P-n"
+        : "--owner takes T-n, E-n or P-n",
     );
   }
   return owner;
@@ -64,7 +66,7 @@ const PEOPLE = { type: "text", value: "C-1,C-4", about: "The contacts who were t
 
 export const TRANSCRIPT_COMMANDS: Record<string, Command> = {
   "transcript list": command({
-    about: "The transcripts of a topic or an epic (default: the focus)",
+    about: "The transcripts of a topic, an epic or a project (default: the focus)",
     args: "[id]",
     async run(cli, [id]) {
       cli.print(transcripts(await agentHere(cli), { id }));
@@ -89,7 +91,7 @@ export const TRANSCRIPT_COMMANDS: Record<string, Command> = {
   "transcript add": command({
     about: "Add a transcript (you only): pasted text on stdin, or --file (.vtt, .srt, .txt, .md, .docx)",
     options: {
-      owner: { type: "text", value: "ID", about: "T-n or E-n (default: the focus)" },
+      owner: { type: "text", value: "ID", about: "T-n, E-n or P-n (default: the focus)" },
       date: { type: "text", value: "DATE", about: "Of the meeting, YYYY-MM-DD (default: today)" },
       participants: PEOPLE,
       title: { type: "flag", about: "The first line of stdin is the title (default: the file's name, or the date)" },

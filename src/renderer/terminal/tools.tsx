@@ -18,7 +18,6 @@ import {
   ofLaunch,
   type PageId,
   PER_PAGE_MAX,
-  pageOf,
   parsePage,
 } from "../../shared/sessions.ts";
 import { VIEW_NAMES } from "../commands/registry.ts";
@@ -58,6 +57,7 @@ import { useInstanceKeys } from "../workbench/instance-keys.ts";
 import { useAgentEntries } from "./entries.ts";
 import { screenOf, screens } from "./screens.ts";
 import "./terminal.css";
+import { useSessionPage } from "../session-page.ts";
 
 const pathName = (path: string) => folderName({ name: "", path });
 
@@ -67,7 +67,7 @@ interface Asked {
   key: string;
 }
 
-export const TerminalView = () => <SessionsOf page={pageOf(useApp().route)} />;
+export const TerminalView = () => <SessionsOf page={useSessionPage()} />;
 export const FreeClaudeView = () => <SessionsOf page={null} free />;
 
 /** `page` is null for Claude Code (no project), and on a page that owns no session. */

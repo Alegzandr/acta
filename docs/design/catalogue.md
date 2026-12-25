@@ -1646,7 +1646,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `transcript.pasted` | Pasted | Collée |
 | `transcript.added` | Added {when} by you | Ajoutée {when} par vous |
 | `transcript.not_processed` | Not processed yet | Pas encore traitée |
-| `transcript.ask_claude` | Ask Claude Code to process it: {command} | Demandez à Claude Code de la traiter : {command} |
+| `transcript.process` | Process with {agent} | Traiter avec {agent} |
+| `transcript.process_hint` | Decisions, questions and actions are filed in the project. The transcript stays as it is. | Les décisions, les questions et les actions sont classées dans le projet. La transcription ne change pas. |
+| `transcript.process_busy` | {Agent} is busy in this page's session. Try again once it has finished. | {Agent} travaille dans la session de cette page. Réessayez quand il aura terminé. |
 | `transcript.processed` | Processed {when} by Claude Code | Traitée {when} par Claude Code |
 | `transcript.processed_by_you` | Marked processed {when} by you | Marquée traitée {when} par vous |
 | `transcript.nothing_filed` | Nothing was filed from it. | Rien n'en a été tiré. |

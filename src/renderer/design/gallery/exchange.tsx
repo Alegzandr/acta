@@ -381,8 +381,8 @@ export function SampleTranscript({ processed }: { processed: boolean }) {
         <>
           <TranscriptOutcome
             processed={processed ? t("transcript.processed", { when: "Monday" }) : undefined}
-            command="/acta:transcript R-3"
-            onCopy={nothing}
+            hint={t("transcript.process_hint")}
+            action={<Button variant="primary">{t("transcript.process")}</Button>}
           >
             <Item
               icon={Signpost}

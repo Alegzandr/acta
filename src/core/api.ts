@@ -243,7 +243,8 @@ export const queries = {
   "transcripts.text": (s: Store, a: Id) => transcripts.transcriptText(s, a.id),
   "transcripts.outputs": (s: Store, a: Id) => transcriptOutputs(s, a.id),
   "transcripts.of": (s: Store, a: { owner: Owner }) => transcripts.transcripts(s, a.owner),
-  "transcripts.under": (s: Store, a: { owner: Owner }) => transcripts.transcriptsUnder(s, a.owner),
+  "transcripts.under": (s: Store, a: { owner: Owner } & Offset & { limit?: number }) =>
+    transcripts.transcriptsUnder(s, a.owner, a),
   "transcripts.with": (s: Store, a: Id) => transcripts.transcriptsWith(s, a.id),
   "transcripts.unprocessed": (s: Store, a: { owner: Owner }) => transcripts.unprocessedTranscripts(s, a.owner),
   "transcripts.parseFile": (_: Store, a: { name: string; bytes: Uint8Array }) =>

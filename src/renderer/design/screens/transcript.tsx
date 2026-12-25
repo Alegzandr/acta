@@ -1,7 +1,7 @@
-import { Check, Circle, Copy, FileText } from "lucide-react";
+import { Check, Circle, FileText } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Button, Icon, IconButton } from "../components/controls";
+import { Button, Icon } from "../components/controls";
 import { Badge } from "../components/marks";
 import { Column, Item, Page, Region } from "../components/page";
 import { useStrings } from "../strings";
@@ -64,14 +64,16 @@ export function TranscriptPage({ head, find, children, side }: TranscriptPagePro
 type OutcomeProps = {
   /** "Processed Monday by Claude Code"; absent while it is not. */
   processed?: string;
-  command: string;
-  onCopy: () => void;
+  /** What the button does, or what it needs first. */
+  hint: string;
+  /** Has it processed. */
+  action: ReactNode;
   /** Item rows: what came out of it. */
   children?: ReactNode;
 };
 
-/** What became of a transcript, or the command that makes something of it. */
-export function TranscriptOutcome({ processed, command, onCopy, children }: OutcomeProps) {
+/** What became of a transcript, or the button that makes something of it. */
+export function TranscriptOutcome({ processed, hint, action, children }: OutcomeProps) {
   const t = useStrings();
   return (
     <Region title={t("settings.claude")}>
@@ -93,10 +95,8 @@ export function TranscriptOutcome({ processed, command, onCopy, children }: Outc
             <Icon of={Circle} />
             {t("transcript.not_processed")}
           </p>
-          <div className="a-command">
-            <code className="a-truncate">{command}</code>
-            <IconButton icon={Copy} compact label={t("ready.copy_command")} keys="C" onClick={onCopy} />
-          </div>
+          <p className="a-quiet">{hint}</p>
+          <div className="a-outcome-action">{action}</div>
         </>
       )}
     </Region>
@@ -105,13 +105,21 @@ export function TranscriptOutcome({ processed, command, onCopy, children }: Outc
 
 export type TranscriptItem = { id: string; title: string; from?: string; date: string; processed: boolean };
 
-type TranscriptsProps = { items: TranscriptItem[]; end?: ReactNode; onOpen: (id: string) => void };
+type TranscriptsProps = {
+  items: TranscriptItem[];
+  /** With those not listed yet. */
+  total: number;
+  /** Lists more of them. */
+  more?: ReactNode;
+  end?: ReactNode;
+  onOpen: (id: string) => void;
+};
 
-/** The section of a topic or an epic, drawn only while it has some. */
-export function Transcripts({ items, end, onOpen }: TranscriptsProps) {
+/** The section of a project, an epic or a topic, drawn only while it has some. */
+export function Transcripts({ items, total, more, end, onOpen }: TranscriptsProps) {
   const t = useStrings();
   return (
-    <Region title={t("transcript.section")} fold="transcripts" count={items.length} end={end}>
+    <Region title={t("transcript.section")} fold="transcripts" count={total} end={end}>
       <div className="a-items">
         {items.map((item) => (
           <Item
@@ -124,6 +132,7 @@ export function Transcripts({ items, end, onOpen }: TranscriptsProps) {
           />
         ))}
       </div>
+      {more}
     </Region>
   );
 }

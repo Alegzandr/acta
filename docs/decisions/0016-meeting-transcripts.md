@@ -1,6 +1,6 @@
 # 0016 - Meeting transcripts
 
-Status: accepted (2026-11-25, user's choices; to be specified by the product-designer before it is built).
+Status: accepted (2026-11-25, user's choices), amended 2026-12-25 (a transcript on a whole project, a button to process it).
 
 ## Context
 The user: "I'd like a second way to feed topics and epics, in addition to notes: meeting transcripts." Asked where they come from, the user chose pasted text and imported files (not recording inside Acta). Asked what happens next, the user chose that Claude Code makes use of them, as it does with notes.
@@ -33,3 +33,12 @@ Branch `integration-engineer/transcripts`. Precisions to the decision:
 - **Plugin**: a `transcript` skill invoked as `/acta:transcript [R-n]` (plugin skills are the slash commands; the plugin has no `commands/` folder) and a four-line "Meeting transcripts" section in using-acta.
 - **Evidence, 2026-12-01**: one headless `claude -p --model haiku` run (Claude Code 2.1.333, Windows 11; a temporary repository and data directory, the generated plugin from `--plugin-dir`, `--strict-mcp-config` with Acta's server only, `--setting-sources project,local`; about $0.01) of `/acta:transcript` on a four-cue Teams-shaped VTT: it listed, read R-1, logged the decision with "(from R-1)" and a new state, saved the "exports are always encrypted" memory with `refs="R-1"`, made a question due 2026-12-04 (it did not invent the unknown contact "Paul" after Acta refused the name, and told the user), a topic for the unowned action, then `transcript(id="R-1", processed="T-1#1, Q-1, T-2, K-1")`. One wasted call: it passed `owner` on a topic item.
 - **Evidence, review of 2026-12-01**: tools/list 6,894 characters after trimming the tool's description and the `processed` text (6,911 before; the tool itself about 400). Hostile inputs (5 MB of `<`, of `&`, of unclosed `<v` and endless entities, and a Word file under 100 KB unpacking to 4 MB of `&`) each refused in under 2 s in a debug build; a text three times the line cap is refused at line 20,001.
+
+## Amendment 2026-12-25: on a whole project, and a button to process one
+Asked by the user after a trial of the app as a consultant: a steering committee is about the whole project, and copying a command to a terminal is one step too many.
+- **A transcript can be on a project**, as on an epic or a topic. This replaces "not on a project" in Decision 1. Its participants are contacts seen from the project. The project's page lists its own first, then those of its epics and topics, eight at a time.
+- **"Process with {agent}"** on the page of a transcript runs `/acta:transcript R-n` in the session of the record it is on: it starts one, restarts one that ended, or types the command into one that waits at its prompt. One that works is left alone, and the user is told. An agent that is not set up yet opens its setup. "Copy command" stays in the page's menu.
+- A transcript's page stands for the record it is on: the terminal, the chat, the browser, the files and the commits beside it are that record's.
+- **What the agent files** from a transcript on a project goes to the topic each result is about, a new topic when an action or a decision is about none, the project itself for a question or a memory about none.
+- **Schema 17** rebuilds `transcripts` with a check that allows neither an epic nor a topic, and moves `text` last, so that a list does not go through the texts. `min_compatible_version` is unchanged.
+- **Backups**: format 10 when a transcript is on a project, 9 or 8 otherwise. A handover does not carry a project's own transcripts, as its own questions.

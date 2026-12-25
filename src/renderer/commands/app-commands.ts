@@ -21,7 +21,6 @@ import {
 } from "../../shared/layout.ts";
 import { LANGUAGES, TERMINAL_TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
 import { ABOUT, isProvider, onlyAgent } from "../../shared/providers.ts";
-import { pageOf } from "../../shared/sessions.ts";
 import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { type AppContext, useApp } from "../context.ts";
@@ -36,6 +35,7 @@ import { details } from "../people.ts";
 import { pick } from "../pick.tsx";
 import { useActiveProject } from "../places.ts";
 import { openQuestions } from "../questions/open.ts";
+import { useSessionPage } from "../session-page.ts";
 import { startReview, startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
 import { restartToUpdate, updateReady } from "../update.ts";
@@ -99,7 +99,7 @@ export function useAppCommands(): void {
   const front = focusedTab(layout);
   const lonely = pageTabs(layout).length === 1;
   const alone = (layout.page.groups[layout.focused]?.tabs.length ?? 0) < 2;
-  const page = pageOf(route);
+  const page = useSessionPage();
   const inProject = (run: (id: number) => void) => (projectId === null ? undefined : { run: () => run(projectId) });
 
   const chooseAgent = () =>

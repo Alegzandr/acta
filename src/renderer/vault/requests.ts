@@ -5,9 +5,10 @@ import type { VaultUse } from "../../core/vault/model.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { ABOUT, type Provider } from "../../shared/providers.ts";
 import type { Route } from "../../shared/route.ts";
-import { type PageId, pageOf, parsePage } from "../../shared/sessions.ts";
+import { type PageId, parsePage } from "../../shared/sessions.ts";
 import type { VaultAnswer, VaultAsk, VaultAsker, VaultAsks, VaultWish } from "../../shared/vault.ts";
 import type { VaultRequest } from "../design/index.ts";
+import { sessionPageOf } from "../session-page.ts";
 import { store } from "../store.ts";
 import { vaultCall } from "./state.ts";
 
@@ -21,7 +22,7 @@ export const pageOfAsk = ({ page }: VaultAsker): Route => {
   return owner ? { page: owner.level, id: owner.id } : { page: "vault", id: null };
 };
 export function isShownOn(ask: VaultAsker, route: Route | null): boolean {
-  if (ask.page !== null) return pageOf(route) === ask.page;
+  if (ask.page !== null) return sessionPageOf(route) === ask.page;
   return route?.page === "vault" && route.id === null;
 }
 /** An agent of this page, or its session `n`, waits for the person to answer. */
