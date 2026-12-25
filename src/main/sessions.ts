@@ -363,6 +363,8 @@ export class SessionManager {
       );
     entry.pty?.kill();
     this.#endRules(entry);
+    // The exit of what it ran is no longer listened to, and its token goes below.
+    if (entry.shown.token) this.#endPresence([entry]);
     Object.assign(entry, { pty: null, spec: null, prompt: null });
     this.#set(entry, { run, cwd: null, leftOut: [], rules: null, token: null, state: { phase: "starting" } });
     const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
