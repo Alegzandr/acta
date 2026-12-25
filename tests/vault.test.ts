@@ -561,7 +561,15 @@ describe("in a backup", () => {
     const variable = { field: `field:${extra.uuid}`, key_id: file.uuid, sealed: "AAAA" };
     expect(importing({ secrets: [...mine.secrets, variable] })).toEqual([1, false]);
     share();
+    expect(importing({ secrets: [...mine.secrets, { ...variable, sealed: "BBBB" }] })).toEqual([1, false]);
+    share();
     expect(importing({})).toEqual([1, false]);
+    share();
+    const [password, ...others] = mine.secrets;
+    const theirs = { ...password, key_id: "another vault" } as (typeof mine.secrets)[number];
+    file.keys.push({ ...(file.keys[0] as (typeof file.keys)[number]), uuid: "k", key_id: theirs.key_id });
+    expect(importing({ secrets: [theirs, ...others] })).toEqual([1, false]);
+    expect(importing({})).toEqual([0, false]);
     share();
     expect(importing({ secrets: mine.secrets.map((one) => ({ ...one, sealed: "AAAA" })) })).toEqual([0, true]);
     // Live here, in the trash and elsewhere in the file.
