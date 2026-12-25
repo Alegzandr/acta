@@ -126,7 +126,7 @@ export function Transcripts({ items, total, more, end, onOpen }: TranscriptsProp
             key={item.id}
             icon={FileText}
             text={item.title}
-            detail={item.from ? `${item.from}, ${item.date}` : item.date}
+            detail={[item.date, item.from].filter(Boolean).join(", ")}
             end={!item.processed && <Badge tone="accent">{t("transcript.chip_to_process")}</Badge>}
             onOpen={() => onOpen(item.id)}
           />
