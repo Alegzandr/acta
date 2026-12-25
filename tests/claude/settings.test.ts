@@ -137,6 +137,21 @@ describe("the entries of a commit mode", () => {
 });
 
 describe("a file Acta leaves alone", () => {
+  test("tracked by git, and written once it no longer is", async () => {
+    const store = openStore();
+    const repo = new TestRepo();
+    write(repo.dir, { model: "haiku" });
+    repo.git("add", "-f", LOCAL_SETTINGS);
+    const { onProject } = levels(store);
+    const id = addFolder(store, { owner: onProject, path: repo.dir }, "human");
+    setCommitSettings(store, { id, mode: "commit", asUser: false, onDefault: false }, "human");
+    expect(await syncAllFolders(store)).toMatchObject({ written: 0 });
+    expect(writtenRules(store, repo.dir)).toBeNull();
+    repo.git("rm", "-q", "--cached", LOCAL_SETTINGS);
+    expect(await syncAllFolders(store)).toMatchObject({ written: 1 });
+    expect(read(repo.dir)).toEqual({ model: "haiku", ...COMMIT });
+  });
+
   test("tracked by git", async () => {
     const store = openStore();
     const repo = new TestRepo();

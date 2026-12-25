@@ -358,6 +358,7 @@ function write(
 ): Outcome {
   const outcome = nothingDone();
   const ledger = readLedger(store, folder) ?? structuredClone(EMPTY);
+  const { commit: written } = ledger;
   if (wanted.autoMemoryOff !== undefined) ledger.auto_memory_off = wanted.autoMemoryOff;
   if (wanted.commit) ledger.commit = isAutomatic(wanted.commit) ? wanted.commit : null;
   const items: Item[] = [
@@ -370,7 +371,8 @@ function write(
   }
   if (!isDirectory(folder)) throw invalid("the folder is not on this computer");
   if (tracked) {
-    saveLedger(store, folder, ledger);
+    // The rules are not in the file: once git lets go of it, they still have to be written.
+    saveLedger(store, folder, { ...ledger, commit: written });
     return { ...outcome, tracked };
   }
 
