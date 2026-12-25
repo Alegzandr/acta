@@ -10,9 +10,9 @@ import { Button, Dialog, DialogForm, FieldNote } from "../design/index.ts";
 export function SnapshotsLost() {
   const { t, preferences } = useApp();
   const list = useQuery("data.snapshots", null).data;
-  const [earlier, setEarlier] = useState<string | null>(null);
+  const [scope, setScope] = useState<Awaited<ReturnType<typeof window.acta.exchange.resetScope>> | null>(null);
   useEffect(() => {
-    void window.acta.exchange.resetScope().then((scope) => setEarlier(scope?.earlier ?? null));
+    void window.acta.exchange.resetScope().then(setScope);
   }, []);
   const oldest = list?.at(-1);
   if (!list || !oldest) return null;
@@ -22,7 +22,10 @@ export function SnapshotsLost() {
       <FieldNote tone="warning">{t("snapshots.erase.lost", { n: list.length, datetime })}</FieldNote>
       <FieldNote>{t("snapshots.erase.new")}</FieldNote>
       <FieldNote>{t("snapshots.erase.backups")}</FieldNote>
-      {earlier && <FieldNote>{t("reset.earlier", { path: earlier })}</FieldNote>}
+      {scope?.aside.map((path) => (
+        <FieldNote key={path}>{t("snapshots.erase.aside", { path })}</FieldNote>
+      ))}
+      {scope?.earlier && <FieldNote>{t("reset.earlier", { path: scope.earlier })}</FieldNote>}
     </>
   );
 }

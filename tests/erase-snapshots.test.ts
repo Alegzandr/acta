@@ -12,6 +12,16 @@ import type { Store } from "../src/core/store/store.ts";
 import { moveToTrash } from "../src/core/store/trash.ts";
 import { openStore, tempDir } from "./helpers.ts";
 
+const damaged = vi.hoisted(() => ({ on: false }));
+vi.mock("../src/core/db.ts", async (load) => {
+  const real = await load<typeof db>();
+  const checkWhole: typeof real.checkWhole = (file) => {
+    if (damaged.on) throw new Error("damaged");
+    real.checkWhole(file);
+  };
+  return { ...real, checkWhole };
+});
+
 const H = "human";
 
 /** Two clients, one in the trash, and snapshots of every kind that hold both. */
@@ -49,7 +59,8 @@ it("leaves one snapshot, with the other client whole and nothing of the one that
   const { store, record } = missionOver();
   const folder = path.join(store.dir, "snapshots");
   fs.writeFileSync(path.join(folder, ".tmp-1-acta-cut-short.db"), "x");
-  fs.writeFileSync(path.join(folder, "mine.txt"), "x");
+  const mine = ["acta-2026-12-20.acta-backup", "mine.txt"];
+  for (const name of mine) fs.writeFileSync(path.join(folder, name), "x");
   const before = store.snapshots();
   expect(before).toHaveLength(4);
   expect(everything(store, before[0]?.path as string)).toContain("zirconium");
@@ -59,7 +70,7 @@ it("leaves one snapshot, with the other client whole and nothing of the one that
   const [only, ...more] = store.snapshots();
   expect(more).toEqual([]);
   expect(before.map((one) => one.path)).not.toContain(only?.path);
-  expect(fs.readdirSync(folder).sort()).toEqual([path.basename(only?.path as string), "mine.txt"].sort());
+  expect(fs.readdirSync(folder).sort()).toEqual([path.basename(only?.path as string), ...mine].sort());
   const kept = everything(store, only?.path as string);
   expect(kept).toContain("prune the hedge");
   for (const word of ["zirconium", "meridel"]) expect(kept).not.toContain(word);
@@ -79,19 +90,43 @@ it("works later too, for what was deleted before", () => {
 
 it("keeps them all when the new one cannot be made, or read", () => {
   const { store, record } = missionOver();
-  const before = store.snapshots().map((one) => one.path);
-  const full = vi.spyOn(store, "snapshot").mockImplementation(() => {
+  const folder = path.join(store.dir, "snapshots");
+  const [daily] = store.snapshots();
+  // As many as retention keeps: one more would push the oldest out.
+  for (let day = 1; day < 7; day++) {
+    fs.copyFileSync(daily?.path as string, path.join(folder, `acta-2026010${day}T080000000Z-daily.db`));
+  }
+  const before = fs.readdirSync(folder).sort();
+  expect(before).toHaveLength(10);
+  const full = vi.spyOn(fs, "renameSync").mockImplementation(() => {
     throw new Error("disk full");
   });
   expect(eraseSnapshots(store, [record])).toEqual({ purged: true, snapshots: "kept", left: 0 });
-  expect(store.snapshots().map((one) => one.path)).toEqual(before);
-  full.mockImplementation((kind) => {
-    const file = path.join(store.dir, "snapshots", "acta-20990101T000000000Z-daily.db");
-    fs.writeFileSync(file, "not a database");
-    return { path: file, kind, takenAt: 0 };
-  });
+  full.mockRestore();
+  expect(fs.readdirSync(folder).sort()).toEqual(before);
+  damaged.on = true;
   expect(eraseSnapshots(store, [])).toMatchObject({ snapshots: "kept" });
-  expect(before.every((file) => fs.existsSync(file))).toBe(true);
+  damaged.on = false;
+  expect(fs.readdirSync(folder).sort()).toEqual(before);
+});
+
+it("goes on to the snapshots when the room could not be given back after the purge", () => {
+  const { store, record } = missionOver();
+  vi.spyOn(store, "reclaim").mockImplementation(() => {
+    throw new Error("disk full");
+  });
+  expect(eraseSnapshots(store, [record])).toEqual({ purged: true, snapshots: "gone", left: 0 });
+});
+
+it("leaves a content that an editor still holds", () => {
+  const { store, record } = missionOver();
+  const other = projects(store)[0]?.id as number;
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1000);
+  const { hash } = attachments.stage(store, Buffer.from("zirconium evidence"));
+  eraseSnapshots(store, [record]);
+  const note = addNote(store, { projectId: other, text: "The same file" }, H);
+  expect(attachments.attach(store, { owner: { kind: "note", id: note }, name: "a.txt", hash }, H).hash).toBe(hash);
+  vi.restoreAllMocks();
 });
 
 it("touches no snapshot when nothing chosen could go", () => {

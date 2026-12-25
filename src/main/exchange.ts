@@ -16,7 +16,7 @@ import type { XVaultKey } from "../core/exchange/format.ts";
 import type { Handover } from "../core/exchange/handover.ts";
 import type { ImportInto } from "../core/exchange/place.ts";
 import type { TrashRef } from "../core/model.ts";
-import { readableSnapshot, startEmpty, startFromSnapshot } from "../core/recover.ts";
+import { isUnreadable, readableSnapshot, startEmpty, startFromSnapshot } from "../core/recover.ts";
 import { eraseHere, type ResetOptions, requestReset } from "../core/reset.ts";
 import { refreshLinkIndex } from "../core/store/folders.ts";
 import type { Erased } from "../core/store/maintenance.ts";
@@ -88,6 +88,8 @@ export class ExchangeDesk {
   #docs: string | null = null;
   /** An import may be writing, be it to undo it all after a preview. Never fails. */
   #writing: Promise<unknown> | null = null;
+  /** Cut short, it would leave in the snapshots what is gone from the database. */
+  #erasing = false;
   readonly #works = new Set<ExchangeWork>();
 
   constructor(desk: Desk) {
@@ -134,9 +136,9 @@ export class ExchangeDesk {
     this.#works.delete(work);
   }
 
-  /** As Acta quits, before anything else writes: an import that is not done is undone. */
+  /** As Acta quits, before anything else writes: an import that is not done is undone, an erase goes to its end. */
   get atWork(): boolean {
-    return this.#works.size > 0;
+    return this.#works.size > 0 || this.#erasing;
   }
 
   async stop(): Promise<void> {
@@ -326,7 +328,10 @@ export class ExchangeDesk {
   async eraseSnapshots(records: TrashRef[]): Promise<Erased> {
     const store = this.#store;
     store.checkWritable();
-    const erased = await this.#write(this.#desk.eraseSnapshots(records));
+    this.#erasing = true;
+    const erased = await this.#write(this.#desk.eraseSnapshots(records)).finally(() => {
+      this.#erasing = false;
+    });
     // The thread has written it for the hooks. Here, for what the Folders page says of it.
     refreshLinkIndex(store);
     this.#desk.dataChanged({ folders: true });
@@ -358,11 +363,15 @@ export class ExchangeDesk {
     return 0;
   }
 
-  resetScope(): { models: boolean; earlier: string | null } {
+  resetScope(): Awaited<ReturnType<ExchangeBridge["resetScope"]>> {
     const { dir, legacy } = this.#desk.config;
     const models = path.join(dir, MODELS_DIR);
     return {
       models: fs.existsSync(models) && fs.readdirSync(models).length > 0,
+      aside: fs
+        .readdirSync(dir)
+        .filter(isUnreadable)
+        .map((name) => path.join(dir, name)),
       earlier: legacy && fs.existsSync(path.join(legacy.dir, DB_FILE)) ? legacy.dir : null,
     };
   }

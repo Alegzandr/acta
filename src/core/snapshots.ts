@@ -78,8 +78,13 @@ function dropUnfinished(folder: string): void {
   }
 }
 
-/** Takes a snapshot, then drops what retention no longer keeps. */
-export function takeSnapshot(db: Database, dir: string, kind: SnapshotKind, protect?: string): Snapshot {
+/** Writes a snapshot, and drops none. It has its name only once `check` has read it, and is gone if that throws. */
+function writeSnapshot(
+  db: Database,
+  dir: string,
+  kind: SnapshotKind,
+  check: (partial: string) => void = () => {},
+): Snapshot {
   const folder = path.join(dir, SNAPSHOT_DIR);
   createPrivateDir(folder);
   dropUnfinished(folder);
@@ -91,25 +96,45 @@ export function takeSnapshot(db: Database, dir: string, kind: SnapshotKind, prot
     // Consistent while others write, compact, and encrypted with the same key.
     db.prepare("VACUUM INTO ?").run(partial);
     makePrivate(partial);
+    check(partial);
     fs.renameSync(partial, file);
   } finally {
     fs.rmSync(partial, { force: true });
   }
-  for (const old of expired(listSnapshots(dir))) {
-    if (!protect || path.resolve(protect) !== path.resolve(old.path)) fs.rmSync(old.path, { force: true });
-  }
   return { path: file, kind, takenAt };
 }
 
+/** Takes a snapshot, then drops what retention no longer keeps. */
+export function takeSnapshot(db: Database, dir: string, kind: SnapshotKind, protect?: string): Snapshot {
+  const taken = writeSnapshot(db, dir, kind);
+  for (const old of expired(listSnapshots(dir))) {
+    if (!protect || path.resolve(protect) !== path.resolve(old.path)) fs.rmSync(old.path, { force: true });
+  }
+  return taken;
+}
+
 /**
- * Deletes every snapshot but `keep`, whole or cut short, whatever retention says. How many could not go: another
- * program holds them.
+ * One new snapshot in place of all the others, whatever retention says. They go only once `check` has read the new
+ * one, inside `locked`: a migration or a restore may be reading one of them. How many could not go: another program
+ * holds them.
  */
-export function dropOthers(dir: string, keep: Snapshot): number {
+export function replaceSnapshots(
+  db: Database,
+  dir: string,
+  check: (file: string) => void,
+  locked: (drop: () => number) => number,
+): number {
+  const taken = writeSnapshot(db, dir, "daily", check);
+  return locked(() => dropOthers(dir, taken));
+}
+
+/** Every snapshot but `keep`, whole or cut short, and nothing else that was put in their folder. */
+function dropOthers(dir: string, keep: Snapshot): number {
   const folder = path.join(dir, SNAPSHOT_DIR);
   let left = 0;
   for (const name of fs.readdirSync(folder)) {
-    if (name === path.basename(keep.path) || !(name.startsWith("acta-") || name.startsWith(PARTIAL))) continue;
+    if (name === path.basename(keep.path)) continue;
+    if (!name.startsWith(PARTIAL) && !parseName(name.replace(/-(journal|wal|shm)$/, ""))) continue;
     try {
       fs.rmSync(path.join(folder, name), { force: true });
     } catch {

@@ -21,7 +21,7 @@ import {
 import { ActaError, invalid } from "../error.ts";
 import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
-import { dropOthers, listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
+import { listSnapshots, replaceSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
 
 /** An import of 5,000 topics writes for 5 s: this leaves room for a slow disk. */
 const IMPORT_TIMEOUT_MS = 120_000;
@@ -234,15 +234,15 @@ export class Store {
       "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%USING fts5%'",
     );
     for (const { name } of indexes) this.#db.exec(`INSERT INTO ${name} (${name}) VALUES ('optimize')`);
-    const taken = this.snapshot("daily");
-    const copy = connect(taken.path, this.#key, { readonly: true });
-    try {
-      checkWhole(copy);
-    } finally {
-      copy.close();
-    }
-    // A migration or a restore may be reading one of them.
-    return withInitLock(this.dir, () => dropOthers(this.dir, taken));
+    const check = (file: string) => {
+      const copy = connect(file, this.#key, { readonly: true });
+      try {
+        checkWhole(copy);
+      } finally {
+        copy.close();
+      }
+    };
+    return replaceSnapshots(this.#db, this.dir, check, (drop) => withInitLock(this.dir, drop));
   }
 
   /** After a purge: merges the search index of files and gives the free pages back to the disk. */

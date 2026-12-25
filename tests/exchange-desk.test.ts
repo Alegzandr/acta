@@ -457,3 +457,12 @@ it("deletes the snapshots on the user's own press only, with records of the tras
   expect(await send([])).toMatchObject({ error: { code: "invalid" } });
   expect(calls).toHaveLength(2);
 });
+
+it("lets Acta quit only once the snapshots are gone", async () => {
+  const of = desk(openStore(dir, keys));
+  const erasing = of.eraseSnapshots([]);
+  expect(of.atWork).toBe(true);
+  await of.stop();
+  await erasing;
+  expect(of.atWork).toBe(false);
+});

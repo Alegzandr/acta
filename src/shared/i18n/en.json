@@ -1875,6 +1875,7 @@
   },
   "snapshots.erase.new": "Acta first makes a new snapshot of everything that stays. If it cannot, it keeps the others.",
   "snapshots.erase.backups": "Backups you saved as files stay as they are. Delete those that hold this data yourself.",
+  "snapshots.erase.aside": "The database that Acta could not read stays aside, {path}: delete it yourself if you no longer want it.",
   "snapshots.erase.trash": {
     "one": "{n} item is still in the trash, so it will be in the new snapshot.",
     "other": "{n} items are still in the trash, so they will be in the new snapshot."

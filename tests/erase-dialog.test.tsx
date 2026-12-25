@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Deleting for good, with the snapshots only when asked, and what is lost said before. */
 import { expect, test } from "vitest";
-import { purgePreview } from "../src/core/store/purge.ts";
+import { purgeAll, purgePreview } from "../src/core/store/purge.ts";
 import { createProject } from "../src/core/store/records.ts";
 import { moveToTrash } from "../src/core/store/trash.ts";
 import { button, click, world } from "./page.tsx";
@@ -52,4 +52,24 @@ test("asked, the dialog says what is lost, then deletes both", async () => {
   expect(deleted).toEqual([]);
   expect(toasts).toEqual(["The older snapshots are deleted. A new one is kept."]);
   expect(closed()).toBe(1);
+});
+
+test("emptying the trash, the dialog stays until the snapshots are gone too", async () => {
+  const { store, exchange, draw, agent, settle } = await world();
+  const id = createProject(store, { title: "Meridel" }, "human");
+  store.snapshot("daily");
+  moveToTrash(store, { kind: "project", id }, "human");
+  let end = (_: unknown) => {};
+  exchange.eraseSnapshots = () => new Promise((done) => (end = done));
+  const { TrashPage } = await import("../src/renderer/pages/trash.tsx");
+  await draw(<TrashPage />);
+  await click(button("Empty trash…"));
+  await click(document.querySelector("dialog [role=checkbox]"));
+  await click(button("Delete permanently"));
+  await agent(() => purgeAll(store));
+  expect(document.body.textContent).toContain("Trash is empty");
+  expect(button("Delete permanently")?.disabled).toBe(true);
+  end({ ok: { purged: true, snapshots: "gone", left: 0 } });
+  await settle();
+  expect(document.querySelector("dialog")).toBeNull();
 });

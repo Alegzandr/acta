@@ -1942,6 +1942,7 @@
   },
   "snapshots.erase.new": "Acta prend d’abord un nouvel instantané de tout ce qui reste. S’il n’y arrive pas, il garde les autres.",
   "snapshots.erase.backups": "Les sauvegardes que vous avez enregistrées en fichiers restent telles quelles. Supprimez vous-même celles qui contiennent ces données.",
+  "snapshots.erase.aside": "La base de données qu’Acta n’a pas pu lire reste à part, {path} : supprimez-la vous-même si vous n’en voulez plus.",
   "snapshots.erase.trash": {
     "one": "{n} élément est encore dans la corbeille : il sera dans le nouvel instantané.",
     "other": "{n} éléments sont encore dans la corbeille : ils seront dans le nouvel instantané."

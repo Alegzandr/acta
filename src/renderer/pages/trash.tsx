@@ -226,11 +226,17 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
       }
     />
   );
+  const confirm = asked && <ConfirmPurge {...asked} onClose={() => setAsked(null)} onDelete={purge} />;
   if (total === 0) {
+    // The dialog in the same place as below: it stays while the snapshots go, after the rows.
     return (
-      <Page head={head}>
-        <PageState title={t("trash.empty")} />
-      </Page>
+      <>
+        {null}
+        <Page head={head}>
+          <PageState title={t("trash.empty")} />
+        </Page>
+        {confirm}
+      </>
     );
   }
 
@@ -344,7 +350,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
           </Button>
         )}
       </ListPage>
-      {asked && <ConfirmPurge {...asked} onClose={() => setAsked(null)} onDelete={purge} />}
+      {confirm}
     </>
   );
 }

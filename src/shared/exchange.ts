@@ -79,8 +79,8 @@ export interface ExchangeBridge {
   restore(snapshot: string): Promise<Result<null>>;
   /** Folders that could not be reached: nothing was asked for. 0: Acta starts again, empty. */
   reset(options: ResetOptions, anyway: boolean): Promise<Result<number>>;
-  /** What a reset may also take, and the data of Acta 0.7 that it leaves where it is. */
-  resetScope(): Promise<{ models: boolean; earlier: string | null }>;
+  /** What a reset may also take, the unreadable databases kept aside, and the data of Acta 0.7 that stays where it is. */
+  resetScope(): Promise<{ models: boolean; aside: string[]; earlier: string | null }>;
   /** The folders get Acta's settings back. */
   cancelReset(): Promise<void>;
   /** Without a database: opens it again, or its last snapshot or an empty one beside it. The page opens again. */
