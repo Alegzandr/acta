@@ -119,3 +119,9 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; fi
           $run npm run --silent memory -- --max 250 | tee memory.txt
           { echo "### Memory, ${{ matrix.os }}"; cat memory.txt; } >> "$GITHUB_STEP_SUMMARY"
+      # On one system: what it measures is the same code on the three.
+      - name: Speed of the running app
+        if: runner.os == 'Linux'
+        run: |
+          trap '{ echo "### Speed"; echo "\`\`\`"; cat perf.txt; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"' EXIT
+          xvfb-run -a npm run --silent perf -- --check | tee perf.txt

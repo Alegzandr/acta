@@ -10,7 +10,7 @@ import type { Route } from "../../shared/route.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { call } from "../data.ts";
+import { call, useRevision } from "../data.ts";
 import {
   Button,
   Fact,
@@ -54,11 +54,12 @@ import "./knowledge.css";
 
 const NOTHING: KbAround = { flags: [], defaults: [], sessions: {}, alsoOpen: null };
 
-/** Asked again each time the entry is read again. What was known stays until then. */
+/** Asked again at each change, of the entry or around it. What was known stays until then. */
 function useAround(reading: KbReading): KbAround {
   const [around, setAround] = useState(NOTHING);
   const { id } = reading.entry;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new reading asks again
+  const revision = useRevision();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
     let stale = false;
     void call("kb.around", { id }).then((found) => {
@@ -67,7 +68,7 @@ function useAround(reading: KbReading): KbAround {
     return () => {
       stale = true;
     };
-  }, [id, reading]);
+  }, [id, reading, revision]);
   return around;
 }
 
