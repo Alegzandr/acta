@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { openDatabase } from "../src/core/db.ts";
+import { MemoryKeyStore } from "../src/core/keys.ts";
 import type { AttachOwner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import * as folders from "../src/core/store/folders.ts";
 import { addNote, fileNotes, note } from "../src/core/store/notes.ts";
+import { keepOpenFiles } from "../src/core/store/open-files.ts";
 import * as people from "../src/core/store/people.ts";
 import { purge, purgeAll, purgePreview } from "../src/core/store/purge.ts";
 import { ask } from "../src/core/store/questions.ts";
@@ -12,7 +15,7 @@ import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { log } from "../src/core/store/timeline.ts";
 import { moveToTrash, restore, trash } from "../src/core/store/trash.ts";
-import { insert, insertKb, insertTranscript, levels, openStore, tempDir } from "./helpers.ts";
+import { insert, insertKb, insertTranscript, insertVault, levels, openStore, tempDir } from "./helpers.ts";
 
 const H = "human";
 const ref = (kind: RecordRef["kind"], id: number): RecordRef => ({ kind, id });
@@ -168,6 +171,57 @@ it("clears what the records that stay say of those that went", () => {
   expect(purgeAll(store)).toEqual({ counts: {}, skipped: [], blobs: 0, bytes: 0 });
 });
 
+it("drops what holds the id of a record that went, which another will have", () => {
+  const store = openStore();
+  const { epic, topic, loose, onTopic, onProject } = levels(store);
+  const [gone, kept] = [onTopic, onProject].map((owner) => folders.addFolder(store, { owner, path: tempDir() }, H)) as [
+    number,
+    number,
+  ];
+  const focus = {
+    ...{ "focus.session.a": `T-${topic} 1`, "focus.session.b": `T-${topic}0 1`, "focus.session.c": `E-${epic} 1` },
+    ...{ "focus.worktree./acta|main": `T-${topic}`, "focus.worktree./acta|dev": `T-${loose}` },
+  };
+  for (const [key, value] of Object.entries(focus)) store.setLocalValue(key, value);
+  const file = (folder: number, from: string | null) => ({ folder, path: "docs/Alexandre.md", from });
+  keepOpenFiles(store, { 1: file(gone, null), 2: file(kept, `T-${topic}`), 3: file(kept, `T-${loose}`) });
+  const plan = add(store, ref("topic", topic), "plan.txt", "plan");
+  const other = add(store, ref("topic", loose), "other.txt", "other");
+  for (const [dir, { id }] of Object.entries({ a: plan, b: other })) {
+    attachments.addOpenCopy(store, { dir, attachmentId: id, versionId: null, readOnly: false });
+  }
+  moveToTrash(store, ref("topic", topic), H);
+  purge(store, [ref("topic", topic)]);
+  expect([...store.localValues("focus.").keys()]).toEqual(["session.b", "session.c", "worktree./acta|dev"]);
+  expect(JSON.parse(store.localValue("open_files") ?? "")).toEqual({
+    2: file(kept, null),
+    3: file(kept, `T-${loose}`),
+  });
+  expect(attachments.openCopies(store).map((copy) => [copy.dir, copy.attachmentId])).toEqual([
+    ["a", 0],
+    ["b", other.id],
+  ]);
+});
+
+it("takes another vault's key with the last entry it seals", () => {
+  const store = openStore();
+  const { project } = levels(store);
+  insertVault(store);
+  const wrap = { kind: "foreign", wrap: Buffer.alloc(1), created_at: 1 };
+  insert(store, "vault_keys", { uuid: "k", key_id: "other", ...wrap });
+  const entries = ["Hosting", "Mail"].map((title) => {
+    const id = insert(store, "vault_entries", { uuid: title, project_id: project, title, kind: "login", ...stamps });
+    insert(store, "vault_secrets", { entry_id: id, field: "password", key_id: "other", sealed: Buffer.alloc(1) });
+    return ref("vaultEntry", id);
+  });
+  const left = entries.map((entry) => {
+    moveToTrash(store, entry, H);
+    purge(store, [entry]);
+    return count(store, "vault_keys");
+  });
+  expect(left).toEqual([2, 1]);
+});
+
 it("refuses to leave a new broken reference, and lives with an old one", () => {
   const store = openStore();
   const { project, topic } = levels(store);
@@ -181,6 +235,23 @@ it("refuses to leave a new broken reference, and lives with an old one", () => {
   expect(purge(store, [goes]).counts).toEqual({ note: 1 });
 });
 
+it("does not let an old broken reference that goes hide a new one", () => {
+  const dir = tempDir();
+  const keys = new MemoryKeyStore();
+  const store = openStore(dir, keys);
+  const { project, topic } = levels(store);
+  const entry = insertKb(store, { project_id: project, topic_id: topic });
+  const { db } = openDatabase({ dir, keys: [keys] });
+  db.pragma("foreign_keys = OFF");
+  db.prepare("UPDATE kb_entries SET context_folder_id = 999 WHERE id = ?").run(entry);
+  db.close();
+  sql(store, "CREATE TABLE block (t INTEGER REFERENCES topics(id))");
+  sql(store, "INSERT INTO block VALUES (?)", topic);
+  moveToTrash(store, ref("topic", topic), H);
+  expect(() => purgeAll(store)).toThrow("a purge would leave references in block");
+  expect(trash(store).total).toBe(1);
+});
+
 it("is out of reach of Claude Code and the command line", () => {
   const files = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => {
@@ -192,4 +263,21 @@ it("is out of reach of Claude Code and the command line", () => {
   for (const file of sources) {
     expect(fs.readFileSync(file, "utf8"), file).not.toMatch(/purge|maintenance\.ts|trash\.\w+All/i);
   }
+});
+
+it("what a delete for good looks for is found by an index", () => {
+  const store = openStore();
+  const plan = (sql: string) =>
+    store
+      .all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
+      .map(({ detail }) => detail)
+      .join("\n");
+  expect(plan("SELECT id FROM entries WHERE topic_id = 1 AND deleted_at IS NOT NULL")).toContain("entries_trashed");
+  expect(plan("SELECT id FROM entries WHERE deleted_at IS NOT NULL")).toContain("entries_trashed");
+  expect(plan("SELECT 1 FROM questions WHERE topic_id = 1")).toContain("questions_topic");
+  expect(plan("SELECT 1 FROM questions WHERE decision_entry_id = 1")).toContain("questions_decision");
+  expect(plan("SELECT 1 FROM notes WHERE filed_entry_id = 1")).toContain("notes_filed_entry");
+  expect(plan("SELECT 1 FROM kb_entries WHERE created_topic_id = 1")).toContain("kb_created_topic");
+  const told = "kind = 'system' AND event IN ('report', 'reported') AND (old_value = 'a' OR new_value = 'a')";
+  expect(plan(`SELECT id FROM entries WHERE ${told}`)).toContain("entries_reports");
 });

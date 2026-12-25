@@ -1,7 +1,7 @@
 /** `acta setup` with a made-up `claude`, the plugin it writes, the status line and the plan's usage. */
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { joined, lineFor } from "../../src/cli/statusline.ts";
 import { isPluginCurrent, pluginDir, pluginRoot, writePlugin } from "../../src/core/claude/plugin.ts";
 import {
@@ -13,7 +13,7 @@ import {
   type Setup,
   type Step,
 } from "../../src/core/claude/setup.ts";
-import { isActaStatusLine, saveRecord, statusLineCommand } from "../../src/core/claude/status-line.ts";
+import { isActaStatusLine, readRecord, saveRecord, statusLineCommand } from "../../src/core/claude/status-line.ts";
 import { isPast, limitsIn, readUsage, recordUsage, usageText } from "../../src/core/claude/usage.ts";
 import { invalid } from "../../src/core/error.ts";
 import { currentOs } from "../../src/core/paths.ts";
@@ -125,6 +125,23 @@ describe("setup", () => {
     expect(fs.readdirSync(setup.claudeDir)).toEqual(["settings.json"]);
   });
 
+  test("knows the user's status line even when it dies just after changing the settings", async () => {
+    const statusLine = { type: "command", command: "echo mine" };
+    fs.writeFileSync(settings, JSON.stringify({ statusLine }));
+    const rename = fs.renameSync;
+    const kept: unknown[] = [];
+    const spy = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (to === settings) kept.push(readRecord(setup.dataDir).statusline_original);
+      rename(from, to);
+    });
+    try {
+      await install(setup, { rules: false, statusLine: true });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(kept).toEqual([statusLine]);
+  });
+
   test("leaves a status line that the user changed since", async () => {
     await install(setup, all);
     fs.writeFileSync(settings, JSON.stringify({ ...read(), statusLine: { type: "command", command: "echo new" } }));
@@ -145,6 +162,12 @@ describe("setup", () => {
     fs.writeFileSync(settings, "{ broken");
     expect(failed(await install(setup, all))).toEqual(["allow rule", "deny rules", "status line"]);
     expect(fs.readFileSync(settings, "utf8")).toBe("{ broken");
+  });
+
+  test("reads settings with a byte order mark", async () => {
+    fs.writeFileSync(settings, '\ufeff{"model": "haiku"}');
+    expect(failed(await install(setup, all))).toEqual([]);
+    expect(read()).toMatchObject({ model: "haiku", permissions: { allow: ALLOW_RULES } });
   });
 
   test("does without the rules or the status line when told to", async () => {

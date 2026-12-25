@@ -26,6 +26,7 @@ import { focusedRow } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
+import { leftQuestions } from "../questions/asked-draft.ts";
 import { QuestionsSection, useEditing } from "../questions/section.tsx";
 import { deleteEntry, editEntry, rename, saveText } from "../record/actions.ts";
 import { ownerOfTopic, topicClosed, useRecordHead } from "../record/facts.tsx";
@@ -205,7 +206,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
   useLeftDrafts(place, projectId, (fields) => {
     const texts = (["description", "state"] as const).filter((field) => fields.includes(field));
     setOpen((now) => ({ ...Object.fromEntries(texts.map((field) => [field, "restored"])), ...now }));
-    questions.restore(leftOpen(fields, "question"));
+    void leftQuestions(place, fields).then(questions.restore);
     timeline.restore(leftOpen(fields, "entry"));
   });
 
@@ -286,7 +287,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
                   label={t("tree.rename")}
                   value={topic.title}
                   needed={t("topic.needs_title")}
-                  onSave={(title) => rename(app, record, topic.title, title)}
+                  onSave={(title, gone) => rename(app, record, topic.title, title, gone)}
                   onClose={() => setNaming(false)}
                 />
               ) : (

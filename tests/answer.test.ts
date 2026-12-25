@@ -63,7 +63,7 @@ async function withThread() {
 
 function reading(store: Store, file: string) {
   const thread = new ReaderThread(file, { released: false, nativeDir: process.cwd() });
-  const reader = new Reader(store, thread);
+  const reader = new Reader(store, thread, () => {});
   later(() => reader.dispose());
   return { reader, thread };
 }
@@ -112,7 +112,7 @@ test("without the thread, answers come from here", async () => {
   expect(thread.gone).toBe(true);
   // One that was gone before the database was open.
   now.mockClear();
-  expect(said(await new Reader(store, thread).answer("records.trees", null)).ok).toEqual([]);
+  expect(said(await new Reader(store, thread, () => {}).answer("records.trees", null)).ok).toEqual([]);
   expect(now).toHaveBeenCalled();
 });
 

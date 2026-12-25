@@ -19,10 +19,10 @@ function counted(t: Translate, counts: [Key, number][]): string[] {
 
 // ---- passphrases ----
 
-/** How strong it is, or that the two differ; the repeat is judged once it is as long. */
+/** How strong it is, or that the two differ; said as soon as the repeat goes another way. */
 export function passphraseNote(t: Translate, value: string, repeat: string) {
   if (value === "") return undefined;
-  if (repeat !== value && [...repeat].length >= [...value].length) {
+  if (!value.startsWith(repeat)) {
     return { text: t("export.passphrase.mismatch"), tone: "danger" as const };
   }
   const found = strength(value);

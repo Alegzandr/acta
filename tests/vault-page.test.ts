@@ -212,7 +212,9 @@ describe("a certificate", () => {
   test("a file that was not taken in says why, unless it waits for its password", () => {
     expect(fileProblem(t, { problem: "too_large" }, "file")).toContain("256 KB");
     expect(fileProblem(t, { problem: "too_large" }, "env")).toContain(".env");
-    expect(fileProblem(t, { problem: "unreadable", reason: "EACCES" }, "file")).toBe("Could not read the file. EACCES");
+    expect(fileProblem(t, { problem: "unreadable", reason: "EACCES" }, "file")).toBe(
+      "Could not read the file. Access is denied.",
+    );
     expect(fileProblem(t, { problem: "needs_password", name: "a.p12" }, "file")).toBeNull();
   });
 });

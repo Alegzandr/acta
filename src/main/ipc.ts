@@ -12,12 +12,12 @@ import {
   shell,
 } from "electron";
 import { type Answer, isText } from "../core/answer.ts";
-import { api, isApiName, isCommand } from "../core/api.ts";
-import { DB_FILE, type OpenConfig } from "../core/db.ts";
+import { type ApiName, api, isApiName, isCommand } from "../core/api.ts";
+import { DB_FILE, type OpenConfig, saysDamaged } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
-import { openFiles } from "../core/store/open-files.ts";
+import { type OpenFiles, openFiles } from "../core/store/open-files.ts";
 import type { Store } from "../core/store/store.ts";
 import { appMasks } from "../core/vault/masks.ts";
 import { openInVsCode } from "../core/vscode.ts";
@@ -32,7 +32,8 @@ import { isProvider, type Provider } from "../shared/providers.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import type { FileKept, FileProblem } from "../shared/vault.ts";
 import { AgentSetups, type AgentWork } from "./agent-setup.ts";
-import { ExchangeDesk, handleExchange } from "./exchange.ts";
+import { ExchangeDesk, handleExchange, mayWrite } from "./exchange.ts";
+import type { ExchangeWork } from "./exchange-work.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
@@ -81,8 +82,12 @@ export interface Context {
   fresh: boolean;
   /** Quits, then starts Acta again. */
   restart(): void;
+  /** Part of the open database cannot be read. */
+  damaged(): void;
   /** Before an import, away from the main process. */
   snapshotFirst(): Promise<void>;
+  /** Where backups and imports are done. */
+  exchangeWork(): ExchangeWork;
   /** A new version is on the disk. */
   updateReady(): boolean;
   /** Goes on with a new store, or looks for the database again; the page opens again. */
@@ -113,6 +118,7 @@ export interface Running {
   voice: VoiceDesk;
   agents: AgentSetups;
   ready: ReadyDesk;
+  exchange: ExchangeDesk;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
 }
@@ -127,6 +133,7 @@ export function handleIpc(context: Context): Running | null {
     if (!window.isDestroyed()) window.webContents.send(channel, ...args);
   };
   let settings: SettingsKeeper | null = null;
+  let exchange: ExchangeDesk | null = null;
   let ready: ReadyDesk | null = null;
   let providersChanged = () => {};
   /** The page's first answers, until it takes them or the data changes. */
@@ -150,7 +157,8 @@ export function handleIpc(context: Context): Running | null {
     ipcMain.removeHandler(channel);
     ipcMain.handle(channel, (event, ...args) => {
       if (!trusted(event)) throw new Error("refused");
-      return action(...args);
+      const writing = mayWrite(channel, args[0]) ? exchange?.writing : null;
+      return writing ? writing.then(() => action(...args)) : action(...args);
     });
   };
 
@@ -160,7 +168,11 @@ export function handleIpc(context: Context): Running | null {
       if (trusted(event)) action(...args);
     });
 
-  const reader = store && new Reader(store, context.readerThread);
+  const failed = (name: ApiName | "info", kind: string) => {
+    log(`${name}: ${kind}`);
+    if (saysDamaged(kind)) context.damaged();
+  };
+  const reader = store && new Reader(store, context.readerThread, failed);
   const askFirst = () =>
     Promise.all(
       [...FIRST, ...opening(fresh ? null : preferences.value.layout)].map(async (asked) => ({
@@ -169,6 +181,15 @@ export function handleIpc(context: Context): Running | null {
     );
   // On their way while the page loads its code.
   early = askFirst();
+  /** Without them the page still opens. */
+  const keptFiles = (): OpenFiles => {
+    try {
+      return store ? openFiles(store) : {};
+    } catch (error) {
+      failed("info", errorKind(error));
+      return {};
+    }
+  };
   handle("info", async (): Promise<AppInfo> => {
     // Here, after the page before this one wrote its own as it closed.
     if (fresh) preferences.update(forgetRecords(preferences.value));
@@ -192,7 +213,7 @@ export function handleIpc(context: Context): Running | null {
       preferences: preferences.value,
       ...{ openError, lost: context.lost, notice: said },
       first: first.flatMap(({ answer, ...asked }) => (answer ? [{ ...asked, answer }] : [])),
-      openFiles: store ? openFiles(store) : {},
+      openFiles: keptFiles(),
     };
   });
 
@@ -208,7 +229,7 @@ export function handleIpc(context: Context): Running | null {
       return { ok };
     } catch (error) {
       const wire = toWire(error);
-      if (wire.code === "internal") log(`${name}: ${errorKind(error)}`);
+      if (wire.code === "internal") failed(name, errorKind(error));
       return { error: wire };
     }
   });
@@ -309,11 +330,12 @@ export function handleIpc(context: Context): Running | null {
     return installing;
   });
   handle("showLog", () => asked() && context.showLog());
-  const exchange = new ExchangeDesk({
+  exchange = new ExchangeDesk({
     ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
     dataChanged,
     restart: context.restart,
     snapshotFirst: context.snapshotFirst,
+    work: context.exchangeWork,
     installing: () => ready?.installing ?? null,
     keepSettings: (on) => settings?.pause(!on),
     reopen: (next, said) => context.reopen(next, said)?.vault ?? null,
@@ -430,7 +452,18 @@ export function handleIpc(context: Context): Running | null {
     () => preferences.value.providers.includes("claude"),
   );
   return {
-    ...{ reader, sessions: running, settings, vault: vault?.session ?? null, web, files, voice, agents, ready },
+    ...{
+      reader,
+      sessions: running,
+      settings,
+      vault: vault?.session ?? null,
+      web,
+      files,
+      voice,
+      agents,
+      ready,
+      exchange,
+    },
     changed: dataChanged,
   };
 }
@@ -470,17 +503,22 @@ export function handleSessions(sessions: SessionManager, handle: Register, on: R
 
 const isShown = (window: BrowserWindow) => !window.isDestroyed() && window.isVisible() && !window.isMinimized();
 
-/** Tells the page when another process (an agent, the CLI) committed. */
-function watch(window: BrowserWindow, store: Store, changed: () => void): void {
-  let last = store.dataVersion();
-  const tick = () => {
+/** Tells the page when another process (an agent, the CLI) committed. A failure, as of a busy database, is tried again. */
+export function watch(window: BrowserWindow, store: Pick<Store, "dataVersion">, changed: () => void): void {
+  let last: number | null = null;
+  let failing = false;
+  const tick = (first = false) => {
     if (window.isDestroyed()) return;
-    const now = store.dataVersion();
-    if (now !== last) {
+    try {
+      const now = store.dataVersion();
+      if (now !== last && !first) changed();
       last = now;
-      changed();
+      failing = false;
+    } catch (error) {
+      if (!failing) log(`watch: not told (${errorKind(error)})`);
+      failing = true;
     }
     setTimeout(tick, isShown(window) ? POLL_MS : POLL_HIDDEN_MS);
   };
-  tick();
+  tick(true);
 }

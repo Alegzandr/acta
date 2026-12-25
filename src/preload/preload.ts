@@ -111,6 +111,7 @@ const bridge: Bridge = {
     resetScope: () => invoke("exchange.resetScope"),
     cancelReset: () => invoke("exchange.cancelReset"),
     retry: () => invoke("exchange.retry"),
+    startFromSnapshot: () => invoke("exchange.startFromSnapshot"),
     startEmpty: () => invoke("exchange.startEmpty"),
   },
   update: {

@@ -30,6 +30,7 @@ import {
   activate,
   addFolder,
   canPull,
+  gitProblem,
   goTo,
   placeInList,
   relocate,
@@ -198,7 +199,7 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
 
   const branchMenu = async (at: HTMLElement, folder: Folder, state: FolderDisk) => {
     const found = await call("git.branches", { folder: folder.id });
-    if (!("ok" in found)) return;
+    if (!("ok" in found)) return app.toast(gitProblem(app, found.error, folder), "error");
     const { current, local, remote } = found.ok;
     const to = (branch: string, track: boolean): MenuAction => ({
       label: branch,

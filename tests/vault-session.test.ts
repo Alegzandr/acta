@@ -340,6 +340,19 @@ describe("files", () => {
     expect(trashed).toEqual([picked.open]);
   });
 
+  it("read no export when the vault locked under the dialog", async () => {
+    const { files, picked, dir, vault } = await withFiles();
+    const file = path.join(dir, "export.csv");
+    fs.writeFileSync(file, "name,url,username,password\nA,,,made-up-1\n");
+    picked.open = file;
+    const reading = files.readExport();
+    vault.lock();
+    files.drop();
+    expect(await refused(reading)).toContain("vault_locked");
+    await unlock(vault);
+    expect(files.importExport({ projectId: null, epicId: null })).toBeNull();
+  });
+
   it("forget an export at a lock or a cancel, and import all of it or nothing", async () => {
     const { files, picked, dir, store, vault, id } = await withFiles();
     picked.open = path.join(dir, "other.csv");
@@ -606,6 +619,17 @@ describe("after an import", () => {
     expect(vault.state).toMatchObject({ unlocked: true, imported: "adopted" });
     vault.importSeen();
     expect(vault.state.imported).toBeNull();
+  });
+
+  it("says when the entries of another vault could not be sealed again", async () => {
+    const { vault, store } = await withLogin();
+    const report = { vault: { kind: "other", waiting: 1 } } as never;
+    vi.spyOn(store, "write").mockImplementationOnce(() => {
+      throw new Error("the disk is full");
+    });
+    expect(vault.resealImported({} as never, { uuid: "other", key: Buffer.alloc(32, 1) }, report)).toBe(false);
+    vault.lock();
+    expect(vault.resealImported({} as never, { uuid: "other", key: Buffer.alloc(32, 1) }, report)).toBe(false);
   });
 
   it("keeps a backup's key for the next unlock, then wipes it", async () => {

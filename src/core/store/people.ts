@@ -368,7 +368,17 @@ export interface MergeTrace {
   distinct: { a: number; b: number }[];
   /** Transcripts that named both contacts. */
   bothParticipants: number[];
+  /** Every record that named the merged contact, those in the trash too. A trace of before had none. */
+  rows?: RecordRef[];
 }
+
+/** The records with a column that names a contact. */
+const NAMING = {
+  question: ["questions", "asked_contact_id"],
+  topic: ["topics", "report_contact_id"],
+  epic: ["epics", "report_contact_id"],
+  note: ["notes", "report_contact_id"],
+} as const satisfies Partial<Record<RecordKind, readonly [table: string, column: string]>>;
 
 const EVENT_COLUMNS = { old: "old_value", new: "new_value" } as const;
 
@@ -424,30 +434,27 @@ export function mergeContacts(
       into,
     );
     // Every rewritten record is stamped: an export carries the merge to another machine.
-    store.run(
-      "UPDATE questions SET asked_contact_id = ?, updated_at = ?, updated_by = ? WHERE asked_contact_id = ?",
-      into,
-      now,
-      author,
-      from,
-    );
-    for (const table of REPORT_TABLES) {
-      store.run(
-        `UPDATE ${table} SET report_contact_id = ?, updated_at = ?, updated_by = ? WHERE report_contact_id = ?`,
+    const rows: RecordRef[] = [];
+    for (const [kind, [table, column]] of Object.entries(NAMING)) {
+      const named = store.all<{ id: number }>(
+        `UPDATE ${table} SET ${column} = ?, updated_at = ?, updated_by = ? WHERE ${column} = ? RETURNING id`,
         into,
         now,
         author,
         from,
       );
+      rows.push(...named.map(({ id }) => ({ kind: kind as keyof typeof NAMING, id })));
     }
-    store.run(
+    const attended = store.all<{ id: number }>(
       `UPDATE transcripts SET updated_at = ?, updated_by = ?
-       WHERE id IN (SELECT transcript_id FROM transcript_people WHERE contact_id = ?)`,
+       WHERE id IN (SELECT transcript_id FROM transcript_people WHERE contact_id = ?) RETURNING id`,
       now,
       author,
       from,
     );
-    const trace: MergeTrace = { events: [], distinct: [], bothParticipants: repointParticipants(store, from, into) };
+    rows.push(...attended.map(({ id }) => ({ kind: "transcript" as const, id })));
+    const bothParticipants = repointParticipants(store, from, into);
+    const trace: MergeTrace = { events: [], distinct: [], bothParticipants, rows };
     for (const column of ["old", "new"] as const) {
       const events = store.all<{ id: number }>(
         `SELECT id FROM entries WHERE kind = 'system' AND event IN ('report', 'reported')
@@ -497,7 +504,7 @@ export interface Unmerge {
   from: number;
   /** The other contact as it was. */
   before: Contact;
-  /** What named `from` before the merge. */
+  /** What named `from` before the merge, for a trace without its `rows`. */
   uses: RecordRef[];
   trace: MergeTrace;
 }
@@ -528,16 +535,9 @@ export function unmergeContacts(store: Store, { from, before, uses, trace }: Unm
       before.addressNote,
       into,
     );
-    const columns: Partial<Record<RecordKind, [table: string, column: string]>> = {
-      question: ["questions", "asked_contact_id"],
-      topic: ["topics", "report_contact_id"],
-      epic: ["epics", "report_contact_id"],
-      note: ["notes", "report_contact_id"],
-    };
-    for (const { kind, id } of uses) {
-      const target = Object.hasOwn(columns, kind) ? columns[kind] : undefined;
-      if (target) {
-        const [table, column] = target;
+    for (const { kind, id } of trace.rows ?? uses) {
+      if (Object.hasOwn(NAMING, kind)) {
+        const [table, column] = NAMING[kind as keyof typeof NAMING];
         store.run(
           `UPDATE ${table} SET ${column} = ?, updated_at = ?, updated_by = ? WHERE id = ? AND ${column} = ?`,
           from,

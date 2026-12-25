@@ -11,12 +11,13 @@
  */
 import { invalid } from "../error.ts";
 import { cleanName } from "../files.ts";
-import { isProbeSafe } from "../folder-path.ts";
+import { isProbeSafe, same } from "../folder-path.ts";
 import { type Author, FOLDER_ICONS, isAgent, type RecordRef } from "../model.ts";
+import { currentOs } from "../paths.ts";
 import { blobId, hashOf, MAX_FILE_BYTES, putBlob } from "../store/blobs.ts";
-import { forgetIdentity, refreshLinkIndex } from "../store/folders.ts";
+import { folders, forgetIdentity, refreshLinkIndex } from "../store/folders.ts";
 import { knownSource } from "../store/kb-links.ts";
-import type { OwnerRow } from "../store/owners.ts";
+import { type OwnerRow, ownerOf } from "../store/owners.ts";
 import { contactName, followMerges, liftOutOfScope, profile, repointMerged, setProfile } from "../store/people.ts";
 import { seenOnImport } from "../store/seen.ts";
 import type { SqlValue, Store } from "../store/store.ts";
@@ -59,8 +60,6 @@ export interface ImportOptions {
   author?: Author | undefined;
   /** False when the caller took it. */
   snapshot?: boolean | undefined;
-  /** Runs in the import's own transaction once the file is merged: both are kept, or neither. */
-  after?: ((report: ImportReport) => void) | undefined;
 }
 
 /** Merges the file, after a snapshot. */
@@ -68,11 +67,9 @@ export function importFile(store: Store, file: ExportFile, options: ImportOption
   checkHeader(file.format, file.version);
   store.checkWritable();
   if (options.snapshot !== false) store.snapshot("import");
-  const report = store.write(() => {
-    const merged = merge(store, file, options.author ?? "human", new Placing(store, file, options.into ?? null));
-    options.after?.(merged);
-    return merged;
-  });
+  const report = store.write(() =>
+    merge(store, file, options.author ?? "human", new Placing(store, file, options.into ?? null)),
+  );
   refreshLinkIndex(store);
   return report;
 }
@@ -111,7 +108,7 @@ export function reportIntoEmpty(file: ExportFile): ImportReport {
 }
 
 /** What `importFile` would do. Nothing is kept. */
-export function previewImport(store: Store, file: ExportFile, options: Omit<ImportOptions, "after" | "snapshot"> = {}) {
+export function previewImport(store: Store, file: ExportFile, options: Omit<ImportOptions, "snapshot"> = {}) {
   checkHeader(file.format, file.version);
   return store.dryRun((): ImportPreview => {
     const place = new Placing(store, file, options.into ?? null);
@@ -232,11 +229,22 @@ const isOwnLevel = ({ epicId, topicId }: OwnerRow) => epicId === null && topicId
 
 // ---- the merge ----
 
-type Merge = { store: Store; file: ExportFile; author: Author; place: Placing; report: ImportReport };
+type Merge = {
+  store: Store;
+  file: ExportFile;
+  author: Author;
+  place: Placing;
+  report: ImportReport;
+  /** The folders here that stand for one of the file: attached to the same owner, at the same path. */
+  standIns: Map<string, number>;
+};
+
+const folderHere = ({ store, standIns }: Merge, uuid: string | null): number | null =>
+  standIns.get(uuid ?? "") ?? findId(store, "folders", uuid);
 
 function merge(store: Store, file: ExportFile, author: Author, place: Placing): ImportReport {
   const report = emptyReport();
-  const m: Merge = { store, file, author, place, report };
+  const m: Merge = { store, file, author, place, report, standIns: new Map() };
   const written = toWrite(store, file, place);
   const trashed = trashedContainers(store);
 
@@ -262,6 +270,10 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
   mergeTopics(m, wrote);
   mergeEntries(m);
   const notes = mergeNotes(m);
+  const sameVersion = file.knowledge.flatMap((x) => {
+    const id = store.value<number>("SELECT id FROM kb_entries WHERE uuid = ? AND updated_at = ?", x.uuid, x.updated_at);
+    return id === undefined ? [] : [{ x, id }];
+  });
   const knowledge = mergeKnowledge(m);
   mergeFolders(m);
   mergeQuestions(m);
@@ -281,11 +293,11 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
   }
   // Claude Code never chooses the active folder.
   for (const { table, id, folder } of isAgent(author) ? [] : pointers) {
-    const folderId = findId(store, "folders", folder);
+    const folderId = folderHere(m, folder);
     if (folderId !== null) store.run(`UPDATE ${table} SET active_folder_id = ? WHERE id = ?`, folderId, id);
   }
-  nameKnowledge(store, knowledge);
-  mergeLinks(m);
+  nameKnowledge(m, knowledge);
+  mergeLinks(m, knowledge, sameVersion);
   mergePairs(m);
   return report;
 }
@@ -406,6 +418,11 @@ function mergeEntries({ store, file, report }: Merge): void {
     const { text, kind, author, event, old_value, new_value } = x;
     const once = { topic_id: topicId, seq: next ?? null, author, event, old_value, new_value };
     put(store, "entries", action, x, { text, kind }, once);
+    // The one event that changes: it names the other contact once two are merged, or come apart.
+    if (action.do === "update" && (event === "report" || event === "reported")) {
+      const sql = "UPDATE entries SET old_value = ?, new_value = ? WHERE id = ? AND event = ?";
+      store.run(sql, old_value, new_value, action.id, event);
+    }
   }
 }
 
@@ -565,9 +582,10 @@ function mergeRevisions(store: Store, id: number, x: X<"knowledge">, report: Imp
  * the file does not have, or that is not here, leaves the one here, except the
  * successor of an entry that the file says has none any more.
  */
-function nameKnowledge(store: Store, written: KnowledgeWritten[]): void {
+function nameKnowledge(m: Merge, written: KnowledgeWritten[]): void {
+  const { store } = m;
   for (const { x, id } of written) {
-    const folderId = findId(store, "folders", x.context_folder);
+    const folderId = folderHere(m, x.context_folder);
     store.run(
       `UPDATE kb_entries SET superseded_by = CASE WHEN ? THEN coalesce(?, superseded_by) END,
          context_branch = CASE WHEN ? IS NOT NULL THEN ? WHEN context_folder_id IS NOT NULL THEN context_branch END,
@@ -579,14 +597,30 @@ function nameKnowledge(store: Store, written: KnowledgeWritten[]): void {
   }
 }
 
-/** The sources not here yet, of every entry of the file. A file in a folder that is not here is left out. */
-function mergeLinks({ store, file }: Merge): void {
-  for (const x of file.knowledge) {
-    const entryId = localId(store, "kb_entries", x.uuid);
+/**
+ * The sources that the entries written, and those of the same version here (a
+ * source alone makes no new one), do not name yet. A newer one here may have
+ * replaced its own. A file in a folder that is not here is left out.
+ */
+function mergeLinks(m: Merge, written: KnowledgeWritten[], same: KnowledgeWritten[]): void {
+  const { store } = m;
+  for (const { x, id: entryId } of [...written, ...same]) {
     for (const l of x.links) {
-      const folderId = findId(store, "folders", l.folder);
+      const folderId = folderHere(m, l.folder);
       const oneTarget = (l.target_uuid === null) !== (l.target_text === null);
       if (!knownSource(l.kind) || !oneTarget || (l.kind === "file" && folderId === null)) continue;
+      const known = store.get<{ id: number }>(
+        `SELECT id FROM kb_links
+         WHERE entry_id = ? AND kind = ? AND target_uuid IS ? AND target_text IS ? AND folder_id IS ?`,
+        ...[entryId, l.kind, l.target_uuid, l.target_text, folderId],
+      );
+      if (known) {
+        // As the entry was last checked, where it is taken from the file.
+        if (written.some(({ id }) => id === entryId)) {
+          store.run("UPDATE kb_links SET blob = ? WHERE id = ?", l.blob, known.id);
+        }
+        continue;
+      }
       store.run(
         `INSERT INTO kb_links (uuid, entry_id, kind, target_uuid, target_text, folder_id, blob, created_at, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uuid) DO NOTHING`,
@@ -616,7 +650,7 @@ function mergePairs({ store, file }: Merge): void {
 
 // ---- folders and questions ----
 
-function mergeFolders({ store, file, author, place, report }: Merge): void {
+function mergeFolders({ store, file, author, place, report, standIns }: Merge): void {
   const after = place.after("folders", OWN_LEVEL);
   for (const x of file.folders) {
     const action = decide(store, "folders", x);
@@ -630,9 +664,25 @@ function mergeFolders({ store, file, author, place, report }: Merge): void {
       else report.folders.skipped++;
       continue;
     }
-    count(report.folders, action);
-    if (action.do === "skip") continue;
+    if (action.do === "skip") {
+      count(report.folders, action);
+      continue;
+    }
     const owner = place.owner("folders", action, x);
+    // An owner has a path once: another folder of its own there stands for this one.
+    const comes = action.do === "insert" ? x.deleted_at : mergedDeleted(action, x).at;
+    if (comes === null && (moves || (action.do === "update" && action.deletedAt !== null))) {
+      const path = moves ? x.path : (here as string);
+      const own = folders(store, ownerOf(owner)).find(
+        (f) => same(currentOs, f.path, path) && (action.do === "insert" || f.id !== action.id),
+      );
+      if (own) {
+        standIns.set(x.uuid, own.id);
+        report.folders.skipped++;
+        continue;
+      }
+    }
+    count(report.folders, action);
     const id = put(store, "folders", action, x, {
       ...ownerColumns(owner),
       position: place.position("folders", action, x.position + (isOwnLevel(owner) ? after : 0)),

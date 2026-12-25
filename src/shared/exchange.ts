@@ -1,6 +1,5 @@
 /** Backups, handovers, imports, snapshots, reset, and a database that does not open: what the page asks for and is told. */
 import type { WireError } from "../core/error.ts";
-import type { ImportChanges } from "../core/exchange/changes.ts";
 import type { Handover } from "../core/exchange/handover.ts";
 import type { ImportInto, ImportPlaces, ImportReport } from "../core/exchange/place.ts";
 import type { ResetOptions } from "../core/reset.ts";
@@ -16,7 +15,8 @@ export interface SavedFile {
 
 export interface Preview {
   report: ImportReport;
-  changes: ImportChanges;
+  /** `ImportChanges`, in JSON: thousands of rows cross to the page as one text. */
+  changes: string;
 }
 
 export interface OpenedBackup extends Preview {
@@ -50,6 +50,8 @@ export interface Lost {
   file: string;
   /** The name it keeps when one starts without it. */
   keptAs: string;
+  /** When the newest snapshot that can still be read was taken. */
+  snapshot: number | null;
 }
 
 export interface ExchangeBridge {
@@ -74,7 +76,8 @@ export interface ExchangeBridge {
   resetScope(): Promise<{ models: boolean; earlier: string | null }>;
   /** The folders get Acta's settings back. */
   cancelReset(): Promise<void>;
-  /** Without a database: opens it again, or an empty one beside it. The page opens again. */
+  /** Without a database: opens it again, or its last snapshot or an empty one beside it. The page opens again. */
   retry(): Promise<void>;
+  startFromSnapshot(): Promise<Result<null>>;
   startEmpty(): Promise<Result<null>>;
 }

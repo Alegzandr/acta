@@ -21,6 +21,7 @@ import v12 from "./migrations/12.sql?raw";
 import v13 from "./migrations/13.sql?raw";
 import v14 from "./migrations/14.sql?raw";
 import v15 from "./migrations/15.sql?raw";
+import v16 from "./migrations/16.sql?raw";
 
 /** Step `i` takes `user_version` from `i` to `i + 1`. */
 export const MIGRATIONS: readonly string[] = [
@@ -39,6 +40,7 @@ export const MIGRATIONS: readonly string[] = [
   v13,
   v14,
   v15,
+  v16,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

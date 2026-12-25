@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test } from "vitest";
 import { topicIn } from "../src/core/model.ts";
 import * as records from "../src/core/store/records.ts";
-import { drawsOnCpu } from "../src/main/graphics.ts";
+import { drawsOnCpu, isSmall } from "../src/main/graphics.ts";
 import type { StoredLayout } from "../src/shared/layout.ts";
 import { opening } from "../src/shared/opening.ts";
 import { levels, openStore, tempDir } from "./helpers.ts";
@@ -37,6 +37,7 @@ test("a tab finds its topic in the tree, in an epic or not", () => {
 
 test("Linux without a graphics card draws on the CPU, as a small machine does", () => {
   const [small, large] = [8 * 1024 ** 3, 16 * 1024 ** 3];
+  expect([small, large].map(isSmall)).toEqual([true, false]);
   const dev = tempDir();
   expect(drawsOnCpu("linux", large, dev)).toBe(true);
   expect(drawsOnCpu("windows", large, dev)).toBe(false);

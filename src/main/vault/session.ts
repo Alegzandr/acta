@@ -591,9 +591,14 @@ export class VaultSession {
     return this.#vault && backupWrap(this.#vault, passphrase);
   }
 
-  /** Within the import's transaction: seals the entries of another vault again under this one, when it is unlocked. */
+  /** After an import: seals the entries of another vault again under this one. False: it is locked, or it failed. */
   resealImported(file: XVault, key: BackupKey, report: ImportReport): boolean {
-    return resealImported(this.#parts.store, file, key, this.#vault, report);
+    const { store } = this.#parts;
+    try {
+      return store.write(() => resealImported(store, file, key, this.#vault, report));
+    } catch {
+      return false;
+    }
   }
 
   /** The import brought a vault here with its key: it is unlocked. */

@@ -11,6 +11,7 @@ import { createContact } from "../../src/core/store/people.ts";
 import { ask } from "../../src/core/store/questions.ts";
 import { createEpic, createProject, createTopic, topics, updateEpic } from "../../src/core/store/records.ts";
 import { log } from "../../src/core/store/timeline.ts";
+import { addTranscript } from "../../src/core/store/transcripts.ts";
 import { tempDir } from "../helpers.ts";
 import { Desk, quietDesk } from "./desk.ts";
 
@@ -56,6 +57,36 @@ test("another project is out of reach, even by id", async () => {
     expect(await session.call(name, args), name).toMatch(/^refused: .*(another project|this project)/);
   }
   expect(await session.call("find", { query: "Elsewhere", status: "all" })).toBe("0 hits");
+});
+
+test("a knowledge entry names no source of another project", async () => {
+  const desk = await linked();
+  const { store } = desk;
+  const elsewhere = { level: "topic", id: 3 } as const;
+  log(store, { topicId: 3, kind: "progress", text: "x" }, "human");
+  ask(store, { owner: elsewhere, text: "x" }, "human");
+  createKb(store, { owner: elsewhere, kind: "memory", title: "x", summary: "x", body: "x" }, "human");
+  addTranscript(store, { owner: elsewhere, title: "x", text: "a: b" }, "human");
+  addTranscript(store, { owner: { level: "topic", id: 1 }, title: "Call", text: "a: b" }, "human");
+  const session = desk.session();
+  const memory = { kind: "memory", level: "project", title: "Hedges", summary: "When to cut them", text: "In March" };
+  for (const refs of ["T-3", "T-3#1", "Q-1", "N-1", "K-1", "R-1"]) {
+    expect(await session.call("kb_write", { ...memory, refs }), refs).toMatch(/^refused: .* is in another project/);
+  }
+  expect(await session.call("kb_write", { ...memory, refs: "T-1" })).toMatch(/^ok K-2/);
+  for (const processed of ["T-3", "T-3#1", "Q-1", "K-1"]) {
+    const said = await session.call("transcript", { id: "R-2", processed });
+    expect(said, processed).toMatch(/^refused: .* is in another project/);
+  }
+});
+
+test("an edit does not turn a memory into a document", async () => {
+  const session = (await linked()).session();
+  const memory = { kind: "memory", level: "project", title: "Hedges", summary: "When to cut them", text: "In March" };
+  await session.call("kb_write", memory);
+  const edit = { id: "K-1", rev: 1, op: "replace_body", text: "In April" };
+  expect(await session.call("kb_write", { ...edit, kind: "document" })).toMatch(/^refused: K-1 is a memory/);
+  expect(await session.call("kb_write", { ...edit, kind: "memory" })).toMatch(/^ok K-1 rev 2/);
 });
 
 test("in a folder that is not linked every tool says so, and presence shows nothing", async () => {

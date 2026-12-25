@@ -7,11 +7,23 @@
  */
 import type { Database, Statement } from "better-sqlite3";
 import { copyFrom } from "../copy.ts";
-import { connect, migrate, type OpenConfig, type Opened, openDatabase, withInitLock } from "../db.ts";
+import {
+  BUSY_TIMEOUT_MS,
+  closing,
+  connect,
+  migrate,
+  type OpenConfig,
+  type Opened,
+  openDatabase,
+  withInitLock,
+} from "../db.ts";
 import { ActaError, invalid } from "../error.ts";
 import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
 import { listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
+
+/** An import of 5,000 topics writes for 5 s: this leaves room for a slow disk. */
+const IMPORT_TIMEOUT_MS = 120_000;
 
 export type SqlValue = string | number | bigint | Buffer | null;
 
@@ -27,7 +39,8 @@ export class Store {
   #trial = false;
 
   static open(config: OpenConfig): Store {
-    return new Store(openDatabase(config));
+    const opened = openDatabase(config);
+    return closing(opened.db, () => new Store(opened));
   }
 
   private constructor(opened: Opened) {
@@ -120,6 +133,11 @@ export class Store {
   /** Until the commit: rows that name each other may go in any order. Only inside `write`. */
   deferForeignKeys(): void {
     this.#db.pragma("defer_foreign_keys = ON");
+  }
+
+  /** While an import writes from a thread: a write here waits for its end rather than fail after 5 s. */
+  waitForOthers(long: boolean): void {
+    this.#db.pragma(`busy_timeout = ${long ? IMPORT_TIMEOUT_MS : BUSY_TIMEOUT_MS}`);
   }
 
   // ---- compatibility and changes (ADR 0003, 0004) ----

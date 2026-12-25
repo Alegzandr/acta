@@ -37,7 +37,7 @@ Values live in `src/renderer/design/tokens.css` and are measured by `node src/re
 | `--warning-soft` | `#fdeee6` | `rgb(190 80 20 / 20%)` | Badge |
 | `--shadow-pop` | `0 8px 24px rgb(20 22 26 / 10%)` | `0 8px 24px rgb(0 0 0 / 50%)` | Popovers and dialogs only |
 
-Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, and the code, diff and terminal colours.
+Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: `--room` 20 (inside a card and between two), translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, and the code, diff and terminal colours.
 
 Accent: one saturated color. Never two. Dark theme: lighten if on-accent contrast < 4.5:1.
 
@@ -57,7 +57,7 @@ Max size 20px outside KPI figures. No italics but the ones a person or Claude Co
 
 ## Layout
 - Shell: sidebar 220px from top to bottom + content. Page bg `--canvas`, title bar and status line included; content in `--surface` cards with `--border`. The status line is there only while it has something to say.
-- Content: padding 32px, max-width 1280px and centred, 16px between cards, 24px between sections ([electron.md](docs/design/electron.md)).
+- Content: padding 32px, max-width 1280px and centred, 20px between cards, 24px between sections ([electron.md](docs/design/electron.md)).
 - Page order, fixed: title, facts, KPIs (max 4), then the table, whose card header is its toolbar. What is around it is one card at the right, 320px, its sections separated by a line.
 - One primary action per screen, top right or toolbar end.
 - Sidebar: `--surface`, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 13px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
@@ -65,7 +65,7 @@ Max size 20px outside KPI figures. No italics but the ones a person or Claude Co
 - Tool windows (terminal, chat, files, commits) are cards too, 8px apart, and the gap is the resize handle.
 
 ## Components
-- KPI card: muted label, bold figure below, 16px padding. Optional delta badge right of figure. No icon, no colored bg.
+- KPI card: muted label, bold figure below, 20px padding. Optional delta badge right of figure. No icon, no colored bg.
 - Table: head 12px/500 muted, 36px high. Rows 48px (40px for a group's head), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, filters right. A column no row fills is not drawn.
 - Button: 36px high, `--radius`, 13px/500, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal. An icon alone in a bar, a card header or a row: 28px.
 - Input: 36px high, `--border-strong`, `--radius`, 12px label above. Focus: accent border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
@@ -123,4 +123,6 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 | Inter alone | Inter, and one mono for code and the terminal | Code needs aligned columns. |
 | Profile and logout at the bottom of the sidebar | Contacts, vault, trash and settings | Acta has no account. |
 | Table scrolls horizontally below 1280 | Its least useful columns go first | The page stands beside a terminal: the title and the due date stay in sight without scrolling sideways. |
+| 16px between cards and inside them | 20px (`--room`) | The user asked on 2026-12-25 for a little more air. The page keeps its 32px edges. |
+| Not said | A scrollbar's thumb shows under the pointer or while its list has the focus. One that goes sideways, or that a request must be read through, always shows | A page and its list side by side each drew a bar at rest. |
 | Not said | Rows of a tree nest by 12px, a split page keeps its list and its reader on one card | Acta has projects, epics and topics, and lists that are read in place. |

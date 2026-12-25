@@ -22,10 +22,11 @@ import { removeSettings } from "./claude/settings.ts";
 import { USAGE_FILE } from "./claude/usage.ts";
 import { connect, DB_FILE, removeDatabase, withInitLock } from "./db.ts";
 import { writeNewPrivateFile } from "./fsutil.ts";
+import { codeOf, isBusy, sessionLive } from "./in-use.ts";
 import { findKey, KEY_FILE, type Key, type KeyStore, MARKER_FILE } from "./keys.ts";
 import { LINK_INDEX_FILE } from "./link-index.ts";
-import { PRESENCE_FILE, STALE_MS } from "./presence.ts";
-import { isUnreadable } from "./recover.ts";
+import { PRESENCE_FILE } from "./presence.ts";
+import { isUnreadable, RESTORING_FILE } from "./recover.ts";
 import { SNAPSHOT_DIR } from "./snapshots.ts";
 import type { Store } from "./store/store.ts";
 import { vaultUuid } from "./store/vault.ts";
@@ -35,7 +36,10 @@ const REQUEST_FILE = "reset-requested";
 const TOKEN = "reset.token";
 const ASIDE = "acta.resetting.db";
 /** Unfinished work, and the copies of files that are open in other apps. */
-const LEFTOVERS = ["import.partial.db", "import.partial.db-wal", "import.partial.db-shm", "import.work", "open"];
+const LEFTOVERS = [
+  ...["import.partial.db", RESTORING_FILE].flatMap((file) => [file, `${file}-wal`, `${file}-shm`]),
+  ...["import.work", "open"],
+];
 const WEB_PROFILES = ["webview", "agent-browser"];
 
 export interface ResetOptions {
@@ -132,9 +136,6 @@ export function forgetRequest(store: Store): void {
 export const eraseHere = (dir: string, stores: KeyStore[], options: ResetOptions): Erased =>
   erase(dir, stores, options, null);
 
-const isBusy = (error: unknown) => /^(SQLITE_BUSY|SQLITE_LOCKED|EBUSY|EPERM|EACCES)/.test(codeOf(error));
-const codeOf = (error: unknown) => String((error as { code?: string } | null)?.code ?? "");
-
 function erase(dir: string, stores: KeyStore[], options: ResetOptions, token: string | null): Erased {
   const file = path.join(dir, DB_FILE);
   return withInitLock(dir, () => {
@@ -176,23 +177,6 @@ function tokenOf(file: string, key: Key): string | null {
     return (db.prepare("SELECT value FROM meta WHERE key = ?").pluck().get(`local.${TOKEN}`) as string) ?? null;
   } finally {
     db.close();
-  }
-}
-
-function sessionLive(dir: string, key: Key): boolean {
-  const file = path.join(dir, PRESENCE_FILE);
-  if (!fs.existsSync(file)) return false;
-  try {
-    const db = connect(file, key, { readonly: true });
-    try {
-      const sql = "SELECT 1 FROM sessions WHERE state <> 'ended' AND alive_at > ?";
-      return db.prepare(sql).get(Date.now() - STALE_MS) !== undefined;
-    } finally {
-      db.close();
-    }
-  } catch (error) {
-    if (isBusy(error)) throw error;
-    return false;
   }
 }
 

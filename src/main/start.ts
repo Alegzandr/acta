@@ -5,13 +5,13 @@ import { app, type BrowserWindow, dialog, shell } from "electron";
 import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { runAgent, runClaude } from "../core/claude/setup.ts";
-import { DB_FILE } from "../core/db.ts";
+import { DB_FILE, saysDamaged } from "../core/db.ts";
 import { ActaError, toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
 import { APP_KEY, currentOs, exportedCli, linuxDataHome, logFile, NO_FOCUS } from "../core/paths.ts";
-import { unreadableName } from "../core/recover.ts";
+import { readableSnapshot, unreadableName } from "../core/recover.ts";
 import { dropRequest, eraseIfRequested, forgetRequest } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
@@ -22,7 +22,8 @@ import type { Provider } from "../shared/providers.ts";
 import { type AgentWork, claudeWork, otherWork } from "./agent-setup.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
-import { NOTICE_KEY } from "./exchange.ts";
+import { ExchangeThread } from "./exchange-start.ts";
+import { NOTICE_KEY } from "./exchange-work.ts";
 import { followFolders } from "./folders.ts";
 import { base, dir, preferences } from "./home.ts";
 import { handleIpc, type Running } from "./ipc.ts";
@@ -52,10 +53,11 @@ interface OpenedStore {
 const config = () => userStore({ released: app.isPackaged });
 
 /** `empty`: the data of an earlier Acta is not brought over, as after a reset. */
-function openStore({ empty = false } = {}): OpenedStore {
+function openStore({ empty = false, whole = false } = {}): OpenedStore {
   try {
     const started = performance.now();
-    const { legacy, ...own } = config();
+    const { legacy, ...found } = config();
+    const own = { ...found, whole };
     const store = Store.open(legacy && !empty ? { ...own, legacy } : own);
     log(`database: ${store.outcome} (${Math.round(performance.now() - started)} ms)`);
     return { store, openError: null, lost: null };
@@ -65,7 +67,12 @@ function openStore({ empty = false } = {}): OpenedStore {
     const lost = openError.code === "key_missing" || openError.code === "key_wrong";
     return {
       ...{ store: null, openError },
-      lost: lost ? { file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()) } : null,
+      lost: lost
+        ? {
+            ...{ file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()) },
+            snapshot: readableSnapshot(config())?.takenAt ?? null,
+          }
+        : null,
     };
   }
 }
@@ -117,11 +124,38 @@ function takeNotice(store: Store | null): Notice | null {
   }
 }
 
+/** Given to the next start: the database is damaged somewhere. */
+const CHECK_DATA = "--check-data";
+
 /** The system starts the AppImage, not what is mounted from it. */
-function restart(): void {
+function restart({ check = false } = {}): void {
   const { APPIMAGE } = process.env;
-  app.relaunch(app.isPackaged ? { args: [], ...(APPIMAGE && { execPath: APPIMAGE }) } : undefined);
+  const same = app.isPackaged ? [] : process.argv.slice(1).filter((arg) => arg !== CHECK_DATA);
+  app.relaunch({
+    args: check ? [...same, CHECK_DATA] : same,
+    ...(app.isPackaged && APPIMAGE && { execPath: APPIMAGE }),
+  });
   app.quit();
+}
+
+/** There is no page to say it. */
+export function sayNoStart(why: "failed" | "read_only"): void {
+  const t = translator(preferences.value.language, preferences.value.providers);
+  if (why === "read_only") dialog.showErrorBox(t("openfail.title"), t("openfail.read_only", { folder: dir }));
+  else dialog.showErrorBox(t("start_failed.title"), t("start_failed.text", { file: logFile(currentOs, base) }));
+}
+
+/** Said once: the lists that show nothing do not say why. */
+let damageSaid = false;
+async function sayDamaged(window: BrowserWindow): Promise<void> {
+  if (damageSaid || window.isDestroyed()) return;
+  damageSaid = true;
+  const t = translator(preferences.value.language, preferences.value.providers);
+  const { response } = await dialog.showMessageBox(window, {
+    ...{ type: "warning" as const, message: t("damaged.title"), detail: t("damaged.body") },
+    ...{ buttons: [t("damaged.restart"), t("damaged.later")], defaultId: 0, cancelId: 1, noLink: true },
+  });
+  if (response === 0) restart({ check: true });
 }
 
 /** The end to end test of the packaged app serves its feed on this machine. */
@@ -203,7 +237,8 @@ export async function start({
         });
   if (update === true) return;
   let empty = reset === "erased";
-  const first = openStore({ empty });
+  const whole = process.argv.includes(CHECK_DATA);
+  const first = openStore({ empty, whole });
   update?.giveWayTo(window);
   page.allowShow();
   tellReady = () => !window.isDestroyed() && window.webContents.send("update.ready");
@@ -214,7 +249,9 @@ export async function start({
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
+      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), snapshotFirst, exchangeWork, updated },
+      restart: () => restart(),
+      damaged: () => void sayDamaged(window),
       updateReady: () => downloaded,
       voice: {
         dir: modelsDir(dir),
@@ -224,9 +261,11 @@ export async function start({
       showLog: () => shell.showItemInFolder(logFile(currentOs, base)),
       reopen(next, said) {
         if (next === "empty") empty = true;
+        // Tried again after the look for damage: what can still be read is worth having.
         const given = next instanceof Store ? next : null;
         const again = given ? { store: given, openError: null, lost: null } : openStore({ empty });
-        const begun = begin(again, said ?? null, next !== undefined);
+        const begun = beginOrLook(again, said ?? null, next !== undefined);
+        if (begun === "looking") return null;
         window.webContents.reload();
         if (begun) void begun.agents.check();
         if (begun) void begun.ready.atLaunch();
@@ -239,13 +278,26 @@ export async function start({
     }
     return running;
   }
+  /** Damage can show only now, in what is read once the database is open: Acta then starts again to look for it. */
+  function beginOrLook(...given: Parameters<typeof begin>): Running | null | "looking" {
+    try {
+      return begin(...given);
+    } catch (error) {
+      if (!saysDamaged(errorKind(error))) throw error;
+      log(`database: damaged (${errorKind(error)})`);
+      restart({ check: true });
+      return "looking";
+    }
+  }
   try {
     if (first.store) forgetRequest(first.store);
   } catch {
     // A newer Acta upgraded the database: nothing is written to it.
   }
   const notice: Notice | null = reset === "failed" ? { kind: "reset_failed" } : takeNotice(first.store);
-  begin(first, notice, reset === "erased");
+  // Already looked for: starting again would find nothing more.
+  if (whole) begin(first, notice, reset === "erased");
+  else if (beginOrLook(first, notice, reset === "erased") === "looking") return;
   letPageAsk();
   app.on("second-instance", (_event, argv) => {
     // Claude Code asked for the browser while Acta was starting.
@@ -258,6 +310,12 @@ export async function start({
   // Not before Electron is done with the event: until then it takes itself to be quitting, and does nothing.
   const quitAgain = () => setImmediate(() => app.quit());
   app.on("will-quit", (event) => {
+    if (running?.exchange.atWork) {
+      // First: what follows writes, and would wait for the end of an import.
+      event.preventDefault();
+      void running.exchange.stop().finally(quitAgain);
+      return;
+    }
     if (running?.vault?.holdsClipboard) {
       // The clipboard is emptied first, which takes a moment.
       event.preventDefault();
@@ -317,14 +375,16 @@ const devWhisper = () => {
   return path.join(__dirname, "../../.cache/whisper", channel);
 };
 
+const threadInput = () => ({
+  released: app.isPackaged,
+  nativeDir: app.isPackaged ? process.resourcesPath : null,
+});
+
+const exchangeWork = () => new ExchangeThread(path.join(__dirname, "exchange.cjs"), threadInput());
+
 /** In a thread of its own: both copy the whole database. */
 function runMaintenance(job: MaintenanceInput["job"]): Promise<MaintenanceDone> {
-  const { isPackaged } = app;
-  const workerData: MaintenanceInput = {
-    job,
-    released: isPackaged,
-    nativeDir: isPackaged ? process.resourcesPath : null,
-  };
+  const workerData: MaintenanceInput = { job, ...threadInput() };
   return new Promise((done, fail) => {
     const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
     worker.once("message", done);
@@ -383,7 +443,8 @@ async function afterStart(store: Store | null): Promise<void> {
     if (fs.existsSync(DEV_CLI)) updatePlugin(DEV_CLI);
     return;
   }
-  await exportCliInBackground();
+  // The CLI of an earlier start may still be there: the rest does not wait for a better one.
+  await exportCliInBackground().catch((error) => log(`cli: not exported (${errorKind(error)})`));
   updatePlugin(exportedCli());
   const { APPIMAGE } = process.env;
   const started = APPIMAGE ?? process.execPath;

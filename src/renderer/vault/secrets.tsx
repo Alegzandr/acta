@@ -158,6 +158,8 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
   const copySecret = useCopySecret();
   const [menu, openMenu] = useMenu();
   const [editing, setEditing] = useState<Editing | null>(null);
+  /** Whose editor was just closed: its row takes the keyboard. */
+  const [left, setLeft] = useState<SecretField | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [damaged, setDamaged] = useState<ReadonlySet<SecretField>>(new Set());
   const { shown, hide, read } = useReveal(entry.id, (field) => setDamaged((now) => new Set(now).add(field)));
@@ -179,6 +181,7 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
   const turns = useRef(0);
   const openEditor = useCallback((field: SecretField, { made = "", kept = "" } = {}) => {
     turns.current++;
+    setLeft(null);
     setEditing({ field, made, kept, turn: turns.current });
   }, []);
   const first = TEMPLATES[kind].props.length > 0 || TEMPLATES[kind].username ? null : secretRows(entry)[0]?.field;
@@ -350,7 +353,10 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
             readable={field === "note"}
             onGenerate={generates(field) ? () => setOpen({ what: "generate", field }) : undefined}
             onSave={(value) => save(field, value)}
-            onClose={() => setEditing(null)}
+            onClose={() => {
+              setEditing(null);
+              setLeft(field);
+            }}
           />
         </FieldRow>
       );
@@ -360,6 +366,7 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
         icon={Ellipsis}
         compact
         label={`${label}: ${t("common.more")}`}
+        ref={set && left === field ? focus : undefined}
         onClick={(e) => openMenu(e.currentTarget, label, rowMenu(secret))}
       />
     );
@@ -403,7 +410,13 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
     if (!set && field !== "file") {
       return (
         <FieldRow key={field} label={label} tooltip={tooltip} actions={(secret.custom || generates(field)) && more}>
-          <button type="button" className="a-field-edit" data-empty="" onClick={() => change(field)}>
+          <button
+            type="button"
+            className="a-field-edit"
+            data-empty=""
+            ref={left === field ? focus : undefined}
+            onClick={() => change(field)}
+          >
             {t("vault.not_set")}
           </button>
         </FieldRow>

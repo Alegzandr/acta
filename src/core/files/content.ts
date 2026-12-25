@@ -4,7 +4,6 @@
  * for those it draws. Nothing stays open between two reads.
  */
 import fs from "node:fs/promises";
-import path from "node:path";
 import { invalid } from "../error.ts";
 import { type Found, findIn } from "./find.ts";
 import { type ImageHeader, imageHeader } from "./image.ts";
@@ -525,5 +524,3 @@ export async function readStart(
   if (sample.includes(0) || !isUtf8(sample, head.length > sample.length || cut)) return null;
   return { text: head.toString("utf8"), cut };
 }
-
-export const nameOf = (rel: string) => path.posix.basename(rel);

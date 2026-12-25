@@ -275,18 +275,6 @@ describe("export and import", () => {
     expect(refusal(() => importFile(copy, file))).toMatch(/^read_only/);
     expect(fs.existsSync(path.join(dir, "snapshots"))).toBe(false);
   });
-
-  it("keep what runs after the merge, or neither", () => {
-    const { store } = populated();
-    const copy = openStore();
-    const after = () => {
-      copy.setLocalValue("after", "1");
-      throw new Error("stop");
-    };
-    expect(() => importFile(copy, exported(store), { after })).toThrow("stop");
-    expect(copy.localValue("after")).toBeNull();
-    expect(records.projects(copy)).toEqual([]);
-  });
 });
 
 describe("a merge", () => {
@@ -404,6 +392,28 @@ describe("a merge", () => {
     expect(records.topic(copy, topicThere).report.to?.id).toBe(into);
   });
 
+  it("carries a merge of contacts, and its undo, to the events that name them", () => {
+    const { store, marie } = populated();
+    const copy = copyOf(store);
+    const dubois = people.createContact(store, { name: "Marie Dubois", level: { projectId: null, epicId: null } }, H);
+    const [a, b] = [marie, dubois].map((id) => people.contact(store, id).uuid);
+    const before = people.contact(store, dubois);
+    const uses = people.contactUses(store, marie).map((use) => use.record);
+    const named = () =>
+      all<{ value: string }>(copy, "SELECT new_value AS value FROM entries WHERE event IN ('report', 'reported')").map(
+        ({ value }) => value,
+      );
+    expect(named()).toEqual([a, a]);
+    later();
+    const trace = people.mergeContacts(store, { from: marie, into: dubois }, H);
+    importFile(copy, exported(store));
+    expect(named()).toEqual([b, b]);
+    later();
+    people.unmergeContacts(store, { from: marie, before, uses, trace }, H);
+    importFile(copy, exported(store));
+    expect(named()).toEqual([a, a]);
+  });
+
   it("carries the undo of a merge, with what named each one", () => {
     const { store, topic, marie } = populated();
     const dubois = people.createContact(store, { name: "Marie Dubois", level: { projectId: null, epicId: null } }, H);
@@ -473,6 +483,92 @@ describe("a merge", () => {
     importFile(copy, exported(store));
     expect(people.contactAny(copy, from).mergedInto).toBe(into);
     expect(copy.value("SELECT deleted_at FROM contacts WHERE id = ?", from)).not.toBeNull();
+  });
+
+  it("attaches a path to its owner once, and gives the folder there what names the other", () => {
+    const { store, folder, fact } = populated();
+    const { path: repo } = folders.folder(store, folder);
+    const file = exported(store);
+    const there = openStore();
+    importFile(there, { ...file, folders: [], knowledge: [] });
+    const idOf = (table: string, title: string) =>
+      there.value<number>(`SELECT id FROM ${table} WHERE title = ?`, title) as number;
+    const own = folders.addFolder(there, { owner: { level: "epic", id: idOf("epics", "Storage") }, path: repo }, H);
+    const named = { kind: "file", target_uuid: null, target_text: "a.ts", folder: storageRepo(store).uuid, blob: null };
+    const link = { ...named, uuid: "link", created_at: 1, created_by: H } as X<"knowledge">["links"][number];
+    const { uuid } = kb.entry(store, fact);
+    const withFile = {
+      ...edited(file, "topics", () => ({})),
+      knowledge: file.knowledge.map((x) => (x.uuid === uuid ? { ...x, links: [link] } : x)),
+    };
+    expect(importFile(there, withFile).folders).toEqual({ created: 1, updated: 0, skipped: 1 });
+    const live = () => all(there, "SELECT id FROM folders WHERE epic_id IS NOT NULL AND deleted_at IS NULL");
+    expect(live()).toEqual([{ id: own }]);
+    expect(records.topic(there, idOf("topics", "Keys")).activeFolderId).toBe(own);
+    const entry = there.value<number>("SELECT id FROM kb_entries WHERE uuid = ?", uuid) as number;
+    expect(kb.entry(there, entry).contextFolderId).toBe(own);
+    expect(links(there, entry)).toMatchObject([{ kind: "file", text: "a.ts", folderId: own }]);
+
+    // Nor when the one it is comes back from the trash.
+    const back = copyOf(store);
+    const [copied] = back.all<{ id: number }>("SELECT id FROM folders WHERE epic_id IS NOT NULL");
+    moveToTrash(back, ref("folder", copied?.id as number), H);
+    const epicThere = back.value<number>("SELECT id FROM epics WHERE title = 'Storage'") as number;
+    folders.addFolder(back, { owner: { level: "epic", id: epicThere }, path: repo }, H);
+    later(5000);
+    folders.setFolderName(store, { id: folder, name: "Renamed" }, H);
+    expect(importFile(back, exported(store)).folders).toMatchObject({ created: 0, updated: 0 });
+    expect(back.value("SELECT count(*) FROM folders WHERE epic_id IS NOT NULL AND deleted_at IS NULL")).toBe(1);
+  });
+
+  it("carries sources that changed while the text did not", () => {
+    const store = openStore();
+    const project = records.createProject(store, { title: "Acta" }, H);
+    const owner: Owner = { level: "project", id: project };
+    const commit = (commit: string) => ({ replaceSources: true, sources: [{ type: "commit", commit }] }) as const;
+    const fact = kb.create(
+      store,
+      { owner, kind: "memory", title: "Fact", summary: "A fact", body: "x" },
+      H,
+      commit("aaaaaaa"),
+    );
+    const copy = openStore();
+    importFile(copy, exported(store));
+    later();
+    kb.update(store, fact, {}, C, commit("bbbbbbb"));
+    importFile(copy, exported(store));
+    expect(links(copy, 1).map(({ text }) => text)).toContain("bbbbbbb");
+    // A source checked again since goes with the version that says so.
+    sql(store, "UPDATE kb_links SET blob = 'new' WHERE entry_id = ?", fact);
+    kb.update(store, fact, { title: "Fact again" }, C);
+    importFile(copy, exported(store));
+    expect(all<{ blob: string }>(copy, "SELECT blob FROM kb_links WHERE target_text = 'bbbbbbb'")).toEqual([
+      { blob: "new" },
+    ]);
+  });
+
+  it("adds the sources of the knowledge it writes, each once", () => {
+    const { store, fact } = populated();
+    const copy = copyOf(store);
+    const { uuid } = kb.entry(store, fact);
+    const there = copy.value<number>("SELECT id FROM kb_entries WHERE uuid = ?", uuid) as number;
+    const texts = () =>
+      links(copy, there)
+        .map(({ kind, text }) => text ?? kind)
+        .sort();
+    expect(texts()).toEqual(["9e92ba4", "topic"]);
+    // Replaced here: the entry is newer than the file's.
+    later();
+    const edit = { type: "body", text: "# A\nz\n" } as const;
+    kb.update(copy, there, { edit }, H, { replaceSources: true, sources: [{ type: "commit", commit: "aaaaaaa" }] });
+    importFile(copy, exported(store));
+    expect(texts()).toEqual(["aaaaaaa"]);
+    // Named on each computer: once, with what is new.
+    later();
+    const sources = ["aaaaaaa", "bbbbbbb"].map((commit) => ({ type: "commit", commit }) as const);
+    kb.update(store, fact, { edit: { type: "body", text: "# A\nw\n" } }, H, { replaceSources: true, sources });
+    importFile(copy, exported(store));
+    expect(texts()).toEqual(["aaaaaaa", "bbbbbbb"]);
   });
 
   it("widens a contact that the file puts out of sight of its topic", () => {

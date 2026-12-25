@@ -4,6 +4,7 @@ import { act, liftText } from "../act.ts";
 import { openCapture } from "../capture/open.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
+import { saveError } from "../disk-reason.ts";
 import { passRowOn } from "../list-keys.ts";
 import { type Person, pickedOf } from "../people.ts";
 import { deleted, questionChange, questionOrder } from "../steps.ts";
@@ -18,6 +19,12 @@ async function kept(before: Question): Promise<Change | null> {
   return change;
 }
 
+/** What it is just before a change: one held open on the page may have been answered since. */
+async function current(question: Question): Promise<Question> {
+  const now = await call("questions.question", { id: question.id });
+  return "ok" in now ? now.ok : question;
+}
+
 /** Answered now; what was heard is a note, linked to it, which Claude Code files. */
 export async function markAnswered(app: AppContext, question: Question): Promise<void> {
   const { id, projectId } = question;
@@ -29,8 +36,9 @@ export async function markAnswered(app: AppContext, question: Question): Promise
 }
 
 export async function editAnswer(app: AppContext, question: Question, answer: string): Promise<boolean> {
+  const before = await current(question);
   const result = await act(app, "questions.answer", { id: question.id, answer });
-  if ("ok" in result) await kept(question);
+  if ("ok" in result) await kept(before);
   return "ok" in result;
 }
 
@@ -88,13 +96,15 @@ export async function revise(
 ): Promise<"saved" | "person" | "failed"> {
   let person = false;
   const input = { id: question.id, ...rest, ...(askedTo !== undefined && { askedTo: pickedOf(askedTo) }) };
+  const before = await current(question);
   const result = await act(app, "questions.revise", input, {
-    failed: ({ code }) => {
+    failed: (error) => {
+      const { code } = error;
       person = code === "out_of_scope" || (code === "not_found" && askedTo?.id != null);
-      return person ? null : app.t("error.save");
+      return person ? null : saveError(app.t, error);
     },
   });
   if (!("ok" in result)) return person ? "person" : "failed";
-  await kept(question);
+  await kept(before);
   return "saved";
 }

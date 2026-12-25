@@ -1,6 +1,7 @@
 import path from "node:path";
 import { app, BrowserWindow, nativeTheme, screen, session } from "electron";
 import { WINDOW_MIN } from "../shared/zoom.ts";
+import { followClosing } from "./closing.ts";
 import { log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
@@ -97,16 +98,10 @@ export function createWindow(preferences: PreferencesFile, takesFocus = true): O
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
   // Without its process the page is blank and cannot answer: a window being closed would wait for it.
-  let closing = false;
+  const isClosing = followClosing(app, window);
   let reloadedAt = Number.NEGATIVE_INFINITY;
-  app.on("before-quit", () => {
-    closing = true;
-  });
-  window.on("close", () => {
-    closing = true;
-  });
   window.webContents.on("render-process-gone", (_event, { reason }) => {
-    if (closing) return window.destroy();
+    if (isClosing()) return window.destroy();
     log(`page: its process is gone (${reason})`);
     if (performance.now() - reloadedAt < RELOAD_AGAIN_MS) return;
     reloadedAt = performance.now();

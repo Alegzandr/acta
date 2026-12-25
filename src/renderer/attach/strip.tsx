@@ -331,6 +331,8 @@ export function AttachButton({ tray }: { tray: Tray }) {
       compact
       label={t("attach.button")}
       keys={info.platform === "darwin" ? "⌘ ⇧ A" : "Ctrl Shift A"}
+      // The caret stays in the text, whose keys save and cancel.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={() => chooseFiles(tray)}
     />
   );
@@ -393,7 +395,7 @@ export function TrayDrop({ tray, atRest, children }: DropProps) {
         e.preventDefault();
         e.stopPropagation();
         tray.add([...e.dataTransfer.files].map((source) => ({ name: source.name, source })));
-        if (atRest) void tray.commit(atRest);
+        if (atRest) void tray.commit(atRest, { atRest: true });
       }}
     >
       {children}

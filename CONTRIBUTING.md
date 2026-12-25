@@ -24,8 +24,8 @@ See [docs/building.md](docs/building.md). In short: install Node.js 24 or later,
 
 ## Before you open a pull request
 
-All three must pass; CI runs clippy and the tests on Windows, macOS and Linux, and the
-format check once:
+It checks the types, the format and the tests, and must pass. CI runs the tests on
+Windows, macOS and Linux:
 
 ```sh
 npm run check

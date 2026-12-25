@@ -123,8 +123,6 @@ const LINK = {
 };
 export type XLink = Row<typeof LINK>;
 
-/** Fields kept in tables of their own, read and written apart: no column. */
-export const NESTED = { knowledge: ["revisions", "links"], transcripts: ["participants", "outputs"] } as const;
 export const REVISION_SHAPE = REVISION;
 export const LINK_SHAPE = LINK;
 

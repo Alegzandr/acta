@@ -9,6 +9,7 @@ import path from "node:path";
 import { contains } from "../folder-path.ts";
 import type { CommitMode } from "../model.ts";
 import { currentOs } from "../paths.ts";
+import { pushConfig } from "./actions.ts";
 import { type GitInfo, onDefaultBranch } from "./info.ts";
 import { parseShell, SPLIT } from "./shell.ts";
 
@@ -56,6 +57,8 @@ export interface Session {
   place(dir: string): Place | Promise<Place>;
   /** What a git alias stands for, or null. Throws when git cannot say. */
   alias(dir: string, name: string): string | null | Promise<string | null>;
+  /** `pushConfig` of the repository there, unless a test says it. */
+  pushConfig?(dir: string): Promise<[string, string][]>;
 }
 
 const isAutomatic = (mode: CommitMode) => mode !== "manual";
@@ -63,6 +66,8 @@ const isAutomatic = (mode: CommitMode) => mode !== "manual";
 const NO_VERIFY = "Acta: commits here run the git hooks (no --no-verify or -n). Fix what the hook reports.";
 const FORCED = "Acta: forced, deleting, pruning or mirror pushes are refused here. Ask the user.";
 const EXACT_PUSH = "Acta: run exactly `git push`, with no arguments.";
+const REDIRECTED = "Acta: push.default or remote.*.push sends this push to other branches. Ask the user.";
+const PUSH_UNKNOWN = "Acta: cannot read this repository's push settings. Ask the user before pushing.";
 const DETACHED = "Acta: HEAD is detached. Ask the user before committing or pushing.";
 const UNKNOWN = "Acta: cannot read this repository's branches. Ask the user before committing.";
 const CONFIG = "Acta: no -c, --config-env or GIT_CONFIG_* on a commit or push here. Run git plainly.";
@@ -80,7 +85,22 @@ const asks = (name: string, push: boolean) =>
   `Acta: ${push ? "pushing" : "committing"} in ${short(name)} is not automatic from this page. The user confirms.`;
 
 export const REASONS = {
-  ...{ NO_VERIFY, FORCED, EXACT_PUSH, DETACHED, UNKNOWN, CONFIG, DIRECT, ENV, MOVES, DIR, FAIL, READS },
+  ...{
+    NO_VERIFY,
+    FORCED,
+    EXACT_PUSH,
+    REDIRECTED,
+    PUSH_UNKNOWN,
+    DETACHED,
+    UNKNOWN,
+    CONFIG,
+    DIRECT,
+    ENV,
+    MOVES,
+    DIR,
+    FAIL,
+    READS,
+  },
   ...{ onDefault, manual, outside, asks },
 };
 
@@ -141,7 +161,7 @@ export async function judge(command: string, session: Session): Promise<Verdict 
       // The branch and the settings are read now, before the command changes them.
       const before = found.calls.filter((_, k) => k < i || found.jumps);
       if (before.some((other) => moves(other, push, place))) return deny(MOVES);
-      const reason = await checkCall(call, found, place, dir);
+      const reason = await checkCall(call, found, place, dir, session.pushConfig ?? pushConfig);
       if (reason) return deny(reason);
     }
   }
@@ -228,13 +248,21 @@ function plainSteps(command: string, windows: boolean): string[][] | null {
   return steps.every((words) => words.length > 0) ? steps : null;
 }
 
-async function checkCall(call: Call, found: Analysis, folder: Folder, dir: string): Promise<string | null> {
+async function checkCall(
+  call: Call,
+  found: Analysis,
+  folder: Folder,
+  dir: string,
+  settings: typeof pushConfig,
+): Promise<string | null> {
   const env = [...found.env, ...call.env];
   if (call.config || env.some((name) => /^GIT_CONFIG/i.test(name))) return CONFIG;
   if (!env.every((name) => /^(LANG|TZ|TERM|LC_.*)$/.test(name))) return ENV;
   if (call.openArgs) return DIRECT;
   if (!folder.git) return UNKNOWN;
-  if (call.sub === "push") return checkPush(call.args, folder, folder.git);
+  if (call.sub === "push") {
+    return checkPush(call.args, folder, folder.git) ?? checkPushConfig(folder, dir, settings);
+  }
   return checkCommit(call.args, { dir, root: folder.git.root, found }, folder, folder.git);
 }
 
@@ -269,7 +297,7 @@ function moves({ sub, args }: Call, push: boolean, folder: Folder): boolean {
     case "branch":
       return args.some((arg) => /^(-[a-z]*[mMuUfcC]|--(mov|cop|forc|set|unset))/.test(arg));
     case "remote":
-      return args[0] === "set-head";
+      return args[0] === "set-head" || args.some((arg) => arg.startsWith("--mi"));
     case "stash":
       return args[0] === "branch";
     case "rebase":
@@ -405,6 +433,23 @@ function checkPush(args: string[], folder: Folder, git: GitInfo): string | null 
   // It goes to the upstream, which may be the default branch.
   const upstream = git.upstreamBranch;
   return upstream !== null && upstream === git.defaultBranch && !folder.onDefault ? onDefault(upstream) : null;
+}
+
+/** Whether the config sends a push elsewhere. Any remote counts: which one git would take is not told from here. */
+async function checkPushConfig(folder: Folder, dir: string, settings: typeof pushConfig): Promise<string | null> {
+  let entries: [string, string][];
+  try {
+    entries = await settings(dir);
+  } catch {
+    return PUSH_UNKNOWN;
+  }
+  // The last value wins, but for refspecs, which add up: one is enough.
+  for (const [key, value] of new Map(entries)) {
+    if (key.endsWith(".mirror") && !/^(false|no|off|0*)$/i.test(value)) return FORCED;
+    if (folder.mode !== "push") continue;
+    if (key === "push.default" ? value === "matching" : key.endsWith(".push")) return REDIRECTED;
+  }
+  return null;
 }
 
 // ---- directories ----
