@@ -53,7 +53,6 @@ Chromium keeps the compiled code of `acta://`. Marks (`acta:tree`, `acta:page`) 
 - `start.cjs` has its own copy of what it shares with `main.cjs`: state that both need is in a file of its own, as `home.ts` and `log.ts` are.
 - A value given by `useQuery` is shared: changing it in place changes it for everyone.
 - An answer that says the same no longer draws again: an effect that must run at each change reads `useRevision()`.
-- Left for a next schema step: an index of the trashed entries and a covering one for the topics' tree.
 
 ## Evidence
 Linux container, 4 cores, drawn on the CPU, median unless said:
@@ -80,3 +79,22 @@ On GitHub's Linux runner: 491 ms before, 440 ms after (one run each, on two mach
 The 400 ms of `interaction.md` 6.3 are not reached. An empty Electron window takes 200 to 240 ms in the container. The rest is the page: about 50 ms to load its code, 100 to 130 ms for a first drawing with code that has never run, in which nothing stands out, and 20 to 50 ms to paint. Going lower would mean drawing the window before its content, which moves the wait without shortening it.
 
 Memory on the GPU, by process (Linux, no card, 233 MB that day): main 97, page 51, network 12, GPU 71, of which 45 for LLVM and 9 for Mesa's software card. CI measures 132 MB on Windows and 173 on macOS.
+
+## Amendment, 2026-12-25: the finished app
+Measured again with every feature in, on the same data and more: 500 contacts, 300 transcripts, 400 vault entries, 1,500 files, 800 topics in the trash, a repository of 30,000 files and 20,000 commits. Every query and command, 24 screens, each of them while an agent writes 10 times a second, and 20 rounds of all of them.
+
+What was slow, and what was done:
+- **Emptying a large trash held the main process.** Each row deleted for good looked for what names it by reading whole tables, the database was checked whole before and after, and 25,000 patterns were tried one by one. Schema 16 adds six partial indexes and nothing else. The commit checks the references, and only a refusal is worth reading the database to name the tables. The local values are read once.
+- **Contacts:** merging two read every entry twice to find who was told of what. The same schema step has an index of these events.
+- **Memory while it is used:** at rest the app held to its limit, but going through twenty screens took the page to 280 MB until V8 cleaned up, some 20 seconds later. On a machine of 8 GB the page's V8 now runs with `--optimize-for-size`. Long work is 10 to 45% slower there (a document of 600 KB opens in 133 ms rather than 94), what answers a key or a click stays within a frame or two.
+
+| | before | after |
+|---|---|---|
+| Empty the trash, 750 topics and all they hold | 2,896 ms | 781 ms |
+| Delete a project for good | 1,095 ms | 249 ms |
+| Merge two contacts | 215 ms | 3 ms |
+| Memory after twenty screens, as on an 8 GB machine | 434 MB | 242 MB |
+
+No screen took more than 0.2 s to show, no memory was left behind after 20 rounds (16 MB of objects in the page, stable), no change by an agent held the page or the main process, and the views of the repository never did either.
+
+Left as they are, in the main process: the preview and the merge of an import (about 5 s for 5,000 topics), the reading of the data for a backup (1 s), and a file attached (25 ms for each MB). An import needs the vault's key in the same transaction, which stays in one place.
