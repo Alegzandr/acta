@@ -55,3 +55,12 @@
 .a-voice-microphone + .a-setting {
   border-top: 1px solid var(--border);
 }
+/* A way out of the offer, under what matters. */
+.a-voice-more {
+  align-self: flex-start;
+  color: var(--text-muted);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}

@@ -140,7 +140,7 @@ function VoiceSetup({ onClose }: { onClose(): void }) {
           ) : (
             <FieldNote tone="danger">{t("voice.setup.no_space", { size: size(needed), free: size(free) })}</FieldNote>
           ))}
-        <button type="button" className="a-link-quiet" onClick={showSettings}>
+        <button type="button" className="a-link-quiet a-voice-more" onClick={showSettings}>
           {t("voice.setup.more")}
         </button>
       </>
