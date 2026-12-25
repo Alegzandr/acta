@@ -8,7 +8,7 @@
 import { invalid } from "../error.ts";
 import { type RecordKind, type RecordRef, refId, shortId, type TrashCounts, type TrashRef } from "../model.ts";
 import { newUuid } from "../time.ts";
-import { type Swept, sweepBlobs } from "./blobs.ts";
+import { type PurgedContent, type Swept, sweepBlobs } from "./blobs.ts";
 import { refreshLinkIndex } from "./folders.ts";
 import { dropWaitingMarks, forgetPurged } from "./imports-purge.ts";
 import { liveBeforePurge, replacedBy } from "./kb-states.ts";
@@ -300,7 +300,11 @@ function forgetLocal(store: Store, rows: Rows): void {
  * transaction with deferred keys. File contents, dates, search index and
  * links are the caller's, once for all its records.
  */
-function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<PurgeReport, "counts" | "skipped"> {
+function purgeRows(
+  store: Store,
+  records: readonly TrashRef[],
+  by: By,
+): Pick<PurgeReport, "counts" | "skipped"> & { contents: PurgedContent[] } {
   const { chosen, rows, skipped, lifted, stays } = taken(store, records, by);
   for (const id of lifted) store.run("UPDATE contacts SET project_id = NULL, epic_id = NULL WHERE id = ?", id);
   for (const id of [...lifted, ...stays]) {
@@ -308,6 +312,19 @@ function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<Pur
     store.run("UPDATE contacts SET deleted_batch = ? WHERE id = ?", newUuid(Date.now()), id);
   }
   closeGaps(store, rows);
+  const files = idList(rows, "attachments");
+  // A version had its content since the one before it was replaced, and the file has its own since the last was.
+  const contents = store.all<PurgedContent>(
+    `SELECT blob_id AS id, max(created_at, coalesce(
+              (SELECT max(replaced_at) FROM attachment_versions WHERE attachment_id = a.id), 0)) AS since
+     FROM attachments a WHERE id IN ${IDS}
+     UNION ALL
+     SELECT v.blob_id, max(a.created_at, coalesce(
+              (SELECT max(o.replaced_at) FROM attachment_versions o WHERE o.attachment_id = a.id AND o.id < v.id), 0))
+     FROM attachment_versions v JOIN attachments a ON a.id = v.attachment_id WHERE a.id IN ${IDS}`,
+    files,
+    files,
+  );
   for (const [table, column, target] of REFERENCES) {
     if (has(rows, target)) {
       store.run(`UPDATE ${table} SET ${column} = NULL WHERE ${column} IN ${IDS}`, idList(rows, target));
@@ -331,7 +348,7 @@ function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<Pur
   }
   if (has(rows, "vault_entries")) dropUnusedForeignKeys(store);
   dropWaitingMarks(store);
-  return { counts, skipped };
+  return { counts, skipped, contents };
 }
 
 /** Local values and open copies that hold the id of what went: another record will have it. */
@@ -473,8 +490,8 @@ function purgeChosen(store: Store, choose: () => readonly TrashRef[]): PurgeRepo
     store.write(() => {
       store.deferForeignKeys();
       const before = brokenReferences(store);
-      const done = purgeRows(store, choose(), "hand");
-      const swept = sweepBlobs(store, Date.now());
+      const { contents, ...done } = purgeRows(store, choose(), "hand");
+      const swept = sweepBlobs(store, Date.now(), contents);
       if (refused || before.size > 0) checkReferences(store, before);
       dropStale(store);
       return { ...done, ...swept };
@@ -486,7 +503,13 @@ function purgeChosen(store: Store, choose: () => readonly TrashRef[]): PurgeRepo
     if ((error as { code?: unknown }).code !== "SQLITE_CONSTRAINT_FOREIGNKEY") throw error;
     report = all(true);
   }
-  if (Object.keys(report.counts).length > 0 || report.blobs > 0) afterPurge(store);
+  if (Object.keys(report.counts).length > 0 || report.blobs > 0) {
+    try {
+      afterPurge(store);
+    } catch {
+      // A full disk, or a busy database. What was chosen is gone all the same, and the room is given back another day.
+    }
+  }
   return report;
 }
 

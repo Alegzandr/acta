@@ -112,8 +112,11 @@ const importsLine = (t: Translate, n: number, counts: TrashCounts) => {
   return content ? t("trash.confirm_import", { n, content }) : t("trash.confirm_import_empty", { n });
 };
 
-/** The lines of the confirmation: how much goes, what goes with it, and what that means. */
-export function confirmLines(t: Translate, goes: PurgePreview, all: boolean): string[] {
+/**
+ * The lines of the confirmation: how much goes, what goes with it, and what that means. `held`: snapshots still hold
+ * it.
+ */
+export function confirmLines(t: Translate, goes: PurgePreview, all: boolean, held: boolean): string[] {
   const counts = [
     all && t("count.items", { n: goes.chosen.length }),
     goes.imports > 0 && importsLine(t, goes.imports, goes.importCounts),
@@ -125,7 +128,7 @@ export function confirmLines(t: Translate, goes: PurgePreview, all: boolean): st
       .map((count) => `${count}.`)
       .join(" "),
     goes.separate > 0 ? t("trash.confirm_separate", { n: goes.separate }) : "",
-    t("trash.confirm_body"),
+    [t("trash.confirm_body"), held && t("trash.confirm_held")].filter(Boolean).join(" "),
   ].filter(Boolean);
 }
 
