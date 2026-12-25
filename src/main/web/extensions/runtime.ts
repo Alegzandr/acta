@@ -425,7 +425,8 @@ export class ExtensionRuntime {
       if (!tab) throw new Error(`No tab with id: ${Number(one)}.`);
       return tab;
     };
-    const here = from ?? this.#active;
+    // A worker may speak before its first browser is on screen.
+    const here = from ?? this.#active ?? [...this.#tabs].at(-1) ?? null;
     /** For every tab, or for the one it names. */
     const about = (one: unknown) => (one === undefined || one === null ? 0 : tabWith(one).id);
     const [first, second, third] = args;
