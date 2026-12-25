@@ -183,6 +183,8 @@ interface TitleProps {
 export function TitleEdit({ label, value, needed, max, placeholder, onSave, onClose }: TitleProps) {
   const { toast } = useApp();
   const [title, setTitle] = useState(value);
+  // Not touched, it does not undo what an agent named it meanwhile.
+  const [opened] = useState(value);
   const over = useRef(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -194,13 +196,13 @@ export function TitleEdit({ label, value, needed, max, placeholder, onSave, onCl
     const text = title.trim();
     if (keep && !text && !leaving) return toast(needed, "error");
     over.current = true;
-    if (keep && text && text !== value && !(await onSave(text, gone))) over.current = false;
+    if (keep && text && text !== opened && text !== value && !(await onSave(text, gone))) over.current = false;
     else onClose(leaving);
   };
   // A tab changed or closed by its key takes the field away without a blur, and so does the end of Acta.
   const go = useRef(() => {});
   go.current = () => {
-    if (title.trim() && title.trim() !== value) void end(true, true, true);
+    if (title.trim() && title.trim() !== opened) void end(true, true, true);
   };
   useEffect(() => {
     const leaving = () => go.current();

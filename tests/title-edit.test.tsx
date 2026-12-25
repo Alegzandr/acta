@@ -2,9 +2,10 @@
 /** A name typed in its place, whatever takes its field away. */
 import { act, StrictMode } from "react";
 import { expect, test } from "vitest";
+import * as folders from "../src/core/store/folders.ts";
 import * as records from "../src/core/store/records.ts";
 import { moveToTrash } from "../src/core/store/trash.ts";
-import { levels } from "./helpers.ts";
+import { levels, tempDir } from "./helpers.ts";
 import { button, click, press, type, world } from "./page.tsx";
 
 const field = () => document.querySelector<HTMLInputElement>(".a-title-edit");
@@ -74,4 +75,44 @@ test("a new topic typed is made when its page goes by a key", async () => {
   await type(field(), "Backups");
   await drawn.close();
   expect(records.trees(store)[0]?.looseTopics.map(({ title }) => title)).toContain("Backups");
+});
+
+test("a field left untouched does not undo the name an agent gave meanwhile", async () => {
+  const { agent, store, topic, title, close } = await naming();
+  await agent(() => records.updateTopic(store, topic, { title: "Terminal, renamed" }, "claude"));
+  await act(async () => field()?.blur());
+  expect(field()).toBeNull();
+  await close();
+  expect(title()).toBe("Terminal, renamed");
+});
+
+test("nor does the name of a folder", async () => {
+  const { store, draw, agent } = await world();
+  const { onProject } = levels(store);
+  const id = folders.addFolder(store, { owner: onProject, path: tempDir() }, "human");
+  const name = () => folders.folder(store, id).name;
+  const { FolderSettings } = await import("../src/renderer/folders/settings.tsx");
+  const shown = () => (
+    <FolderSettings
+      {...{ folder: folders.folder(store, id), git: null, userName: null, file: undefined }}
+      onClose={() => {}}
+    />
+  );
+  const { render } = await draw(shown());
+  const box = () => document.querySelector("input");
+  const leave = () =>
+    act(async () => {
+      box()?.focus();
+      box()?.blur();
+    });
+  await agent(() => folders.setFolderName(store, { id, name: "Code" }, "claude"));
+  await render(shown());
+  await leave();
+  expect(name()).toBe("Code");
+  await type(box(), "Sources");
+  await leave();
+  expect(name()).toBe("Sources");
+  await type(box(), "");
+  await leave();
+  expect(name()).toBe("");
 });
