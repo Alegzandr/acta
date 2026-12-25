@@ -192,6 +192,7 @@ function edited(e: KbEntry, edit: KbEdit | undefined): string {
     case undefined:
       return e.body;
     case "body":
+    case "task":
       return edit.text;
     case "append_section":
       return appendSection(e.body, edit.heading, edit.text);
@@ -208,6 +209,7 @@ function doneWord(e: KbEntry, edit: KbEdit | undefined, body: string): string {
     case undefined:
       return "title and summary";
     case "body":
+    case "task":
       return "body replaced";
     case "replace_section":
       return `section ${edit.section} replaced (${size(e.body, edit.section)} -> ${size(body, edit.section)})`;

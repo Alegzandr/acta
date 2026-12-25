@@ -238,6 +238,12 @@ export function setHeading({ outline, selection }: Draft, level: number): Change
   return splice.change(selection);
 }
 
+/** Makes the caret's line plain text: no heading, else no list item. */
+export function plainLine(draft: Draft): Change {
+  const { heading, list } = formats(draft);
+  return heading === 0 && list ? toggleList(draft, list) : setHeading(draft, 0);
+}
+
 export type ListKind = "bullets" | "numbers" | "tasks";
 const listKind = (marker: Marker): ListKind => (marker.task ? "tasks" : marker.number === null ? "bullets" : "numbers");
 
@@ -249,7 +255,9 @@ export function toggleList(draft: Draft, kind: ListKind): Change {
   const lines = lineStarts(text, from, to).flatMap((line) => {
     const quotes = afterQuotes(text, line);
     const start = quotes + spaces(text, quotes);
-    if (isBlankFrom(text, quotes) || outline.literalAt(start) || outline.at(start, "table")) return [];
+    // A blank line is one to write on when the caret is there, else what is between two.
+    const between = isBlankFrom(text, quotes) && from !== to;
+    if (between || outline.literalAt(start) || outline.at(start, "table")) return [];
     return [{ quotes, start, marker: markerAt(text, start) }];
   });
   const splice = new Splice();
@@ -330,7 +338,9 @@ function enterItem(draft: Draft, item: Span): Change {
   const markerLine = lineStart(text, marker.start);
   const line = lineStart(text, from);
   const before = text.slice(markerLine, marker.start);
-  const empty = line === markerLine && outline.children(item).length === 0 && isBlankFrom(text, marker.text);
+  // A box with nothing after it is text to the parser.
+  const own = marker.task ? 1 : 0;
+  const empty = line === markerLine && outline.children(item).length <= own && isBlankFrom(text, marker.text);
   if (empty) {
     // Nested: one level out. At the top: the list ends.
     const parent = item.parent?.parent;

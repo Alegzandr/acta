@@ -84,10 +84,32 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xs);
 }
+/* Done work steps back: no accent on a page of done tasks. */
 .md-check[aria-checked="true"] {
-  border-color: var(--accent-text);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--text-subtle);
+  background: var(--text-subtle);
+  color: var(--surface);
+}
+.md .md-task:has(> .md-check[aria-checked="true"], > p > .md-check[aria-checked="true"]) {
+  color: var(--text-muted);
+}
+.md .md-task .md-task:not(:has(> .md-check[aria-checked="true"], > p > .md-check[aria-checked="true"])) {
+  color: var(--text);
+}
+.md-check[tabindex] {
+  cursor: pointer;
+}
+/* The box is small to hit: what is around it counts too. */
+.md-check[tabindex]::before {
+  position: absolute;
+  inset: -5px;
+  content: "";
+}
+.md-check[tabindex]:hover:not([aria-checked="true"]) {
+  background: var(--fill-hover);
+}
+.md-check[tabindex]:active:not([aria-checked="true"]) {
+  background: var(--fill-pressed);
 }
 
 /* Quotes and alerts */
@@ -121,13 +143,16 @@
 }
 
 /* Links and what stands for them */
-.md :is([data-link], [data-path]) {
+.md :is([data-link], [data-path], [data-anchor], [data-note], .md-image[data-picture]) {
   cursor: pointer;
 }
-.md a:not([data-link], [data-path]) {
+.md a:not([data-link], [data-path], [data-anchor]) {
   text-decoration: none;
 }
-.md a:not([data-link], [data-path]):hover {
+.md a:not([data-link], [data-path], [data-anchor], .md-image) {
+  color: inherit;
+}
+.md a:not([data-link], [data-path], [data-anchor]):hover {
   color: inherit;
 }
 .md code[data-path]:hover {
@@ -135,13 +160,59 @@
 }
 .md .md-image {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--s1);
   color: var(--text-muted);
   font: var(--type-small);
 }
 .md-image svg {
   flex: none;
+  align-self: center;
+}
+/* Its room is kept from the start: nothing moves when it is there. */
+.md-picture {
+  width: fit-content;
+  max-width: min(100%, var(--measure));
+  border-radius: var(--radius);
+  background: var(--fill-hover);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.md-picture > img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+}
+.md-picture[style] {
+  width: min(100%, var(--measure), var(--width), 480px * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
+.md-picture[style] > img {
+  width: 100%;
+  height: 100%;
+}
+/* Below the title of the section, which stays over a text that scrolls under it. */
+.md :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: calc(var(--s6) + var(--s5));
+}
+.md[data-role="document"] :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: var(--s5);
+}
+.md :is(h1, h2, h3, h4, h5, h6, .md-notes li):focus:not(:focus-visible) {
+  outline: 0;
+}
+.md-back {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: var(--s1);
+  border-radius: var(--radius-sm);
+  color: var(--accent-text);
+  vertical-align: middle;
+}
+.md-back:hover {
+  background: var(--fill-hover);
 }
 .md-note {
   padding: 0 1px;

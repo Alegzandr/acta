@@ -44,6 +44,7 @@ import { ownerRoute, usePlaces } from "../places.ts";
 import { useEditing } from "../questions/section.tsx";
 import { leftOpen } from "../record/page-parts.tsx";
 import { TextEdit } from "../record/text-edit.tsx";
+import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
 import { sendToPage } from "../sessions.ts";
 import { useMenu } from "../vault/use-menu.tsx";
@@ -363,10 +364,11 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
 }
 
 /** What is dropped on an open note is attached to it at once. */
-function NoteText({ note: { id, text }, open }: { note: Note; open: boolean }) {
+function NoteText({ note: { id, text, projectId }, open }: { note: Note; open: boolean }) {
   const owner = { kind: "note", id } as const;
   const tray = useTray(owner);
-  const body = <Markdown text={text} />;
+  const ticks = useTicks(projectId);
+  const body = <Markdown text={text} projectId={projectId} onTick={open ? ticks(owner) : undefined} />;
   return open ? (
     <TrayDrop tray={tray} atRest={owner}>
       {body}

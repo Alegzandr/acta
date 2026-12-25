@@ -240,6 +240,15 @@ export function attachments(store: Store, owners: readonly AttachOwner[]): Attac
   });
 }
 
+/** Those of `ids` that are live files of the project. */
+export const attachmentsIn = (store: Store, { projectId, ids }: { projectId: number; ids: readonly number[] }) =>
+  filesOf(
+    store,
+    "WHERE project_id = ? AND id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL",
+    projectId,
+    JSON.stringify(ids),
+  );
+
 /** The live files a filing took from a note. */
 export const movedFrom = (store: Store, noteId: number) =>
   filesOf(store, "WHERE moved_from_note_id = ? AND deleted_at IS NULL ORDER BY position, id", noteId);
