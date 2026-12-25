@@ -15,8 +15,7 @@ import type { FilingPlace } from "../../core/store/filing.ts";
 import { compactTime, longTime } from "../../shared/i18n/time.ts";
 import { Files, MovedFiles, TrayDrop, useFiles, useTray } from "../attach/strip.tsx";
 import { NoteForm } from "../capture/note-form.tsx";
-import { useKeyNames } from "../commands/hints.ts";
-import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -85,7 +84,7 @@ interface View {
 
 function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const app = useApp();
-  const keyName = useKeyNames();
+  const item = useCommandItem();
   const pane = usePane();
   const { t, preferences, go } = app;
   const { language } = preferences;
@@ -151,6 +150,11 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     requestAnimationFrame(() => pane.find("[data-file-field]")?.focus());
   };
   const report = (one: Note, from: Parameters<MenuOpener>[0]) => setPicking({ note: one, at: anchorOf(from) });
+  const show = (filter: View["filter"]) => {
+    setView({ filter, chosen: null });
+    setPages(1);
+    setReading(false);
+  };
   /** The reader, where it took the place of the list. */
   const row = () =>
     pane.find(reading && !pane.hasReader() ? ".a-reader" : ".a-list-scroll [aria-current]") ?? document.body;
@@ -170,43 +174,34 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
       : {},
     pane.scope,
   );
+  useCommands(
+    {
+      "inbox.open": { run: () => show("open"), checked: isOpen },
+      "inbox.filed": { run: () => show("filed"), checked: !isOpen },
+    },
+    pane.scope,
+  );
 
   const noteMenu = (id: string, from: Parameters<MenuOpener>[0]) => {
     const one = notes.find((each) => each.id === Number(id));
     if (!one) return;
     choose(one.id);
-    const remove = {
-      label: t("common.delete"),
-      icon: iconOf("record.delete"),
-      danger: true,
-      keys: keyName("Delete"),
-      run: () => removeNote(app, one),
-    };
+    const remove = item("note.delete", { run: () => removeNote(app, one) });
     openMenu(
       from,
       t("tree.inbox"),
       isOpen
         ? [
-            {
-              ...{ label: t("inbox.make_topic"), icon: iconOf("note.make_topic"), keys: "T" },
-              run: () => void file(app, one, { kind: "topic", epicId: null }),
-            },
-            { label: t("inbox.file_to"), icon: iconOf("note.file"), keys: "F", run: () => fileFrom(one) },
-            { label: t("common.edit"), icon: iconOf("record.edit"), keys: "E", run: () => edit(one) },
-            { label: t("cmd.report_set"), icon: iconOf("record.report"), keys: "R", run: () => report(one, from) },
-            ...(one.reportTo
-              ? [
-                  {
-                    label: t("cmd.report_clear"),
-                    icon: iconOf("record.report_clear"),
-                    run: () => reportNote(app, one, null),
-                  },
-                ]
-              : []),
+            item("note.make_topic", { run: () => void file(app, one, { kind: "topic", epicId: null }) }),
+            item("note.file", { run: () => fileFrom(one) }),
+            item("record.report", { run: () => report(one, from) }),
+            ...(one.reportTo ? [item("record.report_clear", { run: () => reportNote(app, one, null) })] : []),
+            "line",
+            item("note.edit", { run: () => edit(one) }),
             "line",
             remove,
           ]
-        : [{ label: t("cmd.unfile"), icon: iconOf("note.unfile"), run: () => unfile(app, one) }, "line", remove],
+        : [item("note.unfile", { run: () => unfile(app, one) }), "line", remove],
     );
   };
 
@@ -237,11 +232,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
         }
         composer={<NoteForm projectId={projectId} draftKey={`${place}.inbox`} />}
         filter={view.filter}
-        onFilter={(filter) => {
-          setView({ filter, chosen: null });
-          setPages(1);
-          setReading(false);
-        }}
+        onFilter={show}
         filters={
           people.length > 0 && (
             <Filter

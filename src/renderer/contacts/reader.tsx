@@ -18,7 +18,7 @@ import { type Contact, type Question, refId, sameLevel, shortId } from "../../co
 import type { ToReport } from "../../core/store/contact-page.ts";
 import { dateText, longTime } from "../../shared/i18n/time.ts";
 import { act } from "../act.ts";
-import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -67,6 +67,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
   const { id, name, level, deletedAt } = contact;
   const live = deletedAt === null;
   const places = usePlaces();
+  const item = useCommandItem();
   const [menu, openMenu] = useMenu();
   const [open, setOpen] = useState<Partial<Record<ContactField, "typed" | "restored">>>({});
   const [choosing, setChoosing] = useState<{ label: string; choices: Choice[] } | null>(null);
@@ -193,16 +194,12 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
               aria-haspopup="menu"
               onClick={(e) =>
                 openMenu(e.currentTarget, name, [
-                  { label: t("contact.rename"), icon: iconOf("contact.rename"), keys: "F2", run: () => edit("name") },
-                  { label: t("contact.move"), icon: iconOf("contact.move"), keys: "M", run: () => void chooseLevel() },
-                  { label: t("contact.merge"), icon: iconOf("contact.merge"), run: () => void chooseMerge() },
+                  item("contact.merge", { run: () => void chooseMerge() }),
                   "line",
-                  {
-                    label: t("contact.delete"),
-                    icon: iconOf("contact.delete"),
-                    danger: true,
-                    run: () => void remove(),
-                  },
+                  item("contact.rename", { run: () => edit("name") }),
+                  item("contact.move", { run: () => void chooseLevel() }),
+                  "line",
+                  item("contact.delete", { run: () => void remove(), keyless: !onHidden }),
                 ])
               }
             />

@@ -92,6 +92,8 @@ export interface UpdaterOptions {
   log(line: string): void;
   /** Only of a launch that may be held up. */
   tell(step: UpdateStep): void;
+  /** A package is on the disk that this launch does not apply. */
+  ready(): void;
 }
 
 export class Updater {
@@ -209,6 +211,7 @@ export class Updater {
         tell({ step: "downloading", done: 0 });
         await this.#download(asset, (done) => tell({ step: "downloading", done }));
         log(`update: ${asset.Version} downloaded`);
+        if (!mayApply) this.#options.ready();
         return asset;
       } catch (error) {
         const { code, name } = error as { code?: unknown; name?: string };

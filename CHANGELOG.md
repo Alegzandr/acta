@@ -8,6 +8,12 @@ GitHub release.
 - Acta is a new program: rewritten in Electron, with the look redone. The update arrives
   as usual. At its first start it copies your data into a new encrypted database with a
   key of its own; the earlier files stay as they were, readable by 0.7.0.
+- "New document from file…", in the File menu, makes a document of the knowledge base from
+  a Markdown or text file: check the text, say in one line what it is, save.
+- Every row has a complete menu by right click: topics and epics, notes, timeline
+  entries, questions, contacts, documents, the trash and the tabs. Each command keeps the
+  same words and the same key everywhere.
+- When an update is ready, "Restart to update" in the Help menu applies it at once.
 - The download grows from about 60 MB to about 180 MB. On a computer with 8 GB of memory,
   Acta draws without the graphics card to use less of it.
 - Topic and epic pages fill the window as project pages do: the current state, the

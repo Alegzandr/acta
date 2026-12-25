@@ -144,6 +144,7 @@ export function placeOf(trees: ProjectTree[], route: Route | null): { path: stri
       return route.owner.level === "project" && found.key ? { ...found, key: `knowledge-${route.owner.id}` } : found;
     }
     case "questions":
+    case "newDocument":
       return { ...at(route.owner), key: null };
     default:
       return none;

@@ -2,7 +2,9 @@ import { Search, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ContactLevel, ContactSummary } from "../../core/model.ts";
 import { NAME_MAX } from "../../shared/limits.ts";
-import { useCommands } from "../commands/use-commands.ts";
+import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
+import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { createContact } from "../contacts/actions.ts";
 import { ContactReader } from "../contacts/reader.tsx";
 import { useApp } from "../context.ts";
@@ -12,6 +14,7 @@ import {
   Item,
   ListGroup,
   ListPage,
+  type MenuOpener,
   Page,
   PageHead,
   PageState,
@@ -25,6 +28,7 @@ import { usePane } from "../pane.ts";
 import { details, pageGroups } from "../people.ts";
 import { useActiveProject, usePlaces } from "../places.ts";
 import { useView } from "../record/views.ts";
+import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
 
 export function ContactPage({ id }: { id: number }) {
@@ -61,6 +65,8 @@ function Contacts({ all }: { all: ContactSummary[] }) {
   const [view, setView] = useView<View>("contacts", { scope: "all", chosen: null });
   const [query, setQuery] = useState("");
   const [naming, setNaming] = useState(false);
+  const item = useCommandItem();
+  const [menu, openMenu] = useMenu();
 
   const scope = project === null ? "all" : view.scope;
   const groups = pageGroups(all, places.trees, scope === "all" ? null : project, query);
@@ -74,6 +80,26 @@ function Contacts({ all }: { all: ContactSummary[] }) {
   });
   const chosen = shown.find(({ id }) => id === at);
   useCommands({ "contact.new": { run: () => setNaming(true) } });
+
+  /** The reader beside the list does it, once it shows this one. */
+  const rowMenu = (contact: ContactSummary["contact"], from: Parameters<MenuOpener>[0]) => {
+    setView({ chosen: contact.id });
+    const inReader = (id: string) => item(id, { run: () => runCommand(id, null) });
+    openMenu(from, contact.name, [
+      { label: t("common.open"), icon: iconOf("tab.open"), run: () => openPage(contact.id) },
+      item("record.open_new_tab", {
+        run: () => go({ page: "contact", id: contact.id }, { newTab: true }),
+        keyless: true,
+      }),
+      "line",
+      inReader("contact.merge"),
+      "line",
+      inReader("contact.rename"),
+      inReader("contact.move"),
+      "line",
+      inReader("contact.delete"),
+    ]);
+  };
 
   const level: ContactLevel = { projectId: scope === "all" ? null : project, epicId: null };
   const create = async (name: string) => {
@@ -169,6 +195,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
                 text={contact.name}
                 detail={details(contact)}
                 selected={contact.id === at}
+                onMenu={(from) => rowMenu(contact, from)}
                 end={open > 0 && t("contact.open_count", { n: open })}
                 onOpen={() => {
                   setView({ chosen: contact.id });
@@ -179,6 +206,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
           </div>
         </section>
       ))}
+      {menu}
     </ListPage>
   );
 }

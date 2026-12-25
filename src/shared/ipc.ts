@@ -52,6 +52,13 @@ export interface Bridge {
   files: FilesBridge;
   voice: VoiceBridge;
   exchange: ExchangeBridge;
+  /** A new version on the disk, which a restart applies. */
+  update: {
+    ready(): Promise<boolean>;
+    onReady(listener: () => void): () => void;
+    /** Just after a key or a click. The name of what is being installed, which a restart would cut short; else null. */
+    restart(): Promise<string | null>;
+  };
   network: {
     /** What applies now. */
     route(): Promise<NetworkRoute>;

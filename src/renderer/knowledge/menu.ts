@@ -1,23 +1,9 @@
 /** What can be done with an entry, from its row, its page and the keys. */
-import {
-  ArrowUp,
-  Check,
-  CircleOff,
-  CornerUpRight,
-  Download,
-  FileText,
-  Folder,
-  History,
-  Layers,
-  type LucideIcon,
-  Merge,
-  Pencil,
-  Pin,
-  RotateCcw,
-  Trash2,
-} from "lucide-react";
+import { ArrowUp, CornerUpRight, FileText, Folder, Layers, type LucideIcon, Pin } from "lucide-react";
 import { useMemo } from "react";
 import type { KbKind, KbSummary, Level, Owner } from "../../core/model.ts";
+import { iconOf } from "../commands/icons.ts";
+import type { CommandItem } from "../commands/menu-item.ts";
 import type { AppContext } from "../context.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
@@ -91,6 +77,7 @@ export function useEntryCommands(show: (id: number, mode: "edit") => void): Entr
 
 interface MenuOptions {
   t: AppContext["t"];
+  item: CommandItem;
   places: Places;
   commands: EntryCommands;
   onEdit(): void;
@@ -114,41 +101,34 @@ function movesUp({ t, places, commands }: MenuOptions, entry: Entry): MenuAction
 
 /** After Open, Edit and History, which the head of a page has as buttons. */
 export function entryMenu(options: MenuOptions, entry: Entry): MenuAction[] {
-  const { t, commands } = options;
+  const { commands, item } = options;
   const { actions } = commands;
-  const save: MenuAction = {
-    ...{ label: t("kb.save_file"), icon: Download, run: () => void actions.saveAsFile(entry.id) },
-  };
-  const remove: MenuAction = {
-    ...{ label: t("common.delete"), icon: Trash2, danger: true, run: () => void actions.remove(entry) },
-  };
+  const save = item("kb.save_file", { run: () => void actions.saveAsFile(entry.id) });
+  const remove = item("kb.delete", { run: () => void actions.remove(entry) });
   if (entry.state !== "live") {
-    return [
-      { label: t("kb.make_live"), icon: RotateCcw, run: () => void actions.makeLive(entry) },
-      ...[save, "line" as const, remove],
-    ];
+    return [item("kb.make_live", { run: () => void actions.makeLive(entry) }), save, "line", remove];
   }
   return [
-    { label: t("kb.verify"), icon: Check, keys: "V", run: () => void actions.verify(entry) },
-    "line",
-    ...movesUp(options, entry),
-    { label: t("kb.move_to"), icon: CornerUpRight, keys: "M", run: () => commands.moveTo(entry) },
-    ...(entry.kind === "memory"
-      ? [{ label: t("kb.merge_into"), icon: Merge, run: () => commands.mergeInto(entry) }]
-      : []),
+    item("kb.verify", { run: () => void actions.verify(entry) }),
+    item("kb.retire", { run: () => void actions.retire(entry) }),
+    ...(entry.kind === "memory" ? [item("kb.merge", { run: () => commands.mergeInto(entry) })] : []),
     save,
     "line",
-    { label: t("kb.retire"), icon: CircleOff, run: () => void actions.retire(entry) },
+    ...movesUp(options, entry),
+    item("kb.move", { run: () => commands.moveTo(entry) }),
+    "line",
     remove,
   ];
 }
 
-export function rowMenu(options: MenuOptions, entry: Entry, onOpen: () => void): MenuAction[] {
-  const { t, onEdit, onHistory } = options;
+export function rowMenu(options: MenuOptions, entry: Entry, onOpen: (how?: { newTab: boolean }) => void): MenuAction[] {
+  const { t, item, onEdit, onHistory } = options;
   return [
-    { label: t("common.open"), run: onOpen },
-    ...(entry.state === "live" ? [{ label: t("common.edit"), icon: Pencil, run: onEdit }] : []),
-    { label: t("kb.show_history"), icon: History, run: onHistory },
+    { label: t("common.open"), icon: iconOf("tab.open"), run: () => onOpen() },
+    item("record.open_new_tab", { run: () => onOpen({ newTab: true }), keyless: true }),
+    "line",
+    ...(entry.state === "live" ? [item("kb.edit", { run: onEdit })] : []),
+    item("kb.history", { run: onHistory }),
     "line",
     ...entryMenu(options, entry),
   ];

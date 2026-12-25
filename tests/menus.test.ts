@@ -3,11 +3,30 @@ import { parseMenus } from "../src/main/menus.ts";
 import { commandOf, MENUS } from "../src/renderer/commands/registry.ts";
 import type { CommandHandler } from "../src/renderer/commands/use-commands.ts";
 import type { MenuEntry } from "../src/renderer/design/index.ts";
-import { accessKey, barMenus, type MenuContext, menuItems, menuOfKey, tidy } from "../src/renderer/menus/model.ts";
+import {
+  accessKey,
+  barMenus,
+  type MenuContext,
+  menuItems,
+  menuOfKey,
+  nearest,
+  tidy,
+} from "../src/renderer/menus/model.ts";
 import { nativeItems } from "../src/renderer/menus/native.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 
-const PAGES = ["topic", "epic", "project", "kb", "knowledge", "questions", "contact", "transcript", "trash"] as const;
+const PAGES = [
+  "inbox",
+  "topic",
+  "epic",
+  "project",
+  "kb",
+  "knowledge",
+  "questions",
+  "contact",
+  "transcript",
+  "trash",
+] as const;
 const context = (more: Partial<MenuContext> = {}, handlers: Record<string, CommandHandler> = {}): MenuContext => ({
   ...{ t: translator("en"), mac: false, handlerOf: (id) => handlers[id], keys: () => "" },
   ...{ page: "topic", heading: { label: "Topic Alexandre" }, ...more },
@@ -27,6 +46,36 @@ test("every item is a command of the registry whose home is that menu", () => {
       }
     }
   }
+});
+
+test("Rename, Move and Delete of the Edit menu are for what is the closest", () => {
+  const at = (...ids: string[]) => new Map(ids.map((id) => [id, {}]));
+  // A question of a topic's page, then the page.
+  const onRow = at(
+    "question.edit",
+    "question.move",
+    "question.delete",
+    "record.rename",
+    "record.move",
+    "record.delete",
+  );
+  expect(nearest("record.delete", onRow)).toBe("question.delete");
+  expect(nearest("record.move", onRow)).toBe("question.move");
+  expect(nearest("record.rename", onRow)).toBe("record.rename");
+  expect(nearest("record.delete", at("record.delete", "question.delete"))).toBe("record.delete");
+  expect(nearest("record.rename", at("contact.rename"))).toBe("contact.rename");
+  // The trash has its own commands, in the Page menu.
+  expect(nearest("record.delete", at("trash.delete"))).toBe("record.delete");
+  expect(nearest("record.due", at("transcript.due"))).toBe("record.due");
+});
+
+test("what waits for a state is in the menu only then", () => {
+  const ids = (menu: "page" | "help", handlers = {}) =>
+    flat(menuItems(menu, context({ page: "kb" }, handlers))).map(({ id }) => id);
+  expect(ids("page")).not.toContain("kb.restore");
+  expect(ids("page", { "kb.restore": { run } })).toContain("kb.restore");
+  expect(ids("help")).not.toContain("update.restart");
+  expect(ids("help", { "update.restart": { run } })).toContain("update.restart");
 });
 
 test("what does not apply is disabled, what does not exist here is absent", () => {

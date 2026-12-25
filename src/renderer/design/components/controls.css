@@ -343,7 +343,8 @@
   outline-offset: 2px;
 }
 
-.a-tooltip {
+.a-tooltip,
+.a-tooltip-gone {
   position: fixed;
   z-index: 60;
   display: flex;
@@ -360,6 +361,7 @@
   pointer-events: none;
   animation: a-fade-in var(--motion-in);
 }
-.a-tooltip > :nth-child(2) {
+.a-tooltip > :nth-child(2),
+.a-tooltip-gone > :nth-child(2) {
   color: var(--text-subtle);
 }

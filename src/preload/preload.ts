@@ -65,6 +65,7 @@ const bridge: Bridge = {
     saveAs: (what) => ipcRenderer.invoke("files.saveAs", what),
     saveAgain: (target) => ipcRenderer.invoke("files.saveAgain", target),
     showSaved: (target) => ipcRenderer.invoke("files.showSaved", target),
+    readDocument: () => ipcRenderer.invoke("files.readDocument"),
   },
   voice: {
     state: (computer) => ipcRenderer.invoke("voice.state", computer),
@@ -100,6 +101,11 @@ const bridge: Bridge = {
     cancelReset: () => ipcRenderer.invoke("exchange.cancelReset"),
     retry: () => ipcRenderer.invoke("exchange.retry"),
     startEmpty: () => ipcRenderer.invoke("exchange.startEmpty"),
+  },
+  update: {
+    ready: () => ipcRenderer.invoke("update.ready"),
+    onReady: (listener) => subscribe("update.ready", listener),
+    restart: () => ipcRenderer.invoke("update.restart"),
   },
   network: {
     route: () => ipcRenderer.invoke("network.route"),

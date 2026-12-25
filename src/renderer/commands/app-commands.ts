@@ -26,6 +26,7 @@ import { openCapture } from "../capture/open.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
+import { documentFromFile, ownerHere } from "../knowledge/new-document.tsx";
 import { openPalette } from "../palette/open.ts";
 import { details } from "../people.ts";
 import { pick } from "../pick.tsx";
@@ -33,6 +34,7 @@ import { useActiveProject } from "../places.ts";
 import { openQuestions } from "../questions/open.ts";
 import { startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
+import { restartToUpdate, updateReady } from "../update.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault, vaultCall } from "../vault/state.ts";
 import {
@@ -76,6 +78,7 @@ export function useAppCommands(): void {
   const door = useVaultDoor();
   const { unlocked } = useVault();
   const hasVault = Boolean(useQuery("vault.info", null).data);
+  const ready = updateReady.use();
   const state = bench.use();
   windowed.use();
   const { applied, limit } = zoom.use();
@@ -93,6 +96,7 @@ export function useAppCommands(): void {
     "topic.new": { run: records.newTopic },
     "epic.new": records.hasProject ? { run: records.newEpic } : undefined,
     "project.new": { run: records.newProject },
+    "kb.from_file": inProject((id) => void ownerHere(route, id).then((owner) => documentFromFile(app, owner))),
     capture: inProject(() => openCapture()),
     "tab.close": front && {
       run() {
@@ -189,6 +193,7 @@ export function useAppCommands(): void {
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
 
     shortcuts: { run: () => go({ page: "shortcuts" }) },
+    "update.restart": ready ? { run: () => void restartToUpdate(app) } : undefined,
     release_notes: { run: () => void window.acta.openLink(RELEASES) },
   });
 

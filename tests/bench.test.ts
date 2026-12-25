@@ -20,6 +20,7 @@ import {
   reopenTab,
   resizeArea,
   resized,
+  retireRoute,
   saveNow,
   setWindowed,
   split,
@@ -56,6 +57,36 @@ beforeEach(() => {
   kept = null;
   setWindowed({ over: [], overlay: null, maximized: null });
   open();
+});
+
+test("nothing leads back to a page that is no more", () => {
+  const owner = { level: "project", id: 1 } as const;
+  const made = (id: number): Route => ({ page: "newDocument", id, owner });
+  go(topic(1));
+  go(made(1));
+  go(topic(2));
+  step(-1);
+  // Saved: the entry takes its place, between the pages around it.
+  retireRoute(made(1), { page: "kb", id: 7 });
+  expect(bench.get().histories[tab()]).toEqual({ routes: [topic(1), { page: "kb", id: 7 }, topic(2)], at: 1 });
+  // Given up: back to the page before.
+  go(made(2));
+  retireRoute(made(2), null);
+  expect(bench.get().histories[tab()]).toEqual({ routes: [topic(1), { page: "kb", id: 7 }], at: 1 });
+  // Alone in its tab, the tab goes, and does not come back.
+  go(made(3), { newTab: true });
+  expect(pageTabs(bench.get().layout)).toHaveLength(2);
+  retireRoute(made(3), null);
+  expect(pageTabs(bench.get().layout)).toHaveLength(1);
+  expect(bench.get().closed).toEqual([]);
+  go(topic(3), { newTab: true });
+  go(made(4));
+  closeTab(tab());
+  expect(bench.get().closed).toEqual([{ routes: [topic(3)], at: 0 }]);
+  // Never in the preferences.
+  go(made(5));
+  saveNow();
+  expect(JSON.stringify(kept)).not.toContain("newDocument");
 });
 
 test("pages follow each other in a tab, back and forward", () => {

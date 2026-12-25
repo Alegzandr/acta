@@ -3,8 +3,6 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import { type Status, shortId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
-import { useKeyNames } from "../commands/hints.ts";
-import { iconOf } from "../commands/icons.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -12,10 +10,11 @@ import { Button, Chip, type MenuOpener, PageState, type TopicGroupData, type Top
 import { today, topicRow } from "../format.ts";
 import { focusedRow } from "../list-keys.ts";
 import { usePlaces } from "../places.ts";
-import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
+import { useMenu } from "../vault/use-menu.tsx";
 import { createTopic, remove, rename, reorder } from "./actions.ts";
 import { epicActions, ownerOfTopic, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "./facts.tsx";
 import { useUnfold } from "./folds.tsx";
+import { useRecordMenu } from "./record-menu.ts";
 import { TitleEdit } from "./text-edit.tsx";
 import { type Counts, filterOf, groupsOf, hasDates, nextSort, shownGroups, type TableView } from "./topic-table.ts";
 
@@ -48,7 +47,7 @@ interface Props {
 
 export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const app = useApp();
-  const keyName = useKeyNames();
+  const recordMenu = useRecordMenu();
   const { t, preferences, go } = app;
   const { language } = preferences;
   const epicId = owner.level === "epic" ? owner.id : null;
@@ -110,31 +109,19 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     const topic = topics.find((one) => one.id === Number(id));
     if (!topic) return;
     const act = acts(topic);
-    const actions: MenuAction[] = [
-      { label: t("common.open"), icon: iconOf("tab.open"), run: () => go({ page: "topic", id: topic.id }) },
-      "line",
-      { label: t("tree.rename"), icon: iconOf("record.rename"), keys: "F2", run: act.rename },
-      {
-        ...{ label: t("tree.set_status"), icon: iconOf("record.status"), keys: "S" },
-        run: () => openMenu(at, t("tree.set_status"), statusActions(app, topic)),
-      },
-      { label: t("cmd.due_set"), icon: iconOf("record.due"), keys: "D", run: () => act.due(rowAt(topic.id)) },
-      { label: t("cmd.report_set"), icon: iconOf("record.report"), keys: "R", run: () => act.report(rowAt(topic.id)) },
-      {
-        ...{ label: t("tree.move_epic"), icon: iconOf("record.move"), keys: "M" },
-        run: () => openMenu(at, t("tree.move_epic"), epicActions(app, places, topic)),
-      },
-      { label: t("meta.copy_id"), icon: iconOf("record.copy_id"), run: act.copyId },
-      "line",
-      {
-        label: t("common.delete"),
-        icon: iconOf("record.delete"),
-        danger: true,
-        keys: keyName("Delete"),
-        run: act.remove,
-      },
-    ];
-    openMenu(at, topic.title, actions);
+    openMenu(
+      at,
+      topic.title,
+      recordMenu(ownerOfTopic(topic.id), {
+        status: statusActions(app, topic),
+        due: () => act.due(rowAt(topic.id)),
+        report: () => act.report(rowAt(topic.id)),
+        copyId: act.copyId,
+        rename: act.rename,
+        epics: epicActions(app, places, topic),
+        remove: act.remove,
+      }),
+    );
   };
   const rowAt = (id: number) =>
     table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`) ?? (table.current as HTMLElement);
@@ -153,6 +140,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     );
   const grouped = shown.every(({ id }) => id !== "all");
   const handlers: CommandHandlers = {
+    "record.open_new_tab": onRow(({ id }) => go({ page: "topic", id }, { newTab: true })),
     "record.rename": onRow((topic) => acts(topic).rename()),
     "record.status": onRow((topic, row) => openMenu(row, t("tree.set_status"), statusActions(app, topic))),
     "record.due": onRow((topic, row) => acts(topic).due(row)),
