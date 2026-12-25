@@ -497,6 +497,42 @@ describe("a merge", () => {
     expect(copy.value("SELECT deleted_at FROM contacts WHERE id = ?", from)).not.toBeNull();
   });
 
+  it("attaches a path to its owner once, and gives the folder there what names the other", () => {
+    const { store, folder, fact } = populated();
+    const { path: repo } = folders.folder(store, folder);
+    const file = exported(store);
+    const there = openStore();
+    importFile(there, { ...file, folders: [], knowledge: [] });
+    const idOf = (table: string, title: string) =>
+      there.value<number>(`SELECT id FROM ${table} WHERE title = ?`, title) as number;
+    const own = folders.addFolder(there, { owner: { level: "epic", id: idOf("epics", "Storage") }, path: repo }, H);
+    const named = { kind: "file", target_uuid: null, target_text: "a.ts", folder: storageRepo(store).uuid, blob: null };
+    const link = { ...named, uuid: "link", created_at: 1, created_by: H } as X<"knowledge">["links"][number];
+    const { uuid } = kb.entry(store, fact);
+    const withFile = {
+      ...edited(file, "topics", () => ({})),
+      knowledge: file.knowledge.map((x) => (x.uuid === uuid ? { ...x, links: [link] } : x)),
+    };
+    expect(importFile(there, withFile).folders).toEqual({ created: 1, updated: 0, skipped: 1 });
+    const live = () => all(there, "SELECT id FROM folders WHERE epic_id IS NOT NULL AND deleted_at IS NULL");
+    expect(live()).toEqual([{ id: own }]);
+    expect(records.topic(there, idOf("topics", "Keys")).activeFolderId).toBe(own);
+    const entry = there.value<number>("SELECT id FROM kb_entries WHERE uuid = ?", uuid) as number;
+    expect(kb.entry(there, entry).contextFolderId).toBe(own);
+    expect(links(there, entry)).toMatchObject([{ kind: "file", text: "a.ts", folderId: own }]);
+
+    // Nor when the one it is comes back from the trash.
+    const back = copyOf(store);
+    const [copied] = back.all<{ id: number }>("SELECT id FROM folders WHERE epic_id IS NOT NULL");
+    moveToTrash(back, ref("folder", copied?.id as number), H);
+    const epicThere = back.value<number>("SELECT id FROM epics WHERE title = 'Storage'") as number;
+    folders.addFolder(back, { owner: { level: "epic", id: epicThere }, path: repo }, H);
+    later(5000);
+    folders.setFolderName(store, { id: folder, name: "Renamed" }, H);
+    expect(importFile(back, exported(store)).folders).toMatchObject({ created: 0, updated: 0 });
+    expect(back.value("SELECT count(*) FROM folders WHERE epic_id IS NOT NULL AND deleted_at IS NULL")).toBe(1);
+  });
+
   it("adds the sources of the knowledge it writes, each once", () => {
     const { store, fact } = populated();
     const copy = copyOf(store);
