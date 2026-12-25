@@ -63,5 +63,8 @@ export function usePageKeys(onKey: (e: KeyboardEvent) => boolean): void {
 /** Nothing else has the focus: the arrows scroll what is read. */
 export function focusBody(page: HTMLElement | null): void {
   const now = document.activeElement;
-  if (now === document.body || now === null) page?.querySelector<HTMLElement>("[tabindex='0']")?.focus();
+  if (now !== document.body && now !== null) return;
+  // The text, before the buttons above it.
+  const text = page?.querySelector<HTMLElement>(".a-code, .r-document");
+  (text ?? page?.querySelector<HTMLElement>("[tabindex='0']"))?.focus();
 }

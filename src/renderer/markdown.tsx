@@ -34,6 +34,10 @@ interface Props {
   projectId?: number | undefined;
   /** Ticks a task of the text; without it, the boxes only show. */
   onTick?: ((tick: Tick) => void) | undefined;
+  /** How a key named in the text is shown, for a text of Acta's own. Always the same function. */
+  keys?: Drawing["keys"];
+  /** Goes to this heading once the text is drawn, by its anchor. */
+  goTo?: string | undefined;
 }
 
 export type Files = NonNullable<Drawing["files"]>;
@@ -52,7 +56,7 @@ export function NamedFiles(props: { projectId: number; ids: number[]; onFound(fi
 }
 
 /** What people and agents wrote, drawn (docs/design/components-editor.md 5). */
-export function Markdown({ text, role, onOpenPath, projectId, onTick }: Props) {
+export function Markdown({ text, role, onOpenPath, projectId, onTick, keys, goTo }: Props) {
   const ids = useMemo(() => (projectId === undefined ? [] : filesNamed(text)), [projectId, text]);
   const [found, setFound] = useState(NO_FILES);
   const files = projectId === undefined ? undefined : found;
@@ -63,13 +67,19 @@ export function Markdown({ text, role, onOpenPath, projectId, onTick }: Props) {
   const [menu, setMenu] = useState<ReadingMenu | null>(null);
   const paths = onOpenPath !== undefined;
   const ticks = onTick !== undefined;
-  const drawing = useMemo(() => ({ t, paths, ticks, ...(files !== undefined && { files }) }), [t, paths, ticks, files]);
+  const drawing = useMemo(
+    () => ({ t, paths, ticks, ...(files !== undefined && { files }), ...(keys && { keys }) }),
+    [t, paths, ticks, files, keys],
+  );
 
   useLayoutEffect(() => {
     if (!host.current) return;
     surface.current ??= new Surface(host.current);
     surface.current.show(text, drawing);
   }, [text, drawing]);
+  useEffect(() => {
+    if (goTo) surface.current?.goToHeading(goTo);
+  }, [goTo]);
   useEffect(
     () => () => {
       surface.current?.destroy();

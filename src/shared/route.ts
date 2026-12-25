@@ -1,5 +1,6 @@
 import type { ChangedFile } from "../core/git/repo.ts";
 import type { Owner } from "../core/model.ts";
+import { type Chapter, isChapter } from "./guide.ts";
 
 /** What the page area shows. */
 export type Route =
@@ -25,6 +26,7 @@ export type Route =
   | { page: "imports" }
   | { page: "settings" }
   | { page: "shortcuts" }
+  | { page: "guide"; chapter: Chapter }
   | FileRoute
   | DiffRoute;
 
@@ -41,9 +43,10 @@ const WITH_ID = ["project", "epic", "topic", "inbox", "vault", "vaultEntry", "co
 const LEVELS = ["project", "epic", "topic"] as const;
 const among = <T extends string>(names: readonly T[], name: string | undefined): name is T => names.includes(name as T);
 
-/** `topic:42`, `vault:all`, `questions:epic:3`, `settings`: what the preferences hold. Null for what is not kept. */
+/** `topic:42`, `vault:all`, `questions:epic:3`, `guide:notes`, `settings`: what the preferences hold. Null for what is not kept. */
 export function routeKey(route: Route): string | null {
   if (!isKept(route)) return null;
+  if (route.page === "guide") return `guide:${route.chapter}`;
   if ("owner" in route) return `${route.page}:${route.owner.level}:${route.owner.id}`;
   return "id" in route ? `${route.page}:${route.id ?? "all"}` : route.page;
 }
@@ -51,6 +54,7 @@ export function routeKey(route: Route): string | null {
 export function parseRoute(key: string): Route | null {
   const [page, ...rest] = key.split(":");
   if (among(ALONE, page)) return rest.length === 0 ? { page } : null;
+  if (page === "guide") return rest.length === 1 && isChapter(rest[0]) ? { page, chapter: rest[0] } : null;
   if (key === "vault:all") return { page: "vault", id: null };
   const number = /^[1-9]\d{0,14}$/.test(rest.at(-1) ?? "") ? Number(rest.at(-1)) : null;
   if (number === null) return null;
@@ -59,5 +63,9 @@ export function parseRoute(key: string): Route | null {
   }
   return rest.length === 1 && among(WITH_ID, page) ? { page, id: number } : null;
 }
+
+/** A tab that shows a file, whose path is in the database (core/store/open-files.ts): `file:3`. */
+export const fileKey = (n: number | string) => `file:${n}`;
+export const parseFileKey = (key: string): string | null => /^file:(\d{1,9})$/.exec(key)?.[1] ?? null;
 
 export const sameRoute = (a: Route | null, b: Route | null) => JSON.stringify(a) === JSON.stringify(b);

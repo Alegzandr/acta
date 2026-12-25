@@ -34,6 +34,8 @@ export interface Drawing {
   files?: ReadonlyMap<number, Attachment | null>;
   /** Said after where a link leads: how to open it from an editor. */
   hint?: string;
+  /** For a text of Acta's own, whose code names keys and no file of the folder: a key as it is shown, or null. */
+  keys?: (code: string) => string | null;
   /** Filled with where each drawn text comes from, when given. */
   origins?: Origins;
 }
@@ -298,9 +300,15 @@ class Renderer {
       case "break":
         return [element("br")];
       case "inlineCode": {
+        const keys = this.drawing.keys?.(node.value);
+        if (keys) {
+          const shown = element("span", "a-kbd", ...keys.split(" ").map((key) => element("kbd", "", key)));
+          this.from(shown, node);
+          return [shown];
+        }
         const code = element("code", "", node.value);
         this.from(code, node);
-        if (this.drawing.paths && looksLikePath(node.value)) {
+        if (this.drawing.paths && !this.drawing.keys && looksLikePath(node.value)) {
           code.dataset.path = node.value.trim();
           code.tabIndex = 0;
           code.setAttribute("role", "link");
