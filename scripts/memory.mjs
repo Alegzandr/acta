@@ -5,6 +5,7 @@
  * processes, or with other programs, are counted once or not at all.
  *
  * It also fails if Chromium asked the network for anything: Acta alone does.
+ * Not with `--app`: an installed Acta takes no switch that writes such a log.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -95,7 +96,10 @@ async function measure(hardwareAcceleration) {
     recursive: true,
   });
   const netLog = path.join(home, "net.json");
-  const args = [`--log-net-log=${netLog}`, ...(process.platform === "linux" ? ["--no-sandbox"] : [])];
+  const args = [
+    ...(options.app ? [] : [`--log-net-log=${netLog}`]),
+    ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+  ];
   const app = spawn(options.app ?? electron, [...args, ...(options.app ? [] : [root])], {
     stdio: "ignore",
     env: {
@@ -116,7 +120,7 @@ async function measure(hardwareAcceleration) {
     const gone = new Promise((resolve) => app.once("exit", resolve));
     app.kill();
     await Promise.race([gone, sleep(5_000)]);
-    const asked = fs.readFileSync(netLog, "utf8").match(/"url":"https?:[^"]*"/g);
+    const asked = options.app ? null : fs.readFileSync(netLog, "utf8").match(/"url":"https?:[^"]*"/g);
     if (asked) {
       console.error(`Chromium contacted the network: ${[...new Set(asked)].join(", ")}`);
       process.exitCode = 1;
