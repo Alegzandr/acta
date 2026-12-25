@@ -5,7 +5,7 @@ import { app, type BrowserWindow, dialog, shell } from "electron";
 import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { runAgent, runClaude } from "../core/claude/setup.ts";
-import { DB_FILE } from "../core/db.ts";
+import { DB_FILE, saysDamaged } from "../core/db.ts";
 import { ActaError, toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
@@ -264,7 +264,8 @@ export async function start({
         // Tried again after the look for damage: what can still be read is worth having.
         const given = next instanceof Store ? next : null;
         const again = given ? { store: given, openError: null, lost: null } : openStore({ empty });
-        const begun = begin(again, said ?? null, next !== undefined);
+        const begun = beginOrLook(again, said ?? null, next !== undefined);
+        if (begun === "looking") return null;
         window.webContents.reload();
         if (begun) void begun.agents.check();
         if (begun) void begun.ready.atLaunch();
@@ -277,13 +278,26 @@ export async function start({
     }
     return running;
   }
+  /** Damage can show only now, in what is read once the database is open: Acta then starts again to look for it. */
+  function beginOrLook(...given: Parameters<typeof begin>): Running | null | "looking" {
+    try {
+      return begin(...given);
+    } catch (error) {
+      if (!saysDamaged(errorKind(error))) throw error;
+      log(`database: damaged (${errorKind(error)})`);
+      restart({ check: true });
+      return "looking";
+    }
+  }
   try {
     if (first.store) forgetRequest(first.store);
   } catch {
     // A newer Acta upgraded the database: nothing is written to it.
   }
   const notice: Notice | null = reset === "failed" ? { kind: "reset_failed" } : takeNotice(first.store);
-  begin(first, notice, reset === "erased");
+  // Already looked for: starting again would find nothing more.
+  if (whole) begin(first, notice, reset === "erased");
+  else if (beginOrLook(first, notice, reset === "erased") === "looking") return;
   letPageAsk();
   app.on("second-instance", (_event, argv) => {
     // Claude Code asked for the browser while Acta was starting.

@@ -106,10 +106,13 @@ function dropDatabase(file: string): void {
 /** A new, empty store beside the unreadable one, kept as `name`. */
 export const startEmpty = (config: OpenConfig, name: string): Store => startBeside(config, name);
 
+/** The copy of a snapshot, until it takes the place of the database. */
+export const RESTORING_FILE = "acta.restoring.db";
+
 /** The store as `snapshot` has it, beside the unreadable one, kept as `name`. */
 export function startFromSnapshot(config: OpenConfig, name: string, snapshot: Snapshot): Store {
   // Whole on the disk before the old one moves.
-  const ready = path.join(config.dir, "acta.restoring.db");
+  const ready = path.join(config.dir, RESTORING_FILE);
   try {
     fs.copyFileSync(snapshot.path, ready);
     makePrivate(ready);

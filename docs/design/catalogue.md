@@ -1321,6 +1321,9 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `keyloss.in_use.several` | An agent session still uses Acta's data. Close it, then try again. | Une session d'agent utilise encore les données d'Acta. Fermez-la, puis réessayez. |
 | `keyloss.start_empty` | Start empty | Repartir de zéro |
 | `openfail.title` | Acta could not open its database | Acta n'a pas pu ouvrir sa base de données |
+| `start_failed.title` | Acta could not start | Acta n’a pas pu démarrer |
+| `start_failed.text` | Open Acta again. If that changes nothing, its log says why: {file} | Rouvrez Acta. Si rien ne change, son journal dit pourquoi : {file} |
+| `page.deleted` | This is no longer in Acta. | Cet élément n’est plus dans Acta. |
 | `openfail.body` | Something on this computer kept Acta from reading its data. Nothing was changed. Try again; if it keeps failing, the log in the data folder says what failed. | Quelque chose sur cet ordinateur empêche Acta de lire ses données. Rien n'a été modifié. Réessayez ; si l'échec se répète, le journal du dossier de données indique la cause. |
 | `openfail.nodir` | Acta could not find where to keep its data on this computer. | Acta ne trouve pas où conserver ses données sur cet ordinateur. |
 | `openfail.read_only` | Acta cannot write in its data folder, {folder}. Its disk may be read-only, or the folder may belong to someone else. | Acta ne peut pas écrire dans son dossier de données, {folder}. Son disque est peut-être en lecture seule, ou le dossier appartient à quelqu'un d'autre. |
@@ -1718,6 +1721,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.recovery.saved` | Saved as {file} | Enregistrée sous {file} |
 | `vault.recovery.save_failed` | Could not save the file. {reason} | Impossible d'enregistrer le fichier. {reason} |
 | `vault.recovery.kept` | I have kept it | Je l'ai conservée |
+| `vault.recovery.not_kept` | The vault locked before this recovery key was kept, so it opens nothing. Throw away any copy of it. | Les accès se sont verrouillés avant que cette clé de récupération soit enregistrée : elle n’ouvre rien. Jetez toute copie de cette clé. |
 | `vault.create.hello_failed` | Windows Hello did not confirm, so the vault was not created. Try again. | Windows Hello n'a pas confirmé : les accès n'ont pas été activés. Réessayez. |
 | `vault.recovery.hello_failed` | Windows Hello did not confirm, so nothing was saved. Try again. | Windows Hello n'a pas confirmé : rien n'a été enregistré. Réessayez. |
 | `vault.create.failed` | The vault could not be created. Nothing was saved. Try again. | Les accès n'ont pas pu être activés. Rien n'a été enregistré. Réessayez. |
@@ -1908,6 +1912,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `vault.set_ellipsis` | Set... | Définir... |
 | `vault.note_lines` | {n} line · {n} lines | {n} ligne · {n} lignes |
 | `vault.locked` | Locked | Verrouillé |
+| `vault.locked_meanwhile` | The vault locked before this was saved. Unlock it and try again. | Les accès se sont verrouillés avant l’enregistrement. Déverrouillez-les et réessayez. |
 | `vault.locked_foreign` | Locked: from a backup | Verrouillé : d'une sauvegarde |
 | `vault.value_damaged` | Could not be decrypted | Déchiffrement impossible |
 | `vault.reveal` | Reveal | Afficher |

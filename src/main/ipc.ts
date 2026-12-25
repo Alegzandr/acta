@@ -17,7 +17,7 @@ import { DB_FILE, type OpenConfig, saysDamaged } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
-import { openFiles } from "../core/store/open-files.ts";
+import { type OpenFiles, openFiles } from "../core/store/open-files.ts";
 import type { Store } from "../core/store/store.ts";
 import { appMasks } from "../core/vault/masks.ts";
 import { openInVsCode } from "../core/vscode.ts";
@@ -168,7 +168,7 @@ export function handleIpc(context: Context): Running | null {
       if (trusted(event)) action(...args);
     });
 
-  const failed = (name: ApiName, kind: string) => {
+  const failed = (name: ApiName | "info", kind: string) => {
     log(`${name}: ${kind}`);
     if (saysDamaged(kind)) context.damaged();
   };
@@ -181,6 +181,15 @@ export function handleIpc(context: Context): Running | null {
     );
   // On their way while the page loads its code.
   early = askFirst();
+  /** Without them the page still opens. */
+  const keptFiles = (): OpenFiles => {
+    try {
+      return store ? openFiles(store) : {};
+    } catch (error) {
+      failed("info", errorKind(error));
+      return {};
+    }
+  };
   handle("info", async (): Promise<AppInfo> => {
     // Here, after the page before this one wrote its own as it closed.
     if (fresh) preferences.update(forgetRecords(preferences.value));
@@ -204,7 +213,7 @@ export function handleIpc(context: Context): Running | null {
       preferences: preferences.value,
       ...{ openError, lost: context.lost, notice: said },
       first: first.flatMap(({ answer, ...asked }) => (answer ? [{ ...asked, answer }] : [])),
-      openFiles: store ? openFiles(store) : {},
+      openFiles: keptFiles(),
     };
   });
 
