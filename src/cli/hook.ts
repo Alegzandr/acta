@@ -95,6 +95,10 @@ export async function answerTo(
       const text = await briefing(cli, launch, input.source === "compact");
       return text === null ? null : hookJson("SessionStart", text);
     }
+    // For `opensInTime`: whether it ends is the answer.
+    case "open":
+      cli.store();
+      return null;
     default:
       return null;
   }
@@ -181,6 +185,8 @@ async function guard(
     (project !== null && (await worthOpening({ ...ELSEWHERE, dir: project }, cli.dataDir())));
   if (!linked || launch.dir === null) return null;
   try {
+    // A hook that runs out of time does not hold the command: it must answer before.
+    if (!cli.opensInTime()) return FAIL_CLOSED;
     return await judge(command, folders(cli, launch, project));
   } catch {
     return FAIL_CLOSED;

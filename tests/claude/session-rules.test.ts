@@ -111,6 +111,16 @@ test("the launch record alone says what a session works for", async () => {
   expect(refusal(() => w.begin("../../x", w.onTopic))).toBe("invalid: bad launch token");
 });
 
+test("a keyring that waits for the person lets no commit through", async () => {
+  const w = world();
+  await w.folder("commit");
+  expect(await w.guard("git commit -m x")).toBeNull();
+  w.desk.opensInTime = false;
+  expect(await w.guard("git commit -m x")).toBe("deny");
+  // Nothing to guard: nothing is asked.
+  expect(await w.guard("git status")).toBeNull();
+});
+
 describe("a session whose page changed", () => {
   test("knows when a restart would give it other rules", async () => {
     const w = world();

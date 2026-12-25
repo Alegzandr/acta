@@ -62,6 +62,8 @@ export class Desk {
   readonly repo = new TestRepo();
   readonly store: Store;
   readonly cli: Cli;
+  /** False: the keyring is locked. */
+  opensInTime = true;
   #out: string[] = [];
 
   constructor(store = openStore()) {
@@ -71,6 +73,7 @@ export class Desk {
       version: "0.0.0",
       store: () => store,
       existingStore: () => store,
+      opensInTime: () => this.opensInTime,
       dataDir: () => store.dir,
       print: (text) => void this.#out.push(text),
       warn: (text) => void this.#out.push(`warning: ${text}`),

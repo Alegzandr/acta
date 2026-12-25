@@ -13,6 +13,8 @@ export interface Cli {
   version: string;
   /** Opened on first use: help, `tools/list` and refusals need no database. */
   store(): Store;
+  /** False when the key store waits for the person: a locked keyring on Linux, which holds the whole process. */
+  opensInTime(): boolean;
   /** Null when there is no database yet: a check never creates one, nor its key. */
   existingStore(): Store | null;
   /** Found without opening anything. */
