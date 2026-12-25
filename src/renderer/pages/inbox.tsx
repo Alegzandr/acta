@@ -9,7 +9,7 @@ import {
   MessageSquare,
   Undo2,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { isAgent, type Note, type ProjectTree, shortId } from "../../core/model.ts";
 import type { FilingPlace } from "../../core/store/filing.ts";
 import { compactTime, longTime } from "../../shared/i18n/time.ts";
@@ -35,7 +35,7 @@ import { authorInline } from "../format.ts";
 import { FromImport } from "../imports/from.tsx";
 import { editNote, file, removeNote, reportNote, unfile } from "../inbox/actions.ts";
 import { destinations, outcome, reportPeople } from "../inbox/model.ts";
-import { useChoice } from "../list-keys.ts";
+import { useChoice, useHeld } from "../list-keys.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
@@ -109,7 +109,10 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const people = reportPeople(listed);
   // Once no listed note is for them, the filter has nothing to hold.
   const person = people.find(({ id }) => id === view.person) ?? null;
-  const notes = person ? listed.filter(({ reportTo }) => reportTo?.id === person.id) : listed;
+  const notes = useHeld(
+    person ? listed.filter(({ reportTo }) => reportTo?.id === person.id) : listed,
+    isOpen && view.chosen !== null && editing.has(view.chosen) ? view.chosen : null,
+  );
   const choose = (chosen: number) => {
     setView({ chosen });
     setQuery("");
@@ -124,6 +127,12 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     },
   });
   const note = notes.find(({ id }) => id === at);
+  const corrected = note !== undefined && isOpen && editing.has(note.id);
+  const edited = corrected ? note.id : null;
+  // One that came back open by itself is held like one that was chosen.
+  useEffect(() => {
+    if (edited !== null) setView({ chosen: edited });
+  }, [edited, setView]);
   const held = useFiles(note ? [{ kind: "note", id: note.id }] : []);
   const files = note ? held({ kind: "note", id: note.id }) : [];
   const answers = useAnswer(projectId, note);
@@ -216,7 +225,6 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const where = note && isOpen ? found(destinations(t, tree, answers), query).slice(0, PLACES) : [];
   const more = data !== undefined && data.items.length < data.total;
   const filed = note && !isOpen ? outcome(t, note, titleOf) : null;
-  const corrected = note !== undefined && isOpen && editing.has(note.id);
   if (error) return <Loaded query={{ data: undefined, error }}>{() => null}</Loaded>;
   return (
     <>

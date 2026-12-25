@@ -73,6 +73,30 @@ interface Choosing {
 }
 
 /**
+ * The items of a list, with the one being corrected as it was last there: an
+ * agent that files or answers it meanwhile does not take its editor away.
+ */
+export function useHeld<T extends { id: number }>(
+  items: T[],
+  /** The one whose editor is open. */
+  editedId: number | null,
+  /** Whether it is still what the editor opened on. */
+  same: (now: T, before: T) => boolean = () => true,
+): T[] {
+  const last = useRef<{ item: T; at: number } | null>(null);
+  if (last.current?.item.id !== editedId) last.current = null;
+  if (editedId === null) return items;
+  const at = items.findIndex(({ id }) => id === editedId);
+  const now = items[at];
+  if (now && (!last.current || same(now, last.current.item))) {
+    last.current = { item: now, at };
+    return items;
+  }
+  if (!last.current) return items;
+  return now ? items.with(at, last.current.item) : items.toSpliced(last.current.at, 0, last.current.item);
+}
+
+/**
  * The row chosen in a list with a reader: moved by the keys, and replaced by
  * its neighbour when it goes. One whose group is folded stays chosen while the
  * reader shows it: hidden there too, no key may act on it.
