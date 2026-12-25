@@ -181,7 +181,7 @@ export function changeText(t: Translate, { isNew, renamedFrom, status, changed, 
     ...(isNew ? [t("import.change.new")] : []),
     ...(renamedFrom === null ? [] : [t("import.change.renamed", { old: renamedFrom })]),
     ...(status && changed.status ? [t("import.change.status", { status: t(`status.${status}`) })] : []),
-    ...(["state", "description", "due", "report"] as const).flatMap((what) =>
+    ...(["state", "description", "priority", "due", "report"] as const).flatMap((what) =>
       changed[what] ? [t(`import.change.${what}`)] : [],
     ),
     ...gains(t, gained),

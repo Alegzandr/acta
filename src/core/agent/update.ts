@@ -24,7 +24,7 @@ import type { Args } from "./args.ts";
 import { dueAck, dueArg } from "./due.ts";
 import { levelArg, levelWord, personArg } from "./people.ts";
 import { BUDGET, checkLength, finish, LIMIT } from "./render.ts";
-import { PROMOTE_HINT, promoteHint, statusArg } from "./timeline.ts";
+import { PROMOTE_HINT, priorityArg, promoteHint, statusArg } from "./timeline.ts";
 
 type Change = Args["update"];
 type Field = Exclude<keyof Change, "id">;
@@ -44,6 +44,7 @@ export function update(agent: Agent, args: Change): string {
   const due = args.due === undefined ? undefined : dueArg(args.due);
   const id = (kind: RecordRef["kind"]) => idOf(kind, args.id);
 
+  if (args.priority !== undefined && id("topic") === null) throw invalid("only a topic (T-n) has a priority");
   const questionId = id("question");
   if (questionId !== null) return updateQuestion(agent, questionId, args, due);
   const contactId = id("contact");
@@ -107,13 +108,14 @@ function updateWork(
     throw invalid("an epic has no status or epic; set those on its topics");
   }
   const status = statusArg(args.status);
+  const priority = priorityArg(args.priority);
   const epicId = args.epic === undefined ? undefined : word(args.epic) === "none" ? null : epicArg(agent, args.epic);
-  const names = ["title", "description", "state", "status", "epic"] as const;
+  const names = ["title", "description", "state", "status", "priority", "epic"] as const;
   const fields = names.filter((name) => args[name] !== undefined);
   const before = isTopic ? topic(store, owner.id).status : null;
   store.write(() => {
     if (fields.length > 0) {
-      if (isTopic) updateTopic(store, owner.id, { title, description, state, status, epicId }, author);
+      if (isTopic) updateTopic(store, owner.id, { title, description, state, status, priority, epicId }, author);
       else updateEpic(store, owner.id, { title, description, state }, author);
     }
     if (due !== undefined) setDue(store, { record: owner, dueOn: due }, author);
@@ -127,7 +129,9 @@ function updateWork(
     parts.push(!reported ? "not reported" : to ? `reported to ${shortId("contact", to.id)}` : "reported");
   }
   if (fields.length === 0 && parts.length === 0) {
-    throw invalid("nothing to change: pass title, description, state, status, epic, due, report_to or reported");
+    throw invalid(
+      "nothing to change: pass title, description, state, status, priority, epic, due, report_to or reported",
+    );
   }
   const hint = before ? promoteHint(agent, owner.id, before, status) : "";
   return finish(changedAck(ownerId(owner), fields, parts) + hint, BUDGET.ack + PROMOTE_HINT);

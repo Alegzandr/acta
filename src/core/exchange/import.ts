@@ -434,8 +434,10 @@ function mergeTopics({ store, file, place, report }: Merge, wrote: Wrote): void 
     if (action.do === "skip") continue;
     const { projectId, epicId } = place.level("topics", action, x);
     const position = place.position("topics", action, x.position + (epicId === null ? after : 0));
+    const { priority, ...values } = plain("topics", x);
     const id = put(store, "topics", action, x, {
-      ...plain("topics", x),
+      ...values,
+      ...(priority !== undefined && { priority }),
       ...reportColumns(store, x),
       ...{ project_id: projectId, epic_id: epicId, position },
     });

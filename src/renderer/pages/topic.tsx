@@ -214,7 +214,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
   const head = useRecordHead({
     record: {
       ...record,
-      ...{ epicId, status: topic.status, dueOn: topic.dueOn, report: topic.report },
+      ...{ epicId, status: topic.status, priority: topic.priority, dueOn: topic.dueOn, report: topic.report },
       closed: topicClosed(topic.status),
     },
     onRename: () => setNaming(true),

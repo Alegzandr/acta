@@ -15,6 +15,7 @@ import {
   Page,
   PageHead,
   PageState,
+  PriorityBadge,
   Region,
   StatusGlyph,
   UnreadDot,
@@ -168,7 +169,7 @@ function Week({ trees, questions }: { trees: ProjectTree[]; questions: Question[
   /** "Acta / Terminal / ", for what is written after it. */
   const above = (owner: Owner) => places.path(owner).slice(0, -places.title(owner).length);
   const record = (one: RecordRow) => {
-    const { owner, title, status, dueOn } = one;
+    const { owner, title, status, priority, dueOn } = one;
     return (
       <Item
         key={ownerId(owner)}
@@ -182,6 +183,7 @@ function Week({ trees, questions }: { trees: ProjectTree[]; questions: Question[
         end={
           <>
             {owner.level === "topic" && unread?.topics.includes(owner.id) && <UnreadDot label={t("tree.unread")} />}
+            {priority && <PriorityBadge priority={priority} label={t(`priority.${priority}`)} />}
             {status === "blocked" && <Badge tone="warning">{t("status.blocked")}</Badge>}
             {dateOf(dueOn)}
           </>

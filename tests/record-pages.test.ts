@@ -349,6 +349,16 @@ describe("the topics of a project", () => {
     expect(shown({ filter: "week" })).toEqual([[late, week]]);
   });
 
+  it("sort by priority from the most pressing, those without one last both ways", () => {
+    const { store, shown, late, week, far } = table();
+    records.updateTopic(store, late, { priority: "low" }, H);
+    records.updateTopic(store, week, { priority: "critical" }, H);
+    records.updateTopic(store, far, { priority: "high" }, H);
+    const first = nextSort(null, "priority");
+    expect(shown({ sort: first })[0]?.slice(0, 3)).toEqual([week, far, late]);
+    expect(shown({ sort: nextSort(first, "priority") })[0]?.slice(0, 3)).toEqual([late, far, week]);
+  });
+
   it("sort in one list, those without a date last both ways", () => {
     const { shown, late, week, far, topic, loose } = table();
     const due = (descending: boolean) => shown({ sort: { column: "due", descending } })[0];

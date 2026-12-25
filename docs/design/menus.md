@@ -277,7 +277,7 @@ Language, text size and the Claude Code options stay in Settings and the palette
 
 | Page | Items |
 |---|---|
-| Topic | Set status › (the six, hints `1` to `6`, dot on the current; the parent shows `S`); Set due date… `D`; Clear due date (off without one); Set Report to… `R`; Clear Report to; Mark reported / Mark not reported (one item, its label by state; off without a person); — ; Working folders › (Switch active folder…; Set working folder…; Add working folder…; Show working folders; — ; Set commit mode…; Folder settings…; — ; Pull active folder; Fetch active folder; Switch branch of active folder…; New branch… **new** in the registry); — ; Copy id **new** in the registry (today the id line's button) |
+| Topic | Set status › (the six, hints `1` to `6`, dot on the current; the parent shows `S`); Set priority › (Critical, High, Medium, Low, None, hints `1` to `5`, a check on the current; `P`); Set due date… `D`; Clear due date (off without one); Set Report to… `R`; Clear Report to; Mark reported / Mark not reported (one item, its label by state; off without a person); — ; Working folders › (Switch active folder…; Set working folder…; Add working folder…; Show working folders; — ; Set commit mode…; Folder settings…; — ; Pull active folder; Fetch active folder; Switch branch of active folder…; New branch… **new** in the registry); — ; Copy id **new** in the registry (today the id line's button) |
 | Epic | Set due date…, Clear due date, Set Report to…, Clear Report to, Mark reported; — ; Overview › (Show blocked topics, Show topics with no activity, Show topics done in the last 7 days, Show topics with a decision in the last 7 days, Show topics created in the last 7 days, Show questions past their answer date; — ; Show more / Show less); — ; Working folders ›; — ; Copy id |
 | Project | Set due date…, Clear due date; — ; Add link… (off with 30); — ; Overview › (as for an epic, plus Show knowledge to check); — ; Working folders ›; — ; Copy id |
 | Document or memory | Edit `E`, Show history, Restore this version (only in history), Save as file…, Change kind to memory / to document; — ; Mark as still true `V`, Mark as no longer true, Make live again, Merge into…, Keep both {a} and {b}, Replace {id} with this (each off unless it applies; the last two hidden without an open pair, they name ids) |
@@ -354,7 +354,7 @@ Changes this brings:
 
 | Menu | Becomes |
 |---|---|
-| Tree, topic row | Open, Open in new tab; — ; Set status › `S`, Set due date… `D`, Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2`, Move to… `M`; — ; Delete. |
+| Tree, topic row | Open, Open in new tab; — ; Set status › `S`, Set priority › `P`, Set due date… `D`, Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2`, Move to… `M`; — ; Delete. |
 | Tree, project and epic rows | Open, Open in new tab; — ; New topic `Mod+T` (in that project or epic), Set due date… `D`, (epic) Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2` (and Move to… for an epic, if moving epics between projects exists; not today); — ; Delete. |
 | Tree, pinned rows (Contacts, Vault, Trash, Settings) | Open, Open in new tab (**new**: today none) |
 | Page tab (every page, **new**) | Close tab `Mod+W`, Close other tabs; — ; Split right `Mod+\`, Move tab to next group, Move tab to previous group; then for Inbox and Knowledge the four Move to (as today) |

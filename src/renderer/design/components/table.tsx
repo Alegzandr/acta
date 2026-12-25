@@ -3,7 +3,17 @@ import type { ReactNode } from "react";
 import { createContext, use } from "react";
 import { useStrings } from "../strings";
 import { Icon, tip } from "./controls";
-import { type Due, DueText, isClosed, Progress, type Status, StatusBadge, UnreadDot } from "./marks";
+import {
+  type Due,
+  DueText,
+  isClosed,
+  type Priority,
+  PriorityBadge,
+  Progress,
+  type Status,
+  StatusBadge,
+  UnreadDot,
+} from "./marks";
 import { type MenuOpener, openMenuAt } from "./page";
 
 export type TopicRow = {
@@ -13,6 +23,8 @@ export type TopicRow = {
   naming?: ReactNode;
   status: Status;
   statusLabel: string;
+  priority?: Priority;
+  priorityLabel?: string;
   unread?: boolean;
   state?: string;
   entries?: number;
@@ -23,8 +35,11 @@ export type TopicRow = {
 };
 
 /** The columns a table may go without: shown when a row has something to say in them. */
-export type TopicColumn = "state" | "entries" | "questions" | "person" | "due";
-export type TopicSort = { column: "title" | "due" | "updated" | "entries" | "questions"; descending: boolean };
+export type TopicColumn = "priority" | "state" | "entries" | "questions" | "person" | "due";
+export type TopicSort = {
+  column: "title" | "priority" | "due" | "updated" | "entries" | "questions";
+  descending: boolean;
+};
 
 type TopicTableProps = {
   columns: readonly TopicColumn[];
@@ -39,6 +54,7 @@ const ColumnsContext = createContext<readonly TopicColumn[]>([]);
 const HEADS: { column: TopicColumn | "title" | "status" | "updated"; key: string; sorts?: TopicSort["column"] }[] = [
   { column: "title", key: "table.title", sorts: "title" },
   { column: "status", key: "prop.status" },
+  { column: "priority", key: "prop.priority", sorts: "priority" },
   { column: "state", key: "section.state" },
   { column: "entries", key: "table.entries", sorts: "entries" },
   { column: "questions", key: "table.questions", sorts: "questions" },
@@ -151,6 +167,11 @@ export function TopicTableRow({ row, onOpen, onMenu }: TopicTableRowProps) {
       <span className="a-table-cell" data-column="status">
         <StatusBadge status={row.status} label={row.statusLabel} />
       </span>
+      <Cell column="priority">
+        {row.priority && (
+          <PriorityBadge priority={row.priority} label={row.priorityLabel ?? ""} closed={isClosed(row.status)} />
+        )}
+      </Cell>
       <Cell column="state">{row.state}</Cell>
       <Cell column="entries">{row.entries}</Cell>
       <Cell column="questions">{row.questions}</Cell>

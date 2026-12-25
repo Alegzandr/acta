@@ -12,6 +12,7 @@ import type {
   KbPairState,
   Note,
   Owner,
+  Priority,
   Question,
   RecordRef,
   Report,
@@ -96,6 +97,14 @@ export function statusChange(projectId: number, id: number, from: Status, to: St
   const side = (status: Status) => ({
     is: [so("records.topic", { id }, { status })],
     back: [run("records.updateTopic", { id, patch: { status } })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+export function priorityChange(projectId: number, id: number, from: Priority | null, to: Priority | null): DataChange {
+  const side = (priority: Priority | null) => ({
+    is: [so("records.topic", { id }, { priority })],
+    back: [run("records.updateTopic", { id, patch: { priority } })],
   });
   return between(projectId, side(from), side(to));
 }

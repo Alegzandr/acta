@@ -347,7 +347,8 @@ function editedSince(store: Store, { kind, id, fields }: UndoItem): boolean {
   const facts = liveFacts(store, kind, id);
   if (!facts) return false;
   for (const [field, now] of Object.entries(facts.values) as [Field, string][]) {
-    const wrote = fields[field]?.wrote;
+    // An import of before priorities said nothing of one: it wrote none.
+    const wrote = fields[field]?.wrote ?? (field === "priority" ? fieldHash("") : undefined);
     if (wrote === undefined || fieldHash(now) === wrote) continue;
     // The same person, merged into another contact since.
     if (field !== "report" && field !== "asked") return true;

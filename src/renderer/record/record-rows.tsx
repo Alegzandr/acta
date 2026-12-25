@@ -11,6 +11,7 @@ import {
   allDone,
   epicActions,
   ownerOfTopic,
+  priorityActions,
   type RecordFacts,
   recordCommands,
   statusActions,
@@ -30,15 +31,16 @@ const reportOf = ({ reportTo, reported, updatedAt }: Pick<TopicSummary, "reportT
 
 export const topicRecord = (topic: TopicSummary): RecordRow => ({
   ...{ owner: ownerOfTopic(topic.id), projectId: topic.projectId, epicId: topic.epicId, title: topic.title },
-  ...{ status: topic.status, dueOn: topic.dueOn, report: reportOf(topic), closed: topicClosed(topic.status) },
+  ...{ status: topic.status, priority: topic.priority, dueOn: topic.dueOn, report: reportOf(topic) },
+  ...{ closed: topicClosed(topic.status) },
 });
 export const epicRecord = (projectId: number, epic: EpicSummary): RecordRow => ({
   ...{ owner: { level: "epic", id: epic.id }, projectId, epicId: epic.id, title: epic.title },
-  ...{ status: null, dueOn: epic.dueOn, report: reportOf(epic), closed: allDone(epic.progress) },
+  ...{ status: null, priority: null, dueOn: epic.dueOn, report: reportOf(epic), closed: allDone(epic.progress) },
 });
 export const projectRecord = ({ id, title, dueOn, progress }: ProjectSummary): RecordRow => ({
   ...{ owner: { level: "project", id }, projectId: id, epicId: null, title },
-  ...{ status: null, dueOn, report: null, closed: allDone(progress) },
+  ...{ status: null, priority: null, dueOn, report: null, closed: allDone(progress) },
 });
 
 /** `rowAt`: the row of a record, for what hangs from it and to give it the keyboard back. */
@@ -51,8 +53,8 @@ export function useRecordRows(rowAt: (owner: Owner) => HTMLElement | null) {
   const [pickers, pick] = useRecordPickers();
   const [naming, setNaming] = useState<string | null>(null);
 
-  const topicOf = ({ owner, projectId, epicId, status }: RecordRow) =>
-    status === null ? null : { id: owner.id, projectId, epicId, status };
+  const topicOf = ({ owner, projectId, epicId, status, priority }: RecordRow) =>
+    status === null ? null : { id: owner.id, projectId, epicId, status, priority };
   const pickAt = (kind: "due" | "report", record: RecordRow) => {
     const at = rowAt(record.owner)?.getBoundingClientRect();
     if (at) pick({ kind, at, record });
@@ -74,6 +76,7 @@ export function useRecordRows(rowAt: (owner: Owner) => HTMLElement | null) {
       ...(report && { "record.report": { run: () => pickAt("report", record) } }),
       ...(topic && {
         "record.status": { run: () => menuAt(owner, t("tree.set_status"), statusActions(app, topic)) },
+        "record.priority": { run: () => menuAt(owner, t("tree.set_priority"), priorityActions(app, topic)) },
         "record.move": { run: () => menuAt(owner, t("tree.move_epic"), epicActions(app, places, topic)) },
       }),
       "record.delete": { run: () => removeRow(record) },
@@ -91,6 +94,7 @@ export function useRecordRows(rowAt: (owner: Owner) => HTMLElement | null) {
         title,
         recordMenu(owner, {
           status: topic ? statusActions(app, topic) : undefined,
+          priority: topic ? priorityActions(app, topic) : undefined,
           due: () => pickAt("due", record),
           report: report ? () => pickAt("report", record) : undefined,
           ...(owner.level !== "project" && { copyId: () => own["record.copy_id"]?.run() }),

@@ -62,6 +62,19 @@ export function StatusBadge({ status, label }: { status: Status; label: string }
   return <Badge tone={STATUS_TONE[status]}>{label}</Badge>;
 }
 
+export type Priority = "critical" | "high" | "medium" | "low";
+const PRIORITY_TONE: Record<Priority, Tone> = {
+  critical: "danger",
+  high: "warning",
+  medium: "neutral",
+  low: "neutral",
+};
+
+/** In words too. Once the topic is closed it presses no one. */
+export function PriorityBadge({ priority, label, closed }: { priority: Priority; label: string; closed?: boolean }) {
+  return <Badge tone={closed ? "neutral" : PRIORITY_TONE[priority]}>{label}</Badge>;
+}
+
 /** Round for a person, square with a prompt for Claude Code. */
 export function AuthorMark({ author }: { author: Author }) {
   const Glyph = author.kind === "human" ? User : ChevronRight;

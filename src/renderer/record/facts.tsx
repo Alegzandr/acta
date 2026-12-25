@@ -1,14 +1,24 @@
 import { FolderOpen, Layers, UserRound } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import type { IsoDate } from "../../core/date.ts";
-import { folderName, isOpen, type Owner, type Report, STATUSES, type Status, shortId } from "../../core/model.ts";
+import {
+  folderName,
+  isOpen,
+  type Owner,
+  PRIORITIES,
+  type Priority,
+  type Report,
+  STATUSES,
+  type Status,
+  shortId,
+} from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import { iconOf } from "../commands/icons.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
 import type { CommandHandlers } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { AddFact, DueText, Fact, StatusBadge, StatusGlyph } from "../design/index.ts";
+import { AddFact, DueText, Fact, PriorityBadge, StatusBadge, StatusGlyph } from "../design/index.ts";
 import { exchangeDialog } from "../exchange/state.ts";
 import { activate, addFolder } from "../folders/actions.ts";
 import type { FolderStart } from "../folders/dialog.tsx";
@@ -20,13 +30,24 @@ import { PersonPicker } from "../pickers/person-field.tsx";
 import { type Places, usePlaces } from "../places.ts";
 import { openAddTranscript } from "../transcripts/open.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
-import { moveTopic, type OwnerIn, remove, setDue, setReported, setReportTo, setStatus } from "./actions.ts";
+import {
+  moveTopic,
+  type OwnerIn,
+  remove,
+  setDue,
+  setPriority,
+  setReported,
+  setReportTo,
+  setStatus,
+} from "./actions.ts";
 
 /** What the head of a page, a row of the table and their menus need of a record. */
 export interface RecordFacts extends OwnerIn {
   epicId: number | null;
   /** Null for an epic and a project. */
   status: Status | null;
+  /** Of a topic, when it has one. */
+  priority: Priority | null;
   dueOn: IsoDate | null;
   /** Null for a project, which reports to no one. */
   report: Report | null;
@@ -36,12 +57,27 @@ export interface RecordFacts extends OwnerIn {
 
 export const statusActions = (app: AppContext, record: { id: number; projectId: number; status: Status }) =>
   STATUSES.map(
-    (status): MenuAction => ({
+    (status, i): MenuAction => ({
       label: app.t(`status.${status}`),
       lead: <StatusGlyph status={status} />,
+      keys: `${i + 1}`,
       checked: status === record.status,
       run: () => setStatus(app, record, status),
     }),
+  );
+
+type Ranked = { id: number; projectId: number; priority: Priority | null };
+const LEVELS = [...PRIORITIES, null] as const;
+
+export const priorityActions = (app: AppContext, record: Ranked) =>
+  LEVELS.map(
+    (priority, i) =>
+      ({
+        label: app.t(`priority.${priority ?? "none"}`),
+        keys: `${i + 1}`,
+        checked: priority === record.priority,
+        run: () => setPriority(app, record, priority),
+      }) satisfies MenuAction,
   );
 
 /** Out of any epic, then each epic of the project. */
@@ -67,7 +103,7 @@ export const epicActions = (
 
 /** What is done to a record at once, by its page, its row in a table or in the tree: all of them, so that none is for another record. */
 export function recordCommands(app: AppContext, record: RecordFacts): CommandHandlers {
-  const { owner, projectId, status, dueOn, report } = record;
+  const { owner, projectId, status, priority, dueOn, report } = record;
   const { level, id } = owner;
   const person = report?.to;
   return {
@@ -96,6 +132,13 @@ export function recordCommands(app: AppContext, record: RecordFacts): CommandHan
         STATUSES.map((one) => [
           `record.status.${one}`,
           { run: () => setStatus(app, { id, projectId, status }, one), checked: one === status },
+        ]),
+      )),
+    ...(status !== null &&
+      Object.fromEntries(
+        LEVELS.map((one) => [
+          `record.priority.${one ?? "none"}`,
+          { run: () => setPriority(app, { id, projectId, priority }, one), checked: one === priority },
         ]),
       )),
   };
@@ -157,7 +200,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   const { t, go, preferences } = app;
   const item = useCommandItem();
   const { language } = preferences;
-  const { owner, projectId, epicId, status, dueOn, report, closed } = record;
+  const { owner, projectId, epicId, status, priority, dueOn, report, closed } = record;
   const places = usePlaces();
   const [menu, openMenu] = useMenu();
   const [pickers, pick] = useRecordPickers();
@@ -168,7 +211,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   const line = useRef<HTMLDivElement>(null);
 
   const { level, id } = owner;
-  const topic = status === null ? null : { id, projectId, epicId, status };
+  const topic = status === null ? null : { id, projectId, epicId, status, priority };
   const person = report?.to;
   /** From a key, a picker hangs from its fact, or from the line when the fact is not there yet. */
   const anchor = (fact: string) =>
@@ -177,6 +220,26 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     (line.current?.parentElement as HTMLElement);
   const pickAt = (kind: Picking["kind"], at: HTMLElement) => pick({ kind, at: at.getBoundingClientRect(), record });
   const statusMenu = (at: HTMLElement) => topic && openMenu(at, t("tree.set_status"), statusActions(app, topic));
+  /** "+ Priority" and the fact take each other's place: the focus goes to the one that is there. */
+  const ranked = useRef(false);
+  const priorityMenu = (at: HTMLElement) =>
+    topic &&
+    openMenu(
+      at,
+      t("tree.set_priority"),
+      priorityActions(app, topic).map((action) => ({
+        ...action,
+        run: () => {
+          ranked.current = !action.checked;
+          action.run();
+        },
+      })),
+    );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the priority has changed
+  useEffect(() => {
+    if (ranked.current && document.activeElement === document.body) anchor("priority").focus();
+    ranked.current = false;
+  }, [priority]);
   const moveMenu = (at: HTMLElement) => topic && openMenu(at, t("tree.move_epic"), epicActions(app, places, topic));
   /** With no folder anywhere, it is the project's: every page then has one. */
   const newFolder = async () => {
@@ -231,6 +294,13 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
           </Fact>
         </span>
       )}
+      {topic && priority && (
+        <span data-fact="priority">
+          <Fact onEdit={priorityMenu} label={t("prop.priority")} tooltip={t("tree.set_priority")} keys="P">
+            <PriorityBadge priority={priority} label={t(`priority.${priority}`)} closed={closed} />
+          </Fact>
+        </span>
+      )}
       {dueNow && (
         <span data-fact="due">
           <Fact onEdit={(at) => pickAt("due", at)} label={t("prop.due")} tooltip={dueNow.tooltip} keys="D">
@@ -266,6 +336,9 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
         </span>
       )}
       {none && <AddFact label={t("folders.set")} onAdd={() => setFolders({})} />}
+      {topic && !priority && (
+        <AddFact label={t("prop.priority")} keys="P" onAdd={() => priorityMenu(anchor("priority"))} />
+      )}
       {!dueOn && <AddFact label={t("prop.add_due")} keys="D" onAdd={() => pickAt("due", anchor("due"))} />}
       {report && !person && (
         <AddFact label={t("prop.add_report_to")} keys="R" onAdd={() => pickAt("report", anchor("report"))} />
@@ -304,6 +377,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
       }),
     ...(topic && {
       "record.status": { run: () => statusMenu(anchor("status")) },
+      "record.priority": { run: () => priorityMenu(anchor("priority")) },
       "record.move": { run: () => moveMenu(anchor("status")) },
     }),
   };
@@ -311,6 +385,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   /** The page's own menu, at the end of its head. */
   const more = (at: HTMLElement) =>
     openMenu(at, t("common.more"), [
+      ...(topic ? [item("record.priority", { submenu: priorityActions(app, topic) })] : []),
       item("record.due", { run: () => pickAt("due", anchor("due")), ...(!dueOn && { label: t("prop.add_due") }) }),
       ...(report && !person ? [item("record.report", { run: () => pickAt("report", anchor("report")) })] : []),
       ...(level === "project" ? [] : [item("record.copy_id", { run: () => own["record.copy_id"]?.run() })]),

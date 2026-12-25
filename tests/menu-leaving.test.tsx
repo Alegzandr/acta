@@ -83,3 +83,22 @@ test("a submenu stays open while the pointer crosses other lines to reach it", a
   expect(document.querySelectorAll(".a-menu")).toHaveLength(1);
   await act(() => root.unmount());
 });
+
+test("a digit picks the line it is written on, also after one that is on none", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const picked: string[] = [];
+  const items = ["High", "Low"].map((label, i) => ({ id: label, label, keys: `${i + 1}` }));
+  const anchor = { x: 0, y: 0 };
+  await act(() =>
+    root.render(
+      <Menu label="Priority" items={items} anchor={anchor} onPick={(id) => picked.push(id)} onClose={() => {}} />,
+    ),
+  );
+  const press = (key: string) =>
+    act(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+  await press("3");
+  expect(picked).toEqual([]);
+  await press("2");
+  expect(picked).toEqual(["Low"]);
+  await act(() => root.unmount());
+});

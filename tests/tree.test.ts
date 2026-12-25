@@ -24,7 +24,18 @@ import {
 
 const progress = (done = 0, total = 0) => ({ done, total }) as ProjectTree["project"]["progress"];
 const topic = (id: number, epicId: number | null, title: string, status: Status, projectId = 1): TopicSummary => ({
-  ...{ id, projectId, epicId, title, status, position: id, dueOn: null, updatedAt: 0, updatedBy: "human" },
+  ...{
+    id,
+    projectId,
+    epicId,
+    title,
+    status,
+    priority: null,
+    position: id,
+    dueOn: null,
+    updatedAt: 0,
+    updatedBy: "human",
+  },
   ...{ reportTo: null, reported: false },
 });
 const epic = (id: number, title: string) => ({

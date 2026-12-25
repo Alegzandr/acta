@@ -57,7 +57,13 @@ test("Copy id, the status, the date and the report are those of the row", async 
   await run("record.report_clear");
   await run("record.due_clear");
   await run("record.status.blocked");
-  expect(records.topic(store, topic)).toMatchObject({ dueOn: null, report: { to: null }, status: "blocked" });
+  await run("record.priority.high");
+  expect(records.topic(store, topic)).toMatchObject({
+    priority: "high",
+    dueOn: null,
+    report: { to: null },
+    status: "blocked",
+  });
   expect(records.epic(store, epic)).toMatchObject({ dueOn: "2026-12-24", report: { at: null } });
   expect(records.epic(store, epic).report.to?.name).toBe("Alexandre");
   // Nothing left to clear on the row: not offered, and not for the page either.

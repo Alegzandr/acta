@@ -93,6 +93,10 @@ describe("undo and redo", () => {
     const done = steps.statusChange(project, topic, "planned", "done");
     expect(both(done, () => read().status)).toEqual(twice("planned", "done"));
 
+    records.updateTopic(store, topic, { priority: "high" }, H);
+    const ranked = steps.priorityChange(project, topic, null, "high");
+    expect(both(ranked, () => read().priority)).toEqual(twice<string | null>(null, "high"));
+
     records.updateTopic(store, topic, { epicId: null }, H);
     expect(both(steps.epicChange(project, topic, epic, null), () => read().epicId)).toEqual(twice(epic, null));
 

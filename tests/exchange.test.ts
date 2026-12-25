@@ -669,6 +669,37 @@ describe("a file from someone else", () => {
     expect(records.project(store, project)).toMatchObject({ title: "From before", links });
   });
 
+  it("brings the priority of a topic, and that it has none", () => {
+    const { store } = populated();
+    const [id = 0] = all<{ id: number }>(store, "SELECT id FROM topics WHERE deleted_at IS NULL").map((row) => row.id);
+    const { uuid } = records.topic(store, id);
+    const set = (priority: "critical" | null) => {
+      later();
+      records.updateTopic(store, id, { priority }, H);
+      return exported(store);
+    };
+    const copy = openStore();
+    const read = () =>
+      all<{ priority: string | null }>(copy, `SELECT priority FROM topics WHERE uuid = '${uuid}'`)[0]?.priority;
+    const ranked = set("critical");
+    importFile(copy, ranked);
+    expect(read()).toBe("critical");
+    // A backup of an Acta that knew no priority leaves the one here.
+    later();
+    const newer = { title: "From before", updated_at: Date.now(), priority: undefined };
+    importFile(
+      copy,
+      edited(ranked, "topics", (x) => (x.uuid === uuid ? newer : null)),
+    );
+    expect(all(copy, `SELECT title, priority FROM topics WHERE uuid = '${uuid}'`)).toEqual([
+      { title: "From before", priority: "critical" },
+    ]);
+    importFile(copy, set(null));
+    expect(read()).toBeNull();
+    const wrong = edited(ranked, "topics", () => ({ priority: "urgent" as "high" }));
+    expect(refusal(() => readDocument(JSON.parse(JSON.stringify({ ...wrong, blobs: [] }))))).toMatch(/priority/);
+  });
+
   it("never grants commits", () => {
     const { store, dir } = populated();
     const pushing = edited(exported(store), "folders", () => ({

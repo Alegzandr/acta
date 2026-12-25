@@ -96,11 +96,11 @@ Memory quality for P-1, last 7 days (this machine's log).
 $$$ snapshot list
 no snapshots yet
 $$$ brief --json
-{"kind":"project","title":"work","description":"","done":0,"total":2,"epics":[{"id":"E-1","title":"Terminal","done":0,"total":1,"due":null,"overdue":false}],"topics":{"total":1,"items":[{"id":"T-2","title":"Other","status":"planned","due":null,"overdue":false}]},"due":null,"overdue":false,"id":"P-1","focus":false,"questions":[],"knowledge":{"documents":0,"memories":1},"inbox":0,"transcripts_to_process":[]}
+{"kind":"project","title":"work","description":"","done":0,"total":2,"epics":[{"id":"E-1","title":"Terminal","done":0,"total":1,"due":null,"overdue":false}],"topics":{"total":1,"items":[{"id":"T-2","title":"Other","status":"planned","priority":null,"due":null,"overdue":false}]},"due":null,"overdue":false,"id":"P-1","focus":false,"questions":[],"knowledge":{"documents":0,"memories":1},"inbox":0,"transcripts_to_process":[]}
 $$$ brief T-1 --json
-{"kind":"topic","title":"Embed","description":"","status":"planned","epic":"E-1","state":"Chosen.","state_updated_at":TIME,"state_updated_by":"claude","idle_days":null,"entries":{"total":1,"latest":[{"id":"T-1#1","type":"decision","author":"claude","created_at":TIME,"text":"Use ConPTY","files":[]}]},"due":null,"overdue":false,"report_to":null,"reported_at":null,"id":"T-1","focus":false,"questions":[],"knowledge":{"documents":1,"memories":1},"inbox":0,"transcripts_to_process":[]}
+{"kind":"topic","title":"Embed","description":"","status":"planned","priority":null,"epic":"E-1","state":"Chosen.","state_updated_at":TIME,"state_updated_by":"claude","idle_days":null,"entries":{"total":1,"latest":[{"id":"T-1#1","type":"decision","author":"claude","created_at":TIME,"text":"Use ConPTY","files":[]}]},"due":null,"overdue":false,"report_to":null,"reported_at":null,"id":"T-1","focus":false,"questions":[],"knowledge":{"documents":1,"memories":1},"inbox":0,"transcripts_to_process":[]}
 $$$ brief E-1 --json
-{"kind":"epic","title":"Terminal","description":"","state":"","done":0,"total":1,"topics":{"total":1,"items":[{"id":"T-1","title":"Embed","status":"planned","due":null,"overdue":false}]},"due":null,"overdue":false,"report_to":null,"reported_at":null,"id":"E-1","focus":false,"questions":[],"knowledge":{"documents":1,"memories":1},"inbox":0,"transcripts_to_process":[]}
+{"kind":"epic","title":"Terminal","description":"","state":"","done":0,"total":1,"topics":{"total":1,"items":[{"id":"T-1","title":"Embed","status":"planned","priority":null,"due":null,"overdue":false}]},"due":null,"overdue":false,"report_to":null,"reported_at":null,"id":"E-1","focus":false,"questions":[],"knowledge":{"documents":1,"memories":1},"inbox":0,"transcripts_to_process":[]}
 $$$ entries --topic T-1 --json
 {"topic":"T-1","entries":[{"id":"T-1#1","type":"decision","author":"claude","created_at":TIME,"text":"Use ConPTY","files":[]}],"next_before":null}
 $$$ kb --json
@@ -120,7 +120,7 @@ $$$ kb read K-2 --lines 2-3 --json
 exit 1
 warning: K-2 has 1 lines
 $$$ find --json
-{"hits":[{"id":"T-2","kind":"topic","status":"planned","title":"Other","due":null,"overdue":false,"report_to":null,"reported":false},{"id":"T-1","kind":"topic","status":"planned","title":"Embed","due":null,"overdue":false,"report_to":null,"reported":false}],"total":2,"next_cursor":null}
+{"hits":[{"id":"T-2","kind":"topic","status":"planned","priority":null,"title":"Other","due":null,"overdue":false,"report_to":null,"reported":false},{"id":"T-1","kind":"topic","status":"planned","priority":null,"title":"Embed","due":null,"overdue":false,"report_to":null,"reported":false}],"total":2,"next_cursor":null}
 $$$ find --kind contact --json
 {"hits":[{"id":"C-1","kind":"contact","title":"Marie","job_title":null,"company":null,"level":"P-1"}],"total":1,"next_cursor":null}
 $$$ kb read K-9
@@ -135,10 +135,10 @@ warning: K-6 not found (or in the trash)
 $$$ update T-1 --status done
 ok T-1 updated: status
 $$$ update T-1 --due 2027-01-01 --json
-{"id":"T-1","due":"2027-01-01","overdue":false,"reported_at":null,"report_to":null,"report_contact":null}
+{"id":"T-1","priority":null,"due":"2027-01-01","overdue":false,"reported_at":null,"report_to":null,"report_contact":null}
 $$$ update E-1 --json
 exit 1
-warning: nothing to change: pass title, description, state, status, epic, due, report_to or reported
+warning: nothing to change: pass title, description, state, status, priority, epic, due, report_to or reported
 $$$ update C-1 --level all --json
 {"id":"C-1"}
 $$$ folders commit commit

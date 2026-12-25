@@ -12,7 +12,7 @@ import { isEmail } from "../../shared/message.ts";
 import { cleanLinks, type ProjectLink } from "../../shared/project-links.ts";
 import { type IsoDate, parseIsoDate } from "../date.ts";
 import { ActaError, invalid } from "../error.ts";
-import { AUTHORS, type Author, COMMIT_MODES, type RecordKind, STATUSES } from "../model.ts";
+import { AUTHORS, type Author, COMMIT_MODES, PRIORITIES, type Priority, type RecordKind, STATUSES } from "../model.ts";
 
 export const FORMAT_NAME = "acta";
 /** What this build writes, and the newest it reads. */
@@ -77,6 +77,10 @@ const webLinks: Field<ProjectLink[]> = {
     if (links === null) throw wrong(at);
     return links;
   },
+};
+/** None is null. Undefined in the backups of an Acta that had none: the one here then stays. */
+const priority: Field<Priority | null | undefined> = {
+  read: (v, at) => (v === undefined ? undefined : maybe(oneOf(...PRIORITIES)).read(v, at)),
 };
 const email = field<string>((v) => typeof v === "string" && isEmail(v));
 /** What a field refers to; its column is `<name>_id` unless named. */
@@ -156,7 +160,13 @@ export const RECORDS = {
   topics: {
     ...STAMP,
     ...{ project: ref("projects"), epic: maybe(ref("epics")), title: text, description: text },
-    ...{ status: oneOf(...STATUSES), state: text, state_updated_at: maybe(int), state_updated_by: maybe(author) },
+    ...{
+      status: oneOf(...STATUSES),
+      priority,
+      state: text,
+      state_updated_at: maybe(int),
+      state_updated_by: maybe(author),
+    },
     ...{ position: int, active_folder: optional(ref("folders")), due_on: optional(day) },
     ...REPORT,
   },

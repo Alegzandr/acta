@@ -41,6 +41,8 @@ const FIELDS = [
   "description",
   "state",
   "status",
+  /** Of a topic: no outline writes it, it says that someone ranked the topic since. */
+  "priority",
   "due",
   "report",
   "asked",
@@ -274,12 +276,15 @@ export function factsOf(store: Store, kind: ImportKind, id: number): Facts {
       return { ...inProject(projectId), locked: false, values };
     }
     case "topic": {
-      const { projectId, epicId, title, description, state, status, dueOn, report } = topic(store, id);
+      const { projectId, epicId, title, description, state, status, priority, dueOn, report } = topic(store, id);
       return {
         projectId,
         parent: epicId === null ? { level: "project", id: projectId } : { level: "epic", id: epicId },
         locked: false,
-        values: { title, description, state, status, due: dueOn ?? "", report: who(report.to) },
+        values: {
+          ...{ title, description, state, status, priority: priority ?? "" },
+          ...{ due: dueOn ?? "", report: who(report.to) },
+        },
       };
     }
     case "question": {

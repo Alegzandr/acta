@@ -40,7 +40,7 @@ const run = () => {};
 test("every item is a command of the registry whose home is that menu", () => {
   for (const page of PAGES) {
     for (const menu of MENUS) {
-      const groups = new Set(["layout", "theme", "zoom", "status", "overview", "folders", "heading"]);
+      const groups = new Set(["layout", "theme", "zoom", "status", "priority", "overview", "folders", "heading"]);
       const items = flat(menuItems(menu, context({ page: page as MenuContext["page"] })));
       for (const { id } of items.filter((item) => !groups.has(item.id))) {
         expect(commandOf(id)?.home, `${menu}: ${id}`).toBe(menu);

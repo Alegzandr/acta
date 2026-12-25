@@ -1,6 +1,6 @@
 /** `entries` and `log`: a topic's history, and what is added to it. */
 import { invalid } from "../error.ts";
-import { type Entry, isOpen, STATUSES, type Status, shortId } from "../model.ts";
+import { type Entry, isOpen, PRIORITIES, type Priority, STATUSES, type Status, shortId } from "../model.ts";
 import { rollup } from "../store/kb.ts";
 import { topic } from "../store/records.ts";
 import { entries, entryBySeq, log } from "../store/timeline.ts";
@@ -116,6 +116,19 @@ export function statusArg(text: string | undefined): Status | undefined {
   }
   return status;
 }
+
+/** Null for `none`. */
+export function priorityArg(text: string | undefined): Priority | null | undefined {
+  if (text === undefined) return undefined;
+  const given = word(text);
+  if (given === "none") return null;
+  const priority = PRIORITIES.find((p) => p === given);
+  if (!priority) throw invalid(`unknown priority "${clip(text, 20)}": use critical, high, medium, low or none`);
+  return priority;
+}
+
+/** ` · high priority`, or nothing. */
+export const prioritySegment = (priority: Priority | null) => (priority === null ? "" : ` · ${priority} priority`);
 
 /** Room for the hint, over that of the acknowledgement. */
 export const PROMOTE_HINT = 110;

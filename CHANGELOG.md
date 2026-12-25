@@ -15,6 +15,8 @@ GitHub release.
   as a draft in Outlook or Teams. Acta never sends. A contact now has an e-mail address.
 - "New document from file…", in the File menu, makes a document of the knowledge base from
   a Markdown or text file: check the text, say in one line what it is, save.
+- A topic can have a priority, from Critical to Low, which can also say how serious a
+  finding is. Press `P`, sort the table by it, and My week puts the most pressing first.
 - Every row has a complete menu by right click: topics and epics, notes, timeline
   entries, questions, contacts, documents, the trash and the tabs. Each command keeps the
   same words and the same key everywhere.

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { Status } from "../src/core/model.ts";
+import type { Priority, Status } from "../src/core/model.ts";
 import { noteFate } from "../src/core/model.ts";
 import * as notes from "../src/core/store/notes.ts";
 import * as records from "../src/core/store/records.ts";
@@ -107,6 +107,25 @@ it("what changes on a topic is in its timeline", () => {
   expect(
     refusal(() => timeline.log(store, { topicId: loose, kind: "system" as "progress", text: "x" }, "human")),
   ).toMatch(/written by Acta/);
+});
+
+it("a priority is one of four or none, written once, with its event", () => {
+  const store = openStore();
+  const { project, topic } = levels(store);
+  const set = (priority: Priority | null) => records.updateTopic(store, topic, { priority }, "human");
+  expect(records.topic(store, topic).priority).toBeNull();
+  set("high");
+  set("high");
+  records.updateTopic(store, topic, { title: "Same priority" }, "human");
+  expect(records.tree(store, project).epics[0]?.topics[0]?.priority).toBe("high");
+  set(null);
+  expect(events(store, topic, "priority")).toEqual([
+    { kind: "priority", old: null, new: "high" },
+    { kind: "priority", old: "high", new: null },
+  ]);
+  expect(refusal(() => set("urgent" as Priority))).toMatch(/^invalid/);
+  const made = records.createTopic(store, { projectId: project, title: "Made so", priority: "low" }, "human");
+  expect(records.topic(store, made).priority).toBe("low");
 });
 
 it("a due day is written once, with its event on a topic", () => {

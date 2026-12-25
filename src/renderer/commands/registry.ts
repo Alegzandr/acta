@@ -5,7 +5,7 @@
  * does, and whether it applies now, is said by what is on screen, through
  * `useCommands`: one that nothing answers is in no list.
  */
-import { STATUSES } from "../../core/model.ts";
+import { PRIORITIES, STATUSES } from "../../core/model.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { VIEWS, type ViewId } from "../../shared/layout.ts";
 import { PROXY_MODES } from "../../shared/network.ts";
@@ -211,6 +211,15 @@ export const COMMANDS: readonly Command[] = [
       {
         inMenu: `status.${status}`,
       },
+    ),
+  ),
+  command("page", "record.priority", "menu.set_priority", { keys: "P" }),
+  ...([...PRIORITIES, "none"] as const).map((priority) =>
+    command(
+      "page",
+      `record.priority.${priority}`,
+      of("cmd.set_priority", (t) => t(`priority.${priority}`), "priority"),
+      { inMenu: `priority.${priority}` },
     ),
   ),
   command("page", "record.due", "cmd.due_set", { keys: "D" }),

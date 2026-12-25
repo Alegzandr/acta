@@ -46,9 +46,10 @@ Records refer to each other by UUID. Short ids (`T-42`) are per-installation: no
 
 Also:
 - **projects**, **epics**, **topics**: `active_folder` (UUID of the active folder) and `due_on` (`YYYY-MM-DD`), each absent when unset. Epics and topics no longer carry `include_inherited_folders`.
+- **topics**: `priority` (`critical`, `high`, `medium`, `low`), null for none. A file without it, from an Acta that had none, leaves the one already here.
 - **projects**: `web_links`, the links of its page in their order, each `name` (60 characters at most) and `url` (`http` or `https`, 2,000 characters at most, never with a user name or a password), 30 at most. Absent or null leaves the links already here as they are. An import by Claude Code never sets them.
 - **folders**: `name`, `icon`, `commit_mode` (`manual`, `commit`, `push`), `commit_as_user` (optional), `commit_on_default`. Commit settings are exported but never imported: a folder new here, or given a new path, is `manual`; a known folder keeps its local settings.
-- **entries**: the event `due`, with old and new due days (null for none).
+- **entries**: the event `priority`, with the old and new level (null for none), and the event `due`, with old and new due days (null for none).
 - **questions**: the common fields, `project`, `epic`, `topic` (the owner is the topic, else the epic, else the project), `text`, `asked_to` (contact UUID), `expected_on` (`YYYY-MM-DD`), `status` (`open`, `answered`, `dropped`), `answer`, `resolved_at`, `resolved_by`, `decision_entry` (UUID of the Decision entry logged with the answer), `position`, `created_by`.
 - **contacts**: the common fields, `project`, `epic` (both null for a contact of all projects), `name`, `job_title`, `company`, `email` (absent when unset: the one already here stays), `address_note`, `created_by`, `merged_into` (the contact it was merged into, optional).
 - **profile**: `name` and `job_title` of the user, in a whole-database export only.

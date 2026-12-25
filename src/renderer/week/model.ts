@@ -1,6 +1,6 @@
 /** The page of the week: what is late, due or awaited in every project, by date. */
 import { addDays, type IsoDate } from "../../core/date.ts";
-import type { ProjectTree, Question } from "../../core/model.ts";
+import { type ProjectTree, priorityRank, type Question } from "../../core/model.ts";
 import { epicRecord, projectRecord, type RecordRow, topicRecord } from "../record/record-rows.tsx";
 
 /** From today. A date a week ahead is in it, as "In 7 days" says. */
@@ -49,8 +49,9 @@ export function weekOf(
     if (on !== null && on <= until) dated.push({ on, question });
     else waiting.push(question);
   }
-  // Of one day: in the tree's order, then the questions.
-  dated.sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0));
+  const rank = (row: WeekRow) => priorityRank("record" in row ? row.record.priority : null);
+  // Of one day: the topics that have a priority, then the others in the tree's order, then the questions.
+  dated.sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : rank(a) - rank(b)));
   const last = (question: Question) => dateOf(question) ?? "9";
   waiting.sort((a, b) => (last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : a.id - b.id));
   return { late: dated.filter(({ on }) => on < today), soon: dated.filter(({ on }) => on >= today), waiting };

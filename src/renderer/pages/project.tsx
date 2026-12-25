@@ -111,7 +111,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
     level === "project" ? tree?.project.progress : tree?.epics.find(({ epic }) => epic.id === id)?.epic.progress;
   const head = useRecordHead({
     record: {
-      ...{ owner, projectId, epicId: level === "epic" ? id : null, status: null, dueOn: record.dueOn },
+      ...{ owner, projectId, epicId: level === "epic" ? id : null, status: null, priority: null, dueOn: record.dueOn },
       report: "report" in record ? record.report : null,
       closed: progress !== undefined && allDone(progress),
     },

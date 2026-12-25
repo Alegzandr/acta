@@ -19,7 +19,7 @@ import { filesByOwner, filesOf, filesSegment } from "./files.ts";
 import { isUnderWay, openQuestions, questionBrief, questionCount, reportHeader, topicReport } from "./people.ts";
 import { BUDGET, clip, clipLine, FENCE_COST, fenced, fitting, oneLine, plural, shortDate, Text } from "./render.ts";
 import { setFocus } from "./session.ts";
-import { entryLine } from "./timeline.ts";
+import { entryLine, prioritySegment } from "./timeline.ts";
 
 export const OPEN_STATUSES = STATUSES.filter(isOpen);
 
@@ -69,6 +69,7 @@ function briefTopic(agent: Agent, owner: Owner, out: Text): void {
   const idle = topicIdleDays(store, t.id, today);
   const about = [
     `${shortId("topic", t.id)} ${clipLine(t.title, 80)} · ${t.status}`,
+    prioritySegment(t.priority),
     dueSegment(t.dueOn, today, isOpen(t.status)),
     // Its state may be out of date.
     idle === null ? "" : ` · no activity ${idle}d`,
@@ -188,7 +189,7 @@ function briefEpic(agent: Agent, owner: Owner, out: Text): void {
   const lines = page.items.map((t) => {
     const n = asked.get(t.id);
     const line = `${shortId("topic", t.id)} ${t.status}  ${clipLine(t.title, 80)}`;
-    return `${line}${shortDueSegment(t.dueOn, today, isOpen(t.status))}${n ? ` · ${n}q` : ""}${topicReport(t)}`;
+    return `${line}${isOpen(t.status) ? prioritySegment(t.priority) : ""}${shortDueSegment(t.dueOn, today, isOpen(t.status))}${n ? ` · ${n}q` : ""}${topicReport(t)}`;
   });
   const shown = fitting(lines, out.left - 40 - length(last));
   for (const line of lines.slice(0, shown)) out.line(line);
@@ -240,7 +241,7 @@ function briefProject(agent: Agent, owner: Owner, out: Text): void {
     }),
     ...loose.items.map((t) => {
       const title = `${shortId("topic", t.id)} ${t.status}  ${clipLine(t.title, 60)}`;
-      return title + shortDueSegment(t.dueOn, today, isOpen(t.status));
+      return title + prioritySegment(t.priority) + shortDueSegment(t.dueOn, today, isOpen(t.status));
     }),
   ];
   if (links.length > 0) {

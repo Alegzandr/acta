@@ -193,6 +193,33 @@ ok T-1 updated: description
 ok T-1 · due 2027-01-05 (in 12d)
 >>> update {"id": "T-1", "due": ""}
 ok T-1 · due cleared
+>>> update {"id": "T-1", "priority": "High"}
+ok T-1 updated: priority
+>>> find {"kind": "topic"}
+[acta data ········]
+T-2 planned  Loose topic · report Marie Curie
+T-3 planned  Quick capture · due 12-27
+T-1 blocked  New title · E-1 · high priority
+T-4 draft  From a note · E-1 · report Marie Curie
+[end acta data ········]
+4 hits
+>>> brief {"id": "T-1"}
+[acta data ········]
+T-1 New title · blocked · high priority · E-1 Terminal (0/2 done) · focus
+State (12-24, claude): ConPTY chosen. Next: resize.
+#4 12-24 progress claude  z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z z... [+1124 chars, id="T-1#4"]
+#3 12-24 progress claude  Resize works
+#2 12-24 decision claude  Use ConPTY on Windows
+4 entries · knowledge in scope: 0 documents, 0 memories · inbox 0
+[end acta data ········]
+>>> update {"id": "T-1", "priority": "urgent"}
+refused: unknown priority "urgent": use critical, high, medium, low or none
+>>> update {"id": "E-1", "priority": "high"}
+refused: only a topic (T-n) has a priority
+>>> create {"items": [{"kind": "epic", "title": "a", "priority": "low"}]}
+refused: item 1: an epic takes only title, description, from_notes, due, report_to, not priority
+>>> update {"id": "T-1", "priority": "none"}
+ok T-1 updated: priority
 >>> update {"id": "T-1", "epic": "none"}
 ok T-1 updated: epic
 >>> update {"id": "T-1", "epic": "E-1"}
@@ -210,7 +237,7 @@ refused: T-1 has no report_to; set one first
 >>> update {"id": "T-1", "reported": false}
 refused: T-1 has no report_to; set one first
 >>> update {"id": "T-1"}
-refused: nothing to change: pass title, description, state, status, epic, due, report_to or reported
+refused: nothing to change: pass title, description, state, status, priority, epic, due, report_to or reported
 >>> update {"id": "E-1", "title": "Term", "due": "2026-12-25"}
 ok E-1 updated: title · due 2026-12-25 (tomorrow)
 >>> update {"id": "E-1", "status": "done"}

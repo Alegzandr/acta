@@ -10,6 +10,7 @@ import {
   isOpen,
   type Owner,
   ownerId,
+  PRIORITIES,
   type ProjectSummary,
   type ProjectTree,
   STATUSES,
@@ -312,6 +313,8 @@ export const NO_RECORD: CommandHandlers = {
   "record.copy_id": nothing,
   "record.status": nothing,
   ...Object.fromEntries(STATUSES.map((status) => [`record.status.${status}`, nothing])),
+  "record.priority": nothing,
+  ...Object.fromEntries([...PRIORITIES, "none"].map((priority) => [`record.priority.${priority}`, nothing])),
   "record.reorder_up": nothing,
   "record.reorder_down": nothing,
 };

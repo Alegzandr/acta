@@ -44,6 +44,7 @@ export function topicRow(t: Translate, language: Language, topic: TopicSummary):
     title: topic.title,
     status: topic.status,
     statusLabel: t(`status.${topic.status}`),
+    ...(topic.priority && { priority: topic.priority, priorityLabel: t(`priority.${topic.priority}`) }),
     due: due(t, language, topic.dueOn),
     person: topic.reportTo?.name,
     updated: compactTime(language, topic.updatedAt),
@@ -62,6 +63,10 @@ function eventText(
   switch (event?.kind) {
     case "status":
       return t("event.status", { author: who, status: t(`status.${event.new ?? "draft"}` as "status.draft") });
+    case "priority":
+      return event.new
+        ? t("event.priority_set", { author: who, priority: t(`priority.${event.new}` as "priority.high") })
+        : t("event.priority_cleared", { author: who });
     case "due":
       return event.new
         ? t("event.due_set", { author: who, date: dateText(language, new Date(`${event.new}T00:00:00`)) })
