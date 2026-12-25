@@ -127,6 +127,7 @@ const bridge: Bridge = {
     previewInto: (into) => invoke("exchange.previewInto", into),
     import: (into) => invoke("exchange.import", into),
     closeImport: () => invoke("exchange.closeImport"),
+    eraseSnapshots: (records) => invoke("exchange.eraseSnapshots", records),
     restore: (snapshot) => invoke("exchange.restore", snapshot),
     reset: (options, anyway) => invoke("exchange.reset", options, anyway),
     resetScope: () => invoke("exchange.resetScope"),

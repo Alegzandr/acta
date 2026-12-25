@@ -7,7 +7,7 @@
 import type { RecordKind, TrashRef } from "../model.ts";
 import { dailyDue, type Snapshot } from "../snapshots.ts";
 import { sweepFiles } from "./blobs.ts";
-import { afterPurge, purgeEach } from "./purge.ts";
+import { afterPurge, purge, purgeEach } from "./purge.ts";
 import type { Store } from "./store.ts";
 import { assign, dateKind, dropStale, leaves } from "./trash-dates.ts";
 import { rank, roots } from "./trash-rows.ts";
@@ -92,4 +92,26 @@ export function trashMaintenance(store: Store, now = Date.now()): TrashMaintenan
   });
   if (Object.keys(done.counts).length > 0) afterPurge(store);
   return done;
+}
+
+export interface Erased {
+  /** False: nothing of what was chosen could go, so the snapshots were not touched. */
+  purged: boolean;
+  /** The older snapshots: gone, or all kept as a new one could not be made. */
+  snapshots: "gone" | "kept";
+  /** Those that another program holds. */
+  left: number;
+}
+
+/** Deletes `records` for good, then the snapshots that still hold them. Without records, only the snapshots. */
+export function eraseSnapshots(store: Store, records: readonly TrashRef[]): Erased {
+  if (records.length > 0 && purge(store, records).skipped.length >= records.length) {
+    return { purged: false, snapshots: "kept", left: 0 };
+  }
+  try {
+    return { purged: true, snapshots: "gone", left: store.renewSnapshots() };
+  } catch {
+    // A full disk, most often. What was purged is gone all the same.
+    return { purged: true, snapshots: "kept", left: 0 };
+  }
 }

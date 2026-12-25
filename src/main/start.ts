@@ -7,6 +7,7 @@ import { writePlugin } from "../core/claude/plugin.ts";
 import { runAgent, runClaude } from "../core/claude/setup.ts";
 import { DB_FILE, saysDamaged } from "../core/db.ts";
 import { ActaError, toWire, type WireError } from "../core/error.ts";
+import type { TrashRef } from "../core/model.ts";
 import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
@@ -14,6 +15,7 @@ import { APP_KEY, currentOs, exportedCli, linuxDataHome, logFile, NO_FOCUS } fro
 import { readableSnapshot, unreadableName } from "../core/recover.ts";
 import { dropRequest, eraseIfRequested, forgetRequest } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
+import type { Erased } from "../core/store/maintenance.ts";
 import { Store } from "../core/store/store.ts";
 import { modelsDir } from "../core/voice/models.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
@@ -249,7 +251,15 @@ export async function start({
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), snapshotFirst, exchangeWork, updated },
+      ...{
+        readerThread,
+        agentWork,
+        openDir: path.join(dir, "open"),
+        snapshotFirst,
+        eraseSnapshots,
+        exchangeWork,
+        updated,
+      },
       restart: () => restart(),
       damaged: () => void sayDamaged(window),
       updateReady: () => downloaded,
@@ -382,9 +392,15 @@ const threadInput = () => ({
 
 const exchangeWork = () => new ExchangeThread(path.join(__dirname, "exchange.cjs"), threadInput());
 
-/** In a thread of its own: both copy the whole database. */
-function runMaintenance(job: MaintenanceInput["job"]): Promise<MaintenanceDone> {
-  const workerData: MaintenanceInput = { job, ...threadInput() };
+let maintaining: Promise<unknown> = Promise.resolve();
+/** In a thread of its own: each copies the whole database. One after the other: a copy begun before an erase would outlive it. */
+function runMaintenance(job: MaintenanceInput["job"], records?: TrashRef[]): Promise<MaintenanceDone> {
+  const done = maintaining.then(() => maintenanceThread({ job, records, ...threadInput() }));
+  maintaining = done.catch(() => {});
+  return done;
+}
+
+function maintenanceThread(workerData: MaintenanceInput): Promise<MaintenanceDone> {
   return new Promise((done, fail) => {
     const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
     worker.once("message", done);
@@ -398,6 +414,13 @@ function runMaintenance(job: MaintenanceInput["job"]): Promise<MaintenanceDone> 
 async function snapshotFirst(): Promise<void> {
   const { failed } = await runMaintenance("import");
   if (failed) throw new ActaError("disk", "the snapshot could not be taken", { problem: failed });
+}
+
+async function eraseSnapshots(records: TrashRef[]): Promise<Erased> {
+  const { failed, log: lines, erased } = await runMaintenance("erase", records);
+  for (const line of lines) log(line);
+  if (!erased) throw new ActaError("disk", "nothing was deleted", { problem: failed ?? "thread" });
+  return erased;
 }
 
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */

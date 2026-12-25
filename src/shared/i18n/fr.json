@@ -1909,7 +1909,8 @@
     "other": "Supprimer définitivement {n} éléments ?"
   },
   "trash.confirm_empty_title": "Vider la corbeille ?",
-  "trash.confirm_body": "Ils sont retirés dès maintenant de la base de données d’Acta et ne pourront pas être restaurés. Les sauvegardes déjà faites les gardent jusqu’à leur remplacement.",
+  "trash.confirm_body": "Ils sont retirés dès maintenant de la base de données d’Acta et ne pourront pas être restaurés.",
+  "trash.confirm_held": "Les instantanés déjà pris les gardent jusqu’à leur remplacement.",
   "trash.confirm_project": {
     "one": "{n} projet avec {content}",
     "other": "{n} projets avec {content}"
@@ -1946,6 +1947,32 @@
   "cmd.trash_restore": "Restaurer la sélection",
   "cmd.trash_delete": "Supprimer définitivement la sélection…",
   "cmd.trash_empty": "Vider la corbeille…",
+  "snapshots.erase": "Supprimer les instantanés…",
+  "snapshots.erase.title": "Supprimer les instantanés ?",
+  "snapshots.erase.body": "Ce que vous avez supprimé définitivement reste dans les instantanés pris avant. Ceci l’en retire aussi, pour de bon.",
+  "snapshots.erase.confirm": "Supprimer les instantanés",
+  "snapshots.erase.also": {
+    "one": "Supprimer aussi l’instantané pris jusqu’ici",
+    "other": "Supprimer aussi les {n} instantanés pris jusqu’ici"
+  },
+  "snapshots.erase.lost": {
+    "one": "Il contient tous vos projets, au {datetime}. Vous ne pourrez plus remettre aucun projet dans un état antérieur.",
+    "other": "Ils contiennent tous vos projets, le plus ancien au {datetime}. Vous ne pourrez plus remettre aucun projet dans un état antérieur."
+  },
+  "snapshots.erase.new": "Acta prend d’abord un nouvel instantané de tout ce qui reste. S’il n’y arrive pas, il garde les autres.",
+  "snapshots.erase.backups": "Les sauvegardes que vous avez enregistrées en fichiers restent telles quelles. Supprimez vous-même celles qui contiennent ces données.",
+  "snapshots.erase.aside": "La base de données qu’Acta n’a pas pu lire reste à part, {path} : supprimez-la vous-même si vous n’en voulez plus.",
+  "snapshots.erase.trash": {
+    "one": "{n} élément est encore dans la corbeille : il sera dans le nouvel instantané.",
+    "other": "{n} éléments sont encore dans la corbeille : ils seront dans le nouvel instantané."
+  },
+  "snapshots.erase.done": "Les anciens instantanés sont supprimés. Un nouveau est conservé.",
+  "snapshots.erase.failed": "Aucun instantané n’a été supprimé : le nouveau n’a pas pu être pris. Vérifiez l’espace libre sur le disque, puis réessayez.",
+  "snapshots.erase.kept": "Supprimé, mais pas des instantanés : le nouveau n’a pas pu être pris. Réessayez depuis Paramètres, Données.",
+  "snapshots.erase.left": {
+    "one": "{n} ancien instantané n’a pas pu être supprimé. Réessayez depuis Paramètres, Données.",
+    "other": "{n} anciens instantanés n’ont pas pu être supprimés. Réessayez depuis Paramètres, Données."
+  },
   "snapshot.daily": "Quotidien",
   "snapshot.weekly": "Hebdomadaire",
   "snapshot.before_update": "Avant la mise à jour vers {version}",
