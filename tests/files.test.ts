@@ -190,10 +190,12 @@ test("a program is never opened", () => {
   all("app.appref-ms disk.iso disk.vhdx x.settingcontent-ms pkg.msix pkg.appinstaller a.xll", windows, true);
   expect(windows("trick.exe ")).toBe(true);
   all("x.py x.pyw setup.inf x.sct x.rb x.pl", windows, true);
+  // Not in this list of what may be typed without its end, and run all the same.
+  all("a.js a.vbs a.msc host.rdp x.theme x.msixbundle", windows, true);
   all("notes.md Makefile photo.png", windows, false);
   const macos = (name: string) => runsAsProgram(name, false, "macos");
   all("Acta.app go.command Disk.tool x.fileloc a.jar i.mpkg Do.workflow", macos, true);
-  all("x.inetloc x.webloc x.scpt x.prefPane x.dmg x.mobileconfig", macos, true);
+  all("x.inetloc x.webloc x.scpt x.prefPane x.dmg x.mobileconfig x.jnlp x.py", macos, true);
   all("notes.md run.sh", macos, false);
   expect(runsAsProgram("tool", true, "macos")).toBe(true);
   const linux = (name: string) => runsAsProgram(name, false, "linux");

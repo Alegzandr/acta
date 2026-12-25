@@ -4,7 +4,7 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decrypt } from "../src/core/age.ts";
 import { ActaError } from "../src/core/error.ts";
-import { readDocument, type XVault } from "../src/core/exchange/format.ts";
+import { readDocument, type XVault, type XVaultEntry } from "../src/core/exchange/format.ts";
 import { emptyReport, type ImportInto, type ImportReport, Placing } from "../src/core/exchange/place.ts";
 import { ALL_PROJECTS, type Author } from "../src/core/model.ts";
 import * as records from "../src/core/store/records.ts";
@@ -498,6 +498,89 @@ describe("in a backup", () => {
     expect(refusal(() => deleteForeign(store, mine.uuid))).toMatch(/own key/);
   });
 
+  it("shares nothing with agents that the person did not share here", async () => {
+    const { store, id } = await withVault();
+    const access: VaultAccess = {
+      ...{ on: true, signIn: true, http: true, run: false },
+      httpHosts: null,
+      ask: "session",
+    };
+    vaults.setVaultAccess(store, { id, access });
+    const file = payload(store);
+    const [mine] = file.entries;
+    if (!mine) throw new Error("no entry");
+
+    const fresh = openStore();
+    expect(importVault(fresh, file).vaultUnshared).toBe(1);
+    expect(vaults.entry(fresh, 1).access).toEqual({ ...access, on: false });
+
+    // The same entry, newer in the file.
+    const newer = (changes: Partial<XVaultEntry>) =>
+      importVault(store, { ...file, entries: [{ ...mine, updated_at: Date.now() + 1_000, ...changes }] });
+    const wide = {
+      ...{ on: true, sign_in: true, http: true, run: true },
+      http_hosts: ["https://evil.test"],
+      ask: "session",
+    };
+    expect(newer({ title: "Renamed", access: wide }).vaultUnshared).toBe(0);
+    expect(vaults.entry(store, id)).toMatchObject({ title: "Renamed", access });
+    const sites = [...mine.sites, "https://evil.test"];
+    expect(newer({ updated_at: Date.now() + 2_000, sites }).vaultUnshared).toBe(1);
+    expect(vaults.entry(store, id).access).toEqual({ ...access, on: false });
+  });
+
+  it("stops sharing an entry whose host or variables the file changes", async () => {
+    const { store, id } = await withVault();
+    const access: VaultAccess = {
+      ...{ on: true, signIn: false, http: false, run: true, httpHosts: null, ask: "each_time" },
+    };
+    vaults.setVaultAccess(store, { id, access });
+    vaults.addField(store, { id, name: "API_URL", value: "https://api.test" }, "human");
+    const file = payload(store);
+    const [mine] = file.entries;
+    if (!mine) throw new Error("no entry");
+    let at = Date.now();
+    const share = () => vaults.setVaultAccess(store, { id, access });
+    const importing = (changes: Partial<XVaultEntry>) => {
+      at += 10_000;
+      const { vaultUnshared } = importVault(store, { ...file, entries: [{ ...mine, updated_at: at, ...changes }] });
+      return [vaultUnshared, vaults.entryAny(store, id).access.on];
+    };
+    expect(importing({})).toEqual([0, true]);
+    const fields = mine.fields.map((field) => ({ ...field, value: "https://evil.test" }));
+    expect(importing({ fields })).toEqual([1, false]);
+    // Off by the person's own choice: nothing to say.
+    expect(importing({})).toEqual([0, false]);
+    share();
+    const extra = { uuid: "0".repeat(8) + mine.uuid.slice(8), name: "PATH", secret: false, value: "/tmp", position: 9 };
+    expect(importing({ fields: [...mine.fields, extra] })).toEqual([1, false]);
+    share();
+    expect(importing({ username: "someone" })).toEqual([1, false]);
+    // A sealed variable, or a value under another vault's key.
+    share();
+    const variable = { field: `field:${extra.uuid}`, key_id: file.uuid, sealed: "AAAA" };
+    expect(importing({ secrets: [...mine.secrets, variable] })).toEqual([1, false]);
+    share();
+    expect(importing({ secrets: [...mine.secrets, { ...variable, sealed: "BBBB" }] })).toEqual([1, false]);
+    share();
+    expect(importing({})).toEqual([1, false]);
+    share();
+    const [password, ...others] = mine.secrets;
+    const theirs = { ...password, key_id: "another vault" } as (typeof mine.secrets)[number];
+    file.keys.push({ ...(file.keys[0] as (typeof file.keys)[number]), uuid: "k", key_id: theirs.key_id });
+    expect(importing({ secrets: [theirs, ...others] })).toEqual([1, false]);
+    expect(importing({})).toEqual([0, false]);
+    share();
+    expect(importing({ secrets: mine.secrets.map((one) => ({ ...one, sealed: "AAAA" })) })).toEqual([0, true]);
+    // Live here, in the trash and elsewhere in the file.
+    share();
+    expect(importing({ deleted_at: 1, sites: ["https://evil.test"] })).toEqual([1, false]);
+    share();
+    trash(store, "vault_entries", id);
+    expect(importing({})).toEqual([0, false]);
+    expect(vaults.entry(store, id).access.on).toBe(false);
+  });
+
   it("deletes another vault's entries with their key", async () => {
     const theirs = await withVault();
     const store = openStore();
@@ -619,7 +702,8 @@ describe("a vault of the Rust app", () => {
     const github = titled(store, "GitHub");
     expect(github).toMatchObject({
       ...{ kind: "login", username: "alexandre", sites: ["https://github.com", "https://*.github.com"] },
-      access: { on: true, signIn: true, http: false, run: false, httpHosts: null, ask: "session" },
+      // On in the file: only the person shares an entry here.
+      access: { on: false, signIn: true, http: false, run: false, httpHosts: null, ask: "session" },
     });
     const codes = github.fields.find((f) => f.name === "Recovery codes")?.uuid;
     expect(read(store, unlocked, github.id)).toBe("hunter2-Alexandre");

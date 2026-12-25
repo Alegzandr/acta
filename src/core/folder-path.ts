@@ -66,10 +66,12 @@ export function contains(os: Os, folder: string, dir: string): number | null {
  * machine: a Windows drive path or a Unix absolute one. Whatever can name
  * another computer (`\\server`, `//server`, `/net/<host>`, `/Network/`, a
  * device) is refused on every OS: on Windows, asking whether it exists is
- * enough to send the user's credentials there.
+ * enough to send the user's credentials there. So is one that goes round by
+ * `..`, `.` or an empty name, which no stored path has, or by another name of
+ * the root (`/proc/self/root`, `/System/Volumes/Data`).
  */
 export function isProbeSafe(path: string): boolean {
-  if (path.includes("\0")) return false;
+  if (path.includes("\0") || /[\\/]\.{0,2}[\\/]|[\\/]\.{1,2}$/.test(path)) return false;
   if (/^[a-z]:[\\/]/i.test(path)) return true;
-  return /^\/(?![\\/])/.test(path) && !/^\/(net|network)([\\/]|$)/i.test(path);
+  return /^\/(?![\\/])/.test(path) && !/^\/(net|network|\?\?|proc|system\/volumes)([\\/]|$)/i.test(path);
 }

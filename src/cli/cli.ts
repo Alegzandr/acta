@@ -13,6 +13,10 @@ export interface Cli {
   version: string;
   /** Opened on first use: help, `tools/list` and refusals need no database. */
   store(): Store;
+  /** Whether opening the store may wait for the person: a locked keyring on Linux, which holds the whole process. */
+  mayWait(): boolean;
+  /** `acta <args>` in a process that is stopped when it takes too long: what it printed, or null when it did not end well. */
+  apart(args: string[], input: string): string | null;
   /** Null when there is no database yet: a check never creates one, nor its key. */
   existingStore(): Store | null;
   /** Found without opening anything. */

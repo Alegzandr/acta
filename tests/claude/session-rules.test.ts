@@ -111,6 +111,35 @@ test("the launch record alone says what a session works for", async () => {
   expect(refusal(() => w.begin("../../x", w.onTopic))).toBe("invalid: bad launch token");
 });
 
+test("a keyring that waits for the person lets no commit through", async () => {
+  const w = world();
+  await w.folder("commit");
+  const answers: [string | null, string | null][] = [
+    ['{"verdict":null}', null],
+    ['{"verdict":{"decision":"ask","reason":"x"}}', "ask"],
+    // It was stopped, or its store did not open.
+    [null, "deny"],
+    ["", "deny"],
+  ];
+  let asked = "";
+  for (const [answer, decision] of answers) {
+    w.desk.apart = (args, input) => {
+      asked = input;
+      expect(args).toEqual(["hook", "judge"]);
+      return answer;
+    };
+    expect(await w.guard("git commit -m x")).toBe(decision);
+  }
+  // What that process says of the same question.
+  w.desk.apart = null;
+  expect(await w.desk.run(["hook", "judge"], { input: asked })).toBe('{"verdict":null}');
+  w.desk.apart = () => {
+    throw new Error("not asked");
+  };
+  // Nothing to guard: nothing is asked.
+  expect(await w.guard("git status")).toBeNull();
+});
+
 describe("a session whose page changed", () => {
   test("knows when a restart would give it other rules", async () => {
     const w = world();
