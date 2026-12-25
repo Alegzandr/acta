@@ -147,7 +147,9 @@ export function listenToKeys({ mac, linux, passes }: KeyOptions): () => void {
       const scope = answering(target, shownTab()).find(({ current }) =>
         named.some(({ id }) => current.handlers[id] !== undefined && !current.handlers[id]?.keyless),
       );
-      const handler = named.map(({ id }) => scope?.current.handlers[id]).find((one) => one && !one.keyless);
+      const found = named.map(({ id }) => scope?.current.handlers[id]).filter((one) => one && !one.keyless);
+      // Of two commands with this key, the one that can be done.
+      const handler = found.find((one) => !one?.disabled) ?? found[0];
       if (!handler) continue;
       e.preventDefault();
       if (!handler.disabled) handler.run();

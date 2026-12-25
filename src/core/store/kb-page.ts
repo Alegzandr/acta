@@ -5,6 +5,7 @@ import {
   folderName,
   type KbEntry,
   type KbFlag,
+  type KbKindRefusal,
   type KbRevisionSummary,
   type KbSummary,
   type Owner,
@@ -19,6 +20,7 @@ import { folder } from "./folders.ts";
 import { entry, history, type KbFilter, revision, rollup, rollupCondition, update } from "./kb.ts";
 import { links } from "./kb-links.ts";
 import { flags, pairsOf } from "./kb-pairs.ts";
+import { kindRefusal } from "./kb-states.ts";
 import { note } from "./notes.ts";
 import { question } from "./questions.ts";
 import { topic } from "./records.ts";
@@ -104,6 +106,8 @@ export interface KbReading {
   sources: KbSourceView[];
   /** The entries its notice names, by id: the one that took its place, those it may repeat or contradict. */
   others: Record<number, { title: string; summary: string }>;
+  /** Why it cannot be made a memory, or a document. Null when it can, and when it is no longer live. */
+  kindRefusal: KbKindRefusal | null;
   /** What is above its topic. */
   above: Owner | null;
   /** The folder a branch memory is true in, by name. */
@@ -185,6 +189,7 @@ export function reading(store: Store, id: number): KbReading {
     flags: flags(store, [id])[id] ?? [],
     sources,
     others,
+    kindRefusal: found.state === "live" ? kindRefusal(store, found) : null,
     above,
     branchFolder: contextBranch === null ? null : nameOf(contextFolderId),
   };

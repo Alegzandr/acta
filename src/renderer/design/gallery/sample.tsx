@@ -19,7 +19,7 @@ import { AddFact, Fact, PageHead, PageState, SessionButton } from "../components
 import type { TopicRow, TopicSort } from "../components/table";
 import type { TimelineDay } from "../components/timeline";
 import { ProjectPage, type TopicFilter } from "../screens/project";
-import { type EntryFilter, type Question, TopicPage } from "../screens/topic";
+import { type EntryFilter, Knowledge, type Question, TopicPage } from "../screens/topic";
 import { useStrings } from "../strings";
 import { SampleStart } from "./asks";
 
@@ -211,32 +211,36 @@ export function SampleTopic() {
       questions={QUESTIONS}
       onQuestion={nothing}
       onAnswered={nothing}
-      knowledge={[
-        {
-          id: "K-1",
-          kind: "document",
-          title: "Resize protocol",
-          summary: "How the grid reflows; read before touching it",
-          updated: "2 h ago",
-          unread: true,
-        },
-        {
-          id: "K-2",
-          kind: "memory",
-          title: "ConPTY minimum",
-          summary: "Needs Windows 10 1809 or later",
-          updated: "Mon",
-        },
-        {
-          id: "K-3",
-          kind: "memory",
-          title: "One session per project",
-          summary: "Navigating never restarts the terminal",
-          updated: "Tue",
-        },
-      ]}
-      knowledgeMore={t("kb.more_inherited.project", { n: 1, name: "Acta" })}
-      onKnowledge={nothing}
+      knowledge={
+        <Knowledge
+          items={[
+            {
+              id: "K-1",
+              kind: "document",
+              title: "Resize protocol",
+              summary: "How the grid reflows; read before touching it",
+              updated: "2 h ago",
+              unread: true,
+            },
+            {
+              id: "K-2",
+              kind: "memory",
+              title: "ConPTY minimum",
+              summary: "Needs Windows 10 1809 or later",
+              updated: "Mon",
+            },
+            {
+              id: "K-3",
+              kind: "memory",
+              title: "One session per project",
+              summary: "Navigating never restarts the terminal",
+              updated: "Tue",
+            },
+          ]}
+          more={t("kb.more_inherited.project", { n: 1, name: "Acta" })}
+          onOpen={nothing}
+        />
+      }
     />
   );
 }
@@ -346,34 +350,38 @@ export function SampleProject({ empty }: { empty?: boolean }) {
       onAnswered={nothing}
       description={<p>A project tracker for Alexandre and a structured memory for Claude Code.</p>}
       knowledge={
-        empty
-          ? []
-          : [
-              {
-                id: "K-7",
-                kind: "document",
-                title: "Architecture",
-                summary: "Processes, storage and who owns what",
-                updated: "Tue",
-              },
-              {
-                id: "K-8",
-                kind: "memory",
-                title: "Sample data",
-                summary: "Sample and test data uses the name Alexandre",
-                updated: "Mon",
-              },
-              {
-                id: "K-9",
-                kind: "memory",
-                title: "Commit style",
-                summary: "Imperative subject, no trailers",
-                updated: "Mon",
-              },
-            ]
+        <Knowledge
+          items={
+            empty
+              ? []
+              : [
+                  {
+                    id: "K-7",
+                    kind: "document",
+                    title: "Architecture",
+                    summary: "Processes, storage and who owns what",
+                    updated: "Tue",
+                  },
+                  {
+                    id: "K-8",
+                    kind: "memory",
+                    title: "Sample data",
+                    summary: "Sample and test data uses the name Alexandre",
+                    updated: "Mon",
+                  },
+                  {
+                    id: "K-9",
+                    kind: "memory",
+                    title: "Commit style",
+                    summary: "Imperative subject, no trailers",
+                    updated: "Mon",
+                  },
+                ]
+          }
+          more={t("kb.more_project", { n: 2 })}
+          onOpen={nothing}
+        />
       }
-      knowledgeMore={t("kb.more_project", { n: 2 })}
-      onKnowledge={nothing}
       empty={empty && <PageState title={t("topic.empty.heading")} text={t("topic.empty_project")} />}
       topicCount={empty ? 0 : 8}
       sort={sort}

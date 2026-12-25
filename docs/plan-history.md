@@ -412,3 +412,8 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] The status bar's give-way (2026-12-25): `StatusBar` measures its items and gives way by steps, an item says how with `gives`
 - [x] Quitting while a file was open in another app left Acta running without a window (2026-12-25): `app.quit()` does nothing until Electron is done with `will-quit`
 - [x] Deny rules for sessions started outside Acta: done on the Rust app's main, carried over with the setup
+
+## Knowledge edited in place, in Electron
+- [x] Change of kind (2026-12-25): `setKind` and `kindRefusal` in `src/core/store/kb-states.ts`, undone as one step. No new check for duplicates after it: a pair it would open could keep it from being undone
+- [x] Memories unfold and are edited on topic, epic and project pages: `src/renderer/knowledge/section.tsx`, `unfolded.tsx`
+- [x] Group folds of the lists and of the topic table: `src/renderer/group-folds.ts`, the walk of the keys in `list-keys.ts`

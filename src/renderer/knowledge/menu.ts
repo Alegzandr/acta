@@ -1,7 +1,7 @@
 /** What can be done with an entry, from its row, its page and the keys. */
 import { ArrowUp, CornerUpRight, FileText, Folder, Layers, type LucideIcon, Pin } from "lucide-react";
 import { useMemo } from "react";
-import type { KbKind, KbSummary, Level, Owner } from "../../core/model.ts";
+import type { KbKind, KbKindRefusal, KbSummary, Level, Owner } from "../../core/model.ts";
 import { iconOf } from "../commands/icons.ts";
 import type { CommandItem } from "../commands/menu-item.ts";
 import type { AppContext } from "../context.ts";
@@ -11,7 +11,7 @@ import { pick } from "../pick.tsx";
 import { type Places, usePlaces } from "../places.ts";
 import type { MenuAction } from "../vault/use-menu.tsx";
 import { type Entry, KbActions } from "./actions.ts";
-import { moveTargets, sharesScope } from "./model.ts";
+import { kindRefusalText, moveTargets, otherKind, sharesScope } from "./model.ts";
 
 export const KB_ICONS: Record<KbKind, LucideIcon> = { document: FileText, memory: Pin };
 const LEVEL_ICONS: Record<Level, LucideIcon> = { project: Folder, epic: Layers, topic: CornerUpRight };
@@ -75,11 +75,20 @@ export function useEntryCommands(show: (id: number, mode: "edit") => void): Entr
   }, [t, toast, places, show]);
 }
 
+/** Asked as a menu opens: a list says neither how long its texts are nor which are of a branch. */
+export async function refusalOf({ id, state }: Entry): Promise<KbKindRefusal | null> {
+  if (state !== "live") return null;
+  const found = await call("kb.kindRefusal", { id });
+  return "ok" in found ? found.ok : null;
+}
+
 interface MenuOptions {
   t: AppContext["t"];
   item: CommandItem;
   places: Places;
   commands: EntryCommands;
+  /** Why it cannot take its other kind now. */
+  refusal: KbKindRefusal | null;
   onEdit(): void;
   onHistory(): void;
 }
@@ -99,6 +108,15 @@ function movesUp({ t, places, commands }: MenuOptions, entry: Entry): MenuAction
   return up.map(({ owner, label }) => ({ label, icon: ArrowUp, run: () => commands.actions.move(entry, owner) }));
 }
 
+/** One line, named by the kind it gives. Off, it says why. */
+function kindAction({ t, item, commands, refusal }: MenuOptions, entry: Entry): MenuAction {
+  const to = otherKind(entry.kind);
+  return item(`kb.to_${to}`, {
+    ...(refusal && { disabled: true, why: kindRefusalText(t, refusal) }),
+    run: () => void commands.actions.setKind(entry, to),
+  });
+}
+
 /** After Open, Edit and History, which the head of a page has as buttons. */
 export function entryMenu(options: MenuOptions, entry: Entry): MenuAction[] {
   const { commands, item } = options;
@@ -112,6 +130,7 @@ export function entryMenu(options: MenuOptions, entry: Entry): MenuAction[] {
     item("kb.verify", { run: () => void actions.verify(entry) }),
     item("kb.retire", { run: () => void actions.retire(entry) }),
     ...(entry.kind === "memory" ? [item("kb.merge", { run: () => commands.mergeInto(entry) })] : []),
+    kindAction(options, entry),
     save,
     "line",
     ...movesUp(options, entry),

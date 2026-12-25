@@ -8,11 +8,14 @@ export interface QuestionsView {
   filter: QuestionFilter;
   /** The question read beside the list. */
   chosen: number | null;
+  /** Groups folded, by their owner (`E-2`). */
+  folded: string[];
 }
+export const NEW_QUESTIONS: QuestionsView = { filter: "open", chosen: null, folded: [] };
 export const questionsView = (owner: Owner) => `questions.${ownerId(owner)}`;
 
 /** The Questions page of a record, on what a number counted. */
 export function openQuestions(go: AppContext["go"], owner: Owner, filter: QuestionFilter): void {
-  presetView<QuestionsView>(questionsView(owner), { filter, chosen: null });
+  presetView<QuestionsView>(questionsView(owner), { ...NEW_QUESTIONS, filter });
   go({ page: "questions", owner });
 }

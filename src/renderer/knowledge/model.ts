@@ -5,6 +5,7 @@ import type {
   KbChange,
   KbEntry,
   KbKind,
+  KbKindRefusal,
   KbRevisionSummary,
   KbSummary,
   Level,
@@ -16,6 +17,7 @@ import { importId, ownerId, shortId } from "../../core/model.ts";
 import type { KbFound } from "../../core/store/kb-page.ts";
 import { fold } from "../../core/text.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { MEMORY_BODY_MAX } from "../../shared/limits.ts";
 
 /** `T-12` or a level, compared. */
 export const sameOwner = (a: Owner, b: Owner) => ownerId(a) === ownerId(b);
@@ -129,6 +131,22 @@ export function mergeOf(t: Translate, id: number, other: number) {
     : { survivor: other, other: id, label: t("kb.merge_into_id", params) };
 }
 
+// ---- a document or a memory ----
+
+export const otherKind = (kind: KbKind): KbKind => (kind === "memory" ? "document" : "memory");
+
+/** Why an entry keeps its kind for now, in the menus that would change it. */
+export function kindRefusalText(t: Translate, refusal: KbKindRefusal): string {
+  switch (refusal.why) {
+    case "too_long":
+      return t("kb.kind.too_long", { max: MEMORY_BODY_MAX, n: refusal.length });
+    case "branch":
+      return t("kb.kind.branch");
+    case "pair":
+      return t("kb.kind.pair", { id: shortId("kb", refusal.id) });
+  }
+}
+
 // ---- the list ----
 
 /** What alone is listed: what has a reason to check, or what is no longer live. */
@@ -180,6 +198,10 @@ export function keepListed(listed: readonly number[], fresh: readonly number[]):
   return rows;
 }
 
+/** The order they came in stays within a kind. */
+const documentsFirst = (rows: Row[]) => rows.toSorted((a, b) => Number(isMemory(a)) - Number(isMemory(b)));
+const isMemory = ({ entry }: Row) => entry.kind === "memory";
+
 const WIDEST_FIRST: Level[] = ["project", "epic", "topic"];
 
 /** `entries`: those of the chip in its order, else the live ones. `found`: null when nothing is searched for. */
@@ -211,7 +233,7 @@ export function groupsOf(
   if (filters.chip !== null) return rows.length > 0 ? [{ owner: null, rows }] : [];
   const byOwner = [...Map.groupBy(rows, ({ entry }) => ownerId(entry.owner)).values()];
   return byOwner
-    .flatMap((own) => (own[0] ? [{ owner: own[0].entry.owner, rows: own }] : []))
+    .flatMap((own) => (own[0] ? [{ owner: own[0].entry.owner, rows: found ? own : documentsFirst(own) }] : []))
     .sort((a, b) => WIDEST_FIRST.indexOf(a.owner.level) - WIDEST_FIRST.indexOf(b.owner.level));
 }
 
@@ -315,6 +337,9 @@ export function changeText(
       return t(`history.${change}`, { item: named });
     case "merged":
       return t("history.merged", { id: named });
+    case "to_memory":
+    case "to_document":
+      return t(`history.${change}`);
     default:
       return t(`history.edited.${kind}`);
   }
@@ -322,7 +347,7 @@ export function changeText(
 
 /** Its text can be made current again: a change of state alone has the text of the revision before. */
 export const restorable = ({ change }: KbRevisionSummary) =>
-  !(["verified", "superseded", "retired", "made_live"] as KbChange[]).includes(change);
+  !(["verified", "superseded", "retired", "made_live", "to_memory", "to_document"] as KbChange[]).includes(change);
 
 // ---- where an entry can go ----
 

@@ -49,6 +49,8 @@
   .a-project-side {
     position: sticky;
     top: var(--s4);
+    /* Its menus reach over the sticky titles beside it. */
+    z-index: 2;
     max-height: calc(100cqh - 2 * var(--s4));
     overflow: hidden auto;
   }
