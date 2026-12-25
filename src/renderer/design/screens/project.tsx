@@ -121,6 +121,7 @@ export function ProjectPage(props: ProjectPageProps) {
                       key={line.id}
                       icon={line.icon}
                       text={line.text}
+                      wrap
                       detail={line.detail}
                       end={line.badge && <Badge tone={line.badge.tone}>{line.badge.text}</Badge>}
                       onOpen={() => props.onAttention(line.id)}

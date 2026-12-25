@@ -39,6 +39,7 @@ import {
   type XReport,
   type XStamp,
 } from "./format.ts";
+import { namer, TEXT_KINDS, TEXTS } from "./named.ts";
 import {
   type Action,
   count,
@@ -237,6 +238,8 @@ type Merge = {
   report: ImportReport;
   /** The folders here that stand for one of the file: attached to the same owner, at the same path. */
   standIns: Map<string, number>;
+  /** The UUIDs of the revisions written. */
+  newRevisions: string[];
 };
 
 const folderHere = ({ store, standIns }: Merge, uuid: string | null): number | null =>
@@ -244,7 +247,7 @@ const folderHere = ({ store, standIns }: Merge, uuid: string | null): number | n
 
 function merge(store: Store, file: ExportFile, author: Author, place: Placing): ImportReport {
   const report = emptyReport();
-  const m: Merge = { store, file, author, place, report, standIns: new Map() };
+  const m: Merge = { store, file, author, place, report, standIns: new Map(), newRevisions: [] };
   const written = toWrite(store, file, place);
   const trashed = trashedContainers(store);
 
@@ -280,6 +283,9 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
   for (const note of notes) nameQuestions(store, note);
   mergeAttachments(m, putContents(m));
   mergeTranscripts(m);
+  // Once every record has its number here, and before a revision is looked for by its words.
+  renameRecords(m, written);
+  for (const x of file.knowledge) renumber(store, findId(store, "kb_entries", x.uuid) as number);
   if (file.vault) mergeVault(store, file.vault, author, place, report);
 
   // Before the contacts are widened: what comes back names contacts too.
@@ -302,6 +308,29 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
   return report;
 }
 
+/** The numbers in the texts just written become those that the same records have here. */
+function renameRecords({ store, file, newRevisions }: Merge, written: Written[]): void {
+  const here = namer(store, file);
+  const isWritten = new Set(written.map(({ stamp }) => stamp.uuid));
+  const write = (table: string, fields: readonly string[], row: { uuid: string }) => {
+    const changed = fields.flatMap((field) => {
+      const text = (row as unknown as Record<string, string | null>)[field] ?? "";
+      const now = here(text);
+      return now === text ? [] : [[field, now] as const];
+    });
+    if (changed.length === 0) return;
+    const columns = changed.map(([field]) => `${field} = ?`);
+    store.run(`UPDATE ${table} SET ${columns} WHERE uuid = ?`, ...changed.map(([, now]) => now), row.uuid);
+  };
+  for (const kind of TEXT_KINDS) {
+    for (const x of file[kind]) if (isWritten.has(x.uuid)) write(TABLE[kind], TEXTS[kind], x);
+  }
+  const isNew = new Set(newRevisions);
+  for (const { revisions } of file.knowledge) {
+    for (const r of revisions) if (isNew.has(r.uuid)) write("kb_revisions", TEXTS.knowledge, r);
+  }
+}
+
 type Wrote = (table: string, id: number | null, x: { active_folder: string | null }) => void;
 
 function mergeProjects({ store, file, author, place, report }: Merge, wrote: Wrote): void {
@@ -311,12 +340,21 @@ function mergeProjects({ store, file, author, place, report }: Merge, wrote: Wro
       continue;
     }
     const action = decide(store, "projects", x);
-    count(report.projects, action);
     const position = place.position("projects", action, x.position);
     const { links: _, ...values } = plain("projects", x);
     // Those of a file that says nothing of them stay as they are here, and an agent sets none.
     if (x.web_links && !isAgent(author)) values.links = JSON.stringify(x.web_links);
     wrote("projects", put(store, "projects", action, x, { ...values, position }), x);
+    // A handover leaves its links out, and the project it made is no older than the whole one that comes after it.
+    let brought = 0;
+    if (action.do === "skip" && values.links && values.links !== "[]") {
+      brought = store.run(
+        "UPDATE projects SET links = ? WHERE id = ? AND links = '[]' AND updated_at = ?",
+        ...[values.links, action.id, x.updated_at],
+      ).changes;
+    }
+    if (brought > 0) report.projects.updated++;
+    else count(report.projects, action);
   }
 }
 
@@ -525,7 +563,8 @@ function nameQuestions(store: Store, { x, id, kept }: NoteWritten): void {
 
 type KnowledgeWritten = { x: X<"knowledge">; id: number };
 
-function mergeKnowledge({ store, file, place, report }: Merge): KnowledgeWritten[] {
+function mergeKnowledge(m: Merge): KnowledgeWritten[] {
+  const { store, file, place, report } = m;
   const written: KnowledgeWritten[] = [];
   for (const x of file.knowledge) {
     const action = decide(store, "kb_entries", x);
@@ -542,7 +581,7 @@ function mergeKnowledge({ store, file, place, report }: Merge): KnowledgeWritten
       seenOnImport(store, "kb", id, x.updated_at);
       written.push({ x, id });
     }
-    mergeRevisions(store, id, x, report);
+    mergeRevisions(m, id, x);
   }
   return written;
 }
@@ -551,7 +590,7 @@ const nextRev = (store: Store, id: number) =>
   (store.value<number>("SELECT coalesce(max(rev), 0) + 1 FROM kb_revisions WHERE entry_id = ?", id) as number) ?? 1;
 
 /** Both histories are kept: a number already used here gives the file's revision the next one. */
-function mergeRevisions(store: Store, id: number, x: X<"knowledge">, report: ImportReport): void {
+function mergeRevisions({ store, report, newRevisions }: Merge, id: number, x: X<"knowledge">): void {
   for (const r of x.revisions) {
     if (findId(store, "kb_revisions", r.uuid) !== null) {
       report.revisions.skipped++;
@@ -564,8 +603,13 @@ function mergeRevisions(store: Store, id: number, x: X<"knowledge">, report: Imp
       ...[r.uuid, id, taken ? nextRev(store, id) : r.rev, r.title, r.summary, r.body, r.author, r.change],
       ...[r.section, r.created_at, r.branch],
     );
+    newRevisions.push(r.uuid);
     report.revisions.created++;
   }
+}
+
+/** Once its texts name the records of here. */
+function renumber(store: Store, id: number): void {
   // The entry's number is that of the revision it shows, added when the file's version is in none.
   const shown = store.value<number | null>(
     `SELECT max(r.rev) FROM kb_revisions r JOIN kb_entries k ON k.id = r.entry_id

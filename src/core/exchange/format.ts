@@ -279,6 +279,10 @@ export type XVault = Row<typeof VAULT>;
 
 // ---- the document ----
 
+/** The record that a number written in the texts names, on the installation that made the file. */
+const NAME = { name: text, uuid: text };
+export type XName = Row<typeof NAME>;
+
 const PROFILE = { name: maybe(text), job_title: maybe(text) };
 
 export type ExportFile = { [K in XKind]: X<K>[] } & {
@@ -290,6 +294,8 @@ export type ExportFile = { [K in XKind]: X<K>[] } & {
   profile: Row<typeof PROFILE> | null;
   blobs: XBlob[];
   kb_pairs: XPair[];
+  /** Empty in the backups of an Acta that did not say it: their texts then stay as they are. */
+  names: XName[];
   vault: XVault | null;
 };
 
@@ -334,6 +340,7 @@ export function readDocument(value: unknown): ExportFile {
     profile: maybe(shaped(PROFILE)).read(from.profile, "profile"),
     blobs: listOf(shaped(BLOB)).read(from.blobs, "blobs"),
     kb_pairs: listOf(shaped(PAIR)).read(from.kb_pairs, "kb_pairs"),
+    names: listOf(shaped(NAME)).read(from.names, "names"),
     vault: maybe(shaped(VAULT)).read(from.vault, "vault"),
   };
 }

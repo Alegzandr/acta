@@ -23,7 +23,7 @@ import { RequestStatus, VaultStatus } from "./vault/status.tsx";
 import { HandoffStatus } from "./web/status.tsx";
 import { useWebCommands } from "./web/store.ts";
 import { bench, currentHistory, isAreaSeen, isShown, step, toggleArea, windowed } from "./workbench/bench.ts";
-import { toggleView } from "./workbench/focus.ts";
+import { switchView } from "./workbench/focus.ts";
 import { useWorkbench } from "./workbench/workbench.tsx";
 import { zoom } from "./zoom.ts";
 
@@ -90,7 +90,7 @@ export function Shell() {
               label={t("terminal.title")}
               keys={keys("view.toggle.terminal")}
               pressed={isShown("terminal")}
-              onClick={() => toggleView("terminal")}
+              onClick={() => switchView("terminal")}
             />
           }
           searchKeys={keys("palette")}

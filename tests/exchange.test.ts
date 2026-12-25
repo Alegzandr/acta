@@ -187,7 +187,8 @@ describe("export and import", () => {
     const { store } = populated();
     const first = exported(store);
     for (const [name, list] of Object.entries(first)) {
-      if (Array.isArray(list)) expect(list.length, name).toBeGreaterThan(0);
+      // Its texts name no record: see handover.test.ts.
+      if (Array.isArray(list) && name !== "names") expect(list.length, name).toBeGreaterThan(0);
     }
     const text = JSON.stringify(first);
     for (const local of ["local-only", "name_key", "commit_settings"]) expect(text).not.toContain(local);
@@ -645,6 +646,12 @@ describe("a file from someone else", () => {
     const copy = openStore();
     importFile(copy, file);
     expect(read(copy)).toContainEqual(links);
+    // The project of a handover has none yet, and is no older than this one.
+    const afterHandover = openStore();
+    importFile(afterHandover, { ...file, projects: file.projects.map((p) => ({ ...p, web_links: null })) });
+    expect(read(afterHandover).flat()).toEqual([]);
+    expect(importFile(afterHandover, file).projects).toMatchObject({ updated: 1 });
+    expect(read(afterHandover)).toContainEqual(links);
     const byAgent = openStore();
     importFile(byAgent, file, { author: C });
     expect(read(byAgent).flat()).toEqual([]);

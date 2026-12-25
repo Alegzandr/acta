@@ -9,7 +9,7 @@ import { dayText } from "./model.ts";
 import { openAddTranscript } from "./open.ts";
 
 /** A project can have one a day. */
-const LISTED = 8;
+export const LISTED = 8;
 
 /** The transcripts of a record and of what it holds. Nothing when there are none. */
 export function TranscriptsSection({ owner }: { owner: Owner }) {

@@ -193,24 +193,30 @@ export function elsewhereText(t: Translate, { elsewhere }: ImportChanges): strin
   return changes.length > 0 ? t("import.change.elsewhere", { changes: changes.join(", ") }) : undefined;
 }
 
+/** The kinds a person knows: what the table lists is what the total counts. */
+const imported = (report: ImportReport) =>
+  [
+    ["import.kind.projects", report.projects],
+    ["import.kind.epics", report.epics],
+    ["import.kind.topics", report.topics],
+    ["import.kind.entries", report.entries],
+    ["section.questions", report.questions],
+    ["import.kind.notes", report.notes],
+    ["section.knowledge", report.knowledge],
+    ["transcript.section", report.transcripts],
+    ["import.kind.files", report.attachments],
+    ["contacts.title", report.contacts],
+    ["import.kind.vault", report.vaultEntries],
+  ] as const;
+
 /** The kinds that the file holds. */
 export const importCounts = (t: Translate, report: ImportReport) =>
-  (
-    [
-      ["import.kind.projects", report.projects],
-      ["import.kind.epics", report.epics],
-      ["import.kind.topics", report.topics],
-      ["import.kind.entries", report.entries],
-      ["import.kind.notes", report.notes],
-      ["section.knowledge", report.knowledge],
-      ["import.kind.vault", report.vaultEntries],
-    ] as const
-  )
+  imported(report)
     .filter(([, { created, updated, skipped }]) => created + updated + skipped > 0)
     .map(([key, counts]) => ({ kind: t(key), ...counts }));
 
 const total = (report: ImportReport, what: "created" | "updated") =>
-  Object.values(report).reduce((sum, value) => sum + (typeof value === "object" && what in value ? value[what] : 0), 0);
+  imported(report).reduce((sum, [, counts]) => sum + counts[what], 0);
 
 /** What an import did, and what is left to do by hand. */
 export function importedText(t: Translate, { report, missing, hadAutomatic }: Imported): string {

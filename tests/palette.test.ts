@@ -7,6 +7,7 @@ import {
   type Group,
   idleTopic,
   isExact,
+  isScattered,
   marked,
   namesLink,
 } from "../src/renderer/palette/model.ts";
@@ -88,4 +89,24 @@ test("a link of a project is found by whole starts of words, one of them its own
   expect(["azu", "DevOps", "contoso dev", "dev con"].map(is)).toEqual([true, true, true, true]);
   // Letters here and there, or the project alone, leave the first place to the records.
   expect(["ads", "contoso", "ops", "dev fabrikam", " "].map(is)).toEqual([false, false, false, false, false]);
+});
+
+test("proposes no command for letters scattered in its words", () => {
+  const scattered = (query: string, title: string) => isScattered(query, title, fuzzy(query, title)?.matches ?? []);
+  expect(scattered("siret", "Saisir une note")).toBe(true);
+  expect(scattered("siret", "Afficher les questions dont la date de réponse est passée")).toBe(true);
+  for (const [query, title] of [
+    ["note", "Saisir une note"],
+    ["nvsuj", "Nouveau sujet"],
+    ["exclient", "Exporter pour le client…"],
+    ["sn", "Saisir une note"],
+  ] as const)
+    expect(scattered(query, title)).toBe(false);
+});
+
+test("quotes a text without its marks", () => {
+  expect(marked("- [x] Rule \u0002SIRET\u0003\n- [ ] **Merge**\n[00:01:01] Alexandre: yes")).toEqual({
+    text: "Rule SIRET Merge Alexandre: yes",
+    matches: [[5, 10]],
+  });
 });

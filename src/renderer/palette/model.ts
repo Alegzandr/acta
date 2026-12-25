@@ -69,6 +69,17 @@ export function fuzzy(query: string, text: string): { score: number; matches: Ra
   return { score: score - Math.trunc((matches[0]?.[0] ?? 0) / 4), matches };
 }
 
+/**
+ * Letters scattered in the words of a title: "siret" in "Saisir une note". Too
+ * little to propose it, once a few letters are typed.
+ */
+export function isScattered(query: string, title: string, matches: readonly Range[]): boolean {
+  const typed = query.replaceAll(/\s/g, "").length;
+  if (typed < 4 || matches.length <= typed / 2) return false;
+  const starting = matches.filter(([start]) => start === 0 || !isWord(title[start - 1])).length;
+  return starting < matches.length / 2;
+}
+
 /** Whether the letters are there, in order: a title is taken apart only then, and most of thousands are not. */
 function holds(text: string, wanted: string[]): boolean {
   // The one letter whose lower case depends on where it is.
@@ -147,12 +158,19 @@ export function choices<T extends { title: string; path?: string | undefined }>(
   });
 }
 
-/** What the search found, on one line, with the words it marks (`SNIPPET_OPEN` of core/store/search.ts). */
+/** What Markdown puts at the start of a line, and the time of a line said. */
+const LINE_MARKS = /(^|\n)[ \t]*(?:[-*+>]\s+(?:\[[ x]\]\s+)?|#{1,6}\s+|\[\d\d:\d\d:\d\d\] )/gi;
+
+/** What the search found, on one line and without its marks, with the words it marks (`SNIPPET_OPEN` of core/store/search.ts). */
 export function marked(snippet: string): { text: string; matches: Range[] } {
   const matches: Range[] = [];
   let text = "";
   let from = 0;
-  for (const char of snippet.replaceAll(/\s+/g, " ").trim()) {
+  for (const char of snippet
+    .replace(LINE_MARKS, "$1")
+    .replaceAll(/\*\*|`/g, "")
+    .replaceAll(/\s+/g, " ")
+    .trim()) {
     if (char === "\u0002") from = text.length;
     else if (char === "\u0003") matches.push([from, text.length]);
     else text += char;

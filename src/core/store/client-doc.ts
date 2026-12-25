@@ -7,7 +7,7 @@
  */
 import { addDays, type IsoDate, midnight } from "../date.ts";
 import { invalid } from "../error.ts";
-import { parseShortId, type Status, shortId } from "../model.ts";
+import { ID_PREFIX, parseShortId, type RecordKind, type Status, shortId } from "../model.ts";
 import { overviewLists, WEEK_DAYS } from "./overview.ts";
 import { profile } from "./people.ts";
 import { findQuestions } from "./questions.ts";
@@ -24,6 +24,8 @@ export interface DocTopic {
   description: string;
   /** Done now, and marked so in the last 7 days. */
   doneThisWeek: boolean;
+  /** In the last 7 days it was made, its status, state or due date changed, or something was logged in it. */
+  movedThisWeek: boolean;
 }
 
 export interface DocDecision {
@@ -55,8 +57,36 @@ export interface DocSource {
   /** Oldest first. */
   decisions: DocDecision[];
   questions: DocQuestion[];
+  /** The records that these texts name by their number and that are there, in the trash included. */
+  known: string[];
   /** What was left out of the last export, by id: also what is answered or in the trash, and may be back. */
   left: string[];
+}
+
+const TABLES: Record<RecordKind, string> = {
+  ...{ project: "projects", epic: "epics", topic: "topics", entry: "entries", note: "notes", kb: "kb_entries" },
+  ...{ folder: "folders", question: "questions", contact: "contacts", attachment: "attachments" },
+  ...{ transcript: "transcripts", vaultEntry: "vault_entries" },
+};
+
+/** One look at each table that is named, for all the texts. */
+function knownRecords(store: Store, texts: readonly string[]): string[] {
+  const named = new Map<string, Set<number>>();
+  for (const text of texts) {
+    for (const [, prefix, id] of text.matchAll(/(?<![A-Za-z])([A-Z]{1,2})-([1-9]\d{0,14})(?!\d)/g)) {
+      named.set(prefix as string, (named.get(prefix as string) ?? new Set()).add(Number(id)));
+    }
+  }
+  return (Object.keys(TABLES) as RecordKind[]).flatMap((kind) => {
+    const ids = named.get(ID_PREFIX[kind]);
+    if (!ids) return [];
+    return store
+      .all<{ id: number }>(
+        `SELECT id FROM ${TABLES[kind]} WHERE id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify([...ids]),
+      )
+      .map(({ id }) => shortId(kind, id));
+  });
 }
 
 const key = (projectId: number) => `clientdoc.${shortId("project", projectId)}`;
@@ -72,12 +102,22 @@ export function docSource(store: Store, projectId: number, today: IsoDate): DocS
       "SELECT id, title FROM epics WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, id",
       projectId,
     );
-    const topics = store.all<Omit<DocTopic, "doneThisWeek">>(
+    const topics = store.all<Omit<DocTopic, "doneThisWeek" | "movedThisWeek">>(
       `SELECT t.id, t.epic_id AS epicId, t.title, t.status, t.due_on AS dueOn, t.state, t.description
        FROM topics t LEFT JOIN epics e ON e.id = t.epic_id
        WHERE t.project_id = ? AND t.deleted_at IS NULL
        ORDER BY t.epic_id IS NOT NULL, e.position, t.epic_id, t.position, t.id`,
       projectId,
+    );
+    const moved = new Set(
+      store
+        .all<{ id: number }>(
+          `SELECT DISTINCT e.topic_id AS id FROM topics t JOIN entries e ON e.topic_id = t.id
+           WHERE t.project_id = ? AND t.deleted_at IS NULL AND e.deleted_at IS NULL AND e.created_at >= ?
+             AND (e.kind <> 'system' OR e.event IN ('created', 'status', 'state', 'due'))`,
+          ...[projectId, since],
+        )
+        .map(({ id }) => id),
     );
     const decisions = store.all<Omit<DocDecision, "thisWeek">>(
       `SELECT e.id, e.topic_id AS topicId, e.created_at AS at, e.text
@@ -86,18 +126,29 @@ export function docSource(store: Store, projectId: number, today: IsoDate): DocS
        ORDER BY e.created_at, e.id`,
       projectId,
     );
+    const questions = findQuestions(store, projectId, { statuses: ["open"] });
+    const texts = [
+      ...[...epics, ...topics].map((one) => one.title),
+      ...topics.flatMap(({ state, description }) => [state, description]),
+      ...[...decisions, ...questions].map((one) => one.text),
+    ];
     const { name, jobTitle } = profile(store);
     return {
       ...{ projectId, title, author: { name, jobTitle }, week: { from, to: today }, epics },
-      topics: topics.map((topic) => ({ ...topic, doneThisWeek: doneNow.has(topic.id) })),
+      topics: topics.map((topic) => ({
+        ...topic,
+        doneThisWeek: doneNow.has(topic.id),
+        movedThisWeek: moved.has(topic.id),
+      })),
       decisions: decisions.map((decision) => ({ ...decision, thisWeek: decision.at >= since })),
-      questions: findQuestions(store, projectId, { statuses: ["open"] }).map((question) => ({
+      questions: questions.map((question) => ({
         id: question.id,
         topicId: question.owner.level === "topic" ? question.owner.id : null,
         text: question.text,
         askedTo: question.askedTo && !question.askedTo.inTrash ? question.askedTo.name : null,
         expectedOn: question.expectedOn,
       })),
+      known: knownRecords(store, texts),
       left: leftOut(store, projectId),
     };
   });

@@ -11,7 +11,7 @@ Acta n’enregistre pas les réunions. Il prend le texte produit par un autre ou
 1. Ouvrez le sujet ou l’epic dont parlait la réunion, ou le projet si elle portait sur l’ensemble.
 2. Utilisez Fichier › Ajouter une transcription.
 3. Collez le texte, déposez un fichier, ou choisissez-en un : `.vtt`, `.srt`, `.txt`, `.md` ou `.docx`.
-4. Vérifiez le titre, la date et les participants. Acta propose les personnes qu’il trouve dans le texte.
+4. Vérifiez le titre, la date et les participants. Acta propose le jour écrit en haut du texte ou dans le nom du fichier, et les personnes qu’il trouve.
 5. Choisissez « Ajouter ».
 
 Une transcription peut avoir jusqu’à 20 000 lignes, et son fichier peser jusqu’à 10 Mo.
@@ -28,6 +28,8 @@ Choisissez « Traiter avec Claude Code » sur sa page. Claude Code démarre da
 - les questions posées à quelqu’un, avec la personne et la date ;
 - les actions, en nouveaux sujets ou en prochaines étapes ;
 - les faits à retenir, en mémoires.
+
+Tant qu’un projet n’a pas de sujet, « Pour commencer » sur sa page vous mène à la réunion à traiter.
 
 La page de la transcription montre ensuite tout ce qui en a été tiré. Si le résultat ne convient pas, utilisez Page › Marquer comme non traitée et relancez le traitement.
 

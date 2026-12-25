@@ -5,6 +5,7 @@ import { exportFile } from "../src/core/exchange/export.ts";
 import type { ExportFile } from "../src/core/exchange/format.ts";
 import { type Handover, handoverFile } from "../src/core/exchange/handover.ts";
 import { importFile, previewImport } from "../src/core/exchange/import.ts";
+import { rename } from "../src/core/exchange/named.ts";
 import { importPlaces } from "../src/core/exchange/place.ts";
 import type { AttachOwner, Owner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
@@ -538,5 +539,114 @@ describe("a note of a project that both have", () => {
     // The project keeps its place in the sidebar.
     expect(records.project(store, own)).toMatchObject({ description: "Changed" });
     expect(store.value("SELECT position FROM projects WHERE id = ?", own)).toBe(7);
+  });
+});
+
+describe("numbers in texts", () => {
+  const second = () => {
+    const store = openStore();
+    records.createTopic(store, { projectId: records.createProject(store, { title: "Mine" }, H), title: "Other" }, H);
+    return store;
+  };
+  const texts = (store: Store) =>
+    store
+      .all<{ id: number; title: string; state: string }>("SELECT id, title, state FROM topics ORDER BY id")
+      .map(({ id, title, state }) => [`T-${id}`, title, state]);
+
+  /** Tiles is T-1, Sink T-2; `Pipes` K-1 says both. */
+  function kitchen() {
+    const store = openStore();
+    const project = records.createProject(store, { title: "Renovation" }, H);
+    const topic = (title: string) => {
+      later();
+      return records.createTopic(store, { projectId: project, title }, H);
+    };
+    const [tiles, sink] = [topic("Tiles"), topic("Sink")];
+    const first = progress(store, sink, "Measured");
+    const state = "Waits for T-2 and `T-2#1`. Not requirement T-2, `rm T-2 x`, a/T-2 nor T-2 days. T-99 is nobody.";
+    log(store, { topicId: tiles, kind: "progress", text: "See T-2#1, then K-1.", state }, H);
+    const owner: Owner = { level: "project", id: project };
+    kb.create(store, { owner, kind: "memory", title: "Pipes", summary: "Order", body: "T-1 before T-2" }, H);
+    return { store, project, tiles, sink, first };
+  }
+
+  it("name the same records in an Acta that has others", () => {
+    const { store, project } = kitchen();
+    const there = second();
+    const file = exportFile(store, project);
+    importFile(there, file);
+    const state = "Waits for T-3 and `T-3#1`. Not requirement T-2, `rm T-2 x`, a/T-2 nor T-2 days. T-99 is nobody.";
+    expect(texts(there)).toEqual([
+      ["T-1", "Other", ""],
+      ["T-2", "Tiles", state],
+      ["T-3", "Sink", ""],
+    ]);
+    expect(there.value("SELECT text FROM entries WHERE text LIKE 'See%'")).toBe("See T-3#1, then K-1.");
+    expect(there.value("SELECT body FROM kb_entries")).toBe("T-2 before T-3");
+    // The search finds the new words, and no revision was made of the change.
+    expect(there.all("SELECT rev, body FROM kb_revisions")).toEqual([{ rev: 1, body: "T-2 before T-3" }]);
+    importFile(there, file);
+    expect(there.value("SELECT count(*) FROM kb_revisions")).toBe(1);
+
+    // What the colleague changes comes back in the first one's numbers.
+    later();
+    records.updateTopic(there, 3, { title: "Sink, after T-2" }, H);
+    importFile(
+      store,
+      exportFile(there, there.value<number>("SELECT id FROM projects WHERE title = 'Renovation'") ?? 0),
+    );
+    expect(records.topic(store, 2).title).toBe("Sink, after T-1");
+  });
+
+  it("come back right from a handover of one topic, and stay right after a second one", () => {
+    const { store, project, tiles, sink } = kitchen();
+    const there = second();
+    const hand = (topics: number[]) => handoverFile(store, { projectId: project, epics: [], topics });
+    importFile(there, hand([tiles, sink]));
+    const state = (s: Store, title: string) => texts(s).find((row) => row[1] === title)?.[2];
+    expect(state(there, "Tiles")).toMatch(/^Waits for T-3 /);
+    const before = state(store, "Tiles");
+
+    later();
+    records.updateTopic(there, 2, { description: "Changed" }, H);
+    const own = there.value<number>("SELECT id FROM projects WHERE title = 'Renovation'") as number;
+    importFile(store, handoverFile(there, { projectId: own, epics: [], topics: [2] }));
+    expect(records.topic(store, tiles)).toMatchObject({ description: "Changed" });
+    expect(state(store, "Tiles")).toBe(before);
+
+    later();
+    records.updateTopic(store, tiles, { description: "Again" }, H);
+    importFile(there, hand([tiles]));
+    expect(records.topic(there, 2)).toMatchObject({ description: "Again" });
+    expect(state(there, "Tiles")).toMatch(/^Waits for T-3 /);
+  });
+
+  it("stay as written when the file does not say what they mean", () => {
+    const { store, project } = kitchen();
+    const file = exportFile(store, project);
+    expect(file.names.map(({ name }) => name)).toEqual(["K-1", "T-1", "T-2", "T-2#1"]);
+    const there = second();
+    importFile(there, { ...file, names: [] });
+    expect(texts(there)[1]?.[2]).toMatch(/^Waits for T-2 /);
+  });
+
+  it.each([
+    ["requirements R-1, R-2 and R-3, not R-4", "requirements R-1, R-2 and R-3, not R-104"],
+    ["requirement `R-1`, meeting `R-1`", "requirement `R-1`, meeting `R-101`"],
+    [
+      "T0 is Monday, run `deploy.sh`, at T-3 freeze\nSee T-3",
+      "T0 is Monday, run `deploy.sh`, at T-3 freeze\nSee T-103",
+    ],
+    ["T-1/T-2, T-3.", "T-101/T-102, T-103."],
+    ["T-1\n```\nT-2\n```\nT-3 ~~~ T-4\n~~~\nT-5", "T-101\n```\nT-2\n```\nT-103 ~~~ T-104\n~~~\nT-5"],
+    ["requirements `R-1`, `R-2`; R-3, `x R-4`", "requirements `R-1`, `R-2`; R-103, `x R-4`"],
+    [
+      "- ```sh\n  T-1\n  ```\n- T-2\n> ```\n> T-3\n> ```\nT-4",
+      "- ```sh\n  T-1\n  ```\n- T-102\n> ```\n> T-3\n> ```\nT-104",
+    ],
+    ["```x T-1``` then T-2", "```x T-1``` then T-102"],
+    ["Exercice N-1, N-12", "Exercice N-1, N-112"],
+  ])("%s", (text, expected) => {
+    expect(rename(text, (name) => name.replace(/\d+/, (n) => String(Number(n) + 100)))).toBe(expected);
   });
 });

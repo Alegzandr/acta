@@ -155,7 +155,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
     />
   );
   const imported = useImportNotice(level === "project" ? projectId : null);
-  const startSteps = useStartSteps(level === "project" ? tree : undefined, place);
+  const startSteps = useStartSteps(level === "project" ? tree : undefined, owner, place);
   const { toCheck, commands: _, ...lines } = overview;
   // The lists leave out what is in the trash: that a project there has no topic would be wrong.
   const topicsAway = <p className="a-quiet">{t("deleted.topics")}</p>;

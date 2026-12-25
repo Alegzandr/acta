@@ -32,7 +32,7 @@ To pass work to a colleague who uses Acta:
 3. Choose a passphrase and save the file.
 4. Send the file, and give the passphrase another way: say it, for example.
 
-Your colleague opens the file with File › Import…. It is a copy: nothing changes on your side. The vault, the working folders and the trash are left out.
+Your colleague opens the file with File › Import…. It is a copy: nothing changes on your side. The vault, the working folders, the links of the project, the transcripts on the whole project and the trash are left out.
 
 Before anything is written, the import shows what it will do. “Into” puts the topics in the project they came from, or in one your colleague already has. “Show what changes” lists each topic and epic, and what it gains.
 
@@ -47,9 +47,11 @@ To tell a client where a project stands, without giving them Acta:
 3. Untick what the client must not read. The sheet beside the list is exactly what the file will say: read it.
 4. Save the file, and send it as you like.
 
-It has the state of the topics, the decisions, the open questions and what is left to do. Unticking a topic also takes away its decisions and its questions. The current state and the tasks of a topic start unticked, because Claude Code writes them for itself. Acta remembers what you left out for the next time.
+It has the state of the topics, the decisions, the open questions and what is left to do. Unticking a topic also takes away its decisions and its questions. The current state and the tasks of a topic start unticked, because Claude Code writes them for itself. Acta remembers what you left out for the next time. For the last 7 days, the topics that moved come first and the other open ones after them.
 
-The vault, notes, progress, knowledge, transcripts and files are never in it. The file is not encrypted: anyone who has it can read it.
+The numbers Acta gives your records, such as `T-12` or `R-1`, are taken out of the texts: a topic that is in the document is named by its title instead.
+
+The vault, notes, progress, knowledge, transcripts, links and files are never in it. The file is not encrypted: anyone who has it can read it.
 
 ## Snapshots
 

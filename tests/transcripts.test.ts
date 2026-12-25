@@ -71,8 +71,8 @@ describe("transcripts", () => {
     const page = transcripts.transcriptsPage(store, onEpic, 2);
     expect([ids(page.items), page.total, page.open]).toEqual([[old, undated], 3, 2]);
     expect(transcripts.unprocessedTranscripts(store, onEpic)).toEqual([
-      { id: undated, owner: onTopic },
-      { id: old, owner: onTopic },
+      { id: undated, owner: onTopic, title: "No date" },
+      { id: old, owner: onTopic, title: "Kick-off" },
     ]);
     moveToTrash(store, ref("topic", topic), H);
     expect(ids(transcripts.transcriptsWith(store, marie))).toEqual([recent]);

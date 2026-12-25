@@ -198,7 +198,11 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
     }
     return () => made.destroy();
   }, []);
-  useEffect(() => editor?.configure({ t, paths, files, hint, source }), [editor, t, paths, files, hint, source]);
+  const { label, placeholder } = props;
+  useEffect(
+    () => editor?.configure({ label, placeholder, t, paths, files, hint, source }),
+    [editor, label, placeholder, t, paths, files, hint, source],
+  );
 
   const run = (action: Action) => {
     if (!editor) return;
