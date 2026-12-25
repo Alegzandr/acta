@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
 import type { ReactNode } from "react";
 import { createContext, use } from "react";
 import { useStrings } from "../strings";
@@ -139,6 +139,20 @@ export function TopicTableRow({ row, onOpen, onMenu }: TopicTableRowProps) {
       <span className="a-table-cell a-num" data-column="updated">
         {row.updated}
       </span>
+      {onMenu && (
+        <button
+          type="button"
+          className="a-table-more"
+          tabIndex={-1}
+          aria-label={t("common.more")}
+          onClick={(e) => {
+            e.stopPropagation();
+            onMenu(e.currentTarget);
+          }}
+        >
+          <Icon of={Ellipsis} />
+        </button>
+      )}
     </div>
   );
 }
