@@ -26,7 +26,8 @@ try {
     '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><script defer src="page.js"></script>',
   );
   const args = [...(process.platform === "linux" ? ["--no-sandbox"] : []), "--remote-debugging-port=0", main, dir];
-  const run = (given) => spawnSync(electron, given, { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" }).status;
+  const run = (given) =>
+    spawnSync(electron, given, { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" }).status;
   process.exitCode = run(args) ?? 1;
 
   // Extensions need Chromium's sandbox, which Linux gives to neither root nor every distribution's programs.
