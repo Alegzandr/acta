@@ -92,8 +92,8 @@ const idsText = (ids: readonly string[]) =>
 export function restoredText(t: Translate, { restored, refused }: RestoredMany, chosen: readonly TrashRef[]): string {
   const [only] = chosen;
   const said: string[] = [];
-  // An import that came back whole says it by its row leaving.
-  if (restored.length > 0 && !restored.some(isRecord)) restored = [];
+  // An import that came back whole says it by its row leaving, and Undo does not take it back.
+  restored = restored.filter(isRecord);
   if (chosen.length === 1 && restored.length === 1) {
     said.push(
       t(only?.kind === "topic" ? "topic.restored" : only?.kind === "attachment" ? "attach.restored" : "trash.restored"),

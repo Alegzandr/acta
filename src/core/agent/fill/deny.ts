@@ -139,7 +139,9 @@ export class DenyRules {
     const anchored = this.#anchored(pattern, base);
     if (!anchored) return null;
     // A rule through a linked directory applies where it leads too.
-    const all = [...anchored, ...anchored.flatMap((one) => throughLink(one) ?? [])];
+    const linked = [...anchored, ...anchored.flatMap((one) => throughLink(one) ?? [])];
+    // `a**/b`: some matchers let these stars cross a `/`, others do not. Both are refused.
+    const all = [...new Set(linked.flatMap((one) => [one, one.replace(/(?<=[^/])\*{2,}|\*{2,}(?=[^/*])/g, "*/**/*")]))];
     // As written, then with letter case and Unicode form out of the way: two of
     // the three systems tell neither apart, and refusing more is the safe side.
     // Both, as folding a class such as `[A-z]` drops what lies between the cases.

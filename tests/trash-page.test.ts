@@ -163,4 +163,6 @@ it("keeps an undo step for the records restored beside an import, never for the 
   expect(restoredChange([topic])?.undo.calls).toHaveLength(1);
   expect(restoredChange([undone])).toBeNull();
   expect(restoredChange([])).toBeNull();
+  const back = { restored: [undone, topic], refused: [], lifts: [], imports: [] };
+  expect(restoredText(t, back, [undone, topic])).toBe("1 item restored.");
 });

@@ -55,6 +55,11 @@ describe("deny rules", () => {
     ["Read(./**/docs/**)", "docs/a.md"],
     ["Read(docs/**/private/**)", "docs/private/a.md"],
     ["Read(**/**/**)", "a.md"],
+    // Stars beside a name, whether they cross a directory or not.
+    ["Read(docs**/a.md)", "docs/deep/a.md"],
+    ["Read(docs/pri**.md)", "docs/private/a.md"],
+    ["Read(docs/**.md)", "docs/deep/a.md"],
+    ["Read(docs/**.md)", "docs/a.md"],
     ["Read(/docs/*/a.md)", "docs/x/a.md"],
     ["Read(DOCS/a.md)", "docs/a.md"],
     // Letters beyond ASCII, in any case and form.
