@@ -11,7 +11,7 @@ import {
   here,
   type Instance,
   type InstanceState,
-  keptPages,
+  keptSessions,
   type LiveSession,
   newlyWaiting,
   nextNumber,
@@ -26,11 +26,32 @@ import {
 const [en, fr] = [translator("en"), translator("fr")];
 
 const live = (id: string, more: Partial<LiveSession> = {}): LiveSession => ({
-  ...{ id, projectId: 1, focus: "T-12", worksOn: "T-12", launch: null, instance: null, startedAt: 0 },
+  ...{
+    id,
+    provider: "claude",
+    projectId: 1,
+    focus: "T-12",
+    worksOn: "T-12",
+    launch: null,
+    instance: null,
+    startedAt: 0,
+  },
   ...{ activityAt: 0, aliveAt: 0, state: "working", tool: null, activity: null, ...more },
 });
 const instance = (page: string | null, n: number, state: InstanceState): Instance => ({
-  ...{ key: `${page}#${n}`, page, n, title: null, run: 1, cwd: null, leftOut: [], rules: null, token: null, state },
+  ...{
+    key: `${page}#${n}`,
+    page,
+    provider: "claude",
+    n,
+    title: null,
+    run: 1,
+    cwd: null,
+    leftOut: [],
+    rules: null,
+    token: null,
+    state,
+  },
 });
 
 describe("pages and their sessions", () => {
@@ -64,7 +85,7 @@ describe("pages and their sessions", () => {
       instance("P-1", 1, { phase: "ended", code: 0 }),
       instance(null, 1, { phase: "running" }),
     ];
-    expect(keptPages(all)).toEqual(["T-1", "E-2"]);
+    expect(keptSessions(all)).toEqual(["T-1", "E-2"]);
   });
 
   test("the preferences take page ids only", () => {

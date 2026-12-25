@@ -13,21 +13,21 @@ import {
   transcriptExists,
 } from "../src/core/claude/launch.ts";
 import {
-  type ClaudeProgram,
+  type AgentProgram,
   envName,
   expandEnv,
-  findClaude,
+  findAgent,
   mergePaths,
   parseRegistryPath,
   withoutSession,
 } from "../src/core/claude/program.ts";
 import { openStore, tempDir } from "./helpers.ts";
 
-const exe: ClaudeProgram = { kind: "exe", path: "/bin/claude" };
-const shim: ClaudeProgram = { kind: "shim", path: "C:\\npm\\claude.cmd", comspec: "cmd.exe" };
-const shell: ClaudeProgram = { kind: "shell", path: "/bin/zsh" };
+const exe: AgentProgram = { kind: "exe", path: "/bin/claude" };
+const shim: AgentProgram = { kind: "shim", path: "C:\\npm\\claude.cmd", comspec: "cmd.exe" };
+const shell: AgentProgram = { kind: "shell", path: "/bin/zsh", name: "claude" };
 const focus = { project: "P-1", epic: "E-2", topic: "T-3" };
-const launch = (program: ClaudeProgram, options: Partial<ClaudeOptions> = {}) =>
+const launch = (program: AgentProgram, options: Partial<ClaudeOptions> = {}) =>
   claudeLaunch(program, "/work", { focus, ...options });
 
 test("the other folders, the plugin, the rules, the conversation, then the first message", () => {
@@ -91,13 +91,18 @@ test("claude is found: an exe anywhere before a shim, a login shell elsewhere", 
     async (file: string) =>
       files.includes(file);
   const win = (...files: string[]) =>
-    findClaude("windows", { COMSPEC: "c.exe" }, ["C:\\npm", "C:\\bin"], having(...files));
+    findAgent("claude", {
+      os: "windows",
+      env: { COMSPEC: "c.exe" },
+      dirs: ["C:\\npm", "C:\\bin"],
+      exists: having(...files),
+    });
   expect(await win("C:\\npm\\claude.cmd", "C:\\bin\\claude.exe")).toEqual({ kind: "exe", path: "C:\\bin\\claude.exe" });
   expect(await win("C:\\npm\\claude.cmd")).toEqual({ kind: "shim", path: "C:\\npm\\claude.cmd", comspec: "c.exe" });
   expect(await win()).toBeNull();
   const unix = (SHELL: string, ...files: string[]) =>
-    findClaude("linux", { SHELL, HOME: "/home/alexandre" }, [], having(...files));
-  expect(await unix("/bin/zsh", "/bin/zsh")).toEqual({ kind: "shell", path: "/bin/zsh" });
+    findAgent("claude", { os: "linux", env: { SHELL, HOME: "/home/alexandre" }, dirs: [], exists: having(...files) });
+  expect(await unix("/bin/zsh", "/bin/zsh")).toEqual({ kind: "shell", path: "/bin/zsh", name: "claude" });
   const local = "/home/alexandre/.local/bin/claude";
   expect(await unix("/usr/bin/fish", "/usr/bin/fish", local)).toEqual({ kind: "exe", path: local });
   expect(await unix("/usr/bin/fish", "/usr/bin/fish")).toBeNull();

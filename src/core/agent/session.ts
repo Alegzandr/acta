@@ -1,10 +1,12 @@
 /**
  * What an agent's session is about (ADR 0005 "Binding", ADR 0008): its project
  * and its focus, a topic or an epic. In order: the `ACTA_*` variables of
- * Acta's terminal, the focus saved for this Claude Code session, the one saved
+ * Acta's terminal, the focus saved for this session of the agent, the one saved
  * for this worktree and branch, the deepest linked folder around the directory
  * it started in (for a linked worktree, also around the main checkout).
  */
+
+import { isProvider, type Provider } from "../../shared/providers.ts";
 import type { IsoDate } from "../date.ts";
 import { today } from "../date.ts";
 import { ActaError, notFound } from "../error.ts";
@@ -22,8 +24,9 @@ import { GitCache } from "./git-flags.ts";
 
 /** What a process knows of its session when it starts. */
 export interface Launch {
+  provider: Provider;
   dir: string | null;
-  /** Claude Code's. */
+  /** The agent's own. */
   sessionId: string | null;
   /** `ACTA_PROJECT`, `ACTA_EPIC`, `ACTA_TOPIC`: ids as given. */
   project: string | null;
@@ -35,13 +38,36 @@ export interface Launch {
   instance: number | null;
 }
 
-/** From the environment Claude Code gives its MCP servers and hooks. */
-export function launchFromEnv(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): Launch {
+/**
+ * Any variable of an agent's counts: clearing `CLAUDECODE` alone does not make
+ * a call the user's. A guard rail, not a boundary (SECURITY.md). The other two
+ * are looked for first: Claude Code may run them, with its own variables there.
+ */
+export function agentIn(env: NodeJS.ProcessEnv): Provider | null {
+  if (env.CODEX_THREAD_ID || env.CODEX_SESSION_ID) return "codex";
+  if (env.ANTIGRAVITY_CONVERSATION_ID) return "gemini";
+  if (env.CLAUDECODE === "1" || env.CLAUDE_CODE_ENTRYPOINT || env.CLAUDE_PROJECT_DIR) return "claude";
+  return isProvider(env.ACTA_AGENT) ? env.ACTA_AGENT : null;
+}
+
+const SESSION_ID: Record<Provider, string> = {
+  claude: "CLAUDE_CODE_SESSION_ID",
+  codex: "CODEX_THREAD_ID",
+  gemini: "ANTIGRAVITY_CONVERSATION_ID",
+};
+
+/** From the environment the agent gives its MCP servers, its hooks and the commands it runs. */
+export function launchFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd(),
+  provider: Provider = agentIn(env) ?? "claude",
+): Launch {
   const value = (name: string) => env[name]?.trim() || null;
   const instance = value("ACTA_INSTANCE");
   return {
-    dir: value("CLAUDE_PROJECT_DIR") ?? cwd,
-    sessionId: value("CLAUDE_CODE_SESSION_ID"),
+    provider,
+    dir: (provider === "claude" ? value("CLAUDE_PROJECT_DIR") : null) ?? cwd,
+    sessionId: value(SESSION_ID[provider]),
     project: value("ACTA_PROJECT"),
     epic: value("ACTA_EPIC"),
     topic: value("ACTA_TOPIC"),
@@ -70,6 +96,7 @@ export async function worthOpening(launch: Launch, dataDir: string): Promise<boo
 
 export interface Session {
   author: Author;
+  provider: Provider;
   /** Null: the folder is not linked, and every tool says so. */
   projectId: number | null;
   /** A topic or an epic; null is the project. */
@@ -79,7 +106,7 @@ export interface Session {
   worktree: string | null;
   /** The topics a folder linked to several could mean. */
   candidates: number[];
-  /** Where Claude Code runs. */
+  /** Where the agent runs. */
   dir: string | null;
   /** Started by a terminal of Acta. */
   token: string | null;
@@ -98,6 +125,7 @@ export interface Session {
 export function unboundSession(author: Author, launch?: Partial<Launch>): Session {
   return {
     author,
+    provider: launch?.provider ?? "claude",
     projectId: null,
     focus: null,
     sessionId: launch?.sessionId ?? null,
@@ -143,6 +171,31 @@ function fromVariables(store: Store, launch: Launch): Pick<Session, "projectId" 
   const projectId = focus?.projectId ?? live("project", launch.project)?.projectId ?? null;
   return { projectId, focus: focus?.owner ?? null };
 }
+
+const DIR_KEY = "agent.dir.";
+
+/**
+ * Gemini starts its hooks and servers in the plugin's folder: the hook that is
+ * told where the session works leaves it for the server.
+ */
+export function saveSessionDir(store: Store, id: string, dir: string, now = Date.now()): void {
+  if (store.localValue(DIR_KEY + id)?.endsWith(` ${dir}`)) return;
+  store.write(() => {
+    for (const [other, saved] of store.localValues(DIR_KEY)) {
+      if (now - Number(saved.split(" ", 1)[0]) > SESSION_FOCUS_MS) store.setLocalValue(DIR_KEY + other, null);
+    }
+    store.setLocalValue(DIR_KEY + id, `${now} ${dir}`);
+  });
+}
+
+export function sessionDir(store: Store, id: string): string | null {
+  const saved = store.localValue(DIR_KEY + id);
+  return saved === null ? null : saved.slice(saved.indexOf(" ") + 1);
+}
+
+/** Where the session works, for a server that was started elsewhere. */
+export const placed = (store: Store, launch: Launch): Launch =>
+  launch.provider === "gemini" ? { ...launch, dir: launch.sessionId && sessionDir(store, launch.sessionId) } : launch;
 
 const SESSION_KEY = "focus.session.";
 const WORKTREE_KEY = "focus.worktree.";

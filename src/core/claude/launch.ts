@@ -7,8 +7,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { Provider } from "../../shared/providers.ts";
 import type { Store } from "../store/store.ts";
-import type { ClaudeProgram } from "./program.ts";
+import type { AgentProgram } from "./program.ts";
 
 /** What to run. `args` is a string when it is a command line as it stands (Windows). */
 export interface LaunchSpec {
@@ -46,7 +47,7 @@ export interface ClaudeOptions {
   prompt?: string | null;
 }
 
-export interface ClaudeLaunch {
+export interface AgentLaunch {
   spec: LaunchSpec;
   /** Folders whose name `cmd.exe` would interpret. */
   leftOut: string[];
@@ -64,7 +65,7 @@ const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 export const isUuid = (text: string) => UUID.test(text);
 
 /** The program as it is started, or null for a shim that cannot be named to `cmd.exe`. */
-export function command(program: ClaudeProgram, args: string[]): Pick<LaunchSpec, "program" | "args"> | null {
+export function command(program: AgentProgram, args: string[]): Pick<LaunchSpec, "program" | "args"> | null {
   switch (program.kind) {
     case "exe":
       return { program: program.path, args };
@@ -75,12 +76,25 @@ export function command(program: ClaudeProgram, args: string[]): Pick<LaunchSpec
     }
     case "shell":
       // The arguments stay words of their own: the shell never parses them.
-      return { program: program.path, args: ["-l", "-i", "-c", 'exec claude "$@"', "claude", ...args] };
+      return { program: program.path, args: ["-l", "-i", "-c", `exec ${program.name} "$@"`, program.name, ...args] };
   }
 }
 
-export function claudeLaunch(program: ClaudeProgram, cwd: string, options: ClaudeOptions): ClaudeLaunch | null {
-  const usable = (word: string) => program.kind !== "shim" || cmdSafe(word);
+/** What tells the agent's own `acta` which page and terminal it belongs to. */
+export function sessionEnv({ focus, token, instance }: Pick<ClaudeOptions, "focus" | "token" | "instance">) {
+  const env: Record<string, string> = { ACTA_TERMINAL: "1", ACTA_PROJECT: focus.project };
+  if (token) env.ACTA_LAUNCH = token;
+  if (instance) env.ACTA_INSTANCE = String(instance);
+  if (focus.epic) env.ACTA_EPIC = focus.epic;
+  if (focus.topic) env.ACTA_TOPIC = focus.topic;
+  return env;
+}
+
+/** Whether a word reaches the program as it is written. */
+export const canPass = (program: AgentProgram, word: string) => program.kind !== "shim" || cmdSafe(word);
+
+export function claudeLaunch(program: AgentProgram, cwd: string, options: ClaudeOptions): AgentLaunch | null {
+  const usable = (word: string) => canPass(program, word);
   const { focus, addDirs = [], pluginDir, settings, conversation, token, instance, prompt } = options;
   const args = addDirs.filter(usable).flatMap((dir) => ["--add-dir", dir]);
   if (pluginDir && usable(pluginDir)) args.push("--plugin-dir", pluginDir);
@@ -93,20 +107,15 @@ export function claudeLaunch(program: ClaudeProgram, cwd: string, options: Claud
 
   const started = command(program, args);
   if (!started) return null;
-  const env: Record<string, string> = { ACTA_TERMINAL: "1", ACTA_PROJECT: focus.project };
-  if (token) env.ACTA_LAUNCH = token;
-  if (instance) env.ACTA_INSTANCE = String(instance);
-  if (focus.epic) env.ACTA_EPIC = focus.epic;
-  if (focus.topic) env.ACTA_TOPIC = focus.topic;
   return {
-    spec: { ...started, cwd, env },
+    spec: { ...started, cwd, env: sessionEnv({ focus, token, instance }) },
     leftOut: addDirs.filter((dir) => !usable(dir)),
     settingsLeftOut: Boolean(settings && !usable(settings)),
   };
 }
 
-/** Claude Code (no project): as the user starts it, with nothing of Acta's. */
-export function plainLaunch(program: ClaudeProgram, cwd = os.homedir()): LaunchSpec | null {
+/** An agent of no project: as the user starts it, with nothing of Acta's. */
+export function plainLaunch(program: AgentProgram, cwd = os.homedir()): LaunchSpec | null {
   const started = command(program, []);
   return started && { ...started, cwd, env: {} };
 }
@@ -200,11 +209,12 @@ export async function transcriptExists(configDir: string, cwd: string, id: strin
   return stat?.isFile() ?? false;
 }
 
-/** The page's last conversation: a value of this installation, never exported. */
-const conversationKey = (page: string) => `terminal.conversation.${page}`;
+/** The page's last conversation with each agent: a value of this installation, never exported. */
+export const conversationKey = (page: string, agent: Provider = "claude") =>
+  agent === "claude" ? `terminal.conversation.${page}` : `terminal.conversation.${agent}.${page}`;
 
-export const keepConversation = (store: Store, page: string, id: string) =>
-  store.setLocalValue(conversationKey(page), id);
+export const keepConversation = (store: Store, page: string, id: string, agent: Provider = "claude") =>
+  store.setLocalValue(conversationKey(page, agent), id);
 
 /** The page's last conversation while Claude Code still has it, else a new one, kept as the page's. */
 export async function pageConversation(

@@ -352,7 +352,7 @@ test("one command in a session of no project: its name, its launch, its end", { 
     launch: async () => ({ program, args, cwd: tempDir(), env: {} }),
     ended: () => void ended++,
   };
-  const key = a.sessions.start(null, null, once) as string;
+  const key = a.sessions.start(null, null, { once }) as string;
   expect(a.at(key)).toMatchObject({ page: null, title: "Git" });
   expect((await a.running(key)).args).toEqual(["once"]);
   await until(() => ended === 1);
@@ -360,10 +360,10 @@ test("one command in a session of no project: its name, its launch, its end", { 
 
   // Closed before it ran: it ended all the same. And it is not a session to resume.
   const b = app();
-  const closed = b.sessions.start(null, null, { ...once, title: "Claude Code" }) as string;
+  const closed = b.sessions.start(null, null, { once: { ...once, title: "Claude Code" } }) as string;
   b.sessions.close(closed);
   expect(ended).toBe(2);
-  const none = b.sessions.start(null, null, { ...once, launch: async () => null }) as string;
+  const none = b.sessions.start(null, null, { once: { ...once, launch: async () => null } }) as string;
   await until(() => b.phase(none) === "not_found");
   expect(ended).toBe(3);
   b.sessions.close(none);

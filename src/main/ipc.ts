@@ -328,7 +328,7 @@ export function handleIpc(context: Context): Running | null {
     {
       folders: () => allFolders(store).map(({ path }) => path),
       changed: (state) => send("ready", state),
-      session: (once) => sessions.start(null, null, once),
+      session: (once) => sessions.start(null, null, { once }),
     },
     !app.isPackaged,
   );

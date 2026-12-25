@@ -2,7 +2,7 @@
 import { refusal } from "../core/agent/agent.ts";
 import { BACKUP_COMMANDS } from "./backup.ts";
 import { serveBrowser } from "./browser.ts";
-import { type Cli, type Command, command, Failed, runCommand, Usage } from "./cli.ts";
+import { type Cli, type Command, command, Failed, FOR, providerOf, runCommand, Usage } from "./cli.ts";
 import { FOLDER_COMMANDS } from "./folders.ts";
 import { runHook } from "./hook.ts";
 import { KB_COMMANDS } from "./knowledge.ts";
@@ -20,14 +20,20 @@ const COMMANDS: Record<string, Command> = {
   ...KB_COMMANDS,
   ...TRANSCRIPT_COMMANDS,
   ...BACKUP_COMMANDS,
-  mcp: command({ about: "Run the MCP server on stdio (started by Claude Code)", run: serveAgent }),
+  mcp: command({
+    about: "Run the MCP server on stdio (started by the agent)",
+    options: FOR,
+    run: (cli, _, options) => serveAgent(cli, providerOf(options)),
+  }),
   "mcp browser": command({
-    about: "Run the MCP server of Acta's browser on stdio (started by Claude Code)",
-    run: serveBrowser,
+    about: "Run the MCP server of Acta's browser on stdio (started by the agent)",
+    options: FOR,
+    run: (cli, _, options) => serveBrowser(cli, providerOf(options)),
   }),
   hook: command({
     about: "Run a hook of the plugin: session-start, pre-compact or pre-git (its JSON on stdin)",
     args: "<event>",
+    options: FOR,
     run: runHook,
   }),
   statusline: command({ about: "Claude Code's status line (its JSON on stdin)", run: statusLine }),
@@ -37,7 +43,7 @@ function help(prefix = ""): string {
   const shown = Object.entries(COMMANDS).filter(([name, { hidden }]) => !hidden && name.startsWith(prefix));
   const width = Math.max(...shown.map(([name]) => name.length));
   return [
-    "Acta: project tracker and scoped memory for Claude Code",
+    "Acta: project tracker and scoped memory for coding agents",
     "",
     "Usage: acta [COMMAND]",
     "",
@@ -87,7 +93,7 @@ async function dispatch(cli: Cli, argv: string[]): Promise<void> {
   await runCommand(cli, chosen, given);
 }
 
-/** The exit code. A hook always ends well: it never stops Claude Code. */
+/** The exit code. A hook always ends well: it never stops the agent. */
 export async function run(cli: Cli, argv: string[]): Promise<number> {
   try {
     await dispatch(cli, argv);

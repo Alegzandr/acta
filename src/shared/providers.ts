@@ -16,13 +16,15 @@ interface About {
   program: string;
   /** Whose subscription it uses. */
   account: string;
+  /** What starts it. */
+  command: string;
 }
 
 export const ABOUT: Record<Provider, About> = {
-  claude: { name: "Claude Code", short: "Claude", program: "Claude Code", account: "Claude" },
-  codex: { name: "Codex", short: "Codex", program: "Codex CLI", account: "ChatGPT" },
+  claude: { name: "Claude Code", short: "Claude", program: "Claude Code", account: "Claude", command: "claude" },
+  codex: { name: "Codex", short: "Codex", program: "Codex CLI", account: "ChatGPT", command: "codex" },
   // Google moved its subscribers from Gemini CLI to this one on 2026-06-18.
-  gemini: { name: "Gemini", short: "Gemini", program: "Antigravity CLI", account: "Google" },
+  gemini: { name: "Gemini", short: "Gemini", program: "Antigravity CLI", account: "Google", command: "agy" },
 };
 
 export const isProvider = (value: unknown): value is Provider => PROVIDERS.includes(value as Provider);

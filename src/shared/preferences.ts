@@ -6,7 +6,7 @@ import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../cor
 import { type StoredLayout, tidyStored, withoutPages } from "./layout.ts";
 import { type KeptPlaces, parsePlaces } from "./places.ts";
 import { type Provider, parseProviders } from "./providers.ts";
-import { KEPT_MAX, parsePage } from "./sessions.ts";
+import { KEPT_MAX, parseKept } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
 import { MODELS, SPOKEN, VOICE_DEFAULTS, type VoicePreferences } from "./voice.ts";
 
@@ -49,7 +49,7 @@ export interface Preferences {
   vaultLock: LockAfter;
   vaultGenerator: GeneratorOptions;
   terminalTextSize: number;
-  /** Pages whose Claude Code session ran when Acta last quit. */
+  /** What ran when Acta last quit: `T-12`, `T-12:codex` (`parseKept`). */
   sessions: string[];
   /** Set while they start again, and still set after a crash in between. */
   resuming: boolean;
@@ -159,7 +159,7 @@ export function parsePreferences(value: unknown): Preferences {
       number(v.terminalTextSize, TERMINAL_TEXT_SIZES.min, TERMINAL_TEXT_SIZES.max, DEFAULTS.terminalTextSize),
     ),
     sessions: Array.isArray(v.sessions)
-      ? [...new Set(v.sessions.filter((page) => parsePage(page) !== null))].slice(0, KEPT_MAX)
+      ? [...new Set(v.sessions.filter((one) => parseKept(one) !== null))].slice(0, KEPT_MAX)
       : [],
     resuming: v.resuming === true,
     newConversations: v.newConversations === true,

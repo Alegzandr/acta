@@ -1,5 +1,5 @@
 /**
- * Claude Code sessions as the app shows them (docs/design/layout.md 4.5.1).
+ * The agents' sessions as the app shows them (docs/design/layout.md 4.5.1).
  * A session belongs to the page it was started from, a project, an epic or a
  * topic, and shows there only; a page can have several, numbered. Claude Code
  * (no project) belongs to no page.
@@ -7,9 +7,10 @@
 import type { Usage } from "../core/claude/usage.ts";
 import { type Owner, ownerId } from "../core/model.ts";
 import type { Translate } from "./i18n/index.ts";
+import { isProvider, type Provider } from "./providers.ts";
 import type { Route } from "./route.ts";
 
-/** The short id of the page that owns it (`T-12`), or null for Claude Code (no project). */
+/** The short id of the page that owns it (`T-12`), or null for an agent without a project. */
 export type PageId = string | null;
 
 export const PER_PAGE_MAX = 4;
@@ -35,9 +36,10 @@ export interface Instance {
   /** `T-12#1`. */
   key: string;
   page: PageId;
-  /** "Claude 2": the lowest free number of its page. */
+  provider: Provider;
+  /** "Claude 2": the lowest free number of its page, whichever agents are there. */
   n: number;
-  /** What it runs, when it is not Claude Code: a command of Acta's, such as an install. */
+  /** What it runs, when it is not an agent: a command of Acta's, such as an install. */
   title: string | null;
   /** Counts its starts: a new one has a new screen. */
   run: number;
@@ -57,6 +59,7 @@ export type SessionState = "working" | "waiting" | "idle";
 /** A row of `presence.db`. */
 export interface LiveSession {
   id: string;
+  provider: Provider;
   projectId: number;
   focus: string | null;
   worksOn: string | null;
@@ -136,11 +139,19 @@ export const afterClosing = (numbers: number[], n: number) =>
 
 export const isRunning = ({ state }: Instance) => state.phase === "running";
 
-/** The pages to start again next time, once each: what runs, or would if its folder or Claude Code were found. */
-export function keptPages(all: Instance[]): string[] {
+/** `T-12` with Claude Code, as before there was a choice; `T-12:codex`. */
+export function parseKept(text: unknown): { page: string; provider: Provider } | null {
+  const [page = "", provider = "claude", ...rest] = typeof text === "string" ? text.split(":") : [];
+  return parsePage(page) && isProvider(provider) && rest.length === 0 ? { page, provider } : null;
+}
+
+/** What to start again next time, one of each agent on a page: what runs, or would if its folder or program were found. */
+export function keptSessions(all: Instance[]): string[] {
   const phases: InstanceState["phase"][] = ["kept", "starting", "ready", "running", "missing", "not_found", "failed"];
-  const pages = all.filter(({ state }) => phases.includes(state.phase)).map(({ page }) => page);
-  return [...new Set(pages)].filter((page) => page !== null).slice(0, KEPT_MAX);
+  const kept = all
+    .filter(({ page, state }) => page !== null && phases.includes(state.phase))
+    .map(({ page, provider }) => (provider === "claude" ? `${page}` : `${page}:${provider}`));
+  return [...new Set(kept)].slice(0, KEPT_MAX);
 }
 
 // ---- live sessions ----

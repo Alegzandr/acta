@@ -160,6 +160,55 @@ export async function judge(command: string, session: Session): Promise<Verdict 
   return ask;
 }
 
+/** What a commit takes here without a question: a message, `-a`, and paths after `--`. */
+const PLAIN_COMMIT = /^(?:-m|--message|-a|-am|--all|--message=.*)$/s;
+
+/**
+ * Whether the command does nothing but add, commit and push what the user lets
+ * an agent do unasked. For the agents whose hooks can answer their own question,
+ * as Claude Code's settings do. It reads the simplest commands only: any other
+ * is asked, as ever.
+ */
+export async function isPermitted(command: string, session: Session): Promise<boolean> {
+  const steps = plainSteps(command);
+  if (!steps || steps.length === 0) return false;
+  let pushes = false;
+  for (const [program, sub, ...args] of steps) {
+    if (program !== "git") return false;
+    if (sub === "add") {
+      if (!args.every((arg) => !arg.startsWith("-") || /^(?:--|-A|--all|-u|--update)$/.test(arg))) return false;
+    } else if (sub === "push") {
+      if (args.length > 0) return false;
+      pushes = true;
+    } else if (sub === "commit") {
+      const end = args.indexOf("--");
+      const options = end < 0 ? args : args.slice(0, end);
+      if (!options.every((arg, i) => PLAIN_COMMIT.test(arg) || /^(?:-m|-am|--message)$/.test(options[i - 1] ?? "")))
+        return false;
+    } else return false;
+  }
+  const place = await session.place(session.cwd);
+  if (place.kind !== "folder" || !isAutomatic(place.mode) || !isAutomatic(place.permitted)) return false;
+  if (pushes && (place.mode !== "push" || place.permitted !== "push")) return false;
+  return (await judge(command, session)) === null;
+}
+
+/** The words of `a && b`, or null for anything that a shell could read in another way. */
+function plainSteps(command: string): string[][] | null {
+  // PowerShell takes the curly ones for quotes.
+  if (/[\u2018-\u201f\0]/.test(command)) return null;
+  const steps: string[][] = [[]];
+  const token = /[ \t]+|&&|((?:[\w./@:+=,-]|'[^']*'|"[^"$`\\!]*")+)/y;
+  while (token.lastIndex < command.length) {
+    const found = token.exec(command);
+    if (!found) return null;
+    const [text, said] = found;
+    if (text === "&&") steps.push([]);
+    else if (said !== undefined) steps.at(-1)?.push(said.replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => a ?? b));
+  }
+  return steps.every((words) => words.length > 0) ? steps : null;
+}
+
 async function checkCall(call: Call, found: Analysis, folder: Folder, dir: string): Promise<string | null> {
   const env = [...found.env, ...call.env];
   if (call.config || env.some((name) => /^GIT_CONFIG/i.test(name))) return CONFIG;

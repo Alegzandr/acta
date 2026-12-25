@@ -6,7 +6,7 @@
  */
 import os from "node:os";
 import { plainLaunch } from "../core/claude/launch.ts";
-import { resolveClaude } from "../core/claude/program.ts";
+import { resolveAgent } from "../core/claude/program.ts";
 import {
   type Choice,
   commandText,
@@ -157,7 +157,7 @@ export class ReadyDesk {
 
   signIn(): Promise<string | null> {
     return this.#inTerminal("signin", TOOL_NAMES.claude, async (searchPath) => {
-      const program = await resolveClaude(searchPath);
+      const program = await resolveAgent("claude", searchPath);
       return program && plainLaunch(program);
     });
   }

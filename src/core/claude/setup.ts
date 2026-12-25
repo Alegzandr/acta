@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { SetupCheck } from "../../shared/claude-setup.ts";
+import { ABOUT, type Provider } from "../../shared/providers.ts";
 import { ActaError, invalid } from "../error.ts";
 import { storedForm } from "../folder-path.ts";
 import { currentOs } from "../paths.ts";
@@ -16,7 +17,7 @@ import { type Ran, runWithin } from "../process.ts";
 import { samePath } from "./commit-rules.ts";
 import { command } from "./launch.ts";
 import { isPluginCurrent, PLUGIN, type PluginSource, pluginDir, pluginRoot, writePlugin } from "./plugin.ts";
-import { type ClaudeProgram, envName, findClaude, freshPath, isFile, knownDirs, splitPath } from "./program.ts";
+import { type AgentProgram, envName, findAgent, freshPath, isFile, knownDirs, splitPath } from "./program.ts";
 import { dataDirDenied } from "./session-rules.ts";
 import { settingsText, writeAtomic } from "./settings.ts";
 import { isActaStatusLine, readRecord, type SetupRecord, saveRecord, statusLineCommand } from "./status-line.ts";
@@ -55,38 +56,41 @@ export interface Prereq {
 
 // ---- the claude command ----
 
-async function locate(env: NodeJS.ProcessEnv): Promise<ClaudeProgram | null> {
+async function locate(agent: Provider, env: NodeJS.ProcessEnv): Promise<AgentProgram | null> {
   const dirs = [...splitPath(currentOs, await freshPath(env)), ...knownDirs(currentOs, env)];
-  if (currentOs === "windows") return findClaude(currentOs, env, dirs, isFile);
+  if (currentOs === "windows") return findAgent(agent, { os: currentOs, env, dirs, exists: isFile });
   // Not through the user's shell, which may print more than the answer.
   for (const dir of dirs) {
-    const file = path.join(dir, "claude");
+    const file = path.join(dir, ABOUT[agent].command);
     if (await isFile(file)) return { kind: "exe", path: file };
   }
   return null;
 }
 
-/** The one on this computer. */
-export async function runClaude(args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
-  const program = await locate(env);
-  if (!program) throw invalid("cannot run claude: is Claude Code installed?");
+/** Runs an agent's command, the one on this computer. */
+export async function runAgent(agent: Provider, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const { name, command: word } = ABOUT[agent];
+  const program = await locate(agent, env);
+  if (!program) throw invalid(`cannot run ${word}: is ${name} installed?`);
   const started = command(program, args);
-  if (!started) throw invalid("cannot run claude: its path has characters that cmd.exe would misread");
-  // `claude` may be a script that looks for `node`.
+  if (!started) throw invalid(`cannot run ${word}: its path has characters that cmd.exe would misread`);
+  // It may be a script that looks for `node`.
   const searchPath = { [envName(currentOs, env, "PATH")]: await freshPath(env) };
   let ran: Ran | null;
   try {
     ran = await runWithin(started, { limit: CLAUDE_MS, env: { ...env, ...searchPath } });
   } catch (error) {
-    throw invalid(`cannot run claude (${(error as NodeJS.ErrnoException).code})`);
+    throw invalid(`cannot run ${word} (${(error as NodeJS.ErrnoException).code})`);
   }
-  if (!ran) throw invalid(`claude did not answer within ${CLAUDE_MS / 1000} s`);
+  if (!ran) throw invalid(`${word} did not answer within ${CLAUDE_MS / 1000} s`);
   if (ran.code !== 0) throw invalid(ran.stdout + ran.stderr);
   return ran.stdout;
 }
 
+export const runClaude = (args: string[], env?: NodeJS.ProcessEnv) => runAgent("claude", args, env);
+
 /** `there`: from this very directory. `elsewhere`: an old data directory, or a development build. */
-type Registered = "absent" | "here" | "elsewhere";
+export type Registered = "absent" | "here" | "elsewhere";
 
 async function listed(setup: Setup, args: string[]): Promise<Record<string, unknown>[]> {
   const text = await setup.claude([...args, "--json"]);
@@ -97,7 +101,7 @@ async function listed(setup: Setup, args: string[]): Promise<Record<string, unkn
   throw invalid("unexpected output from the claude CLI; update Claude Code");
 }
 
-function registered(item: { from: unknown } | undefined, dir: string): Registered {
+export function registered(item: { from: unknown } | undefined, dir: string): Registered {
   if (!item) return "absent";
   const { from } = item;
   return typeof from === "string" && from && samePath(storedForm(from), storedForm(dir)) ? "here" : "elsewhere";
@@ -298,7 +302,7 @@ const oneLine = (text: string) => {
 };
 
 /** The detail that `action` returns, or why it failed. */
-async function step(name: string, action: () => string | Promise<string>): Promise<Step> {
+export async function step(name: string, action: () => string | Promise<string>): Promise<Step> {
   try {
     return { name, ok: true, detail: await action() };
   } catch (error) {

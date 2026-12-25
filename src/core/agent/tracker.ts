@@ -1,8 +1,9 @@
 /**
- * What one `acta mcp` process says of its Claude Code session in `presence.db`.
+ * What one `acta mcp` process says of its session in `presence.db`.
  * The plugin's hooks move its state: a prompt or a tool is work, a permission
  * asked is a wait, a stop is rest, and the end is final.
  */
+import { ABOUT } from "../../shared/providers.ts";
 import type { SessionState } from "../../shared/sessions.ts";
 import { numberAmong, parsePage } from "../../shared/sessions.ts";
 import { type Owner, ownerId, shortId } from "../model.ts";
@@ -70,11 +71,11 @@ export class Tracker {
   /** Null for a session that is not linked, or has no id. */
   static start(store: Store, session: Session, now = Date.now()): Tracker | null {
     const at = shownAt(session);
-    const { sessionId: id, token: launch, instance } = session;
+    const { sessionId: id, token: launch, instance, provider } = session;
     if (!at || !id) return null;
     const presence = store.openBeside((dir, key) => new Presence(dir, key));
     try {
-      presence.register({ id, ...at, launch, instance }, now);
+      presence.register({ id, provider, ...at, launch, instance }, now);
       return new Tracker(presence, id, now);
     } catch (error) {
       presence.close();
@@ -128,6 +129,11 @@ export class Tracker {
     this.#writtenAt = now;
   }
 
+  /** The process goes away, the session does not: a hook said something of it. */
+  release(): void {
+    this.#presence.close();
+  }
+
   /** The process goes away. */
   end(now = Date.now()): void {
     this.on({ state: "ended", tool: null }, now);
@@ -138,7 +144,7 @@ export class Tracker {
 /** `acta sessions`: `T-12 working · Embed the terminal · 4 min · last: WAL on · in Acta`. */
 export function sessionsText(store: Store, now = Date.now()): string {
   const live = withPresence(store, (presence) => presence.live(now));
-  if (live.length === 0) return "no Claude Code session is running in a linked folder";
+  if (live.length === 0) return "no agent session is running in a linked folder";
   const out = new Text(BUDGET.hard);
   out.line(`${live.length} running`);
   const read = { topic, epic, project };
@@ -149,7 +155,7 @@ export function sessionsText(store: Store, now = Date.now()): string {
     const line = [
       `${shortId(at.level, at.id)} ${s.state}`,
       ...(record ? [clipLine(record.title, 60)] : []),
-      ...(n === null ? [] : [`Claude ${n}`]),
+      ...(n !== null ? [`${ABOUT[s.provider].short} ${n}`] : s.provider === "claude" ? [] : [ABOUT[s.provider].name]),
       `${Math.floor(Math.max(0, now - s.startedAt) / 60_000)} min`,
       ...(s.activity ? [`last: ${s.activity}`] : s.tool ? [`last tool: ${s.tool}`] : []),
       s.launch === null ? "outside Acta" : "in Acta",

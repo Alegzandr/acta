@@ -1,5 +1,5 @@
 /**
- * The Claude Code sessions of Acta's terminal (docs/design/layout.md 4.5.1).
+ * The agents' sessions in Acta's terminal (docs/design/layout.md 4.5.1).
  * Each belongs to the page it was started from; navigation never stops,
  * restarts or moves one. A session is resolved here, and its process starts
  * when the page says how large its view is.
@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  type ClaudeLaunch,
+  type AgentLaunch,
   claudeConfigDir,
   claudeLaunch,
   type Focus,
@@ -20,23 +20,26 @@ import {
   planFolders,
 } from "../core/claude/launch.ts";
 import { pluginDir } from "../core/claude/plugin.ts";
-import { freshPath, resolveClaude } from "../core/claude/program.ts";
+import { freshPath, resolveAgent } from "../core/claude/program.ts";
 import { beginSession, endAllSessions, endSession, rulesState } from "../core/claude/session-rules.ts";
 import { readUsage, type Usage } from "../core/claude/usage.ts";
 import { type Owner, shortId } from "../core/model.ts";
 import { Presence } from "../core/presence.ts";
+import { homeOf, lastConversation, otherLaunch, promptFor } from "../core/providers/launch.ts";
 import { addFolder, setFolderPath, visibleFolders } from "../core/store/folders.ts";
 import { epic, topic } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
+import type { Provider } from "../shared/providers.ts";
 import {
   type Instance,
   type InstanceState,
   isRunning,
-  keptPages,
+  keptSessions,
   newlyWaiting,
   nextNumber,
   ofLaunch,
   type PageId,
+  parseKept,
   parsePage,
   type Sessions,
   type Size,
@@ -77,6 +80,12 @@ export interface Once {
   ended(): void;
 }
 
+export interface StartOptions {
+  once?: Once | null;
+  /** Without it, the agent that starts by default. */
+  provider?: Provider;
+}
+
 /** What only this process knows of an instance. */
 interface Entry {
   shown: Instance;
@@ -86,7 +95,7 @@ interface Entry {
   conversation: string | null;
   /** The launch its commit rules are recorded under. */
   ruled: string | null;
-  /** It holds its page's last conversation; the page's other sessions record nothing. */
+  /** It holds its page's last conversation with its agent; the others there record nothing. */
   first: boolean;
   /** Kept while a folder is asked for, so the session still starts on it. */
   prompt: string | null;
@@ -113,7 +122,7 @@ export class SessionManager {
     const { sessions, resuming } = host.preferences.value;
     this.#skipped = resuming && sessions.length > 0;
     if (resuming) host.preferences.update({ resuming: false, sessions: [] });
-    else for (const page of sessions) this.#add(page, 1, { phase: "kept" });
+    else for (const one of sessions) this.#keep(one);
     if (host.store.writable) endAllSessions(host.store);
     this.#watch();
   }
@@ -144,11 +153,16 @@ export class SessionManager {
   // ---- what the page asks for ----
 
   /** A new session on `page`; null at the limit. */
-  start(page: PageId, prompt: string | null, once: Once | null = null): string | null {
+  start(
+    page: PageId,
+    prompt: string | null,
+    { once = null, provider = this.#host.preferences.value.providers[0] ?? "claude" }: StartOptions = {},
+  ): string | null {
+    if (!once && !this.#host.preferences.value.providers.includes(provider)) return null;
     const used = [...this.#entries.values()].filter(({ shown }) => shown.page === page).map(({ shown }) => shown.n);
     const n = nextNumber(used);
     if (n === null) return null;
-    const entry = this.#add(page, n, { phase: "starting" });
+    const entry = this.#add(page, n, provider, { phase: "starting" });
     entry.once = once;
     if (once) entry.shown = { ...entry.shown, title: once.title };
     void this.#launch(entry, prompt);
@@ -212,6 +226,14 @@ export class SessionManager {
     entry.once?.ended();
   }
 
+  /** The agents in use changed: the sessions of one that is off end, since nothing shows them any more. */
+  closeUnused(): void {
+    const { providers } = this.#host.preferences.value;
+    for (const { shown, once } of [...this.#entries.values()]) {
+      if (!once && !providers.includes(shown.provider)) this.close(shown.key);
+    }
+  }
+
   /** Folders, commit modes or pages changed: which sessions still have the rules they started with. */
   checkRules(): void {
     let changed = false;
@@ -266,11 +288,21 @@ export class SessionManager {
 
   // ---- launches ----
 
-  #add(page: PageId, n: number, state: InstanceState): Entry {
+  /** One that ran when Acta last quit, unless its agent was turned off since. */
+  #keep(kept: string): void {
+    const { page, provider } = parseKept(kept) ?? {};
+    if (!page || !provider || !this.#host.preferences.value.providers.includes(provider)) return;
+    const used = [...this.#entries.values()].filter(({ shown }) => shown.page === page).map(({ shown }) => shown.n);
+    const n = nextNumber(used);
+    if (n !== null) this.#add(page, n, provider, { phase: "kept" });
+  }
+
+  #add(page: PageId, n: number, provider: Provider, state: InstanceState): Entry {
     const key = `${page ?? "free"}#${n}`;
     const shown: Instance = {
       key,
       page,
+      provider,
       n,
       title: null,
       run: 0,
@@ -296,12 +328,14 @@ export class SessionManager {
   }
 
   async #launch(entry: Entry, prompt: string | null): Promise<void> {
-    const { key, page } = entry.shown;
+    const { key, page, provider } = entry.shown;
     const kept = entry.shown.state.phase === "kept";
     const run = ++this.#runs;
     if (kept) this.#guardRestart();
-    // The page's first session holds its last conversation; the others start their own.
-    entry.first = ![...this.#entries.values()].some((e) => e !== entry && e.first && e.shown.page === page);
+    // The page's first session with an agent holds its last conversation; the others start their own.
+    entry.first = ![...this.#entries.values()].some(
+      (e) => e !== entry && e.first && e.shown.page === page && e.shown.provider === provider,
+    );
     entry.pty?.kill();
     this.#endRules(entry);
     Object.assign(entry, { pty: null, spec: null, prompt: null });
@@ -332,8 +366,8 @@ export class SessionManager {
     }
   }
 
-  async #resolvePlain({ once }: Entry, searchPath: string): Promise<Resolved> {
-    const program = once ? null : await resolveClaude(searchPath);
+  async #resolvePlain({ once, shown }: Entry, searchPath: string): Promise<Resolved> {
+    const program = once ? null : await resolveAgent(shown.provider, searchPath);
     const spec = once ? await once.launch(searchPath) : program && plainLaunch(program);
     return spec ? { spec, leftOut: [], rules: null, token: null } : { phase: "not_found" };
   }
@@ -349,7 +383,7 @@ export class SessionManager {
     }: { prompt: string | null; kept: boolean; searchPath: string; current(): boolean },
   ): Promise<Resolved | null> {
     const { store, preferences } = this.#host;
-    const { page, n } = entry.shown;
+    const { page, n, provider } = entry.shown;
     const owner = parsePage(page);
     if (!owner || !page) return { phase: "failed" };
     const { focus, projectId } = this.#focus(owner);
@@ -365,31 +399,37 @@ export class SessionManager {
     if (!active) return { phase: "ask" };
     const plan = await planFolders(seen);
     if (plan.cwd === null) return { phase: "missing", path: active.path };
-    const program = await resolveClaude(searchPath);
+    const program = await resolveAgent(provider, searchPath);
     if (!program) return { phase: "not_found" };
 
-    const conversation = entry.first
-      ? await pageConversation(store, page, plan.cwd, {
-          alwaysNew: preferences.value.newConversations && !kept,
-          configDir: claudeConfigDir(),
-        })
-      : { id: randomUUID(), resume: false };
-    if (!current()) return null;
-    entry.conversation = conversation.id;
+    const alwaysNew = preferences.value.newConversations && !kept;
     const token = randomUUID();
+    const common = { focus, addDirs: plan.addDirs, token, instance: n, prompt: promptFor(provider, prompt) };
     // A folder used without saving it has no rules: commits are asked, as anywhere.
-    const settings = unsaved ? null : this.#beginRules(entry, owner, active.path, token);
-    const plugin = pluginDir(store.dir);
-    const launch: ClaudeLaunch | null = claudeLaunch(program, plan.cwd, {
-      focus,
-      addDirs: plan.addDirs,
-      pluginDir: fs.existsSync(path.join(plugin, ".claude-plugin", "plugin.json")) ? plugin : null,
-      settings,
-      conversation,
-      token,
-      instance: n,
-      prompt,
-    });
+    const beginRules = () => (unsaved ? null : this.#beginRules(entry, owner, active.path, token));
+    let launch: AgentLaunch | null;
+    if (provider === "claude") {
+      const conversation = entry.first
+        ? await pageConversation(store, page, plan.cwd, { alwaysNew, configDir: claudeConfigDir() })
+        : { id: randomUUID(), resume: false };
+      if (!current()) return null;
+      entry.conversation = conversation.id;
+      const plugin = pluginDir(store.dir);
+      launch = claudeLaunch(program, plan.cwd, {
+        ...common,
+        pluginDir: fs.existsSync(path.join(plugin, ".claude-plugin", "plugin.json")) ? plugin : null,
+        settings: beginRules(),
+        conversation,
+      });
+    } else {
+      const at = { agent: provider, page, home: homeOf(provider) };
+      const resume = entry.first && !alwaysNew ? await lastConversation(store, at) : null;
+      if (!current()) return null;
+      entry.conversation = resume;
+      // Nothing is passed: the guard of commits asks the record which page it works for.
+      beginRules();
+      launch = otherLaunch(provider, program, plan.cwd, { ...common, resume });
+    }
     if (!launch) return { phase: "not_found" };
     const leftOut = [...plan.notFound, ...launch.leftOut];
     if (unsaved) return { spec: launch.spec, leftOut, rules: null, token };
@@ -457,8 +497,8 @@ export class SessionManager {
   #publish(): void {
     if (this.#quitting) return;
     const { preferences } = this.#host;
-    const pages = keptPages(this.state.instances);
-    if (pages.join() !== preferences.value.sessions.join()) preferences.update({ sessions: pages });
+    const kept = keptSessions(this.state.instances);
+    if (kept.join() !== preferences.value.sessions.join()) preferences.update({ sessions: kept });
     this.#host.changed(this.state);
   }
 
@@ -524,7 +564,8 @@ export class SessionManager {
       const id = isRunning(entry.shown) ? ofLaunch(live, entry.shown.token)?.id : undefined;
       if (!id || id === entry.conversation || !isUuid(id)) continue;
       entry.conversation = id;
-      if (entry.first && entry.shown.page) keepConversation(this.#host.store, entry.shown.page, id);
+      if (entry.first && entry.shown.page)
+        keepConversation(this.#host.store, entry.shown.page, id, entry.shown.provider);
     }
     this.#publish();
   }
