@@ -244,6 +244,8 @@ function editSettings(
       fs.copyFileSync(file, backupFile(setup));
       noted.backup_created = true;
     }
+    // First: a setup that dies in between must not lose the user's own status line.
+    if (adds) saveRecord(setup.dataDir, noted);
     if (noted.created_settings && Object.keys(after).length === 0) fs.rmSync(file);
     else {
       fs.mkdirSync(path.dirname(file), { recursive: true });
