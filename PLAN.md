@@ -32,7 +32,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
 
 ## M7 - Polish
-- [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), and the launch still above the 400 ms target of interaction.md 6.3
+- [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), where the 400 ms launch target of interaction.md 6.3 is to be judged (about 520 ms in a container, ADR 0022 says why)
 - [ ] The Guide (`docs/guide/`, `docs/guide/fr/`): its chapters updated as the queue lands
 
 ## Memory quality (ADR 0015)

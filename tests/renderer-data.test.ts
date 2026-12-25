@@ -173,11 +173,23 @@ test("a list that grows keeps its first pages meanwhile, and says what fails", a
 });
 
 test("what came with the launch is not asked again", async () => {
-  data.giveFirst([{ name: "records.trees", answer: { text: '{"ok":[7]}', tag: "launch" } }]);
+  data.giveFirst([{ name: "records.trees", args: null, answer: { text: '{"ok":[7]}', tag: "launch" } }]);
   expect(await show(1)).toEqual([[7]]);
   expect(asked).toHaveLength(0);
   await act(async () => changed());
   expect(last().tag).toBe("launch");
+});
+
+test("the first page of a list comes with the launch, and the next one is asked", async () => {
+  const args = { id: 1 };
+  const text = '{"ok":{"items":[1],"total":2}}';
+  data.giveFirst([{ name: "notes.inbox", args, paged: true, answer: { text, tag: "launch" } }]);
+  const drawn: unknown[] = [];
+  await act(async () => root.render(createElement(List, { pages: 1, drawn })));
+  expect(drawn).toEqual([[1]]);
+  expect(asked).toHaveLength(0);
+  await act(async () => root.render(createElement(List, { pages: 2, drawn })));
+  expect(asked).toHaveLength(1);
 });
 
 test("a request that fails does not hold the next ones", async () => {

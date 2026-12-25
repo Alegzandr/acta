@@ -11,8 +11,8 @@ import {
   nativeTheme,
   shell,
 } from "electron";
-import { isText } from "../core/answer.ts";
-import { type ApiName, api, isApiName, isCommand } from "../core/api.ts";
+import { type Answer, isText } from "../core/answer.ts";
+import { api, isApiName, isCommand } from "../core/api.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
@@ -26,6 +26,7 @@ import { translate } from "../shared/i18n/index.ts";
 import type { AppInfo, Changed, Reply, Result } from "../shared/ipc.ts";
 import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
+import { type Asked, opening } from "../shared/opening.ts";
 import { forgetRecords, type Preferences } from "../shared/preferences.ts";
 import { isProvider, type Provider } from "../shared/providers.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
@@ -41,6 +42,7 @@ import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
 import { Reader } from "./reader.ts";
+import type { ReaderThread } from "./reader-start.ts";
 import { ReadyDesk } from "./ready.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
@@ -54,10 +56,12 @@ const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
 /** What needs the user asks for it within this time of a key or a click. */
 const ASKED_MS = 3_000;
-/** The launch needs the processor for the page: its first queries are answered without the thread that reads. */
-const READER_AFTER_MS = 1_500;
 /** What every window shows, whatever its page: given with the first answer, in place of a question each. */
-const FIRST: ApiName[] = ["records.trees", "seen.unread", "vault.projects", "people.count"];
+const FIRST = (["records.trees", "seen.unread", "vault.projects", "people.count"] as const).map((name) => ({
+  ...{ name, args: null },
+}));
+/** Then the page asks by itself: something keeps writing. */
+const FIRST_TRIES = 2;
 /** In the database: the name of a device can be a person's. */
 const MICROPHONE = "voice.microphone";
 
@@ -66,6 +70,7 @@ export interface Context {
   zoom: WindowZoom;
   preferences: PreferencesFile;
   store: Store | null;
+  readerThread: ReaderThread;
   network: Network;
   openError: WireError | null;
   config: OpenConfig;
@@ -124,10 +129,15 @@ export function handleIpc(context: Context): Running | null {
   let settings: SettingsKeeper | null = null;
   let ready: ReadyDesk | null = null;
   let providersChanged = () => {};
+  /** The page's first answers, until it takes them or the data changes. */
+  let early: Promise<(Asked & { answer: Answer | null })[]> | null = null;
+  let changes = 0;
   const dataChanged: Running["changed"] = (what) => {
     // Before anything else reads it: what was allowed on other terms has ended.
     vault?.broker.dataChanged();
     followNetwork();
+    early = null;
+    changes++;
     send("changed");
     settings?.check(what);
   };
@@ -150,32 +160,42 @@ export function handleIpc(context: Context): Running | null {
       if (trusted(event)) action(...args);
     });
 
-  const reader = store && new Reader(store);
-  handle("info", (): AppInfo => {
+  const reader = store && new Reader(store, context.readerThread);
+  const askFirst = () =>
+    Promise.all(
+      [...FIRST, ...opening(fresh ? null : preferences.value.layout)].map(async (asked) => ({
+        ...{ ...asked, answer: (await reader?.answer(asked.name, asked.args)) ?? null },
+      })),
+    );
+  // On their way while the page loads its code.
+  early = askFirst();
+  handle("info", async (): Promise<AppInfo> => {
     // Here, after the page before this one wrote its own as it closed.
     if (fresh) preferences.update(forgetRecords(preferences.value));
     if (fresh && signedOut) preferences.update({ chatStarted: false, chatHelpRead: false });
     fresh = false;
     const said = notice;
     notice = null;
+    let first: Awaited<ReturnType<typeof askFirst>> = [];
+    // The page heard of a change before it had anything to ask again: older answers are not for it.
+    for (let tries = 0; tries < FIRST_TRIES; tries++) {
+      const asOf = changes;
+      first = await (early ?? askFirst());
+      early = null;
+      if (asOf === changes) break;
+      first = [];
+    }
     return {
       version: app.getVersion(),
       updated,
       platform: process.platform,
       preferences: preferences.value,
       ...{ openError, lost: context.lost, notice: said },
-      first: FIRST.flatMap((name) => {
-        const answer = reader?.now(name, null);
-        return answer ? [{ name, answer }] : [];
-      }),
+      first: first.flatMap(({ answer, ...asked }) => (answer ? [{ ...asked, answer }] : [])),
       openFiles: store ? openFiles(store) : {},
     };
   });
 
-  setTimeout(() => {
-    if (window.isDestroyed()) return;
-    reader?.start(path.join(__dirname, "reader.cjs"), { released: app.isPackaged, nativeDir: voiceAt.nativeDir });
-  }, READER_AFTER_MS);
   handle("call", async (name, args, tag): Promise<Reply<unknown>> => {
     if (!isApiName(name) || !store || !reader) return NO_SUCH_CALL;
     if (isText(name)) return reader.answer(name, args, typeof tag === "string" ? tag : undefined);

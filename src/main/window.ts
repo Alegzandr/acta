@@ -27,10 +27,14 @@ function visible(p: { x?: number; y?: number; width: number }): { x: number; y: 
   return shown ? { x, y } : null;
 }
 
-export function createWindow(
-  preferences: PreferencesFile,
-  takesFocus = true,
-): { window: BrowserWindow; zoom: WindowZoom } {
+export interface OpenedWindow {
+  window: BrowserWindow;
+  zoom: WindowZoom;
+  /** Until then it stays hidden: an update may be about to replace Acta. */
+  allowShow(): void;
+}
+
+export function createWindow(preferences: PreferencesFile, takesFocus = true): OpenedWindow {
   const { window: saved, theme } = preferences.value;
   nativeTheme.themeSource = theme;
   const window = new BrowserWindow({
@@ -68,8 +72,25 @@ export function createWindow(
     window.webContents.send("zoom", zoom.state);
   });
   nativeTheme.on("updated", dress);
-  if (saved.maximized) window.maximize();
-  window.once("ready-to-show", () => (takesFocus ? window.show() : window.showInactive()));
+  let allowed = false;
+  let drawn = false;
+  let shown = false;
+  const show = () => {
+    if (!allowed || !drawn || window.isDestroyed()) return;
+    shown = true;
+    // It also shows the window: never sooner.
+    if (saved.maximized) window.maximize();
+    if (takesFocus) window.show();
+    else window.showInactive();
+  };
+  window.once("ready-to-show", () => {
+    drawn = true;
+    show();
+  });
+  const allowShow = () => {
+    allowed = true;
+    show();
+  };
 
   // The page is ours and stays ours: no navigation, no window, no permission.
   window.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -93,7 +114,7 @@ export function createWindow(
   });
 
   const save = () => {
-    const maximized = window.isMaximized();
+    const maximized = shown ? window.isMaximized() : saved.maximized;
     const bounds = window.getNormalBounds();
     preferences.update({ window: { ...bounds, maximized } });
   };
@@ -101,7 +122,7 @@ export function createWindow(
     window.on(event as "close", save);
   }
   void window.loadURL(`${APP_ORIGIN}/index.html`);
-  return { window, zoom };
+  return { window, zoom, allowShow };
 }
 
 /** `mayListen`: dictation is on. It hears through the page, which may ask for nothing else. */

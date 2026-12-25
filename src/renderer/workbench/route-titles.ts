@@ -19,7 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Status, topicsOf } from "../../core/model.ts";
+import { type Status, topicIn } from "../../core/model.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { type Route, routeKey } from "../../shared/route.ts";
 import { useApp } from "../context.ts";
@@ -39,7 +39,7 @@ const fileName = (path: string) => path.split("/").at(-1) ?? path;
 function known(t: Translate, places: Places, route: Route): RouteTitle | undefined {
   switch (route.page) {
     case "topic": {
-      const topic = places.trees.flatMap(topicsOf).find(({ id }) => id === route.id);
+      const topic = topicIn(places.trees, route.id);
       return topic ? { title: topic.title, status: topic.status } : { title: `T-${route.id}` };
     }
     case "epic":

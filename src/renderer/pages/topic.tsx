@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { Entry, EntryKind, Topic } from "../../core/model.ts";
 import { importId, shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
+import { timelineArgs } from "../../shared/opening.ts";
 import { Files, useFiles } from "../attach/strip.tsx";
 import { iconOf } from "../commands/icons.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
@@ -18,6 +19,7 @@ import {
   TopicPage as TopicScreen,
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
+import { useWhole } from "../first-frame.ts";
 import { authorInline, importsIn, namedIn, timelineDays } from "../format.ts";
 import { KnowledgeSection } from "../knowledge/section.tsx";
 import { focusedRow } from "../list-keys.ts";
@@ -50,6 +52,9 @@ export function TopicPage({ id }: { id: number }) {
 type Written = Exclude<EntryKind, "system">;
 const WRITTEN: Written[] = ["progress", "decision", "discussion"];
 
+/** More than a screen shows under the head of a topic. */
+const FIRST_ENTRIES = 6;
+
 /** The entries, newest first, and what is done to each. */
 function useTimeline(topic: Topic, live: boolean) {
   const app = useApp();
@@ -63,10 +68,11 @@ function useTimeline(topic: Topic, live: boolean) {
   const pane = usePane();
   const [menu, openMenu] = useMenu();
   const kinds: EntryKind[] = filter === "all" ? [] : [filter];
-  const { data } = usePaged("timeline.entries", { id: topic.id, filter: { kinds, includeSystem: true } }, pages);
+  const { data } = usePaged("timeline.entries", timelineArgs(topic.id, kinds), pages);
   const count = (kind: Written) => ({ id: topic.id, filter: { kinds: [kind] } });
   const decisions = useQuery("timeline.entries", count("decision")).data?.total ?? 0;
   const discussions = useQuery("timeline.entries", count("discussion")).data?.total ?? 0;
+  const whole = useWhole();
   const entries = data?.items ?? [];
   const people = useQuery("people.names", { uuids: namedIn(entries) }).data;
   const imports = useQuery("imports.names", { uuids: importsIn(entries) }).data ?? {};
@@ -148,8 +154,12 @@ function useTimeline(topic: Topic, live: boolean) {
     row,
   );
 
-  const days = timelineDays(t, preferences.language, entries, { body, names, seenAt });
-  const more = data !== undefined && data.items.length < data.total;
+  const days = timelineDays(t, preferences.language, whole ? entries : entries.slice(0, FIRST_ENTRIES), {
+    body,
+    names,
+    seenAt,
+  });
+  const more = whole && data !== undefined && data.items.length < data.total;
   return {
     menu,
     restore: editing.restore,

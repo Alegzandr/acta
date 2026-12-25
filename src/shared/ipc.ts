@@ -9,6 +9,7 @@ import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
 import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
+import type { Asked } from "./opening.ts";
 import type { Preferences } from "./preferences.ts";
 import type { Provider } from "./providers.ts";
 import type { ReadyBridge } from "./ready.ts";
@@ -17,6 +18,9 @@ import type { FileKept, FileProblem, VaultAsks, VaultState } from "./vault.ts";
 import type { VoiceBridge } from "./voice.ts";
 import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
+
+/** Answers once the main process has all its other channels. */
+export const OPENED = "opened";
 
 export interface AppInfo {
   version: string;
@@ -30,8 +34,8 @@ export interface AppInfo {
   lost: Lost | null;
   /** Said once, by the page that opens first. */
   notice: Notice | null;
-  /** Queries that every launch makes, already answered. They take no argument. */
-  first: { name: ApiName; answer: Answer }[];
+  /** What the page asks as it opens, already answered. */
+  first: (Asked & { answer: Answer })[];
   /** The files that were open in tabs, by the number the layout has for each. */
   openFiles: OpenFiles;
 }

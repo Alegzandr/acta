@@ -4,7 +4,7 @@
  * window is there. Most launches are decided before it would show.
  */
 import path from "node:path";
-import { BrowserWindow, nativeTheme } from "electron";
+import { app, BrowserWindow, nativeTheme } from "electron";
 import { translate } from "../shared/i18n/index.ts";
 import type { Preferences } from "../shared/preferences.ts";
 import type { UpdaterView } from "../shared/updater.ts";
@@ -62,6 +62,8 @@ export class UpdaterWindow {
       },
     });
     this.#window = window;
+    // By the person, not by `destroy`: the main window waits behind, not shown.
+    window.on("close", () => app.quit());
     window.on("closed", () => {
       this.#window = null;
     });
