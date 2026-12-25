@@ -45,7 +45,7 @@ export function Frame({ view, items, children }: FrameProps) {
             {...tip(`${shown.path}\n${ownerLabel(t, page, titles(page))}`)}
           >
             <span className="a-truncate r-folder">{folderName(shown)}</span>
-            <Icon of={ChevronDown} size={14} />
+            <Icon of={ChevronDown} />
           </Button>
         )
       }

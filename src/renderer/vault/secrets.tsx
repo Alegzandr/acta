@@ -16,6 +16,7 @@ import {
 } from "../../core/vault/model.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
 import type { EnvPreview, Revealed } from "../../shared/vault.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, Confirm, FieldRow, Fields, IconButton, Region, tip } from "../design/index.ts";
@@ -233,10 +234,14 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
   const labelOf = ({ field, custom }: SecretRow) => custom?.name ?? t(secretKey(kind, field));
 
   const fileMenu: MenuAction[] = [
-    { label: t(file || hasSecret(entry, "file") ? "vault.file.replace" : "vault.file.choose"), run: files.choose },
-    ...(file ? [{ label: t("vault.file.save_as"), run: files.save }] : []),
+    {
+      label: t(file || hasSecret(entry, "file") ? "vault.file.replace" : "vault.file.choose"),
+      icon: iconOf("vault.file_choose"),
+      run: files.choose,
+    },
+    ...(file ? [{ label: t("vault.file.save_as"), icon: iconOf("file.save_as"), run: files.save }] : []),
     "line",
-    { label: t("vault.file.remove"), danger: true, run: files.remove },
+    { label: t("vault.file.remove"), icon: iconOf("delete"), danger: true, run: files.remove },
   ];
   const setKey = (from: "pasteKey" | "chooseKey") => {
     hide();
@@ -251,13 +256,20 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
     const actions: MenuAction[] =
       field === "private_key"
         ? [
-            { label: t("vault.key.paste"), run: () => setKey("pasteKey") },
-            { label: t("vault.file.choose"), run: () => setKey("chooseKey") },
+            { label: t("vault.key.paste"), icon: iconOf("edit.paste"), run: () => setKey("pasteKey") },
+            { label: t("vault.file.choose"), icon: iconOf("vault.file_choose"), run: () => setKey("chooseKey") },
           ]
-        : [{ label: t(set ? "vault.change_ellipsis" : "vault.set_ellipsis"), run: () => change(field) }];
+        : [
+            {
+              label: t(set ? "vault.change_ellipsis" : "vault.set_ellipsis"),
+              icon: iconOf("edit"),
+              run: () => change(field),
+            },
+          ];
     if (generates(field)) {
       actions.push({
         label: t("vault.generate_ellipsis"),
+        icon: iconOf("vault.generate"),
         run: () => unlockedHere(() => setOpen({ what: "generate", field })),
       });
     }
@@ -265,15 +277,21 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
       actions.push(
         {
           label: t(variables ? "vault.rename_variable" : "vault.rename_field"),
+          icon: iconOf("rename"),
           run: () => setOpen({ what: "rename", ...custom }),
         },
         {
           label: t("vault.make_readable"),
+          icon: iconOf("overview"),
           run: () => unlockedHere(() => setOpen({ what: "unseal", ...custom })),
         },
         "line",
         {
-          ...{ label: t(variables ? "vault.delete_variable" : "vault.delete_field"), danger: true },
+          ...{
+            label: t(variables ? "vault.delete_variable" : "vault.delete_field"),
+            icon: iconOf("delete"),
+            danger: true,
+          },
           run: () =>
             void edit(entry, () => call("vault.deleteField", { id, uuid: custom.uuid })).then((r) =>
               say(problem(t, r)),
@@ -282,7 +300,7 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
       );
     } else if (set) {
       actions.push("line", {
-        ...{ label: t("vault.clear_value"), danger: true },
+        ...{ label: t("vault.clear_value"), icon: iconOf("edit.cut"), danger: true },
         run: () => unlockedHere(() => void save(field, "").then(say)),
       });
     }

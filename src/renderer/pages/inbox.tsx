@@ -16,6 +16,7 @@ import { compactTime, longTime } from "../../shared/i18n/time.ts";
 import { Files, MovedFiles, TrayDrop, useFiles, useTray } from "../attach/strip.tsx";
 import { NoteForm } from "../capture/note-form.tsx";
 import { useKeyNames } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -176,6 +177,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     choose(one.id);
     const remove = {
       label: t("common.delete"),
+      icon: iconOf("record.delete"),
       danger: true,
       keys: keyName("Delete"),
       run: () => removeNote(app, one),
@@ -186,17 +188,25 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
       isOpen
         ? [
             {
-              ...{ label: t("inbox.make_topic"), keys: "T" },
+              ...{ label: t("inbox.make_topic"), icon: iconOf("note.make_topic"), keys: "T" },
               run: () => void file(app, one, { kind: "topic", epicId: null }),
             },
-            { label: t("inbox.file_to"), keys: "F", run: () => fileFrom(one) },
-            { label: t("common.edit"), keys: "E", run: () => edit(one) },
-            { label: t("cmd.report_set"), keys: "R", run: () => report(one, from) },
-            ...(one.reportTo ? [{ label: t("cmd.report_clear"), run: () => reportNote(app, one, null) }] : []),
+            { label: t("inbox.file_to"), icon: iconOf("note.file"), keys: "F", run: () => fileFrom(one) },
+            { label: t("common.edit"), icon: iconOf("record.edit"), keys: "E", run: () => edit(one) },
+            { label: t("cmd.report_set"), icon: iconOf("record.report"), keys: "R", run: () => report(one, from) },
+            ...(one.reportTo
+              ? [
+                  {
+                    label: t("cmd.report_clear"),
+                    icon: iconOf("record.report_clear"),
+                    run: () => reportNote(app, one, null),
+                  },
+                ]
+              : []),
             "line",
             remove,
           ]
-        : [{ label: t("cmd.unfile"), run: () => unfile(app, one) }, "line", remove],
+        : [{ label: t("cmd.unfile"), icon: iconOf("note.unfile"), run: () => unfile(app, one) }, "line", remove],
     );
   };
 

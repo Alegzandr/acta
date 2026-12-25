@@ -8,6 +8,7 @@ import type { ProjectTree } from "../../core/model.ts";
 import { sameRoute } from "../../shared/route.ts";
 import { here, pageOf } from "../../shared/sessions.ts";
 import { useKeys } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -193,13 +194,18 @@ export function Tree() {
     const act = handlersOf(row);
     const item = (id: string, label: string): MenuAction[] => {
       const handler = act[id];
-      return handler ? [{ label, keys: keys(id), run: handler.run }] : [];
+      return handler ? [{ label, icon: iconOf(id), keys: keys(id), run: handler.run }] : [];
     };
     const to = routeOf(row);
     if (!to) return [];
     const actions: MenuAction[] = [
-      { label: t("common.open"), run: () => openRow(row) },
-      { label: t("tab.open_new"), keys: keys("record.open_new_tab"), run: () => openRow(row, { newTab: true }) },
+      { label: t("common.open"), icon: iconOf("tab.open"), run: () => openRow(row) },
+      {
+        label: t("tab.open_new"),
+        icon: iconOf("record.open_new_tab"),
+        keys: keys("record.open_new_tab"),
+        run: () => openRow(row, { newTab: true }),
+      },
     ];
     const record = ownerOf(row);
     if (!record) return actions;
@@ -209,7 +215,7 @@ export function Tree() {
       ...(row.kind === "topic"
         ? [
             {
-              ...{ label: t("tree.set_status"), keys: keys("record.status") },
+              ...{ label: t("tree.set_status"), icon: iconOf("record.status"), keys: keys("record.status") },
               submenu: statusActions(app, row.record),
             },
           ]
@@ -220,9 +226,20 @@ export function Tree() {
       ...item("record.rename", t("tree.rename")),
       ...item("record.move", t("tree.move_epic")),
       "line",
-      { label: t("cmd.handover"), run: () => exchangeDialog.set({ kind: "handover", record }) },
+      {
+        label: t("cmd.handover"),
+        detail: t("cmd.handover_hint"),
+        icon: iconOf("data.handover"),
+        run: () => exchangeDialog.set({ kind: "handover", record }),
+      },
       "line",
-      { label: t("common.delete"), danger: true, keys: keys("record.delete"), run: () => act["record.delete"]?.run() },
+      {
+        label: t("common.delete"),
+        icon: iconOf("record.delete"),
+        danger: true,
+        keys: keys("record.delete"),
+        run: () => act["record.delete"]?.run(),
+      },
     ];
   }
 
@@ -334,7 +351,7 @@ export function Tree() {
       const { text = "", tooltip } = due(t, preferences.language, row.record.dueOn) ?? {};
       return (
         <span className="w-tree-due" data-late={late === "late" || undefined} {...tip(`${text}. ${tooltip ?? ""}`)}>
-          <Icon of={late === "late" ? ClockAlert : Clock} size={14} />
+          <Icon of={late === "late" ? ClockAlert : Clock} />
           <span className="a-visually-hidden">{text}</span>
         </span>
       );

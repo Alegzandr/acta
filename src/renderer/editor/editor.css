@@ -45,7 +45,7 @@
 }
 .ed .cm-cursor {
   margin-left: -1px;
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--accent-text);
 }
 .ed .cm-selectionBackground,
 .ed .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
@@ -164,7 +164,7 @@
   text-decoration: line-through;
 }
 .ed-link {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ed .cm-line:not(.ed-mono) .ed-code {
   padding: 1px 0;

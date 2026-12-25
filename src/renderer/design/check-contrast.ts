@@ -55,12 +55,12 @@ function ratio(a: Rgba, b: Rgba): number {
 /** Text or glyph, the surfaces it sits on ("fill/surface" for a tint), the requirement. */
 const PAIRS: [string[], string[], number][] = [
   [["text", "text-muted", "text-subtle"], ["canvas", "surface", "surface-muted"], 4.5],
-  [["accent", "danger", "warning", "success"], ["canvas", "surface"], 4.5],
+  [["accent-text", "danger", "warning", "success"], ["canvas", "surface"], 4.5],
   [["on-accent"], ["accent", "accent-hover"], 4.5],
   [["on-danger"], ["danger"], 4.5],
   [["text", "text-muted"], ["fill-selected/canvas", "fill-selected/surface"], 4.5],
   [["text-subtle"], ["fill-hover/canvas", "fill-hover/surface"], 4.5],
-  [["text", "accent"], ["accent-soft/surface"], 4.5],
+  [["text", "accent-text"], ["accent-soft/surface"], 4.5],
   [["success"], ["success-soft/surface"], 4.5],
   [["warning", "text", "text-muted"], ["warning-soft/surface"], 4.5],
   [["danger"], ["danger-soft/surface"], 4.5],

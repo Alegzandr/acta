@@ -99,7 +99,7 @@ export function QuestionsSection({ owner, projectId, editing }: Props) {
       {closed.length > 0 && (
         <>
           <button type="button" className="a-fold-row" aria-expanded={closedShown} onClick={toggleClosed}>
-            <Icon of={closedShown ? ChevronDown : ChevronRight} size={14} />
+            <Icon of={closedShown ? ChevronDown : ChevronRight} />
             {t("questions.closed", { n: closed.length })}
           </button>
           {closedShown && <div className="a-items">{closed.map(row)}</div>}

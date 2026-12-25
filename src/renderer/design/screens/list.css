@@ -66,7 +66,12 @@
 
 @container page (width >= 960px) and (height >= 560px) {
   .a-list {
-    grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr);
+    grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+    gap: 0;
+  }
+  /* One card, a line between the list and what is chosen. */
+  .a-list-side {
+    border-radius: var(--radius) 0 0 var(--radius);
   }
   .a-list-scroll {
     flex: 1;
@@ -81,6 +86,8 @@
   }
   .a-detail {
     display: block;
+    border-left: 0;
+    border-radius: 0 var(--radius) var(--radius) 0;
     container: detail / inline-size;
     overflow: hidden auto;
   }
@@ -93,15 +100,9 @@
     height: 100%;
   }
 }
-@container page (width >= 1400px) and (height >= 560px) {
-  .a-list {
-    grid-template-columns: minmax(360px, 480px) minmax(0, 1fr);
-  }
-}
-
 /* --- Reader: one entry, in a detail pane or as a page of its own --- */
 .a-reader {
-  padding: var(--s4) var(--s5) var(--s6);
+  padding: var(--s5) var(--s5) var(--s6);
 }
 .a-reader-page .a-reader {
   width: min(1040px, 100% - 2 * var(--s5));

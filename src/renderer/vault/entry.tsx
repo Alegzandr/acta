@@ -25,6 +25,7 @@ import {
 } from "../../core/vault/model.ts";
 import type { Key } from "../../shared/i18n/index.ts";
 import { dateText } from "../../shared/i18n/time.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -398,10 +399,12 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
   const fieldMenu = (field: VaultField): MenuAction[] => [
     {
       label: t(kind === "env" ? "vault.rename_variable" : "vault.rename_field"),
+      icon: iconOf("rename"),
       run: () => setDialog({ renamed: field }),
     },
     {
       label: t("vault.make_secret"),
+      icon: iconOf("vault.lock"),
       run: () =>
         door.unlock(() => {
           if (!alive.current) return;
@@ -410,7 +413,11 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
     },
     "line",
     {
-      ...{ label: t(kind === "env" ? "vault.delete_variable" : "vault.delete_field"), danger: true },
+      ...{
+        label: t(kind === "env" ? "vault.delete_variable" : "vault.delete_field"),
+        icon: iconOf("delete"),
+        danger: true,
+      },
       run: () =>
         void edit(entry, () => call("vault.deleteField", { id, uuid: field.uuid })).then((r) => say(problem(t, r))),
     },

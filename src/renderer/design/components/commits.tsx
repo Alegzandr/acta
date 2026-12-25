@@ -65,9 +65,9 @@ const REF_ICON: Record<Ref["kind"], LucideIcon> = { branch: GitBranch, remote: C
 export function RefChip({ of: { name, kind, head, upstream } }: { of: Ref }) {
   return (
     <span className="a-ref" data-head={head || undefined} {...tip(upstream ?? name)}>
-      <Icon of={REF_ICON[kind]} size={14} />
+      <Icon of={REF_ICON[kind]} />
       <span className="a-truncate">{name}</span>
-      {upstream && <Icon of={Cloud} size={14} />}
+      {upstream && <Icon of={Cloud} />}
     </span>
   );
 }

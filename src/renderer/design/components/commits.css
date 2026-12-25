@@ -93,21 +93,21 @@
   stroke-linecap: round;
 }
 .a-graph [data-mine] {
-  stroke: var(--accent);
+  stroke: var(--accent-text);
 }
 /* A ring hides the line behind it with the surface it is on. */
 .a-graph circle {
   fill: var(--surface);
 }
 .a-commit[aria-selected="true"] .a-graph circle {
-  fill: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  fill: color-mix(in srgb, var(--accent-text) 14%, var(--surface));
 }
 .a-graph circle[data-node="commit"] {
   fill: var(--text-subtle);
   stroke: none;
 }
 .a-graph circle[data-node="commit"][data-mine] {
-  fill: var(--accent);
+  fill: var(--accent-text);
 }
 .a-graph circle[data-node="changes"] {
   stroke-dasharray: 2.1 2.1;
@@ -183,7 +183,7 @@
 }
 .a-commit-parents button {
   border-radius: var(--radius-sm);
-  color: var(--accent);
+  color: var(--accent-text);
   font: var(--type-code-small);
 }
 .a-commit-parents button:hover {

@@ -7,6 +7,7 @@ import type { Commit } from "../../core/git/log.ts";
 import { type Folder, folderName } from "../../core/model.ts";
 import { clockTime, compactTime, dateText } from "../../shared/i18n/time.ts";
 import { useKeyNames } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import {
@@ -50,7 +51,10 @@ export function CommitsView() {
   const { t } = useApp();
   const refresh = useRef<(() => void) | null>(null);
   return (
-    <Frame view="commits" items={() => [{ label: t("files.refresh"), run: () => refresh.current?.() }]}>
+    <Frame
+      view="commits"
+      items={() => [{ label: t("files.refresh"), icon: iconOf("files.refresh"), run: () => refresh.current?.() }]}
+    >
       {(folder, page) => <FolderCommits folder={folder} page={page} refresh={refresh} />}
     </Frame>
   );
@@ -161,16 +165,27 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
     const branches = commit.refs.flatMap(({ kind, name }) => (kind === "tag" ? [] : [{ kind, name }]));
     const onlyThis = branches.map(({ kind, name }) => ({
       label: name,
+      icon: GitBranch,
       run: () => only(`refs/${kind === "remote" ? "remotes" : "heads"}/${name}`),
     }));
     const label = t("commits.only_branch");
     const items: MenuAction[] = [
-      { label: t("commits.copy_hash"), keys: keyNames("Mod+C"), run: () => window.acta.copyText(commit.id) },
-      { label: t("commits.copy_subject"), run: () => window.acta.copyText(commit.subject) },
+      {
+        label: t("commits.copy_hash"),
+        icon: iconOf("commits.copy_hash"),
+        keys: keyNames("Mod+C"),
+        run: () => window.acta.copyText(commit.id),
+      },
+      { label: t("commits.copy_subject"), icon: iconOf("edit.copy"), run: () => window.acta.copyText(commit.subject) },
       "line",
-      { label: t("files.mention"), keys: keyNames("Shift+Enter"), run: () => mention(commit.id) },
+      {
+        label: t("files.mention"),
+        icon: iconOf("repo.mention"),
+        keys: keyNames("Shift+Enter"),
+        run: () => mention(commit.id),
+      },
       ...(onlyThis.length === 1 && onlyThis[0] ? [{ ...onlyThis[0], label }] : []),
-      ...(onlyThis.length > 1 ? [{ label, submenu: onlyThis }] : []),
+      ...(onlyThis.length > 1 ? [{ label, icon: GitBranch, submenu: onlyThis }] : []),
     ];
     openMenu(anchor, commit.subject, items);
   };
@@ -497,9 +512,9 @@ function Tools({ folder, log, onLeave }: ToolsProps) {
   return (
     <>
       <button type="button" className="a-chip r-branch" aria-haspopup="menu" onClick={(e) => setMenu(e.currentTarget)}>
-        <Icon of={GitBranch} size={14} />
+        <Icon of={GitBranch} />
         <span className="a-truncate">{chosen}</span>
-        <Icon of={ChevronDown} size={14} />
+        <Icon of={ChevronDown} />
       </button>
       <TextField
         icon={Search}
@@ -524,7 +539,7 @@ function Tools({ folder, log, onLeave }: ToolsProps) {
             {...tip(t("commits.clear_path"))}
             onClick={() => kept.set({ ...filters, path: null })}
           >
-            <Icon of={X} size={14} />
+            <Icon of={X} />
           </button>
         </span>
       )}

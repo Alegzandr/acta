@@ -1,5 +1,5 @@
 /** What a person does with an entry: the menu of its row, the one of its reader, and the commands. */
-import { CircleDot, Copy, FolderInput, Layers, Trash2, Users } from "lucide-react";
+import { CircleDot, Copy, Layers, Trash2, Users } from "lucide-react";
 import { type ContactLevel, sameLevel } from "../../core/model.ts";
 import {
   hasSecret,
@@ -10,6 +10,7 @@ import {
   type VaultKind,
 } from "../../core/vault/model.ts";
 import { useKeyNames } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import type { CommandHandlers } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call } from "../data.ts";
@@ -98,20 +99,26 @@ export function useEntryActions({ ask, onDeleted, keylessDelete }: Options): (en
       });
     }
     if (copyUsername) {
-      copies.push({ label: t("vault.copy_username"), keys: keyName("Mod+Shift+C"), run: copyUsername });
+      copies.push({
+        label: t("vault.copy_username"),
+        icon: iconOf("vault.copy_username"),
+        keys: keyName("Mod+Shift+C"),
+        run: copyUsername,
+      });
     }
-    if (copyCode) copies.push({ label: t("vault.copy_totp"), run: copyCode });
+    if (copyCode) copies.push({ label: t("vault.copy_totp"), icon: iconOf("vault.copy_totp"), run: copyCode });
     if (copies.length > 0) copies.push("line");
     return {
       copyMain,
       menu: [
         ...copies,
-        { label: t("tree.rename"), keys: keyName("F2"), run: rename },
-        { label: t("vault.move"), icon: FolderInput, keys: keyName("M"), run: move },
+        { label: t("tree.rename"), icon: iconOf("rename"), keys: keyName("F2"), run: rename },
+        { label: t("vault.move"), icon: iconOf("move"), keys: keyName("M"), run: move },
         {
           label: t("vault.prop.kind"),
+          icon: KIND_ICONS[kind],
           submenu: VAULT_KINDS.map((one) => ({
-            ...{ label: t(KIND_KEYS[one]), checked: one === kind },
+            ...{ label: t(KIND_KEYS[one]), icon: KIND_ICONS[one], checked: one === kind },
             run: () => setKind(one),
           })),
         },

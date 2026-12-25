@@ -149,7 +149,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-text);
   border-radius: var(--radius);
   background: var(--accent-soft);
   font: var(--type-ui-medium);

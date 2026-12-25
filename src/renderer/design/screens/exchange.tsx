@@ -42,7 +42,7 @@ export function ImportChanges({ changes, elsewhere }: { changes: ImportChange[];
     <ul className="a-changes">
       {changes.map((change) => (
         <li key={change.id}>
-          {change.status ? <StatusGlyph status={change.status} /> : <Icon of={Layers} size={14} />}
+          {change.status ? <StatusGlyph status={change.status} /> : <Icon of={Layers} />}
           <div>
             <span className="a-changes-id">{change.id}</span> {change.title}
             <p>{change.what}</p>

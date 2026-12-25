@@ -344,7 +344,7 @@ describe("files", () => {
     vault.lock();
     files.drop();
     await unlock(vault);
-    const again = files.unlock(Buffer.from("alexandre"));
+    expect(await files.unlock(Buffer.from("alexandre"))).toBeNull();
     vault.lock();
     expect(await refused(files.take(id, path.join(fixtures, "own.der")))).toContain("vault_locked");
   });

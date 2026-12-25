@@ -9,6 +9,7 @@ import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { VIEWS } from "../../shared/layout.ts";
 import { THEMES, ZOOMS } from "../../shared/preferences.ts";
 import type { Route } from "../../shared/route.ts";
+import { iconOf } from "../commands/icons.ts";
 import { commandOf, MENUS, type MenuId, menuLabel } from "../commands/registry.ts";
 import type { CommandHandler } from "../commands/use-commands.ts";
 import type { MenuEntry } from "../design/index.ts";
@@ -173,7 +174,7 @@ function draw(items: Item[], context: MenuContext): MenuEntry[] {
       const off = submenu.every((one) => one === "line" || one.disabled);
       return [
         {
-          ...{ id: item.id, label: t(item.label), submenu, disabled: off },
+          ...{ id: item.id, label: t(item.label), icon: iconOf(item.id), submenu, disabled: off },
           ...(item.keysOf && { keys: keys(item.keysOf) }),
         },
       ];
@@ -185,7 +186,7 @@ function draw(items: Item[], context: MenuContext): MenuEntry[] {
     if (!command || (!handler && ONLY_WHEN_THERE.has(id))) return [];
     return [
       {
-        ...{ id, label: menuLabel(command, t, handler), keys: keys(id) },
+        ...{ id, label: menuLabel(command, t, handler), keys: keys(id), icon: iconOf(id) },
         ...{ disabled: !handler || handler.disabled, danger: command.danger, checked: handler?.checked },
       },
     ];

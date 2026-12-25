@@ -1,6 +1,7 @@
 /** What a file or a folder of a linked folder can do: its row in Files, a commit's files, and the viewer. */
 import type { ChangedFile } from "../../core/git/repo.ts";
 import type { Folder } from "../../core/model.ts";
+import { iconOf } from "../commands/icons.ts";
 import type { CommandHandlers } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
@@ -116,26 +117,46 @@ export function useFileMenu(actions: FileActions, inRepo: boolean, origin: Origi
     const items: MenuAction[] = [
       ...line(there && !isDir && origin !== "file", {
         label: t(origin === "files" ? "common.open" : "diff.open_current"),
+        icon: iconOf("tab.open"),
         run: () => actions.open(path),
       }),
       ...line(there && !isDir, {
-        ...{ label: t("files.open_default"), disabled: program !== false, why: t("files.no_run") },
+        ...{ label: t("files.open_default"), icon: iconOf("repo.open_default") },
+        ...{ disabled: program !== false, why: t("files.no_run") },
         run: () => void actions.openDefault(path),
       }),
-      ...line(there, { label: t(showKey(actions.platform)), run: () => actions.show(path) }, "line"),
-      ...line(there && mention !== undefined, { label: t("files.mention"), run: () => void mention?.(path) }),
-      ...line(there && origin !== "files", { label: t("files.reveal"), run: () => actions.reveal(path) }),
+      ...line(
+        there,
+        { label: t(showKey(actions.platform)), icon: iconOf("repo.show"), run: () => actions.show(path) },
+        "line",
+      ),
+      ...line(there && mention !== undefined, {
+        label: t("files.mention"),
+        icon: iconOf("repo.mention"),
+        run: () => void mention?.(path),
+      }),
+      ...line(there && origin !== "files", {
+        label: t("files.reveal"),
+        icon: iconOf("repo.reveal"),
+        run: () => actions.reveal(path),
+      }),
       ...line(changed && !isDir && origin !== "diff", {
         label: t("files.show_changes"),
+        icon: iconOf("repo.show_changes"),
         run: () => void actions.showChanges(path),
       }),
       ...line(inRepo, {
         label: t(isDir ? "files.folder_history" : "files.history"),
+        icon: iconOf("kb.history"),
         run: () => actions.history(path),
       }),
       "line",
-      { label: t("folders.copy_path"), run: () => void actions.copy(path) },
-      { label: t("files.copy_relative"), run: () => void actions.copyRelative(path) },
+      { label: t("folders.copy_path"), icon: iconOf("repo.copy_path"), run: () => void actions.copy(path) },
+      {
+        label: t("files.copy_relative"),
+        icon: iconOf("repo.copy_relative"),
+        run: () => void actions.copyRelative(path),
+      },
     ];
     openMenu(anchor, path, tidy(items));
   }

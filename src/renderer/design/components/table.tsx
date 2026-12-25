@@ -66,7 +66,7 @@ export function TopicTable({ columns, sort, onSort, children }: TopicTableProps)
                   onClick={() => onSort(sorts)}
                 >
                   <span className="a-truncate">{t(key)}</span>
-                  {sort?.column === sorts && <Icon of={sort.descending ? ArrowDown : ArrowUp} size={14} />}
+                  {sort?.column === sorts && <Icon of={sort.descending ? ArrowDown : ArrowUp} />}
                 </button>
               ) : (
                 <span className="a-truncate">{t(key)}</span>

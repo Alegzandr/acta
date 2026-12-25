@@ -32,8 +32,8 @@
 .a-first-text {
   margin-top: var(--s3);
   color: var(--text-muted);
-  font-size: var(--lead-size);
-  line-height: var(--lead-line);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
 }
 .a-first-actions {
   display: flex;

@@ -91,7 +91,7 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
       <div className="a-entry-content">
         {!ordinary && (
           <div className="a-entry-label">
-            <Badge tone={entry.kind === "decision" ? "accent" : "neutral"}>{word}</Badge>
+            <Badge>{word}</Badge>
             {entry.author.name}
             {entry.note && <span className="a-quiet">{entry.note}</span>}
           </div>

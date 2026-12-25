@@ -3,6 +3,7 @@ import { lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import type { IsoDate } from "../../core/date.ts";
 import { folderName, isOpen, type Owner, type Report, STATUSES, type Status, shortId } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
+import { iconOf } from "../commands/icons.ts";
 import type { CommandHandlers } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -157,6 +158,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     openMenu(at, t("prop.report_to"), [
       {
         label: t(report.at === null ? "report.mark" : "report.unmark"),
+        icon: iconOf("record.reported"),
         run: () => person && setReported(app, projectId, { kind: level, id }, person.id, report.at === null),
       },
       {
@@ -165,8 +167,17 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
         run: () => go({ page: "contact", id: person.id }),
       },
       "line",
-      { label: t("cmd.report_set"), keys: "R", run: () => pickAt("report", anchor("report")) },
-      { label: t("cmd.report_clear"), run: () => setReportTo(app, projectId, { kind: level, id }, report, null) },
+      {
+        label: t("cmd.report_set"),
+        icon: iconOf("record.report"),
+        keys: "R",
+        run: () => pickAt("report", anchor("report")),
+      },
+      {
+        label: t("cmd.report_clear"),
+        icon: iconOf("record.report_clear"),
+        run: () => setReportTo(app, projectId, { kind: level, id }, report, null),
+      },
     ]);
 
   const dueNow = due(t, language, dueOn);
@@ -277,20 +288,39 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   /** The page's own menu, at the end of its head. */
   const more = (at: HTMLElement) =>
     openMenu(at, t("common.more"), [
-      { label: t("tree.rename"), keys: "F2", run: onRename },
-      ...(topic ? [{ label: t("tree.move_epic"), keys: "M", run: () => moveMenu(at) }] : []),
-      { label: t(dueOn ? "cmd.due_set" : "prop.add_due"), keys: "D", run: () => pickAt("due", anchor("due")) },
+      { label: t("tree.rename"), icon: iconOf("record.rename"), keys: "F2", run: onRename },
+      ...(topic
+        ? [{ label: t("tree.move_epic"), icon: iconOf("record.move"), keys: "M", run: () => moveMenu(at) }]
+        : []),
+      {
+        label: t(dueOn ? "cmd.due_set" : "prop.add_due"),
+        icon: iconOf("record.due"),
+        keys: "D",
+        run: () => pickAt("due", anchor("due")),
+      },
       ...(report && !person
-        ? [{ label: t("cmd.report_set"), keys: "R", run: () => pickAt("report", anchor("report")) }]
+        ? [
+            {
+              label: t("cmd.report_set"),
+              icon: iconOf("record.report"),
+              keys: "R",
+              run: () => pickAt("report", anchor("report")),
+            },
+          ]
         : []),
       ...(level === "project"
         ? []
         : [
-            { label: `${t("transcript.add")}…`, run: () => openAddTranscript(owner) },
-            { label: t("meta.copy_id"), run: copyId },
+            { label: `${t("transcript.add")}…`, icon: iconOf("transcript.add"), run: () => openAddTranscript(owner) },
+            { label: t("meta.copy_id"), icon: iconOf("record.copy_id"), run: copyId },
           ]),
       "line",
-      { label: t("common.delete"), danger: true, run: () => remove(app, record, onDeleted) },
+      {
+        label: t("common.delete"),
+        icon: iconOf("record.delete"),
+        danger: true,
+        run: () => remove(app, record, onDeleted),
+      },
     ]);
 
   return {

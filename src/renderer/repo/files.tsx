@@ -5,6 +5,7 @@ import type { Match, Matches } from "../../core/files/tree.ts";
 import type { Mark } from "../../core/git/repo.ts";
 import { type Folder, folderName } from "../../core/model.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
@@ -20,7 +21,7 @@ import { useTree } from "./use-tree.ts";
 
 const PAGE_ROWS = 12;
 /** `--height-row-tree`. */
-const ROW = 30;
+const ROW = 36;
 
 export function markOf(t: Translate, mark: Mark, from?: string): GitMark {
   const words = {
@@ -77,15 +78,23 @@ export function FilesView() {
       ? [
           {
             label: t("files.changed_only"),
+            icon: iconOf("files.changed_only"),
             checked: commands.current.changedOnly.shown,
             run: commands.current.changedOnly.flip,
           },
         ]
       : []),
-    { label: t("files.show_ignored"), checked: preferences.filesIgnored, run: flipIgnored },
-    { label: t("files.collapse_all"), run: collapse },
-    { label: t("files.refresh"), keys: "F5", run: refresh },
-    ...(vsCode ? [{ label: t("folders.open_vscode"), run: () => void openVsCode(folder.id) }] : []),
+    {
+      label: t("files.show_ignored"),
+      icon: iconOf("files.ignored"),
+      checked: preferences.filesIgnored,
+      run: flipIgnored,
+    },
+    { label: t("files.collapse_all"), icon: iconOf("files.collapse"), run: collapse },
+    { label: t("files.refresh"), icon: iconOf("files.refresh"), keys: "F5", run: refresh },
+    ...(vsCode
+      ? [{ label: t("folders.open_vscode"), icon: iconOf("folder.vscode"), run: () => void openVsCode(folder.id) }]
+      : []),
   ];
   return (
     <Frame view="files" items={items}>
@@ -363,7 +372,7 @@ function Note({ row: { depth, note }, onRetry }: { row: TreeRow; onRetry: () => 
   };
   return (
     <FileNote depth={depth}>
-      {note === "failed" && <Icon of={TriangleAlert} size={14} />}
+      {note === "failed" && <Icon of={TriangleAlert} />}
       <span className="a-truncate">{note && words[note]}</span>
       {note === "failed" && (
         <Button variant="ghost" compact onClick={onRetry}>

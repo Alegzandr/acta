@@ -20,7 +20,7 @@ const ENTER_AFTER_MS = 50;
 
 const COLOURS = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
 
-/** "rgb(31 111 92 / 24%)" as xterm.js reads it: "rgba(31, 111, 92, 0.24)". */
+/** "rgb(217 173 92 / 34%)" as xterm.js reads it: "rgba(217, 173, 92, 0.34)". */
 function withCommas(colour: string): string {
   const [r, g, b, a = 100] = (colour.match(/[\d.]+/g) ?? []).map(Number);
   return `rgba(${r}, ${g}, ${b}, ${a / 100})`;
