@@ -116,6 +116,12 @@
 .a-code-line[data-kind="removed"] .a-code-sign {
   color: var(--danger);
 }
+.a-code-line[data-marked] > .a-code-text {
+  background: var(--fill-selected);
+}
+.a-code-line[data-marked] > .a-code-gutter {
+  color: var(--text);
+}
 .a-code-hunk {
   position: sticky;
   left: 0;

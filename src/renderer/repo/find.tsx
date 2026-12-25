@@ -203,19 +203,47 @@ export function drawnLines(box: Element | null, matches: LineMatch[], at: number
   let current: Range | undefined;
   for (const line of box?.querySelectorAll<HTMLElement>("[data-row]") ?? []) {
     const row = Number(line.dataset.row);
-    const text = line.querySelector(".a-code-text")?.firstChild;
-    if (!(text instanceof window.Text)) continue;
-    for (let i = fromRow(matches, row); matches[i]?.[0] === row; i++) {
+    let i = fromRow(matches, row);
+    if (matches[i]?.[0] !== row) continue;
+    const words = new Words();
+    // What is said after a line that is cut is in an element of its own.
+    for (const node of line.querySelector(".a-code-text")?.childNodes ?? []) {
+      const text = node instanceof HTMLElement && node.dataset.k !== undefined ? node.firstChild : node;
+      if (text instanceof window.Text) words.add(text);
+    }
+    for (; matches[i]?.[0] === row; i++) {
       const column = matches[i]?.[1] ?? 0;
-      if (column + length > text.length) break;
-      const range = document.createRange();
-      range.setStart(text, column);
-      range.setEnd(text, column + length);
+      if (column + length > words.text.length) break;
+      const range = words.range(column, length);
       ranges.push(range);
       if (i === at) current = range;
     }
   }
   return { all: ranges, current };
+}
+
+/** A text that several nodes hold. */
+class Words {
+  text = "";
+  private readonly nodes: { node: Text; start: number }[] = [];
+
+  add(node: Text): void {
+    this.nodes.push({ node, start: this.text.length });
+    this.text += node.data;
+  }
+
+  range(from: number, length: number): Range {
+    const range = document.createRange();
+    range.setStart(...this.at(from));
+    const [last, offset] = this.at(from + length - 1);
+    range.setEnd(last, offset + 1);
+    return range;
+  }
+
+  private at(place: number): [Text, number] {
+    const { node, start } = this.nodes.findLast((one) => one.start <= place) as { node: Text; start: number };
+    return [node, place - start];
+  }
 }
 
 // ---- a page of text ----
@@ -228,29 +256,16 @@ export function findInPage(page: Element | null, query: string): Range[] {
   const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
   const ranges: Range[] = [];
   let block: Element | null = null;
-  let texts: { node: Node; start: number }[] = [];
-  let whole = "";
-  const pointAt = (place: number) => {
-    const { node, start } = texts.findLast((text) => text.start <= place) as (typeof texts)[number];
-    return [node, place - start] as const;
-  };
+  let words = new Words();
   const search = () => {
-    for (const place of placesOf(whole, query)) {
-      const range = document.createRange();
-      range.setStart(...pointAt(place));
-      const [last, offset] = pointAt(place + query.length - 1);
-      range.setEnd(last, offset + 1);
-      ranges.push(range);
-    }
-    texts = [];
-    whole = "";
+    for (const place of placesOf(words.text, query)) ranges.push(words.range(place, query.length));
+    words = new Words();
   };
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const inside = node.parentElement?.closest(BLOCKS) ?? null;
     if (inside !== block) search();
     block = inside;
-    texts.push({ node, start: whole.length });
-    whole += node.nodeValue ?? "";
+    words.add(node as Text);
   }
   search();
   return ranges;

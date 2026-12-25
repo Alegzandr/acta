@@ -47,7 +47,9 @@ These rules are written in the folder's `.claude/settings.local.json`, which Act
 - Files ignored by git are hidden. The view's menu can show them.
 - Right-click a file to open it in its own app, copy its path, or see its history.
 
-In the reader, `Mod+G` goes to a line.
+In the reader, code is coloured, and so is what changed in a file. `Mod+G` goes to a line.
+
+When a decision, a note or a document names a file of the folder, such as `src/webhook.ts` or `src/webhook.ts:42`, its name is a link: one click opens the file, at that line. A name that is not in the folder stays plain.
 
 ## The Commits view
 
