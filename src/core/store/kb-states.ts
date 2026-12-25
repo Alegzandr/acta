@@ -376,7 +376,7 @@ function unmergeRefusal(store: Store, trace: KbMergeTrace): string | null {
     const others = store.value<number>(
       `SELECT count(*) FROM kb_revisions WHERE entry_id = ? AND rev > ?
          AND NOT (author = 'human' AND created_at <= ?
-                  AND change IN ('edited', 'replaced_section', 'appended_section', 'restored'))`,
+                  AND change IN ('edited', 'replaced_section', 'appended_section', 'restored', 'checked', 'unchecked'))`,
       survivor,
       revMerged,
       until,

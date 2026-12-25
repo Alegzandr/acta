@@ -89,7 +89,7 @@ export interface KbQualityReport {
   autoMerged: number;
 }
 
-const TEXT_CHANGES = "'edited', 'replaced_section', 'appended_section'";
+const TEXT_CHANGES = "'edited', 'replaced_section', 'appended_section', 'checked', 'unchecked'";
 
 export function qualityReport(store: Store, projectId: number, since: number, now = Date.now()): KbQualityReport {
   project(store, projectId);
