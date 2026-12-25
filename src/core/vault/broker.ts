@@ -77,6 +77,14 @@ export type Refusal =
   | "no_value"
   | "wrong_field"
   | "page_changed"
+  /** The page could not be read before anyone was asked. */
+  | "unreadable"
+  /** The entry changed while the person was asked. */
+  | "changed"
+  /** The agent wrote a value of the vault itself. An answer would tell it that it is right: the vault locks. */
+  | "guessed"
+  /** No other value can be hidden. */
+  | "full"
   | "busy";
 
 export type Answered = { given: Given } | { refused: Refusal };
@@ -94,11 +102,11 @@ export interface UseRequest {
   scope: string | null;
   /** What the activity says of it. */
   target: string;
+  /** Takes the values, before the line of the activity is written, and wipes them. Null: nothing is wrong. */
+  take(given: Map<SecretField, SealedValue>, entry: VaultEntry): Refusal | null;
 }
-/** The values, and the entry as it was when they were read. */
-export type Used =
-  { given: Map<SecretField, SealedValue>; entry: VaultEntry; chain: string | null } | { refused: Refusal };
-/** The one who asked for it wipes `bytes`. */
+/** The entry as it was when its values were read. */
+export type Used = { entry: VaultEntry; chain: string | null } | { refused: Refusal };
 export interface SealedValue {
   bytes: Buffer;
   validMs?: number;
@@ -116,8 +124,6 @@ export interface Broker {
   use(request: UseRequest): Promise<Used>;
   /** What was refused before anyone was asked, or how it ended after a value was given. */
   audit(request: FillRequest | UseRequest, how: Refusal): void;
-  /** The agent wrote a value of the vault itself. An answer tells it that it is right: none comes before an unlock. */
-  guessed(request: UseRequest): void;
   /** A connection said which session it is of. */
   attach(connection: number, session: string): void;
   /** It closed. What was allowed for a session ends with its last one. */
@@ -162,6 +168,14 @@ export function refusalLine(how: Refusal, id: number, use: VaultUse, agent: Prov
       return `refused: that field does not take ${what}; pick another one from a new snapshot`;
     case "page_changed":
       return `refused: the page changed while the user was asked for ${entry}; take a new snapshot and call again (nothing was filled)`;
+    case "unreadable":
+      return "failed: the page could not be read; take a new snapshot and call again";
+    case "changed":
+      return "refused: the entry changed while the user was asked; call vault_list, then call again (nothing was done)";
+    case "guessed":
+      return "refused, and Acta locked the vault: the call itself held a value of the vault; write {{V-n.name}}, never a value, and ask the user to unlock";
+    case "full":
+      return "refused: Acta keeps track of no more values until it restarts; ask the user to restart Acta";
     case "busy":
       return "refused: too many vault requests wait already; let the user answer them first";
     case "failed":

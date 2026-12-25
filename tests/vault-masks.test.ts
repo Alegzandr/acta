@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CODE_AFTER_MS, Masks as Kept, labelOf, MASKS_MAX } from "../src/core/vault/masks.ts";
+import { CODE_AFTER_MS, isOrdinary, Masks as Kept, labelOf, MASKS_MAX } from "../src/core/vault/masks.ts";
 
 const SECRET = "S3cr&t/päss word+1";
 const SITE = "https://github.com";
@@ -33,6 +33,7 @@ describe("what a value may come back as", () => {
     ["in base64 of UTF-16", Buffer.from(SECRET, "utf16le").toString("base64")],
     ["in base64", bytes.toString("base64")],
     ["in base64url", bytes.toString("base64url")],
+    ["read as Latin-1", bytes.toString("latin1")],
   ])("%s", (_, form) => expect(masks().see(`before ${form} after`)).toBe(`before ${LABEL} after`));
 
   it.each(["", "a", "ab", "abc", "alexandre:"])("after %j in a longer base64", (before) => {
@@ -57,6 +58,40 @@ it("hides the longest first, and a replacement is no pattern", () => {
   expect(odd.see(odd.see("Password"))).toBe(LABEL);
   const digits = masks("123");
   expect(digits.see('e1234 button "123"')).toBe(`e1234 button "${LABEL}"`);
+});
+
+it("what is written around a value does not make it pass", () => {
+  const used = { entry: 12 };
+  expect(masks().hide(`[V-1.${SECRET}]`, used)).toBe(`[V-1.${LABEL}]`);
+  expect(masks().see(`[V-1.${SECRET}]`)).toBe(`[V-1.${LABEL}]`);
+  for (const digits of ["48291736", "90817263-1b2c-4d5e"]) {
+    expect(masks(digits).hide(`e${digits}`, used)).toBe(`e${LABEL}`);
+  }
+  // Two that overlap leave no piece of either.
+  const made = masks("abcdefgh-1234");
+  made.remember(about(13), "1234-ijklmnop");
+  expect(made.hide("abcdefgh-1234-ijklmnop", used)).toBe(LABEL);
+});
+
+it("a large value is hidden, whole, by line and in base64 as programs cut it", () => {
+  const lines = Array.from({ length: 1_500 }, (_, n) => `line ${n} of a made-up file`);
+  const file = lines.join("\n");
+  const made = masks(file);
+  expect(made.see(`a ${file} b`)).toBe(`a ${LABEL} b`);
+  expect(made.see(lines[700] as string)).toBe(LABEL);
+  const cut = Buffer.from(file).toString("base64").replace(/.{76}/g, "$&\n");
+  expect(made.see(cut)).toBe(LABEL);
+});
+
+it("what a .env says besides its secrets is ordinary, and a secret is not", () => {
+  const plain = ["http://127.0.0.1:8080", "us-east-1", "info@example.com", "https://api.example.com/v1/users"];
+  const sealed = ["https://hooks.example.com/T00AB9X/xyz9Qa", "postgres://a:b@localhost/x", "sk-live-4f9a8b7c6d"];
+  expect(plain.filter(isOrdinary)).toEqual(plain);
+  expect([...sealed, "correct-horse-battery-staple", SECRET].filter(isOrdinary)).toEqual([]);
+  const made = new Masks();
+  made.remember({ ...about(12, "API_URL"), isCustom: true }, "http://127.0.0.1:8080");
+  expect(made.strayed("curl http://127.0.0.1:8080/health", null)).toBeNull();
+  expect(made.hide("http://127.0.0.1:8080", { entry: 12 })).toBe("[V-12.API_URL]");
 });
 
 it("hides in all the strings of an answer, and leaves one without any as it is", () => {

@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { RunWish } from "../../shared/vault.ts";
 import { isOfSession } from "../agent/session.ts";
-import { Fence, oneLine } from "../browser/render.ts";
+import { defuse, Fence, oneLine } from "../browser/render.ts";
 import { freshPath, withoutSession } from "../claude/program.ts";
 import { invalid } from "../error.ts";
 import { killTree } from "../git/run.ts";
@@ -47,7 +47,7 @@ export interface RunPlan {
 function hidden(command: string): string | null {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: that is what is looked for
   if (/[\0-\x08\x0b-\x1f\x7f-\x9f]/.test(command)) return "a control character";
-  if (/[\p{Cf}\p{Co}\p{Cn}\p{Cs}\u115f\u1160\u3164\uffa0]/u.test(command)) return "an invisible character";
+  if (/[\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{DI}\u2800]/u.test(command)) return "an invisible character";
   if (/[^\S \t\n]/.test(command)) return "an unusual space";
   if (/[ \t]{20}/.test(command) || /\n[ \t]*\n[ \t]*\n/.test(command)) return "a long blank";
   return isWindows && command.includes("\n") ? "several lines, which cmd.exe does not run" : null;
@@ -63,11 +63,15 @@ export function planRun(entry: VaultEntry, args: VaultArgs<"vault_run">): RunPla
   const wrong = hidden(command);
   if (wrong) throw invalid(`refused: command has ${wrong}: the user must be able to read it whole`);
   if (/\{\{\s*V-\d/i.test(command)) {
-    throw invalid(`refused: no value goes in a command; name it in env, {"TOKEN": "${id}.secret"}, and use $TOKEN`);
+    throw invalid(
+      `refused: no value goes in a command; name it in env, {"TOKEN": "${id}.secret"}, and use ${isWindows ? "!TOKEN!" : "$TOKEN"}`,
+    );
   }
   if (!path.isAbsolute(args.cwd) || hidden(args.cwd) || !isFolder(args.cwd)) {
     throw invalid("refused: cwd must be the full path of a folder that exists");
   }
+  // cmd.exe would start in the folder of Windows instead.
+  if (isWindows && /^[\\/]{2}/.test(args.cwd)) throw invalid("refused: cwd is on the network; use a drive letter");
   const cwd = path.resolve(args.cwd);
   const seconds = args.timeout ?? RUN_S.usual;
   if (seconds < 1 || seconds > RUN_S.most) throw invalid(`refused: timeout is in seconds, at most ${RUN_S.most}`);
@@ -90,6 +94,10 @@ export function planRun(entry: VaultEntry, args: VaultArgs<"vault_run">): RunPla
       first ? `refused: env is needed, such as {"TOKEN": "${id}.${first}"}` : `refused: ${id} holds no value yet`,
     );
   }
+  // cmd.exe reads the line again with the value in it: an `&` there would run the rest of it.
+  const variables = isDatabase ? DATABASE_VARIABLES : env.map(([variable]) => variable);
+  const early = isWindows && variables.find((one) => command.toUpperCase().includes(`%${one.toUpperCase()}`));
+  if (early) throw invalid(`refused: write !${early}!, not %${early}%: cmd.exe would run what is in the value`);
   const gives: RunWish["gives"] = isDatabase
     ? { database: DATABASE_VARIABLES }
     : isEnv
@@ -171,7 +179,10 @@ export async function runCommand(
   const started = performance.now();
   return new Promise((resolve, reject) => {
     const [shell, args] = isWindows
-      ? [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"), ["/d", "/s", "/c", `"${command}"`]]
+      ? [
+          path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"),
+          ["/d", "/v:on", "/s", "/c", `"${command}"`],
+        ]
       : ["/bin/sh", ["-c", command]];
     const child = spawn(shell, args, {
       ...{ cwd, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, windowsVerbatimArguments: true },
@@ -233,7 +244,7 @@ export async function runCommand(
 export function runReply({ code, ended, output, cut, seconds }: RunAnswer, hide: (text: string) => string): string {
   const time = `${seconds.toFixed(1)} s`;
   const how = ended === "timeout" ? `stopped after ${time}` : `exit ${code ?? "by a signal"}, ${time}`;
-  const text = cleanLines(hide(output));
+  const text = defuse(hide(cleanLines(output)));
   if (!text) return `${how}, no output`;
   const fence = new Fence("command output");
   const room = RUN_BUDGET - how.length - fence.cost - 60;

@@ -1,6 +1,6 @@
 import { Clock, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, FieldNote, Icon, Labelled, SecretField, tip } from "../components/controls";
 import { useStrings } from "../strings";
 
@@ -132,13 +132,33 @@ function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismis
     return () => window.clearTimeout(timer);
   }, []);
   const { state, message, command, detail, left, more } = request;
+  // One allows what one has read: a long command is to be scrolled to its end.
+  const [read, setRead] = useState(false);
+  const box = useRef<HTMLPreElement>(null);
+  const look = () => {
+    const at = box.current;
+    if (!at || at.scrollTop + at.clientHeight >= at.scrollHeight - 4) setRead(true);
+  };
+  useLayoutEffect(look, []);
+  const canAllow = armed && read;
   return (
     <section className="a-approval" aria-label={t("vault.title")} data-state={state}>
       <Icon of={state === "late" ? Clock : KeyRound} />
       <div className="a-approval-text" role="status">
         <p>{message}</p>
-        {command && state !== "late" && <pre className="a-approval-command">{command}</pre>}
+        {command && state !== "late" && (
+          <pre
+            className="a-approval-command"
+            ref={box}
+            onScroll={look}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: to scroll it with the keyboard
+            tabIndex={read ? undefined : 0}
+          >
+            {command}
+          </pre>
+        )}
         {detail && state !== "late" && <p className="a-approval-detail">{detail}</p>}
+        {state === "waiting" && !read && <p className="a-approval-detail">{t("vault.req.read")}</p>}
         {state === "locked" && <p className="a-approval-detail">{t("vault.req.unlock_first")}</p>}
       </div>
       <div className="a-approval-end">
@@ -150,11 +170,11 @@ function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismis
         )}
         {state === "waiting" && (
           <>
-            <Button variant="primary" compact disabled={!armed} onClick={onAllow}>
+            <Button variant="primary" compact disabled={!canAllow} onClick={onAllow}>
               {t("vault.allow")}
             </Button>
             {onAllowSession && (
-              <Button compact disabled={!armed} onClick={onAllowSession}>
+              <Button compact disabled={!canAllow} onClick={onAllowSession}>
                 {t("vault.allow_session")}
               </Button>
             )}

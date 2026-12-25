@@ -7,6 +7,9 @@
  *
  * Applied where a text comes in, before any cut: what a cut leaves of a value
  * is no longer one of its forms.
+ *
+ * No regular expression is made of a value: one that is too long throws, and
+ * the error says all of it.
  */
 import { shortId } from "../model.ts";
 import { siteMatches } from "./site.ts";
@@ -22,7 +25,8 @@ const FORM_MIN = 3;
 /** Of a value of several lines, each is hidden too where it was given: a program may indent or number them. */
 const LINE_MIN = 8;
 const LINES_MAX = 2_000;
-const PATTERNS_MAX = 32;
+/** A longer value is a file, which comes back in few forms. */
+const LONG = 8 * 1024;
 
 /** What each percent-encoder leaves as it is, besides letters and digits. */
 const KEPT = [
@@ -77,10 +81,21 @@ export function formsOf(given: string): string[] {
   return [...new Set([...new Set(written)].flatMap(encodings))].filter((form) => form.length >= FORM_MIN);
 }
 
+/** As `base64` and PEM files cut it. */
+const wrapped = (base64: string, width: number) => base64.replace(new RegExp(`(.{${width}})(?=.)`, "g"), "$1\n");
+
 function encodings(value: string): string[] {
   const bytes = Buffer.from(value);
-  const forms = [value, value.toLowerCase(), value.toUpperCase(), value.replace(/\s+/g, " ").trim()];
   const base64 = bytes.toString("base64");
+  // What is read of an answer or an output has its ends of lines made alike, and no control character.
+  const cleaned = value.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "");
+  const forms = [value, cleaned, wrapped(base64, 76), wrapped(base64, 64)];
+  if (value.length > LONG) {
+    return [...forms, base64, urlSafe(base64), bytes.toString("hex"), JSON.stringify(value).slice(1, -1)];
+  }
+  forms.push(value.toLowerCase(), value.toUpperCase(), value.replace(/\s+/g, " ").trim());
+  // UTF-8 read as Latin-1, as many servers do of a header.
+  forms.push(bytes.toString("latin1"));
   for (const form of [base64, base64.replace(/=+$/, ""), ...[0, 1, 2].map((before) => base64Core(bytes, before))]) {
     forms.push(form, urlSafe(form));
   }
@@ -117,6 +132,19 @@ export function linesOf(value: string): string[] {
 export const isWeak = (value: string): boolean =>
   value.length < 8 || (value.length < 12 && /^(?:[a-z]+|\d+)$/i.test(value));
 
+const WORD = String.raw`[a-z]*(?:[-_.][a-z]+)*[-_.]?\d{0,2}`;
+const HOST = String.raw`(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,})`;
+const PORT = String.raw`(?::\d{1,5})?`;
+/** An address without a sign-in or a long part, a host, a mail address, or a short name such as `us-east-1`. */
+const ORDINARY = [
+  new RegExp(`^[a-z][a-z\\d+.-]*://${HOST}${PORT}(?:/(?=[^/]{0,16}(?:/|$))${WORD}(?=/|$))*$`),
+  new RegExp(`^${HOST}${PORT}$`),
+  new RegExp(`^[a-z\\d._-]{1,40}@${HOST}$`),
+  new RegExp(`^(?=.{1,16}$)${WORD}$`),
+];
+/** Sealed with the rest of a `.env`, but no secret: it is on many pages and in many commands. */
+export const isOrdinary = (value: string): boolean => value.length <= 100 && ORDINARY.some((one) => one.test(value));
+
 /** Where a text comes from: a page of this origin, or a server or a command that an entry was used for. */
 export type From = { origin: string | null } | { entry: number };
 
@@ -125,13 +153,20 @@ interface About {
   field: string;
   /** Where the entry may be used. */
   sites: readonly string[];
+  /** Named by the person, in a `.env` for one: it may be no secret at all. */
+  isCustom?: boolean;
 }
 /** `[V-12.password]` */
 export const labelOf = ({ entry, field }: Pick<About, "entry" | "field">) =>
   `[${shortId("vaultEntry", entry)}.${field}]`;
-const LABEL = String.raw`\[V-\d+\.[^\]\n]{1,60}\]`;
 /** What the agent uses to name an element: a value of three digits must not break it. */
-const REF = String.raw`\be\d+\b`;
+const REF = /\be\d{1,8}\b/g;
+
+interface Span {
+  at: number;
+  end: number;
+  label: string;
+}
 
 interface Mask extends About {
   label: string;
@@ -145,8 +180,6 @@ interface Mask extends About {
 
 export class Masks {
   #masks: Mask[] = [];
-  /** By what is hidden together, made when first needed. */
-  readonly #patterns = new Map<string, { pattern: RegExp; labels: Map<string, string> }>();
 
   /** False, and nothing kept, when it is full. `validMs`: of a one-time code. */
   remember(about: About, value: string, validMs?: number): boolean {
@@ -168,9 +201,8 @@ export class Masks {
       forms: formsOf(value),
       lines: linesOf(value),
       until,
-      isWeak: isWeak(value),
+      isWeak: isWeak(value) || (about.isCustom === true && isOrdinary(value)),
     });
-    this.#patterns.clear();
     return true;
   }
 
@@ -184,13 +216,55 @@ export class Masks {
     return this.#masks.length === 0;
   }
 
+  /**
+   * Every place of every form is found first, and what overlaps is replaced as
+   * one: nothing that is written around a value makes it pass.
+   */
   hide(text: string, from: From): string {
     const there = this.#in(text, from);
     if (there.length === 0) return text;
-    const key = there.map(({ label, value }) => `${label} ${value}`).join("\n");
-    const { pattern, labels } = this.#patterns.get(key) ?? this.#compile(key, there);
-    // In one pass: a value is never looked for in the name of another.
-    return text.replace(pattern, (found) => labels.get(found) ?? found);
+    const found: Span[] = [];
+    // A page's text may be hidden twice, and names its elements. A server and a command get no such favour:
+    // the agent chooses what is around the value there.
+    const names = "origin" in from ? this.#names(text) : [];
+    for (const { forms, lines, label, isWeak } of there) {
+      for (const form of new Set([...forms, ...lines])) {
+        for (let at = text.indexOf(form); at >= 0; at = text.indexOf(form, at + 1)) {
+          const end = at + form.length;
+          if (!isWeak || !names.some((name) => name.at <= at && end <= name.end)) found.push({ at, end, label });
+        }
+      }
+    }
+    found.sort((a, b) => a.at - b.at || b.end - a.end);
+    let out = "";
+    let done = 0;
+    for (let i = 0; i < found.length; ) {
+      const { at } = found[i] as Span;
+      let { end, label } = found[i] as Span;
+      let longest = end - at;
+      for (i++; i < found.length && (found[i] as Span).at < end; i++) {
+        const next = found[i] as Span;
+        if (next.end - next.at > longest) {
+          longest = next.end - next.at;
+          label = next.label;
+        }
+        end = Math.max(end, next.end);
+      }
+      out += text.slice(done, at) + label;
+      done = end;
+    }
+    return out + text.slice(done);
+  }
+
+  /** The labels of what is hidden already, and what names an element. */
+  #names(text: string): Omit<Span, "label">[] {
+    const names = [...text.matchAll(REF)].map(({ index, 0: name }) => ({ at: index, end: index + name.length }));
+    for (const label of new Set(this.#masks.map((mask) => mask.label))) {
+      for (let at = text.indexOf(label); at >= 0; at = text.indexOf(label, at + 1)) {
+        names.push({ at, end: at + label.length });
+      }
+    }
+    return names;
   }
 
   /** The same in every string of what DevTools answered. */
@@ -213,6 +287,15 @@ export class Masks {
     return found?.entry ?? null;
   }
 
+  /** Whether an agent tries numbers: one of its own that is the entry's code would come back hidden, and be known. */
+  isTried(text: string, entry: number): boolean {
+    this.#expire();
+    return this.#masks.some(
+      (mask) =>
+        mask.entry === entry && /^\d{4,}$/.test(mask.value) && new RegExp(`(?<!\\d)${mask.value}(?!\\d)`).test(text),
+    );
+  }
+
   /** Whether a text that went through `hide` had a value in it. */
   shows(text: string): boolean {
     return this.#masks.some(({ label }) => text.includes(label));
@@ -230,24 +313,10 @@ export class Masks {
     });
   }
 
-  #compile(key: string, masks: Mask[]) {
-    const labels = new Map<string, string>();
-    for (const { forms, lines, label } of masks) {
-      for (const form of [...forms, ...lines]) if (!labels.has(form)) labels.set(form, label);
-    }
-    // The longest first: one that holds another is replaced before it.
-    const forms = [...labels.keys()].sort((a, b) => b.length - a.length).map((form) => RegExp.escape(form));
-    const compiled = { pattern: new RegExp([LABEL, ...forms, REF].join("|"), "g"), labels };
-    if (this.#patterns.size >= PATTERNS_MAX) this.#patterns.clear();
-    this.#patterns.set(key, compiled);
-    return compiled;
-  }
-
   #expire(): void {
     const now = Date.now();
     if (!this.#masks.some(({ until }) => until !== null && until <= now)) return;
     this.#masks = this.#masks.filter(({ until }) => until === null || until > now);
-    this.#patterns.clear();
   }
 }
 

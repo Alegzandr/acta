@@ -26,7 +26,7 @@ describe("what an agent asks and did", () => {
     use: "http",
     method: "POST",
     host: "api.github.com",
-    url: "https://api.github.com/x",
+    text: "POST https://api.github.com/x\nAuthorization: Bearer {{V-12.secret}}",
     where,
   };
   const run = (gives: RunWish["gives"]): VaultWish => ({ use: "run", command: "npm publish", folder: "/dev", gives });
@@ -34,8 +34,10 @@ describe("what an agent asks and did", () => {
   test("is said whole on the bar, and without its command once late", () => {
     expect(askText(t, ask(http), "Claude")).toEqual({
       message: "Claude wants to send a request to api.github.com with GitHub (V-12).",
-      command: "POST https://api.github.com/x",
-      detail: "The value goes in the Authorization header, in the body.",
+      command: "POST https://api.github.com/x\nAuthorization: Bearer {{V-12.secret}}",
+      detail:
+        "The value goes in the Authorization header, in the body. Whoever can read what is sent can read the value. " +
+        "For this session: other POST requests to api.github.com with the value in the same place.",
     });
     expect(askText(t, ask(run({ map: [{ variable: "TOKEN", field: "secret" }] })), "Claude")).toEqual({
       message: "Claude wants to run this command with GitHub (V-12):",

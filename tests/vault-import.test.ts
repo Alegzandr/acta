@@ -115,6 +115,19 @@ describe("the exports of other managers", () => {
     });
   });
 
+  it("a passkey, a password of before and the folder go to the note, and only a folder keeps nothing", () => {
+    const login = { username: "alexandre", fido2Credentials: [{ credentialId: "made-up", keyValue: "k" }] };
+    const items = [
+      { name: "Passkey", login, passwordHistory: [{ password: "old-one" }], folderId: "f" },
+      { name: "Empty", login: { username: "alexandre" }, folderId: "f" },
+    ];
+    const read = readExport(JSON.stringify({ folders: [{ id: "f", name: "Work" }], items }));
+    expect(read?.skipped).toBe(1);
+    expect(read?.entries[0]?.note).toBe(
+      'passkey: {"credentialId":"made-up","keyValue":"k"}\nold password: old-one\nfolder: Work',
+    );
+  });
+
   it("nothing else", () => {
     for (const text of [
       ...["", "hello", "a,b\n1,2", "{", "[]", '{"items":1}', '{"encrypted":true,"items":[]}'],

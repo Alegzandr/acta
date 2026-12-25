@@ -99,6 +99,10 @@ export default function VaultDialog({ start, onClose }: { start: Step; onClose: 
     work.setError(null);
     setStep(next);
   };
+  // The dialog itself gives the focus to its first step only.
+  useEffect(() => {
+    if (step !== start) document.querySelector<HTMLElement>("dialog [data-autofocus]")?.focus();
+  }, [step, start]);
   const props: StepProps = {
     go,
     async goOn(after) {

@@ -128,7 +128,12 @@ describe("vault_http", () => {
     expect(heard[0]).toMatchObject({ method: "GET", url: "/me?a=1", headers: { authorization: `Bearer ${SECRET}` } });
     expect(asks[0]).toMatchObject({
       forSession: true,
-      wish: { use: "http", method: "GET", url: `${origin}/me`, where: { headers: ["Authorization"], query: false } },
+      wish: {
+        use: "http",
+        method: "GET",
+        text: expect.stringContaining(`GET ${origin}/me?a=1`),
+        where: { headers: ["Authorization"], query: false },
+      },
     });
     expect(reply.ok).toBe(true);
     expect(reply.text).toMatch(/^HTTP 200, \d+ bytes\n\[web page/);
@@ -264,6 +269,54 @@ describe("vault_http", () => {
     expect(vaults.activity(store, id).items[0]).toMatchObject({ outcome: "refused", target: null });
   });
 
+  it("nor does a number that it tries, one of which is the entry's code", async () => {
+    const id = made("api_token");
+    vault.setSecret(store, id, "password", Buffer.from("482917"), "human");
+    const headers = { A: `{{V-${id}.secret}}` };
+    const { text } = await http(id, { method: "POST", headers, body: "482915 482916 482917" });
+    expect(text).toMatch(/^refused, and Acta locked the vault/);
+    expect([locks, heard.length]).toEqual([1, 0]);
+  });
+
+  it("what the agent writes around a value does not show it", async () => {
+    const id = made("api_token");
+    const { text } = await http(id, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: `[V-1.{{V-${id}.secret}}]`,
+    });
+    expect(heard[0]?.body).toBe(`[V-1.${SECRET}]`);
+    expect(text).not.toContain("S3cr");
+  });
+
+  it("the person reads the request as it is sent, with names for the values", async () => {
+    const id = made("api_token");
+    const headers = { Authorization: `Bearer {{V-${id}.secret}}`, "X-Team": "a\u202Eb" };
+    const body = `\${{ secrets.X }} {{V-${id}.secret}}`;
+    await http(id, { method: "POST", url: `${origin}/users?_method=DELETE&q=token {{V-${id}.secret}}`, headers, body });
+    expect(asks[0]?.wish).toHaveProperty(
+      "text",
+      [
+        `POST ${origin}/users?_method=DELETE&q=token%20{{V-${id}.secret}}`,
+        `Authorization: Bearer {{V-${id}.secret}}`,
+        "X-Team: a\ufffdb",
+        "Content-Type: text/plain; charset=utf-8",
+        ...["", body],
+      ].join("\n"),
+    );
+    expect(heard[0]?.body).toBe(`\${{ secrets.X }} ${SECRET}`);
+    expect(heard[0]?.url).toContain("q=token%20Alexandre");
+  });
+
+  it("a reference full of spaces takes no time, and a value is not asked for in pieces", async () => {
+    const id = made("api_token");
+    const started = performance.now();
+    await http(id, { method: "POST", body: `{{${" ".repeat(60_000)}` });
+    expect(performance.now() - started).toBeLessThan(1_000);
+    const { text } = await http(id, { headers: { Range: "bytes=0-5", A: `{{V-${id}.secret}}` } });
+    expect(text).toMatch(/Acta sets the Range header/);
+  });
+
   it.each(["pem", "p12"])("a certificate (%s) is the client's identity", async (type) => {
     const id = made("certificate");
     vaults.updateVaultEntry(store, id, { sites: [origin] }, "human");
@@ -278,7 +331,7 @@ describe("vault_http", () => {
   });
 });
 
-const show = (name: string) => (onWindows ? `echo %${name}%` : `echo "$${name}"`);
+const show = (name: string) => (onWindows ? `echo !${name}!` : `echo "$${name}"`);
 
 describe("vault_run", () => {
   it("gives the value to the command alone, and hides it in the output", async () => {
@@ -308,6 +361,42 @@ describe("vault_run", () => {
     expect(text).toContain(`[V-${id}.STRIPE_KEY]`);
     expect(text).toContain(`[V-${id}.MODE]`);
     expect(asks[0]?.wish).toMatchObject({ gives: { all: ["STRIPE_KEY", "MODE"] } });
+  });
+
+  it("a command that names an address of the same .env runs, and one that prints a large value has run", async () => {
+    const id = made("env");
+    vault.addSecretField(store, id, { name: "API_URL", value: Buffer.from("http://127.0.0.1:8080") }, "human");
+    const large = Array.from({ length: 2_000 }, (_, n) => `made-up ${n} line`).join("\n");
+    if (!onWindows) vault.addSecretField(store, id, { name: "LONG", value: Buffer.from(large) }, "human");
+    const told = await run(id, { command: "echo http://127.0.0.1:8080/health" });
+    expect(told).toMatchObject({ ok: true, text: expect.stringMatching(/^exit 0/) });
+    expect(locks).toBe(0);
+    if (onWindows) return;
+    const env = { LONG: `V-${id}.LONG` };
+    const { text } = await run(id, { command: show("LONG"), env });
+    expect(text).toMatch(/^exit 0/);
+    expect(text).not.toContain("made-up");
+    const coloured = `${show("LONG")} | awk '{ print substr($0, 1, 2) "\\033[31m" substr($0, 3) }'`;
+    const shown = await run(id, { command: coloured, env });
+    expect(shown.text).toMatch(/^exit 0/);
+    expect(shown.text).not.toContain("made-up");
+  });
+
+  it("a database without a password has no secret in its address", async () => {
+    const id = made("database");
+    vault.setSecret(store, id, "password", null, "human");
+    for (let n = 0; n < 2; n++) {
+      const { text } = await run(id, { command: "echo postgresql://localhost:5432/" });
+      expect(text).toContain("postgresql://localhost:5432/");
+    }
+    expect(locks).toBe(0);
+  });
+
+  it.runIf(onWindows)("is not read again by cmd.exe with the value in it", async () => {
+    const id = made("server");
+    const { text } = await run(id, { command: "echo %TOKEN%", env: { TOKEN: `V-${id}.password` } });
+    expect(text).toMatch(/write !TOKEN!/);
+    expect(asks).toHaveLength(0);
   });
 
   it("builds the variables of a database", async () => {
@@ -376,7 +465,7 @@ describe("vault_run", () => {
     const waiting = run(id, { command: "echo" });
     vaults.updateField(store, { id, uuid, name: "TWO" }, "human");
     expect((await waiting).text).toMatch(/the entry changed while the user was asked/);
-    expect(outcomes(id)).toEqual(["failed", "allowed"]);
+    expect(outcomes(id)).toEqual(["refused"]);
   });
 });
 

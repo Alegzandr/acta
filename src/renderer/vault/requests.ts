@@ -40,19 +40,18 @@ export function whoAsks(t: Translate, asker: VaultAsker, titleOf: (page: string)
 }
 /** `T-42 “Embed the terminal”`: an agent may have written the title, which must read as one. */
 export function recordName(t: Translate, id: string, title: string): string {
+  const short = shortTitle(title);
+  return short ? t("vault.record", { id, title: short }) : id;
+}
+function shortTitle(title: string): string {
   const said = title
     .replace(/["“”«»]/g, "'")
     .replace(/[\s\p{Cc}\p{Cf}]+/gu, " ")
     .trim();
   const chars = [...said];
-  const short =
-    chars.length > TITLE_SHOWN
-      ? `${chars
-          .slice(0, TITLE_SHOWN - 1)
-          .join("")
-          .trimEnd()}…`
-      : said;
-  return short ? t("vault.record", { id, title: short }) : id;
+  if (chars.length <= TITLE_SHOWN) return said;
+  const kept = chars.slice(0, TITLE_SHOWN - 1).join("");
+  return `${kept.trimEnd()}…`;
 }
 const TITLE_SHOWN = 60;
 export const sessionName = (t: Translate, agent: Provider, n: number | null) =>
@@ -71,7 +70,9 @@ export function askText(
   ask: VaultAsk,
   who: string,
 ): Pick<VaultRequest, "message" | "command" | "detail"> {
-  const { wish, title } = ask;
+  const { wish } = ask;
+  // Imported or typed: it must not pass for the rest of the sentence.
+  const title = shortTitle(ask.title);
   const id = shortId("vaultEntry", ask.entry);
   if (ask.late) return { message: t("vault.req.late", { who, use_phrase: phraseOf(t, wish) }) };
   if (wish.use === "sign_in") {
@@ -91,8 +92,12 @@ export function askText(
     ].join(", ");
     return {
       message: t("vault.req.http", { who, host: wish.host, title, id }),
-      command: `${wish.method} ${wish.url}`,
-      detail: wish.certificate ? t("vault.req.http_client_cert") : t("vault.req.http_detail", { where }),
+      command: wish.text,
+      detail: [
+        wish.certificate ? t("vault.req.http_client_cert") : t("vault.req.http_detail", { where }),
+        ...(body ? [t("vault.req.http_body_warning")] : []),
+        ...(ask.forSession ? [t("vault.req.http_session", { method: wish.method, host: wish.host })] : []),
+      ].join(" "),
     };
   }
   const { folder, command, gives } = wish;

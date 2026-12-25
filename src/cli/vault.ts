@@ -30,7 +30,10 @@ const ABOUT: Record<VaultOp, { about: string; reads?: true; always?: true }> = {
   },
   vault_run: {
     about:
-      "Run a shell command that receives vault values as environment variables. The user reads and allows the exact command each time. Prefer vault_http for an API. Returns the exit code and the end of the output.",
+      "Run a shell command that receives vault values as environment variables. The user reads and allows the exact command each time. Prefer vault_http for an API. Returns the exit code and the end of the output. " +
+      (process.platform === "win32"
+        ? "The shell is cmd.exe: write !TOKEN!, not $TOKEN or %TOKEN%."
+        : "The shell is sh: write $TOKEN."),
   },
 };
 

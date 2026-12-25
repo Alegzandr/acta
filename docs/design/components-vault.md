@@ -447,7 +447,7 @@ For data.md 11, to be written up there by whoever implements stage 1 and 2 (noth
 
 ### What Claude Code sees
 
-Specified by the ADR (4, 5, 11), repeated here only for what the interface must agree with: Claude Code never sees an entry whose access is Off, an entry in the trash or one waiting for a backup's key; `vault_list` gives titles, ids, kinds, usernames, sites and allowed uses, which are exactly the public fields the table shows, and each entry's names for Claude Code (Kinds, Names for Claude Code; a binary file as `file (base64)`), which the person reads in the label tooltips and the access region; it never lists a Secret note; refusals tell it to "ask the user to give Claude Code access to V-12 in Acta", which is the "Claude Code access" switch of that entry's page; nothing Claude Code does changes the access region.
+The bar of an HTTPS request shows it as it is sent, names in place of values (ADR 0018, last amendment). Specified by the ADR (4, 5, 11), repeated here only for what the interface must agree with: Claude Code never sees an entry whose access is Off, an entry in the trash or one waiting for a backup's key; `vault_list` gives titles, ids, kinds, usernames, sites and allowed uses, which are exactly the public fields the table shows, and each entry's names for Claude Code (Kinds, Names for Claude Code; a binary file as `file (base64)`), which the person reads in the label tooltips and the access region; it never lists a Secret note; refusals tell it to "ask the user to give Claude Code access to V-12 in Acta", which is the "Claude Code access" switch of that entry's page; nothing Claude Code does changes the access region.
 
 ### Contrast
 

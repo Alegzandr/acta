@@ -26,10 +26,13 @@ const LIMIT_MS = 60_000;
 export const HTTP_BUDGET = 6_000;
 const HTTP_BUDGET_MAX = 8_000;
 
-const REF = /\{\{\s*([^{}]*?)\s*\}\}/g;
+/** Other braces are the text's own: a workflow has `${{ secrets.X }}`. */
+const REF = /\{\{\s{0,8}(V-\d[^{}]{0,200})\}\}/gi;
+/** Of the body, on the bar. */
+const BODY_SHOWN = 2_000;
 /** The connection's own, or what would send the request or its answer elsewhere. */
 const KEPT =
-  /^(?:host|connection|keep-alive|transfer-encoding|content-length|upgrade|te|trailer|expect|accept-encoding|proxy-.*|forwarded|x-forwarded-.*|x-original-.*|x-rewrite-.*|x-http-method.*)$/i;
+  /^(?:host|connection|keep-alive|transfer-encoding|content-length|upgrade|te|trailer|range|if-range|x-method.*|expect|accept-encoding|proxy-.*|forwarded|x-forwarded-.*|x-original-.*|x-rewrite-.*|x-http-method.*)$/i;
 const TOKEN = /^[\w!#$%&'*+.^`|~-]+$/;
 
 type Method = (typeof HTTP_METHODS)[number];
@@ -96,7 +99,8 @@ export function planHttp(entry: VaultEntry, args: VaultArgs<"vault_http">): Http
   if (url.username || url.password) throw invalid("refused: no sign-in in url; use an Authorization header");
   const query = parts(asked, inQuery).map((part) =>
     // As a browser sends it: what is not allowed there is encoded, what is stays.
-    typeof part === "string" ? new URL(`https://x/?${part}`).search.slice(1) : part,
+    // The dot keeps a space at its end.
+    typeof part === "string" ? new URL(`https://x/?${part}.`).search.slice(1, -1) : part,
   );
   const inTheQuery = values.length;
 
@@ -116,7 +120,7 @@ export function planHttp(entry: VaultEntry, args: VaultArgs<"vault_http">): Http
     }
     const count = values.length;
     // `Basic {{V-12.username}}:{{V-12.password}}`: only Acta can encode it.
-    const [, basic] = /^Basic\s+(.*\{\{.*)$/i.exec(text) ?? [];
+    const basic = /^Basic\s/i.test(text) && /\{\{\s{0,8}V-/i.test(text) ? text.slice(6).trim() : undefined;
     headers.push([name, parts(basic ?? text, plain), basic !== undefined]);
     if (values.length > count) holders.push(name);
     if (name.toLowerCase() === "content-type") type = text.toLowerCase();
@@ -142,13 +146,27 @@ export function planHttp(entry: VaultEntry, args: VaultArgs<"vault_http">): Http
   const inBody = values.length > beforeBody;
   const where = { headers: holders, query: inTheQuery > 0, body: inBody };
   const names = [...new Set(values.map(({ name }) => name))].sort();
-  const wish: HttpWish = { use: "http", method, host: url.host, url: `${url.origin}${url.pathname}`, where };
+  const asWritten = (parts: Part[]) =>
+    parts.map((part) => (typeof part === "string" ? part : `{{${id}.${part.named.name}}}`)).join("");
+  const search = asWritten(query);
+  const lines = [
+    `${method} ${url.origin}${url.pathname}${search && `?${search}`}`,
+    ...headers.map(([name, of, basic]) => `${name}: ${basic ? "Basic " : ""}${asWritten(of)}`),
+  ];
+  const said = body ? asWritten(body) : "";
+  if (said) lines.push("", said.length > BODY_SHOWN ? `${clip(said, BODY_SHOWN)}\n+${said.length - BODY_SHOWN}` : said);
+  const text = readable(lines.join("\n"));
+  const wish: HttpWish = { use: "http", method, host: url.host, text, where };
   if (isCertificate) wish.certificate = true;
   // In an address or a body, a value may be kept by whoever reads that path: another path is another question.
   const at = where.query || where.body ? url.pathname : "";
-  const scope = JSON.stringify([url.origin, method === "GET" || method === "HEAD", at, where, names]);
+  const scope = JSON.stringify([url.origin, method, at, where, names]);
   return { method, url, headers, query, body, values, wish, scope };
 }
+
+/** What draws nothing, or turns the text around it, shows as a mark. */
+const readable = (text: string) =>
+  text.replace(/\r\n?/g, "\n").replace(/[^\P{C}\n\t]|[\p{DI}\u2800]|[^\S \t\n]/gu, "\ufffd");
 
 function isValidJson(text: string): boolean {
   try {
@@ -178,8 +196,9 @@ export interface HttpAnswer {
   status: number;
   reason: string;
   headers: Record<string, string>;
-  /** Null when it is not text. */
+  /** Null when it is not text, or too long once unpacked. */
   text: string | null;
+  isTooLong?: boolean;
   bytes: number;
   /** Longer than Acta reads. */
   cut: boolean;
@@ -269,8 +288,9 @@ function textOf(got: Buffer, headers: Record<string, string>, cut: boolean) {
     if (!unpack || cut) return none;
     try {
       bytes = unpack(got, { maxOutputLength: ANSWER_MAX });
-    } catch {
-      return none;
+    } catch (error) {
+      const isTooLong = (error as NodeJS.ErrnoException).code === "ERR_BUFFER_TOO_LARGE";
+      return { ...none, isTooLong };
     }
   }
   const [, charset = "utf-8"] = /charset="?([\w-]+)/i.exec(headers["content-type"] ?? "") ?? [];
@@ -298,14 +318,20 @@ const SHOWN = ["content-type", "location", "retry-after", "www-authenticate", "l
 
 /** What the agent reads, already without any value: the head, then the body between its marks. */
 export function httpReply(answer: HttpAnswer, hide: (text: string) => string, max = HTTP_BUDGET): string {
-  const { status, reason, headers, text, bytes, cut } = answer;
+  const { status, reason, headers, text, bytes, cut, isTooLong } = answer;
   const fence = new Fence();
-  const heads = SHOWN.flatMap((name) => (headers[name] ? [`${name}: ${oneLine(hide(headers[name]), 300)}`] : []));
-  const body = text === null ? null : cleanLines(hide(text));
+  const read = (text: string) => defuse(hide(cleanLines(text)));
+  const heads = SHOWN.flatMap((name) => (headers[name] ? [`${name}: ${oneLine(read(headers[name]), 300)}`] : []));
+  const body = text === null ? null : read(text);
   const size = `${bytes}${cut ? "+" : ""} bytes`;
-  const says = body === null ? `, ${size}, not text: not shown` : body === "" ? ", no body" : `, ${size}`;
+  const says =
+    body === null
+      ? `, ${size}, ${isTooLong ? "over 1 MB unpacked" : "not text"}: not shown`
+      : body === ""
+        ? ", no body"
+        : `, ${size}`;
   const head = `HTTP ${status}${says}`;
-  const inside = [oneLine(hide(reason), 60), ...heads].filter(Boolean);
+  const inside = [oneLine(read(reason), 60), ...heads].filter(Boolean);
   const room = Math.min(Math.max(max, 200), HTTP_BUDGET_MAX) - head.length - fence.cost - 60;
   const fits = clip(inside.join("\n"), Math.min(1_200, room));
   const left = Math.max(0, room - fits.length - 2);
@@ -315,13 +341,11 @@ export function httpReply(answer: HttpAnswer, hide: (text: string) => string, ma
   return `${head}\n${fence.around(lines)}${rest > 0 ? `\n+${rest} chars not shown; ask for less, or raise max` : ""}`;
 }
 
-/** Text of a program or a server: its lines stay, what draws on a terminal goes. */
+/** Text of a program or a server: its lines stay, what draws on a terminal goes. Before any value is looked for. */
 export const cleanLines = (text: string): string =>
-  defuse(
-    text
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: colours and moves of a terminal
-      .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-_])/g, "")
-      .replace(/\r\n?/g, "\n")
-      .replace(/[^\P{Cc}\n\t]/gu, "")
-      .trim(),
-  );
+  text
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: colours and moves of a terminal
+    .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-_])/g, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\P{Cc}\n\t]/gu, "")
+    .trim();

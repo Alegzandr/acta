@@ -33,8 +33,8 @@ export interface HttpWish {
   use: "http";
   method: string;
   host: string;
-  /** Without what is after the `?`. */
-  url: string;
+  /** All of it as the agent wrote it: `{{V-12.password}}` stands where a value goes. A long body is cut. */
+  text: string;
   /** Where the values go. */
   where: { headers: string[]; query: boolean; body: boolean };
   /** The entry is the client's identity. */

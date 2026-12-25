@@ -115,6 +115,10 @@ const OUTCOMES = {
   wrong_field: "refused",
   page_changed: "refused",
   busy: "refused",
+  unreadable: "refused",
+  changed: "refused",
+  guessed: "refused",
+  full: "refused",
 } as const;
 type Allowed = "allowed" | "allowed_session" | "allowed_earlier";
 
@@ -130,6 +134,8 @@ interface Step<T> {
   /** It may be used where it is asked for. */
   isPlace(now: VaultEntry): boolean;
   read(vault: UnlockedVault, now: VaultEntry): T | null;
+  /** What is wrong once they are read. */
+  take?(given: T, now: VaultEntry): Refusal | null;
 }
 type GivenBy<T> = { refused: Refusal } | { given: T; how: Allowed; now: VaultEntry };
 
@@ -283,23 +289,19 @@ export class VaultBroker implements Broker {
       isPlace: (now) =>
         wish.use === "run" || requestHosts(now).some((site) => siteMatches(site, `https://${wish.host}`)),
       read: (vault, now) => this.#readAll(vault, now, values),
+      take: request.take,
     });
     if ("refused" in answered) return answered;
-    const { how, now, given } = answered;
+    const { how, now } = answered;
     if (session && scope !== null && how === "allowed_session") {
       this.#allowSession(session, caller, now, wish.use, scope);
     }
-    return { given, entry: now, chain: chainOf(this.#parts.store, now.id) };
+    return { entry: now, chain: chainOf(this.#parts.store, now.id) };
   }
 
   audit(request: FillRequest | UseRequest, how: Refusal): void {
     // Its access is off: nothing says that it was asked for.
     if (how !== "not_found") this.#write(request, how);
-  }
-
-  guessed(request: UseRequest): void {
-    this.#write({ ...request, target: "" }, "not_allowed");
-    this.#parts.lock();
   }
 
   /** Asks when it must, looks again at the entry as it is after the wait, writes the line, and only then gives. */
@@ -324,12 +326,21 @@ export class VaultBroker implements Broker {
     const vault = this.#parts.vault();
     if (!vault) return refuse("locked");
     let given: T | null;
+    let wrong: Refusal | null;
     try {
       given = step.read(vault, now);
+      if (given === null) return refuse("no_value");
+      wrong = step.take?.(given, now) ?? null;
     } catch {
       return refuse("failed");
     }
-    if (given === null) return refuse("no_value");
+    if (wrong === "guessed") {
+      // What the agent wrote has the value in it.
+      this.#write({ ...request, target: "" } as FillRequest | UseRequest, wrong);
+      this.#parts.lock();
+      return { refused: wrong };
+    }
+    if (wrong) return refuse(wrong);
     // No line, no value.
     if (!this.#write(request, how)) return { refused: "failed" };
     this.#used(id, caller);

@@ -411,6 +411,20 @@ describe("fill_credential", () => {
     expect(reply.text).not.toContain(host.typed.get(5));
   });
 
+  it("a code in several boxes: none says its digit", async () => {
+    vault.setSecret(store, id, "totp", Buffer.from("JBSWY3DPEHPK3PXP"), "human");
+    host.inputs.set(5, ["type", "text"]);
+    host.keeps = 1;
+    expect((await allowed({ field: "totp" })).ok).toBe(true);
+    const box = { ignored: false, role: { value: "textbox" }, name: { value: "Digit 2" } };
+    host.tree.nodes.push({ ...box, nodeId: "b2", backendDOMNodeId: 77, value: { value: "7" } });
+    host.tree.nodes[0]?.childIds?.push("b2");
+    const { text } = await run(host, { op: "snapshot", args: {} } as never, filler());
+    const line = text.split("\n").find((one) => one.includes("e77"));
+    expect(line).toContain(`[V-${id}.totp]`);
+    expect(line).not.toContain('"7"');
+  });
+
   it("a field left with text is replaced", async () => {
     host.typed.set(5, "old");
     await allowed();

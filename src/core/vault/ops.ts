@@ -5,6 +5,7 @@ import { ActaError } from "../error.ts";
 import type { VaultArgs, VaultRequest } from "./args.ts";
 import { type Broker, badEntry, type Caller, entryId, refusalLine, type UseRequest, vaultList } from "./broker.ts";
 import {
+  type HttpAnswer,
   type HttpPlan,
   httpReply,
   type Identity,
@@ -17,7 +18,7 @@ import {
 import type { Masks } from "./masks.ts";
 import { allowsUse, fileOf, hasSecret, prop, requestHosts, type SecretField, type VaultEntry } from "./model.ts";
 import { isBinary, type Named, secretName } from "./names.ts";
-import { planRun, runCommand, runReply, variablesOf } from "./run.ts";
+import { planRun, type RunAnswer, runCommand, runReply, variablesOf } from "./run.ts";
 import { siteMatches } from "./site.ts";
 
 export interface VaultDesk {
@@ -27,11 +28,6 @@ export interface VaultDesk {
   route(url: string): Promise<Route | null>;
 }
 
-const GUESSED =
-  "refused, and Acta locked the vault: the call itself held a value of the vault; write {{V-n.name}}, never a value, and ask the user to unlock";
-const FULL = "refused: Acta keeps track of no more values until it restarts; ask the user to restart Acta";
-const CHANGED =
-  "refused: the entry changed while the user was asked; call vault_list, then call again (nothing was done)";
 const STRAYED = "done, but the answer is not shown: it holds a value of another vault entry; tell the user";
 
 export async function answerVault(desk: VaultDesk, caller: Caller, { op, args }: VaultRequest): Promise<Reply> {
@@ -58,9 +54,9 @@ function reader(masks: Masks, entry: VaultEntry, given: Map<SecretField, { bytes
   for (const [field, { bytes, validMs }] of given) {
     const name = secretName(entry.kind, field);
     const text = bytes.toString(isBinary(entry, { name, secret: field }) ? "base64" : "utf8");
-    bytes.fill(0);
-    const label = field.startsWith("field:") ? entry.fields.find(({ uuid }) => field === `field:${uuid}`)?.name : name;
-    if (!masks.remember({ entry: entry.id, field: label ?? name, sites }, text, validMs)) return null;
+    const isCustom = field.startsWith("field:");
+    const label = isCustom ? entry.fields.find(({ uuid }) => field === `field:${uuid}`)?.name : name;
+    if (!masks.remember({ entry: entry.id, field: label ?? name, sites, isCustom }, text, validMs)) return null;
     texts.set(field, text);
   }
   const textFor: TextFor = (named) => ("value" in named ? named.value : (texts.get(named.secret) ?? ""));
@@ -70,31 +66,43 @@ function reader(masks: Masks, entry: VaultEntry, given: Map<SecretField, { bytes
 const sealedIn = (values: Named[]) => [...new Set(values.flatMap((one) => ("secret" in one ? [one.secret] : [])))];
 
 /**
- * Asks, then reads what was allowed. `plan` made again on the entry as it is
- * now must say the same: the wait can take two minutes.
+ * Asks, then reads what was allowed. The plan is made again on the entry as it
+ * is then, since the wait can take two minutes: it must say the same.
  */
 async function allowed<P extends { wish: UseRequest["wish"] }>(
   { broker, masks }: VaultDesk,
-  request: UseRequest,
+  asked: Omit<UseRequest, "take" | "wish">,
   args: unknown,
-  { plan, again }: { plan: P; again: (entry: VaultEntry) => P },
+  plan: P,
+  again: (entry: VaultEntry) => P,
 ) {
-  const { caller, entry: id, wish } = request;
+  const { wish } = plan;
+  const got: { taken?: NonNullable<ReturnType<typeof reader>> & { plan: P } } = {};
+  const take: UseRequest["take"] = (given, entry) => {
+    const read = reader(masks, entry, given);
+    for (const { bytes } of given.values()) bytes.fill(0);
+    if (!read) return "full";
+    const texts = [JSON.stringify(args), allText(args)];
+    if (texts.some((text) => masks.strayed(text, null) !== null || masks.isTried(text, entry.id))) return "guessed";
+    let now: P;
+    try {
+      now = again(entry);
+    } catch {
+      return "changed";
+    }
+    if (JSON.stringify(now.wish) !== JSON.stringify(wish)) return "changed";
+    got.taken = { ...read, plan: now };
+    return null;
+  };
+  const request: UseRequest = { ...asked, wish, take };
   const used = await broker.use(request);
-  if ("refused" in used) return failed(refusalLine(used.refused, id, wish.use, caller.agent));
-  const read = reader(masks, used.entry, used.given);
-  for (const { bytes } of used.given.values()) bytes.fill(0);
+  if ("refused" in used) return failed(refusalLine(used.refused, asked.entry, wish.use, asked.caller.agent));
   const refuse = (line: string) => {
     broker.audit(request, "failed");
     return failed(line);
   };
-  if (!read) return refuse(FULL);
-  if (masks.strayed(JSON.stringify(args), null) !== null || masks.strayed(allText(args), null) !== null) {
-    broker.guessed(request);
-    return failed(GUESSED);
-  }
-  if (JSON.stringify(again(used.entry).wish) !== JSON.stringify(plan.wish)) return refuse(CHANGED);
-  return { ...read, entry: used.entry, chain: used.chain, refuse };
+  if (!got.taken) throw new Error("the values were not taken");
+  return { ...got.taken, entry: used.entry, chain: used.chain, refuse };
 }
 const allText = (value: unknown): string =>
   typeof value === "object" && value !== null
@@ -123,32 +131,34 @@ function identityOf(entry: VaultEntry, texts: Map<SecretField, string>, chain: s
 async function http(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: VaultArgs<"vault_http">): Promise<Reply> {
   const { masks, broker } = desk;
   const plan = planHttp(entry, args);
-  const { method, url, wish, scope } = plan;
+  const { method, url, scope } = plan;
   const isCertificate = entry.kind === "certificate";
   const values = isCertificate ? identityFields(entry) : sealedIn(plan.values);
   if (!values) return failed("refused: Acta has no certificate with its private key in that entry; ask the user");
   const target = masks.hide(`${method} ${url.host}${url.pathname}`, { entry: entry.id });
-  const request: UseRequest = { caller, entry: entry.id, wish, values, scope, target };
+  const request = { caller, entry: entry.id, values, scope, target };
   if (!requestHosts(entry).some((site) => siteMatches(site, url.origin))) {
-    broker.audit(request, "wrong_site");
+    broker.audit({ ...request, wish: plan.wish, take: () => null }, "wrong_site");
     return failed(refusalLine("wrong_site", entry.id, "http", caller.agent));
   }
-  const again = (now: VaultEntry): HttpPlan => planHttp(now, args);
-  const got = await allowed(desk, request, args, { plan, again });
+  const got = await allowed<HttpPlan>(desk, request, args, plan, (now) => planHttp(now, args));
   if ("ok" in got) return got;
+  let answer: HttpAnswer;
   try {
     const route = await desk.route(url.href);
     if (!route) return got.refuse("failed: these requests cannot go through a SOCKS proxy; tell the user");
     const identity = isCertificate ? identityOf(got.entry, got.texts, got.chain) : null;
-    const answer = await sendHttp(plan, got.textFor, route, identity, caller.signal);
-    if (masks.strayed(`${answer.text ?? ""}\n${JSON.stringify(answer.headers)}`, url.origin) !== null) {
-      return failed(STRAYED);
-    }
-    return done(httpReply(answer, (text) => masks.hide(text, { entry: entry.id }), args.max));
+    answer = await sendHttp(got.plan, got.textFor, route, identity, caller.signal);
   } catch (error) {
     if (error instanceof ActaError) return got.refuse(error.message);
     return got.refuse(caller.signal.aborted ? "cancelled" : whyNot(error, url.host));
   }
+  // Piece by piece, a value has no form that is known.
+  if (answer.status === 206) return failed("done, but the answer is not shown: the server sent a part of it");
+  if (masks.strayed(`${answer.text ?? ""}\n${JSON.stringify(answer.headers)}`, url.origin) !== null) {
+    return failed(STRAYED);
+  }
+  return done(httpReply(answer, (text) => masks.hide(text, { entry: entry.id }), args.max));
 }
 
 // ---- vault_run ----
@@ -158,24 +168,23 @@ async function run(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: Vau
   const plan = planRun(entry, args);
   const target = masks.hide(plan.command, { entry: entry.id });
   const values = sealedIn(plan.values);
-  const request: UseRequest = { caller, entry: entry.id, wish: plan.wish, values, scope: null, target };
-  const got = await allowed(desk, request, args, { plan, again: (now) => planRun(now, args) });
+  const request = { caller, entry: entry.id, values, scope: null, target };
+  const got = await allowed(desk, request, args, plan, (now) => planRun(now, args));
   if ("ok" in got) return got;
+  let answer: RunAnswer;
   try {
-    const now = planRun(got.entry, args);
-    const variables = variablesOf(got.entry, now, got.textFor);
+    const variables = variablesOf(got.entry, got.plan, got.textFor);
+    const { DATABASE_URL: address = "" } = variables;
+    const about = { entry: entry.id, field: "DATABASE_URL", sites: [] };
     // Acta built it: it holds the password in a form of its own.
-    if (
-      now.isDatabase &&
-      !masks.remember({ entry: entry.id, field: "DATABASE_URL", sites: [] }, variables.DATABASE_URL ?? "")
-    ) {
-      return got.refuse(FULL);
+    if (got.plan.isDatabase && variables.DB_PASSWORD && !masks.remember(about, address)) {
+      return got.refuse(refusalLine("full", entry.id, "run", caller.agent));
     }
-    const answer = await runCommand(now, variables, caller.signal);
-    return done(runReply(answer, (text) => masks.hide(text, { entry: entry.id })));
+    answer = await runCommand(got.plan, variables, caller.signal);
   } catch (error) {
     if (error instanceof ActaError) return got.refuse(error.message);
     return got.refuse(caller.signal.aborted ? "cancelled" : `failed: the command did not start (${codeOf(error)})`);
   }
+  return done(runReply(answer, (text) => masks.hide(text, { entry: entry.id })));
 }
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "unknown";

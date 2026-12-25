@@ -87,7 +87,12 @@ export class Events {
   stops = 0;
   mainFrame: string | null = null;
   /** The fields of the document in it that hold a value of the vault's, and what stands for it. */
-  readonly filled = { document: "", nodes: new Map<number, string>() };
+  readonly filled: {
+    document: string;
+    nodes: Map<number, string>;
+    /** A code that the page put in several boxes: each says no digit while the code may serve. */
+    split: { label: string; until: number } | null;
+  } = { document: "", nodes: new Map(), split: null };
   /** Of the page that is shown. */
   origin: string | null = null;
   /** The entry whose value came up on a page where it may not be used, until the next reply. */
@@ -105,7 +110,9 @@ export class Events {
       this.loads++;
     },
     "Page.frameNavigated": ({ frame }) => {
-      if (frame && !frame.parentId) this.origin = originOf(frame.url ?? "");
+      if (!frame || frame.parentId) return;
+      this.origin = originOf(frame.url ?? "");
+      this.filled.split = null;
     },
     "Page.frameStartedLoading": ({ frameId }) => {
       if (this.#isMain(frameId)) this.navigations++;
@@ -170,6 +177,7 @@ export class Events {
     this.loads = this.navigations = this.stops = this.#dropped = 0;
     this.mainFrame = null;
     this.filled.nodes.clear();
+    this.filled.split = null;
     this.origin = null;
     this.#console = [];
     this.#requests.clear();

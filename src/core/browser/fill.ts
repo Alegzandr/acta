@@ -15,7 +15,7 @@ import {
   type Refusal,
   refusalLine,
 } from "../vault/broker.ts";
-import { labelOf, MASKS_MAX } from "../vault/masks.ts";
+import { CODE_AFTER_MS, labelOf, MASKS_MAX } from "../vault/masks.ts";
 import { allowsUse, requestHosts } from "../vault/model.ts";
 import { siteMatches } from "../vault/site.ts";
 import { type Args, done, failed, type Reply } from "./args.ts";
@@ -145,7 +145,7 @@ export async function fill(host: Host, filler: Filler, args: Args<"fill_credenti
   const full = `refused: Acta hides ${MASKS_MAX} values already; ask the user to restart Acta, then call again`;
   if (!allowsUse(entry, "sign_in")) return refuse("not_allowed");
   if (!hasFill(entry, field)) return refuse("no_value");
-  if (field === "password" && masks.full) return refuse("failed", full);
+  if (field === "password" && masks.full) return refuse("full", full);
 
   let input: Input | null;
   let page: Page;
@@ -157,7 +157,7 @@ export async function fill(host: Host, filler: Filler, args: Args<"fill_credenti
     }
     page = await pageOf(host);
   } catch (error) {
-    return refuse("failed", clip(`fill_credential failed: ${oneLine(messageOf(error))}`, BUDGET.error));
+    return refuse("unreadable", clip(`fill_credential failed: ${oneLine(messageOf(error))}`, BUDGET.error));
   }
   request.origin = page.origin;
   request.document = page.document;
@@ -190,7 +190,11 @@ export async function fill(host: Host, filler: Filler, args: Args<"fill_credenti
     const how = await put(host, node, now, input, value, field);
     const ok = `ok filled the ${field} of ${shortId("vaultEntry", id)} into ${ref}`;
     if (how === "filled") return done(ok);
-    if (how === "shared") return done(`${ok}; the page changed the field, take a new snapshot`);
+    if (how === "shared") {
+      // Each of the other boxes has a digit of it.
+      filled.split = { label: labelOf(about), until: Date.now() + (validMs ?? 0) + CODE_AFTER_MS };
+      return done(`${ok}; the page changed the field, take a new snapshot`);
+    }
     if (how === "moved") return refuse("page_changed");
     return refuse("failed", `failed: ${ref} does not keep the whole ${field}, and was emptied; ask the user`);
   } catch (error) {

@@ -151,7 +151,6 @@ test("the vault's server asks the app, says whose session it is, and lets go of 
     fill: async () => ({ refused: "denied" }),
     audit() {},
     use: async () => ({ refused: "denied" }),
-    guessed() {},
     attach: (_, session) => void seen.push(`attached ${session}`),
     detach: () => void seen.push("detached"),
   };

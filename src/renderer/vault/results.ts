@@ -32,8 +32,11 @@ export function useAlive(): { readonly current: boolean } {
 export function useSeconds(until: number): number {
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const timer = setInterval(tick, 1_000);
+    const timer = setInterval(() => {
+      if (Date.now() >= until) clearInterval(timer);
+      tick();
+    }, 1_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [until]);
   return Math.max(0, Math.ceil((until - Date.now()) / 1_000));
 }

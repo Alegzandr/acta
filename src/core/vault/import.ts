@@ -50,6 +50,10 @@ interface Raw {
   note?: string | undefined;
   addresses?: string[];
   fields?: { name: string; value: string }[];
+  /** What Acta has no use for yet, kept in the note: a passkey, a password of before. */
+  others?: { name: string; value: string }[];
+  /** Where it was filed. No secret: it keeps no entry that has none. */
+  folder?: string | undefined;
 }
 
 /** RFC 4180: a quoted cell holds commas, lines and doubled quotes. Null when a quote never closes. */
@@ -87,7 +91,7 @@ const CSV: { format: ImportFormat; needs: string[]; read: (row: Row) => Raw | nu
     needs: ["type", "name", "notes", "login_username", "login_password"],
     read: (row) => ({
       ...{ title: row("name"), username: row("login_username"), password: row("login_password") },
-      ...{ totp: row("login_totp"), note: row("notes") },
+      ...{ totp: row("login_totp"), note: row("notes"), folder: row("folder") },
       // Several are in one cell.
       addresses: addressesIn(row("login_uri") ?? ""),
       fields: (row("fields") ?? "").split("\n").flatMap((line) => {
@@ -105,7 +109,12 @@ const CSV: { format: ImportFormat; needs: string[]; read: (row: Row) => Raw | nu
     needs: ["group", "title", "username", "password", "url", "notes"],
     read: (row) => ({
       ...{ title: row("title"), username: row("username"), password: row("password") },
-      ...{ totp: row("totp"), note: row("notes"), addresses: [row("url") ?? ""] },
+      ...{
+        totp: row("totp"),
+        note: row("notes"),
+        addresses: [row("url") ?? ""],
+        folder: row("group")?.replace(/^Root(?:\/|$)/, ""),
+      },
     }),
   },
   {
@@ -134,7 +143,13 @@ const CSV: { format: ImportFormat; needs: string[]; read: (row: Row) => Raw | nu
 /** Null for a file that is none of them, or that holds more than `IMPORT_MAX`. */
 export function readExport(input: string): ImportRead | null {
   const text = input.replace(/^\uFEFF/, "");
-  const found = /^\s*\{/.test(text) ? readJson(text) : readCsv(text);
+  let found: { format: ImportFormat; raws: Raw[] } | null;
+  try {
+    found = /^\s*\{/.test(text) ? readJson(text) : readCsv(text);
+  } catch {
+    // One cell of many megabytes is no export.
+    return null;
+  }
   if (!found || found.raws.length > IMPORT_MAX) return null;
   const entries = found.raws.flatMap((raw) => entryOf(raw) ?? []);
   return { format: found.format, entries, skipped: found.raws.length - entries.length };
@@ -168,6 +183,7 @@ function readJson(text: string): { format: ImportFormat; raws: Raw[] } | null {
     return null;
   }
   if (!isJson(file) || file.encrypted === true || !Array.isArray(file.items)) return null;
+  const folders = new Map(listOf(file.folders).map(({ id, name }) => [id, textOf(name)]));
   const raws = listOf(file.items).map((item): Raw => {
     const login = isJson(item.login) ? item.login : {};
     // A card, an identity or an SSH key: Acta has no such template, so its rows are kept as they are named.
@@ -180,6 +196,11 @@ function readJson(text: string): { format: ImportFormat; raws: Raw[] } | null {
       ...{ title: textOf(item.name), note: textOf(item.notes), fields },
       ...{ username: textOf(login.username), password: textOf(login.password), totp: textOf(login.totp) },
       addresses: listOf(login.uris).map(({ uri }) => textOf(uri) ?? ""),
+      others: [
+        ...listOf(login.fido2Credentials).map((key) => ({ name: "passkey", value: JSON.stringify(key) })),
+        ...listOf(item.passwordHistory).map((old) => ({ name: "old password", value: textOf(old.password) ?? "" })),
+      ],
+      folder: folders.get(item.folderId),
     };
   });
   return { format: "bitwarden", raws };
@@ -248,11 +269,14 @@ function entryOf(raw: Raw): ImportedEntry | null {
       fields.push({ name, value });
     } else keep(name, value);
   }
+  for (const { name, value } of raw.others ?? []) if (value) keep(name, value);
+  const isEmpty = !password && !totp && !raw.note?.trim() && rest.length === 0 && fields.length === 0;
+  if (isEmpty) return null;
+  if (raw.folder?.trim()) keep("folder", oneLine(raw.folder));
   const whole = [raw.note?.trim() ? raw.note : "", rest.join("\n")].filter(Boolean).join("\n\n");
   const [note, ...more] = isSmall(whole) ? [whole] : pieces(whole);
   // More than one value may hold: the rest is beside it.
   more.forEach((value, i) => void fields.push({ name: `import ${i + 2}`, value }));
-  if (!password && !totp && !note && fields.length === 0) return null;
   const [site] = sites;
   const title = oneLine(raw.title ?? "") || (site && siteLabel(site)) || username || "Login";
   const isLogin = Boolean(password || totp || username || sites.size > 0);

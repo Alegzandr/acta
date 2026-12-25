@@ -231,8 +231,12 @@ function covered({ events }: Host, tree: AxTree): AxTree {
     labels.set(node.nodeId, label);
     for (const id of node.childIds ?? []) cover(byId.get(id), label);
   };
+  const { split } = events.filled;
+  const isDigit = (node: AxNode) =>
+    /^(?:textbox|spinbutton)$/i.test(roleOf(node)) && /^\d$/.test(String(node.value?.value));
   for (const node of tree.nodes) {
-    const label = filled.get(node.backendDOMNodeId ?? 0);
+    const isBox = split !== null && split.until > Date.now() && isDigit(node);
+    const label = filled.get(node.backendDOMNodeId ?? 0) ?? (isBox ? split.label : undefined);
     if (label) cover(node, label);
   }
   if (labels.size === 0) return tree;
