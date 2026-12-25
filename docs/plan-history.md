@@ -389,3 +389,8 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 ## Files and commits in Electron
 - [x] Files and Commits views, the file viewer and the diffs (2026-12-24): `src/core/git/`, `src/core/files/`, `src/core/on-disk.ts` and `src/renderer/repo/`. Git runs only through `src/core/git/run.ts`: no hook, monitor, filter, extension or worktree that the repository's config names is followed. Images are shown up to 50 MB and 128 megapixels, texts up to 2 GB
 - [x] The guard of automatic commits (`guard.ts`, `shell.ts`): besides the Rust rules, scripts that come by the input, expanded options, and a branch or a setting changed earlier in the same command are refused
+- [x] What the Rust branch de00fef had started (2026-12-25): find in a file and in a diff, spans copied and mentioned, images before and after, files as tabs, changed only, "Show files of folder...", the viewer's back and forward. Search and copy of a long file run in the main process (`src/core/files/find.ts`): the page holds only the lines on screen.
+
+## Vault in Electron
+- [x] Entry screens completed (2026-12-25): files, keys and `.env` files are read by `src/main/vault/files.ts`, parsed by `src/core/vault/file.ts`; the page names an entry and gets a file's name back. Menus and commands of an entry come from one place, `src/renderer/vault/entry-actions.ts`; what a command asks of a reader that may have to open first goes through `asks.ts`.
+- [x] Undo of vault edits: `vault.stateOf` before and after a write, `vault.putBack` (`src/core/store/vault-states.ts`). The states keep sealed values, in memory only, so an undo needs no unlock and shows the page nothing.

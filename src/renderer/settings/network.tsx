@@ -12,8 +12,8 @@ import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, IconButton, Segmented, Setting, SettingsSection } from "../design/index.ts";
+import { ask } from "../vault/asks.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
-import { openWithPassword } from "../vault/secrets.tsx";
 import { useVault } from "../vault/state.ts";
 import { KeptField } from "./kept-field.tsx";
 import { failureText, routeText } from "./network-text.ts";
@@ -180,7 +180,7 @@ function Password({ settings: { address, entry } }: { settings: ProxySettings })
     door.unlock(async () => {
       const made = await act(app, "network.makeEntry", { title: t("settings.proxy.entry_title") });
       if (!("ok" in made)) return;
-      openWithPassword(made.ok);
+      ask(made.ok, "password");
       go({ page: "vaultEntry", id: made.ok });
     });
   return (

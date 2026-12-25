@@ -3,20 +3,32 @@
  * none stays here after a lock, a change of entry or a second press.
  */
 import { Copy, Ellipsis, Eye, EyeOff, Plus } from "lucide-react";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
-import { customFields, fieldsMax, type SecretField, TEMPLATES, type VaultEntry } from "../../core/vault/model.ts";
+import {
+  customFields,
+  fieldsMax,
+  fileOf,
+  hasSecret,
+  type SecretField,
+  TEMPLATES,
+  type VaultEntry,
+} from "../../core/vault/model.ts";
+import { sizeText } from "../../shared/i18n/size.ts";
 import type { EnvPreview, Revealed } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
-import { Button, Confirm, FieldRow, Fields, IconButton, Region } from "../design/index.ts";
-import { store } from "../store.ts";
+import { Button, Confirm, FieldRow, Fields, IconButton, Region, tip } from "../design/index.ts";
+import { useAsked } from "./asks.ts";
+import { edit } from "./changes.ts";
 import { EnvDialog, focus, Generator, SecretEditor } from "./editors.tsx";
 import { AddField } from "./entry.tsx";
+import { SourceNotice, useTrashSource } from "./files.tsx";
 import { useVaultDoor } from "./provider.tsx";
 import { problem, useAlive } from "./results.ts";
-import { codeGroups, missingSecrets, type SecretRow, secretKey, secretRef, secretRows } from "./rows.ts";
+import { codeGroups, fileProblem, missingSecrets, type SecretRow, secretKey, secretRef, secretRows } from "./rows.ts";
 import { useVault, vaultCall, vaultState } from "./state.ts";
+import type { VaultFiles } from "./use-files.tsx";
 import { type MenuAction, useMenu } from "./use-menu.tsx";
 
 const SHOWN_MS = 15_000;
@@ -24,11 +36,11 @@ const BULLETS = "••••••••••••";
 const LONG: readonly string[] = ["private_key", "note", "file"];
 
 /** Copies a value from the main process to the clipboard: it never comes here. */
-export function useCopySecret(id: number): (field: SecretField) => void {
+export function useCopySecret(): (id: number, field: SecretField) => void {
   const { t, toast } = useApp();
   const door = useVaultDoor();
   const alive = useAlive();
-  return (field) =>
+  return (id, field) =>
     door.unlock(async () => {
       if (!alive.current) return;
       const result = await vaultCall("copy", { id, field });
@@ -122,27 +134,39 @@ function CodeLeft({ until, label }: { until: number; label: (n: number) => strin
   return <span className="a-quiet">{label(useSeconds(until))}</span>;
 }
 
+interface Editing {
+  field: SecretField;
+  /** What the generator made: only the editor's Save replaces the value. */
+  made: string;
+  /** The text it holds now, for a note: it is corrected, not typed again. */
+  kept: string;
+  /** Another each time it opens: never named after what it holds. */
+  turn: number;
+}
+
 type Open =
   | { what: "add" }
   | { what: "rename" | "unseal"; uuid: string; name: string }
   | { what: "generate"; field: SecretField }
   | { what: "env"; preview: EnvPreview };
 
-/** The entry whose password is typed as soon as it is shown. */
-const passwordOf = store<number | null>(null);
-export const openWithPassword = (id: number): void => passwordOf.set(id);
+interface SecretsProps {
+  entry: VaultEntry;
+  /** A new entry whose title was just typed, for the kinds that begin with a sealed field. */
+  start: boolean;
+  files: VaultFiles;
+  /** What is on screen of the entry. */
+  reader: RefObject<HTMLElement | null>;
+}
 
-/** `start`: a new entry whose title was just typed, for the kinds that begin with a sealed field. */
-export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean }) {
-  const { t, toast } = useApp();
+export function Secrets({ entry, start, files, reader }: SecretsProps) {
+  const { t, toast, preferences } = useApp();
   const { unlocked, copied } = useVault();
   const door = useVaultDoor();
   const alive = useAlive();
-  const copy = useCopySecret(entry.id);
+  const copySecret = useCopySecret();
   const [menu, openMenu] = useMenu();
-  const [editing, setEditing] = useState<SecretField | null>(null);
-  /** What the generator made, for the editor: only its Save replaces the value. */
-  const [made, setMade] = useState("");
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [damaged, setDamaged] = useState<ReadonlySet<SecretField>>(new Set());
   const { shown, hide, read } = useReveal(entry.id, (field) => setDamaged((now) => new Set(now).add(field)));
@@ -151,35 +175,37 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
   useEffect(() => {
     if (unlocked) return;
     setEditing(null);
-    setMade("");
     setOpen(null);
   }, [unlocked]);
 
   const { id, kind } = entry;
+  const file = fileOf(entry);
+  const turns = useRef(0);
+  const openEditor = useCallback((field: SecretField, { made = "", kept = "" } = {}) => {
+    turns.current++;
+    setEditing({ field, made, kept, turn: turns.current });
+  }, []);
   const first = TEMPLATES[kind].props.length > 0 || TEMPLATES[kind].username ? null : secretRows(entry)[0]?.field;
   useEffect(() => {
-    // Never a question for the master password that nobody asked for.
-    if (start && first && vaultState().unlocked) setEditing(first);
-  }, [start, first]);
-  const asked = passwordOf.use();
-  useEffect(() => {
-    if (asked !== id) return;
-    passwordOf.set(null);
-    if (vaultState().unlocked) setEditing("password");
-  }, [asked, id]);
+    // Never a question for the master password that nobody asked for. A file is chosen, not typed.
+    if (start && first && first !== "file" && vaultState().unlocked) openEditor(first);
+  }, [start, first, openEditor]);
   const variables = kind === "env";
   const title = t(variables ? "vault.section.variables" : "vault.section.secrets");
   const full = customFields(entry).length >= fieldsMax(kind);
+  const trashSource = useTrashSource();
   const say = (wrong: string | null) => wrong && toast(wrong, "error");
   const unlockedHere = (then: () => void) => door.unlock(() => alive.current && then());
 
   const rows = secretRows(entry);
-  if (editing && !rows.some(({ field }) => field === editing)) rows.push({ field: editing, custom: null, set: false });
+  if (editing && !rows.some(({ field }) => field === editing.field)) {
+    rows.push({ field: editing.field, custom: null, set: false });
+  }
 
   const save = async (field: SecretField, value: string) => {
     const wrong = problem(
       t,
-      await vaultCall("setSecret", { id, field, value }),
+      await edit(entry, () => vaultCall("setSecret", { id, field, value })),
       field === "totp" ? { invalid: "vault.totp_invalid" } : {},
     );
     if (!wrong) {
@@ -188,19 +214,44 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
     }
     return wrong;
   };
-  const edit = (field: SecretField) =>
-    unlockedHere(() => {
+  const change = (field: SecretField) =>
+    unlockedHere(async () => {
       hide();
-      setMade("");
-      setEditing(field);
+      if (field !== "note" || !hasSecret(entry, field)) return openEditor(field);
+      const now = await vaultCall("reveal", { id, field, again: false });
+      if (!alive.current || !vaultState().unlocked) return;
+      const kept = "ok" in now ? now.ok?.text : undefined;
+      // One that cannot be read is written over, or not at all.
+      if (kept === undefined && !("error" in now && now.error.code === "secret_damaged")) {
+        return say(problem(t, now));
+      }
+      openEditor(field, { kept });
     });
   const generates = (field: SecretField) => field === "password" && TEMPLATES[kind].generated;
   const labelOf = ({ field, custom }: SecretRow) => custom?.name ?? t(secretKey(kind, field));
 
+  const fileMenu: MenuAction[] = [
+    { label: t(file || hasSecret(entry, "file") ? "vault.file.replace" : "vault.file.choose"), run: files.choose },
+    ...(file ? [{ label: t("vault.file.save_as"), run: files.save }] : []),
+    "line",
+    { label: t("vault.file.remove"), danger: true, run: files.remove },
+  ];
+  const setKey = (from: "pasteKey" | "chooseKey") => {
+    hide();
+    files.setKey(from, () => openEditor("passphrase"));
+  };
+  /** A certificate's key comes and goes with its file. */
+  const ofFile = (field: SecretField) => field === "private_key" && file?.type === "pem_pair";
+
   const rowMenu = ({ field, custom, set }: SecretRow): MenuAction[] => {
-    const actions: MenuAction[] = [
-      { label: t(set ? "vault.change_ellipsis" : "vault.set_ellipsis"), run: () => edit(field) },
-    ];
+    if (field === "file") return fileMenu;
+    const actions: MenuAction[] =
+      field === "private_key"
+        ? [
+            { label: t("vault.key.paste"), run: () => setKey("pasteKey") },
+            { label: t("vault.file.choose"), run: () => setKey("chooseKey") },
+          ]
+        : [{ label: t(set ? "vault.change_ellipsis" : "vault.set_ellipsis"), run: () => change(field) }];
     if (generates(field)) {
       actions.push({
         label: t("vault.generate_ellipsis"),
@@ -220,7 +271,10 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
         "line",
         {
           ...{ label: t(variables ? "vault.delete_variable" : "vault.delete_field"), danger: true },
-          run: () => void call("vault.deleteField", { id, uuid: custom.uuid }).then((r) => say(problem(t, r))),
+          run: () =>
+            void edit(entry, () => call("vault.deleteField", { id, uuid: custom.uuid })).then((r) =>
+              say(problem(t, r)),
+            ),
         },
       );
     } else if (set) {
@@ -232,20 +286,33 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
     return actions;
   };
 
-  const pasteEnv = () =>
+  const readEnv = (from: "readEnv" | "importEnv") =>
     unlockedHere(async () => {
-      const result = await vaultCall("readEnv", { id });
+      const result = await vaultCall(from, { id });
       if (!alive.current) return;
       if (!("ok" in result)) return say(problem(t, result));
-      const { variables: found, reserved } = result.ok;
-      if (found.length + reserved.length === 0) toast(t("vault.env.none"));
-      else setOpen({ what: "env", preview: result.ok });
+      const found = result.ok;
+      if (!found) return;
+      if ("problem" in found) return say(fileProblem(t, found, "env"));
+      if (found.variables.length + found.reserved.length === 0) toast(t("vault.env.none"));
+      else setOpen({ what: "env", preview: found });
     });
+
+  const reveal = (field: SecretField) => unlockedHere(() => void read(field, false));
+  const { main } = TEMPLATES[kind];
+  useAsked(id, reader, {
+    reveal: () => main && reveal(main),
+    generate: () => unlockedHere(() => setOpen({ what: "generate", field: "password" })),
+    password: () => vaultState().unlocked && openEditor("password"),
+    env_paste: () => readEnv("readEnv"),
+    env_import: () => readEnv("importEnv"),
+    file: files.choose,
+  });
 
   const addMenu = (at: HTMLElement) => {
     if (variables) return setOpen({ what: "add" });
     openMenu(at, t("vault.add_secret_field"), [
-      ...missingSecrets(entry).map((field) => ({ label: t(secretKey(kind, field)), run: () => edit(field) })),
+      ...missingSecrets(entry).map((field) => ({ label: t(secretKey(kind, field)), run: () => change(field) })),
       { label: t("vault.add_custom_field"), disabled: full, run: () => setOpen({ what: "add" }) },
     ]);
   };
@@ -254,26 +321,25 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
     const { field, set } = secret;
     const label = labelOf(secret);
     const tooltip = t("vault.field_ref_tip", { ref: `${shortId("vaultEntry", id)}.${secretRef(kind, secret)}` });
-    if (editing === field) {
+    if (editing?.field === field) {
       return (
         <FieldRow key={field} label={label} tooltip={tooltip} open>
           <SecretEditor
-            key={made}
-            start={made}
+            key={editing.turn}
+            made={editing.made}
+            kept={editing.kept}
             label={label}
             placeholder={field === "totp" ? t("vault.totp_placeholder") : undefined}
             long={LONG.includes(field)}
+            readable={field === "note"}
             onGenerate={generates(field) ? () => setOpen({ what: "generate", field }) : undefined}
             onSave={(value) => save(field, value)}
-            onClose={() => {
-              setEditing(null);
-              setMade("");
-            }}
+            onClose={() => setEditing(null)}
           />
         </FieldRow>
       );
     }
-    const more = (
+    const more = !ofFile(field) && (
       <IconButton
         icon={Ellipsis}
         compact
@@ -281,18 +347,59 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
         onClick={(e) => openMenu(e.currentTarget, label, rowMenu(secret))}
       />
     );
-    if (!set) {
+    if (field === "file" && !file && !set) {
+      return (
+        <FieldRow
+          key={field}
+          label={label}
+          tooltip={tooltip}
+          actions={
+            <Button variant="ghost" compact ref={start ? focus : undefined} onClick={files.choose}>
+              {t("vault.file.choose")}
+            </Button>
+          }
+        >
+          <span className="a-quiet">{t("vault.file.none")}</span>
+        </FieldRow>
+      );
+    }
+    if (field === "private_key" && !set) {
+      return (
+        <FieldRow
+          key={field}
+          label={label}
+          tooltip={tooltip}
+          actions={
+            <>
+              <Button variant="ghost" compact onClick={() => setKey("pasteKey")}>
+                {t("vault.key.paste")}
+              </Button>
+              <Button variant="ghost" compact onClick={() => setKey("chooseKey")}>
+                {t("vault.file.choose")}
+              </Button>
+            </>
+          }
+        >
+          <span className="a-quiet">{t("vault.not_set")}</span>
+        </FieldRow>
+      );
+    }
+    if (!set && field !== "file") {
       return (
         <FieldRow key={field} label={label} tooltip={tooltip} actions={(secret.custom || generates(field)) && more}>
-          <button type="button" className="a-field-edit" data-empty="" onClick={() => edit(field)}>
-            {t(field === "file" ? "vault.file.none" : "vault.not_set")}
+          <button type="button" className="a-field-edit" data-empty="" onClick={() => change(field)}>
+            {t("vault.not_set")}
           </button>
         </FieldRow>
       );
     }
     const fromBackup = entry.secrets.some((one) => one.field === field && one.fromBackup);
     const visible = shown?.field === field ? shown : null;
-    const readable = !fromBackup && !damaged.has(field);
+    const about = field === "file" && file ? file : null;
+    // The bytes of a bundle are nothing to read, and a certificate alone is not sealed.
+    const readable = set && !fromBackup && !damaged.has(field) && (!about || about.text);
+    const summary =
+      about && t("vault.file.summary", { name: about.name, size: sizeText(preferences.language, about.size) });
     return (
       <FieldRow
         key={field}
@@ -309,9 +416,9 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
                   icon={visible ? EyeOff : Eye}
                   compact
                   label={t(visible ? "vault.hide" : "vault.reveal")}
-                  onClick={() => (visible ? hide() : unlockedHere(() => void read(field, false)))}
+                  onClick={() => (visible ? hide() : reveal(field))}
                 />
-                <IconButton icon={Copy} compact label={t("vault.copy")} onClick={() => copy(field)} />
+                <IconButton icon={Copy} compact label={t("vault.copy")} onClick={() => copySecret(id, field)} />
               </>
             )}
             {more}
@@ -320,6 +427,8 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
       >
         {visible ? (
           <Shown value={visible.value} at={visible.at} onHide={hide} onTurn={() => void read(field, true)} />
+        ) : summary && !fromBackup && !damaged.has(field) ? (
+          <span {...tip(summary)}>{summary}</span>
         ) : (
           <span className={unlocked && readable ? undefined : "a-quiet"}>
             {fromBackup
@@ -341,9 +450,14 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
       end={
         <>
           {variables && (
-            <Button variant="ghost" compact ref={start ? focus : undefined} onClick={pasteEnv}>
-              {t("vault.env.paste")}
-            </Button>
+            <>
+              <Button variant="ghost" compact ref={start ? focus : undefined} onClick={() => readEnv("readEnv")}>
+                {t("vault.env.paste")}
+              </Button>
+              <Button variant="ghost" compact onClick={() => readEnv("importEnv")}>
+                {t("vault.env.import")}
+              </Button>
+            </>
           )}
           <IconButton
             icon={Plus}
@@ -355,6 +469,7 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
         </>
       }
     >
+      <SourceNotice entry={entry} />
       {rows.length > 0 ? (
         <Fields>{rows.map(row)}</Fields>
       ) : (
@@ -379,7 +494,7 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
           onConfirm={() => {
             setOpen(null);
             hide();
-            void vaultCall("makeReadable", { id, uuid: open.uuid }).then((r) => say(problem(t, r)));
+            void edit(entry, () => vaultCall("makeReadable", { id, uuid: open.uuid })).then((r) => say(problem(t, r)));
           }}
         />
       )}
@@ -389,8 +504,7 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
           onUse={(password) => {
             setOpen(null);
             hide();
-            setMade(password);
-            setEditing(open.field);
+            openEditor(open.field, { made: password });
           }}
         />
       )}
@@ -402,9 +516,16 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
             void vaultCall("cancel", null);
             setOpen(null);
           }}
-          onAdd={() => {
+          onAdd={async () => {
+            const result = await edit(entry, () => vaultCall("addEnv", null));
+            const wrong = problem(t, result);
+            say(wrong);
+            if (wrong || !open.preview.file) setOpen(null);
+            return wrong === null;
+          }}
+          onTrash={() => {
             setOpen(null);
-            void vaultCall("addEnv", null).then((r) => say(problem(t, r)));
+            trashSource();
           }}
         />
       )}

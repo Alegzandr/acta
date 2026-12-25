@@ -47,6 +47,10 @@
 .a-list-group > span + span {
   font: var(--type-small);
 }
+.a-list-group-end {
+  display: flex;
+  margin-left: auto;
+}
 .a-detail {
   display: none;
 }
@@ -79,6 +83,14 @@
     display: block;
     container: detail / inline-size;
     overflow: hidden auto;
+  }
+  /* A file is dropped anywhere on the pane, not only on what the entry says. */
+  .a-detail:has(> div > .a-file-drop) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .a-detail > div > .a-file-drop {
+    height: 100%;
   }
 }
 @container page (width >= 1400px) and (height >= 560px) {

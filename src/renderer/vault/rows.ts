@@ -1,7 +1,9 @@
 /** What the vault's pages show of an entry: no React, and never a sealed value. */
 import type { ContactLevel, ProjectTree } from "../../core/model.ts";
 import {
+  type FileField,
   hasSecret,
+  isFileField,
   type Prop,
   prop,
   refName,
@@ -10,8 +12,12 @@ import {
   TEMPLATES,
   type VaultEntry,
   type VaultKind,
+  validUntil,
 } from "../../core/vault/model.ts";
-import type { Key } from "../../shared/i18n/index.ts";
+import type { Key, Translate } from "../../shared/i18n/index.ts";
+import { dateText, dayMonth, daysUntil } from "../../shared/i18n/time.ts";
+import type { Language } from "../../shared/preferences.ts";
+import type { FileProblem } from "../../shared/vault.ts";
 
 export const KIND_KEYS = {
   login: "vault.kind.login",
@@ -56,9 +62,82 @@ const SECRET_KEYS: Record<string, Key> = {
 export const secretKey = (kind: VaultKind, field: SecretField): Key =>
   kind === "api_token" && field === "password" ? "vault.field.secret" : (SECRET_KEYS[field] as Key);
 
-export function copyMainKey(kind: VaultKind): Key {
-  if (kind === "api_token") return "vault.copy_main.secret";
-  return TEMPLATES[kind].main === "note" ? "vault.copy_main.note" : "vault.copy_main.login";
+/** What the kind's main value is called in the words of the commands. */
+export type MainWord = "login" | "secret" | "note";
+export const mainWord = (kind: VaultKind): MainWord =>
+  kind === "api_token" ? "secret" : TEMPLATES[kind].main === "note" ? "note" : "login";
+export const COPY_KEYS = {
+  login: "vault.copy_main.login",
+  secret: "vault.copy_main.secret",
+  note: "vault.copy_main.note",
+} as const satisfies Record<MainWord, Key>;
+export const UNLOCK_AND_COPY_KEYS = {
+  login: "vault.unlock_and_copy",
+  secret: "vault.unlock_and_copy.secret",
+  note: "vault.unlock_and_copy.note",
+} as const satisfies Record<MainWord, Key>;
+export const REVEAL_KEYS = {
+  login: "cmd.vault_reveal",
+  secret: "cmd.vault_reveal.secret",
+  note: "cmd.vault_reveal.note",
+} as const satisfies Record<MainWord, Key>;
+
+// ---- certificates ----
+
+/** What is shown of a certificate, in this order. */
+export const CERTIFICATE_KEYS = {
+  "@file_type": "vault.prop.file_type",
+  "@subject": "vault.prop.subject",
+  "@issuer": "vault.prop.issuer",
+  "@serial": "vault.prop.serial",
+  "@fingerprint": "vault.prop.fingerprint",
+  "@valid_from": "vault.prop.valid_from",
+  "@valid_until": "vault.prop.valid_until",
+} as const satisfies Partial<Record<FileField, Key>>;
+
+const SOON_DAYS = 30;
+export interface Expiry {
+  tone: "warning" | "danger";
+  /** "in 12 days", beside the date. */
+  left: string;
+  /** "Expires 3 Jan", for a list. */
+  short: string;
+}
+/** Null while it is more than 30 days away. */
+export function expiry(t: Translate, language: Language, until: number | null, now = Date.now()): Expiry | null {
+  if (until === null) return null;
+  const days = daysUntil(until, now);
+  if (days > SOON_DAYS) return null;
+  if (days < 0) {
+    return { tone: "danger", left: t("vault.cert.expired_ago", { n: -days }), short: t("vault.cert.expired") };
+  }
+  return {
+    tone: "warning",
+    left: days === 0 ? t("vault.cert.today") : t("vault.cert.in_days", { n: days }),
+    short: t("vault.cert.expires_short", { date: dayMonth(language, until) }),
+  };
+}
+export const entryExpiry = (t: Translate, language: Language, entry: VaultEntry) =>
+  expiry(t, language, validUntil(entry));
+
+/** The value of a certificate's row, as it is read. */
+export function certificateText(t: Translate, language: Language, name: FileField, value: string): string {
+  if (name === "@file_type") return t(`vault.file.type.${value}` as Key);
+  return name.startsWith("@valid") ? dateText(language, new Date(Number(value))) : value;
+}
+
+/** Null for a file that only waits for its password. */
+export function fileProblem(t: Translate, found: FileProblem, what: "file" | "env"): string | null {
+  switch (found.problem) {
+    case "too_large":
+      return t(what === "env" ? "vault.env.too_large" : "vault.file.too_large");
+    case "no_key":
+      return t("vault.key.file_none");
+    case "unreadable":
+      return t("vault.file.read_failed", { reason: found.reason }).trim();
+    default:
+      return null;
+  }
 }
 
 const overSsh = (entry: VaultEntry) => entry.kind === "server" && (prop(entry, "protocol")?.value ?? "ssh") === "ssh";
@@ -120,13 +199,19 @@ export function hostsOf(entry: VaultEntry): string[] {
   return host ? [host] : [];
 }
 
+/** What a file says of itself that a person would search it by. */
+const SEARCHED: readonly string[] = ["@file_name", "@subject", "@issuer"] satisfies FileField[];
+
 export function matches(entry: VaultEntry, query: string): boolean {
   const wanted = query.trim().toLowerCase();
   const texts = [
     entry.title,
     entry.username,
     ...entry.sites,
-    ...entry.fields.flatMap(({ name, secret, value }) => (secret ? [name] : [name, value])),
+    ...entry.fields.flatMap(({ name, secret, value }) => {
+      if (isFileField(name)) return SEARCHED.includes(name) ? [value] : [];
+      return secret ? [name] : [name, value];
+    }),
   ];
   return texts.some((text) => text?.toLowerCase().includes(wanted));
 }

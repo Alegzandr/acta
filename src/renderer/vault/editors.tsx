@@ -96,27 +96,32 @@ export const focus = (field: HTMLElement | null) => field?.focus();
 
 interface SecretEditorProps {
   label: string;
-  /** What it holds at first: a password just made, never the stored one. */
-  start: string;
+  /** A password just made, which Save keeps. */
+  made: string;
+  /** The stored text of a note, corrected in place: the only value that comes here. */
+  kept: string;
   placeholder?: string;
   /** Of several lines, as a key or a note is. */
   long: boolean;
+  /** Typed in the open, as a note is. */
+  readable: boolean;
   /** Present for a password Acta can make up. */
   onGenerate?: () => void;
   onSave: (value: string) => Promise<string | null>;
   onClose: () => void;
 }
 
-/** A sealed value: it starts empty, masked, and only Save keeps it. */
-export function SecretEditor({ label, start, placeholder, long, onGenerate, onSave, onClose }: SecretEditorProps) {
+/** A sealed value: it starts empty and masked, but for a note, and only Save keeps it. */
+export function SecretEditor(props: SecretEditorProps) {
+  const { label, made, kept, placeholder, long, readable, onGenerate, onSave, onClose } = props;
   const { t } = useApp();
-  const [value, setValue] = useState(start);
+  const [value, setValue] = useState(made || kept);
   // A single line would lose the ends of the others.
   const [lines, setLines] = useState(long);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(readable);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
-    if (value === "") return onClose();
+    if (value === kept) return onClose();
     const wrong = await onSave(value);
     if (wrong) setError(wrong);
     else onClose();
@@ -171,7 +176,7 @@ export function SecretEditor({ label, start, placeholder, long, onGenerate, onSa
       {error && <FieldNote tone="danger">{error}</FieldNote>}
       <div className="a-field-line">
         <span>
-          {lines && (
+          {lines && !readable && (
             <Checkbox checked={shown} onChange={setShown}>
               {t("vault.show_typing")}
             </Checkbox>
@@ -185,7 +190,7 @@ export function SecretEditor({ label, start, placeholder, long, onGenerate, onSa
         <Button compact onClick={onClose}>
           {t("common.cancel")}
         </Button>
-        <Button compact variant="primary" disabled={value === ""} onClick={() => void save()}>
+        <Button compact variant="primary" disabled={value === kept} onClick={() => void save()}>
           {t("common.save")}
         </Button>
       </div>
@@ -382,10 +387,46 @@ export function FieldDialog({ entry, renamed, secret: first, unlocked, onSave, o
   );
 }
 
-/** What "Paste .env" read: names and lengths, never a value. */
-export function EnvDialog(props: { preview: EnvPreview; onAdd: () => void; onClose: () => void }) {
-  const { preview, onAdd, onClose } = props;
+interface EnvDialogProps {
+  preview: EnvPreview;
+  /** Whether they were added. */
+  onAdd: () => Promise<boolean>;
+  /** Moves the file they came from to the trash. */
+  onTrash: () => void;
+  onClose: () => void;
+}
+
+/** What a `.env` holds: names and lengths, never a value. Then what becomes of the file. */
+export function EnvDialog({ preview, onAdd, onTrash, onClose }: EnvDialogProps) {
   const { t } = useApp();
+  const [added, setAdded] = useState(false);
+  const adding = useRef(false);
+  const add = async () => {
+    if (adding.current) return;
+    adding.current = true;
+    if (await onAdd()) setAdded(true);
+    adding.current = false;
+  };
+  if (added && preview.file) {
+    const done = t("vault.env.done", { n: preview.variables.length });
+    return (
+      <Dialog label={done} onClose={onClose}>
+        <DialogForm
+          title={done}
+          text={t("vault.env.plain_warning", { file: preview.file })}
+          onSubmit={onTrash}
+          actions={
+            <>
+              <Button onClick={onClose}>{t("vault.import.keep")}</Button>
+              <Button type="submit" variant="primary" ref={focus}>
+                {t("vault.import.trash")}
+              </Button>
+            </>
+          }
+        />
+      </Dialog>
+    );
+  }
   const { variables, skipped, reserved, tooMany } = preview;
   const title = t("vault.env.preview_title", { n: variables.length });
   const some = variables.length > 0;
@@ -393,7 +434,7 @@ export function EnvDialog(props: { preview: EnvPreview; onAdd: () => void; onClo
     <Dialog size="wide" label={title} onClose={onClose}>
       <DialogForm
         title={title}
-        onSubmit={some ? onAdd : onClose}
+        onSubmit={some ? () => void add() : onClose}
         actions={
           some ? (
             <>

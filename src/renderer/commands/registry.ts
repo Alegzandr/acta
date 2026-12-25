@@ -11,6 +11,7 @@ import { VIEWS, type ViewId } from "../../shared/layout.ts";
 import { PROXY_MODES } from "../../shared/network.ts";
 import { LANGUAGES, TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
 import { showKey } from "../repo/show-key.ts";
+import { COPY_KEYS, type MainWord, REVEAL_KEYS } from "../vault/rows.ts";
 import { canonical } from "./keys.ts";
 
 export const MENUS = ["file", "edit", "view", "go", "page", "tools", "help"] as const;
@@ -45,6 +46,9 @@ const command = (home: Home, id: string, words: Words, { keys, ...more }: More =
   ...{ id, home, words, keys: list(keys) },
   ...more,
 });
+
+/** What the vault's entry has to copy or show: its password when nothing says otherwise. */
+const wordOf = (args?: Args) => (args?.word ?? "login") as MainWord;
 
 export const VIEW_NAMES: Record<ViewId, Key> = {
   projects: "view.projects",
@@ -163,6 +167,7 @@ export const COMMANDS: readonly Command[] = [
   command("go", "go.questions", "cmd.questions_open"),
   command("go", "go.contacts", "cmd.contacts_open"),
   command("go", "go.vault", "cmd.vault_go"),
+  command("go", "vault.entry_go", "cmd.vault_entry_go"),
   command("go", "go.trash", "cmd.go_trash"),
   command("go", "back", "cmd.back", { keys: "Alt+ArrowLeft", macKeys: ["Mod+["] }),
   command("go", "forward", "cmd.forward", { keys: "Alt+ArrowRight", macKeys: ["Mod+]"] }),
@@ -282,6 +287,18 @@ export const COMMANDS: readonly Command[] = [
   command("row", "contact.rename", "cmd.contact_rename", { keys: "F2" }),
   command("row", "contact.move", "cmd.contact_move", { keys: "M" }),
   command("row", "contact.delete", "cmd.contact_delete", { keys: "Delete", danger: true }),
+  command("row", "vault.copy", (t, args) => t(COPY_KEYS[wordOf(args)]), { keys: "Mod+C", native: true }),
+  command("row", "vault.copy_username", "vault.copy_username", { keys: "Mod+Shift+C" }),
+  command("row", "vault.copy_totp", "vault.copy_totp"),
+  command("row", "vault.reveal", (t, args) => t(REVEAL_KEYS[wordOf(args)])),
+  command("row", "vault.generate", "cmd.vault_generate"),
+  command("row", "vault.env_paste", "cmd.vault_env_paste"),
+  command("row", "vault.env_import", "cmd.vault_env_import"),
+  command("row", "vault.file_choose", "cmd.vault_file_choose"),
+  command("row", "vault.rename", "cmd.vault_rename", { keys: ["F2", "E"] }),
+  command("row", "vault.move", "cmd.vault_move", { keys: "M" }),
+  command("row", "vault.change_kind", "cmd.vault_change_kind"),
+  command("row", "vault.delete", "cmd.vault_delete", { keys: "Delete", danger: true }),
   command("row", "kb.move", "kb.move_to", { keys: "M" }),
   command("row", "kb.delete", "common.delete", { keys: "Delete", danger: true }),
   command("row", "transcript.rename", "cmd.transcript_rename", { keys: "F2" }),

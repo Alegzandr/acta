@@ -104,24 +104,6 @@
   color: var(--danger);
 }
 
-/* --- Dropping --- */
-.f-drop {
-  position: relative;
-}
-.f-over {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--accent-soft);
-  font: var(--type-ui-medium);
-  pointer-events: none;
-}
-
 /* --- The viewer --- */
 .a-dialog:has(> .f-viewer) {
   width: calc(100vw - 64px);

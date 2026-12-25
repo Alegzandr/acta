@@ -137,3 +137,24 @@
 .a-field-value[data-mono] > .a-quiet {
   font: var(--type-ui);
 }
+
+/* --- A file dropped on the entry, or on the page, that keeps it --- */
+.a-file-drop {
+  position: relative;
+}
+.a-file-drop-over {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font: var(--type-ui-medium);
+  pointer-events: none;
+}
+.a-reader .a-region > .a-notice {
+  margin-bottom: var(--s2);
+}

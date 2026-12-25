@@ -17,7 +17,7 @@ type Item = "line" | string | { id: string; label: Key; items: Item[]; keysOf?: 
 
 /** Absent, not disabled, while nothing answers them: they belong to a system, a state or a page. */
 const ONLY_WHEN_THERE = new Set([
-  ...["vault.new", "vault.lock", "vault.unlock", "vault.create"],
+  ...["vault.new", "vault.entry_go", "vault.lock", "vault.unlock", "vault.create"],
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
   ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate", "dictate.stop", "claude.setup"],
@@ -62,7 +62,17 @@ const VIEW: Item[] = [
   ...["line", "sections.collapse", "sections.expand", "editor.source"],
 ];
 const GO: Item[] = [
-  ...["palette", "go.topic", "go.project", "go.kb_entry", "go.contact", "go.file", "kb.go_heading", "line"],
+  ...[
+    "palette",
+    "go.topic",
+    "go.project",
+    "go.kb_entry",
+    "go.contact",
+    "vault.entry_go",
+    "go.file",
+    "kb.go_heading",
+    "line",
+  ],
   ...["go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.trash", "line"],
   ...["back", "forward", "line", "tab.next", "tab.previous", "line"],
   ...["focus.projects", "focus.page", "focus.terminal", "focus.chat", "area.next", "area.previous"],
