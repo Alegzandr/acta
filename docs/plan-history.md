@@ -405,3 +405,6 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
 - [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
 - [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work
+
+## Codex and Gemini
+- [x] ADR 0022 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4

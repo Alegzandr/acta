@@ -1,9 +1,10 @@
 # Acta
 
-Local-first desktop app that complements Claude Code: a project tracker for the human and a structured, scoped memory for the agent. Electron + React + TypeScript, Windows / macOS / Linux. No Rust: the earlier Rust + GPUI app (0.7.0 and before) was rewritten in December 2026 (ADR 0021).
+Local-first desktop app that complements Claude Code, and Codex or Gemini for whoever turns them on (ADR 0022): a project tracker for the human and a structured, scoped memory for the agent. Electron + React + TypeScript, Windows / macOS / Linux. No Rust: the earlier Rust + GPUI app (0.7.0 and before) was rewritten in December 2026 (ADR 0021).
 
 ## Where things are
 - `src/core/` - everything about the data, no Electron and no DOM: the encrypted store, migrations, keys, import of 0.7 data. `store/store.ts` holds the SQL helpers, each domain is a module of functions that take the `Store` first. `api.ts` lists what the page may call, and is the only door.
+  `providers/` is Codex and Gemini, `claude/` Claude Code.
 - `src/main/` - the app's process: window, IPC, updates, preferences. `src/preload/` - the bridge, nothing else. `src/cli/` - `acta`, the MCP server and the hooks, on the same core.
 - `src/renderer/` - the page. `design/` is the design system (plain CSS, components that take data and callbacks, no IPC): the only place with colours and sizes. `pages/` and `shell.tsx` connect it to the data.
 - `src/shared/` - what the processes share: routes, preferences, and the strings (`i18n/en.json`, `fr.json`).
@@ -29,6 +30,7 @@ Local-first desktop app that complements Claude Code: a project tracker for the 
 - Several sub-agents may work in parallel when it helps (user, 2026-12-15), as long as quality does not drop: independent work only, every branch still reviewed by someone who did not write it.
 - The lead orchestrates: assigns work, has every branch reviewed by the `reviewer` agent (who did not write it), merges into `main`, pushes, and verifies the result (local checks, then CI).
 - Agent-facing output (MCP, CLI, hooks) is compact by design: summaries first, pagination, no dumps.
+- An agent that is off shows nowhere. A text that names one takes `{agent}` and has a `.several` variant; what an agent reads for Claude Code never changes for the sake of the others.
 - No plaintext user data or key material on disk, in logs or in process arguments.
 - Zero budget: the user pays for nothing. No code signing, no paid services or runners. Builds are unsigned by decision.
 - Headless Claude Code runs (`claude -p`) are allowed for testing the integration: they draw on the user's subscription quota, not money. Use Haiku unless the test needs more, keep runs few, and state the count in your report. Never set or use an API key.
