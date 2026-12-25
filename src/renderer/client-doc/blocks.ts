@@ -11,8 +11,16 @@ interface Place {
   quote?: boolean;
 }
 
-/** One that is not closed goes to the end of the text, as in a browser. */
-const withoutComments = (html: string) => html.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+/** Fenced code, code in a line, or a comment. */
+const CODE_OR_COMMENT =
+  /^[ \t>]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\1[`~]*[ \t]*$|$(?![\s\S]))|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\2(?!`)|<!--[\s\S]*?(?:-->|$(?![\s\S]))/gm;
+/**
+ * Before the text is read: Markdown takes the whole line of a comment for HTML,
+ * and ends it at a blank line. One in code is shown by whoever wrote it. One
+ * that is not closed goes to the end, as in a browser.
+ */
+const withoutComments = (text: string) =>
+  text.includes("<!--") ? text.replace(CODE_OR_COMMENT, (found) => (found.startsWith("<!--") ? "" : found)) : text;
 /** A line break in the source is a space. */
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
 
@@ -63,7 +71,7 @@ class Reader {
         this.blocks.push({ kind: "rule" });
         return;
       case "html":
-        this.#html(node.value, place);
+        this.#text([{ text: withoutComments(node.value) }], place);
         return;
       case "code":
       case "math":
@@ -73,17 +81,6 @@ class Reader {
         // Definitions are read where they are used, and front matter is for programs.
         return;
     }
-  }
-
-  /** Markdown takes the whole line of a comment for HTML: what is beside it is read again. */
-  #html(html: string, place: Place): void {
-    const said = withoutComments(html).trim();
-    if (said === html.trim()) {
-      this.#text([{ text: said }], place);
-      return;
-    }
-    const doc = new Document(normalise(said));
-    for (const part of doc.parts) this.read(doc.tree(part)?.children ?? [], place);
   }
 
   #text(runs: Run[], place: Place): void {
@@ -165,7 +162,7 @@ export class Texts {
   blocks(text: string): Block[] {
     let blocks = this.#read.get(text);
     if (!blocks) {
-      const doc = new Document(normalise(text));
+      const doc = new Document(withoutComments(normalise(text)));
       const reader = new Reader(doc, this.#nextList);
       for (const part of doc.parts) {
         const root = doc.tree(part);
@@ -191,7 +188,7 @@ export class Texts {
     if (!tasks) {
       tasks = [];
       if (/\[[ \t]\]/.test(text)) {
-        const doc = new Document(normalise(text));
+        const doc = new Document(withoutComments(normalise(text)));
         const reader = new Reader(doc, this.#nextList);
         for (const part of doc.parts) {
           const root = doc.tree(part);

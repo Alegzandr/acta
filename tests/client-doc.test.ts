@@ -212,6 +212,13 @@ describe("a text in the document", () => {
     expect(said("<!-- a --> keep this <!-- b -->")).toEqual(["keep this"]);
     expect(said("- <!-- s --> item").join("")).toBe("item");
     expect(said("<div><!-- z --></div>")).toEqual(["<div></div>"]);
+    expect(said("<div>\n<!-- secret\n\nmore secret -->\n</div>").join()).not.toContain("secret");
+    expect(said("<!-- c --> See [the site][s].\n\n[s]: https://example.test/x")).toEqual([
+      "See the site (example.test/x).",
+    ]);
+    expect(said("<!-- a --> use `<!-- marker -->` here")).toEqual(["use <!-- marker --> here"]);
+    expect(JSON.stringify(blocks("```\n<!-- shown -->\n```\n<!-- secret -->"))).toMatch(/shown(?!.*secret)/);
+    expect(JSON.stringify(blocks(`<!-- secret -->\n${"*a* ".repeat(3000)}`))).not.toContain("secret");
     expect(said("<!-- never closed\n\nand on")).toEqual([]);
   });
 
