@@ -203,7 +203,8 @@ export async function isPermitted(
   return (await judge(command, session)) === null;
 }
 
-const PLAIN_WORD = /[ \t]+|&&|((?:[\w./@:+=,-]|'[^']*'|"[^"$`\\!]*")+)/y;
+/** No backslash between quotes: fish escapes with it in single ones too. */
+const PLAIN_WORD = /[ \t]+|&&|((?:[\w./@:+=,-]|'[^'\\]*'|"[^"$`\\!]*")+)/y;
 /**
  * On Windows the shell may be cmd.exe, PowerShell or Git Bash. A word is bare,
  * or whole between double quotes: elsewhere a single quote, a comma, a percent

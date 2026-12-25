@@ -8,7 +8,7 @@ import type { SetupCheck } from "../../shared/agent-setup.ts";
 import { ABOUT } from "../../shared/providers.ts";
 import { PLUGIN, type PluginSource } from "../claude/plugin.ts";
 import { isFile } from "../claude/program.ts";
-import { type Step, step } from "../claude/setup.ts";
+import { NotInstalled, type Step, step } from "../claude/setup.ts";
 import { invalid } from "../error.ts";
 import { areOtherFilesCurrent, type Other, otherRoot, writeOtherPlugin } from "./plugin.ts";
 
@@ -117,7 +117,12 @@ export async function refreshOther(setup: OtherSetup): Promise<boolean> {
 export async function removeOther(setup: OtherSetup): Promise<Step[]> {
   const { agent, dataDir, run } = setup;
   const plugin = await step("plugin", async () => {
-    const installed = (await pluginState(setup).catch(() => "current" as const)) !== "absent";
+    const state = await pluginState(setup).catch((error) =>
+      error instanceof NotInstalled ? ("no program" as const) : ("current" as const),
+    );
+    // Without the agent there is nothing to take the plugin out of.
+    if (state === "no program") return "not installed";
+    const installed = state !== "absent";
     if (installed) await run(COMMANDS[agent].remove);
     // Asked even without the plugin: an earlier removal may have stopped between the two.
     const market = await hasMarket(setup);

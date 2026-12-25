@@ -5,16 +5,30 @@ const world = vi.hoisted(() => ({
   start: vi.fn(async () => "T-1#3"),
   restart: vi.fn(async () => {}),
   send: vi.fn(),
+  paste: vi.fn(),
 }));
 vi.mock("../src/renderer/terminal/screens.ts", () => ({
-  screens: { get: () => ({ idle: true, send: world.send }) },
+  screens: { get: () => ({ idle: true, send: world.send, paste: world.paste }) },
 }));
 vi.hoisted(() => {
   const nothing = async () => null;
   const sessions = { state: nothing, onChanged: () => {}, start: world.start, restart: world.restart };
   Object.assign(globalThis, { window: globalThis, acta: { sessions } });
 });
-const { conversationOn, sendToPage, sessions } = await import("../src/renderer/sessions.ts");
+// The hooks are called outside of a component: they read their value.
+vi.mock("react", () => ({ useSyncExternalStore: (_: unknown, read: () => unknown) => read() }));
+vi.mock("../src/renderer/context.ts", () => ({
+  useApp: () => ({ t: (key: string) => key, info: { platform: "linux" }, toast: () => {} }),
+}));
+vi.mock("../src/renderer/workbench/focus.ts", () => ({ focusView: () => {} }));
+vi.mock("../src/renderer/workbench/bench.ts", () => ({
+  currentRoute: () => ({ page: "topic", id: 1 }),
+  go: () => {},
+}));
+const { useMention } = await import("../src/renderer/repo/mention.ts");
+const { conversationOn, select, sendToPage, sessions, shownInstance, useSelected } = await import(
+  "../src/renderer/sessions.ts"
+);
 
 const PAGE = "T-1";
 const instance = (n: number, more: Partial<Instance>) =>
@@ -35,4 +49,15 @@ test("a finished review is not the conversation of its page", async () => {
   show(review, beside);
   await sendToPage(PAGE, "/acta:init");
   expect(world.restart).toHaveBeenCalledWith(beside.key, "/acta:init");
+});
+
+test("a file mentioned while a review is in view brings the conversation back", async () => {
+  const running = instance(2, { state: { phase: "running" } });
+  show(review, running);
+  select(PAGE, review.key);
+  const inView = () => shownInstance(sessions.get().instances, useSelected(), PAGE)?.key;
+  expect(inView()).toBe(review.key);
+  await useMention()(PAGE, { commit: "abc1234" });
+  expect(inView()).toBe(running.key);
+  expect(world.paste).toHaveBeenCalledWith("commit abc1234 ");
 });

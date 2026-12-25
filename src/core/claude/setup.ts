@@ -69,11 +69,19 @@ async function locate(agent: Provider, env: NodeJS.ProcessEnv): Promise<AgentPro
   return null;
 }
 
+/** Its program is nowhere on this computer. */
+export class NotInstalled extends ActaError {
+  constructor(agent: Provider) {
+    const { name, command: word } = ABOUT[agent];
+    super("invalid", `cannot run ${word}: is ${name} installed?`);
+  }
+}
+
 /** Runs an agent's command, the one on this computer. */
 export async function runAgent(agent: Provider, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
-  const { name, command: word } = ABOUT[agent];
+  const { command: word } = ABOUT[agent];
   const program = await locate(agent, env);
-  if (!program) throw invalid(`cannot run ${word}: is ${name} installed?`);
+  if (!program) throw new NotInstalled(agent);
   const started = command(program, args);
   if (!started) throw invalid(`cannot run ${word}: its path has characters that cmd.exe would misread`);
   // It may be a script that looks for `node`.

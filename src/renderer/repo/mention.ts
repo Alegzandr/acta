@@ -2,7 +2,7 @@
 import { type Mention, mentionText } from "../../shared/mention.ts";
 import { type Instance, isRunning, ofLaunch, type PageId, pageOf, parsePage } from "../../shared/sessions.ts";
 import { useApp } from "../context.ts";
-import { conversationOn, sessions, startSession, useSelected, viewOfPage } from "../sessions.ts";
+import { conversationOn, select, sessions, startSession, useSelected, viewOfPage } from "../sessions.ts";
 import { currentRoute, go } from "../workbench/bench.ts";
 import { focusView } from "../workbench/focus.ts";
 
@@ -40,7 +40,10 @@ export function useMention(): (page: PageId, mention: Mention) => void {
     };
 
     const instance = now();
-    if (instance) focusView(viewOfPage(page));
+    if (instance) {
+      select(page, instance.key);
+      focusView(viewOfPage(page));
+    }
     // One that ran already takes it as it takes any key.
     if (paste([mention], () => true)) return;
     const mentions = [mention];

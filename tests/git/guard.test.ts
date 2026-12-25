@@ -544,6 +544,8 @@ test("only the plainest commands go without a question, and fewer where cmd.exe 
     "git commit --amend",
   ])
     expect(await may(command, false), command).toBe(false);
+  // fish reads a backslash between single quotes.
+  expect(await may("git commit -m 'a\\' -m ' --amend -m \\''", false)).toBe(false);
   // What one of the shells of Windows would read in another way.
   for (const command of [
     "git commit -m 'a & calc & b'",
