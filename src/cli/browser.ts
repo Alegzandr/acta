@@ -13,6 +13,7 @@ import { Closed, Conn, endpoint, greetServer, type Hello, KEY_LABEL, REPLY_MAX }
 import { invalid } from "../core/error.ts";
 import { ownerId } from "../core/model.ts";
 import { APP_KEY, NO_FOCUS } from "../core/paths.ts";
+import { ADDED_ENV } from "../shared/env.ts";
 import type { Cli } from "./cli.ts";
 import { type McpServer, serve, type ToolInfo, type ToolResult } from "./mcp.ts";
 import { refused } from "./tools.ts";
@@ -169,10 +170,16 @@ export const isOfSession = (name: string): boolean =>
   /^(?:CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PLUGIN_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|ANTHROPIC_|MCP_)/i.test(name) ||
   /^ACTA_(?:PROJECT|EPIC|TOPIC|TERMINAL|LAUNCH|INSTANCE)$/i.test(name);
 
+/** What is left for an Acta started from a session: neither the session's, nor what Acta gave the terminal for the network. */
+export function envOfApp(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const added = [ADDED_ENV, ...(env[ADDED_ENV]?.split(",") ?? [])];
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !isOfSession(name) && !added.includes(name)));
+}
+
 /** Behind the user's windows, and outliving this session. One that runs already is not started twice: it sees to it. */
 function start(app: string | null): void {
   if (!app) throw invalid("Acta is not running and its app was not found; ask the user to open Acta");
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !isOfSession(name)));
+  const env = envOfApp(process.env);
   // Not the session's folder, which a running Acta would keep from being deleted.
   const child = spawn(app, [NO_FOCUS], { cwd: path.dirname(app), env, detached: true, stdio: "ignore" });
   // Not there anymore: nobody answers, and the user is asked.

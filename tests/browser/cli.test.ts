@@ -1,7 +1,7 @@
 /** `acta mcp browser` against the app's side of the connection, over a real socket or pipe. */
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { BROWSER_TOOLS, BrowserServer, INSTRUCTIONS, isOfSession } from "../../src/cli/browser.ts";
+import { BROWSER_TOOLS, BrowserServer, envOfApp, INSTRUCTIONS, isOfSession } from "../../src/cli/browser.ts";
 import type { Cli } from "../../src/cli/cli.ts";
 import { answer, type ToolResult } from "../../src/cli/mcp.ts";
 import { NO_PAGE, Server } from "../../src/core/browser/server.ts";
@@ -129,4 +129,11 @@ test("the app inherits nothing of the session that starts it", () => {
   for (const name of ["PATH", "LOCALAPPDATA", "CLAUDE_CONFIG_DIR", "ACTA_DEV_KEY_FILE"]) {
     expect(isOfSession(name), name).toBe(false);
   }
+});
+
+test("nor the proxy that Acta gave its terminal, unlike the person's own", () => {
+  const own = { PATH: "/bin", HTTP_PROXY: "http://own.example.com:3128" };
+  const given = { HTTPS_PROXY: "http://proxy.example.com:8080", NO_PROXY: "localhost" };
+  expect(envOfApp({ ...own, ...given, ACTA_NETWORK_ENV: "HTTPS_PROXY,NO_PROXY" })).toEqual(own);
+  expect(envOfApp({ ...own, ...given })).toEqual({ ...own, ...given });
 });

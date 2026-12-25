@@ -21,6 +21,7 @@ import {
 import { followedProxy, manualProxy, proxyEntry, type StoredProxy } from "../core/net/settings.ts";
 import { systemBypass } from "../core/net/system-bypass.ts";
 import type { Store } from "../core/store/store.ts";
+import { ADDED_ENV } from "../shared/env.ts";
 import {
   NETWORK_PLACES,
   type NetworkAnswer,
@@ -262,7 +263,9 @@ export class Network {
     }
     const file = process.env.NODE_EXTRA_CA_CERTS ? null : await this.#exported();
     if (file) env.NODE_EXTRA_CA_CERTS = file;
-    return env;
+    // An Acta started from there finds its own way again: these would pass for the person's.
+    const added = Object.keys(env).join(",");
+    return added ? { ...env, [ADDED_ENV]: added } : env;
   }
 
   /** Once in the life of the app, when first needed. */
