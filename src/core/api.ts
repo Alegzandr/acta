@@ -149,6 +149,7 @@ export const queries = {
   "questions.of": (s: Store, a: Owner) => questions.questionsOf(s, a),
   "questions.find": (s: Store, a: { projectId: number; filter?: questions.QuestionFilter }) =>
     questions.findQuestions(s, a.projectId, a.filter),
+  "questions.open": (s: Store, _: null) => questions.openQuestions(s),
   "questions.openByTopic": (s: Store, a: Id) => questions.openQuestionsByTopic(s, a.id, today()),
   "questions.late": (s: Store, a: questions.Scope) => questions.lateAnswers(s, a, today()),
   "seen.at": (s: Store, a: RecordRef) => seen.seenAt(s, a),

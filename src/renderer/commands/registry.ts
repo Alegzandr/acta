@@ -182,6 +182,7 @@ export const COMMANDS: readonly Command[] = [
   command("go", "go.contact", "cmd.contact_go"),
   command("go", "go.file", "cmd.go_to_file"),
   command("go", "kb.go_heading", "cmd.go_heading", { keys: "Mod+Shift+O" }),
+  command("go", "go.week", "cmd.week_go"),
   command("go", "go.inbox", "cmd.go_inbox", { keys: "Mod+I" }),
   command("go", "go.knowledge", "cmd.kb_go", { keys: "Mod+L" }),
   command("go", "go.questions", "cmd.questions_open"),

@@ -10,6 +10,8 @@ export type Route =
   | { page: "inbox"; id: number }
   /** The questions of a record and of all it holds. */
   | { page: "questions"; owner: Owner }
+  /** What is late, due or awaited in every project. */
+  | { page: "week" }
   | { page: "contacts" }
   | { page: "contact"; id: number }
   /** A project's vault, or with null the whole one. */
@@ -38,7 +40,7 @@ export type DiffRoute = { page: "diff"; folder: number; commit: string | null; f
 /** The others name a path, which never goes to the preferences, or what is nowhere but in the window. */
 export const isKept = ({ page }: Route) => page !== "file" && page !== "diff" && page !== "newDocument";
 
-const ALONE = ["settings", "shortcuts", "contacts", "trash", "imports"] as const;
+const ALONE = ["settings", "shortcuts", "week", "contacts", "trash", "imports"] as const;
 const WITH_ID = ["project", "epic", "topic", "inbox", "vault", "vaultEntry", "contact", "kb", "transcript"] as const;
 const LEVELS = ["project", "epic", "topic"] as const;
 const among = <T extends string>(names: readonly T[], name: string | undefined): name is T => names.includes(name as T);

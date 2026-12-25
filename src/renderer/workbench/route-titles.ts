@@ -2,6 +2,7 @@
 import {
   BookMarked,
   BookOpen,
+  CalendarDays,
   CircleQuestionMark,
   FileDiff,
   FileText,
@@ -58,6 +59,8 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
       return { title: t("tree.trash"), icon: Trash2 };
     case "imports":
       return { title: t("imports.title"), icon: Import };
+    case "week":
+      return { title: t("week.title"), icon: CalendarDays };
     case "contacts":
       return { title: t("contacts.title"), icon: Users };
     case "vault":

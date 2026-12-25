@@ -130,6 +130,15 @@ export function findQuestions(store: Store, projectId: number, filter: QuestionF
   );
 }
 
+/** The open questions of every project by answer date, undated last. */
+export const openQuestions = (store: Store): Question[] =>
+  // By project, for the index: a closed question is not read.
+  select(
+    store,
+    `status = 'open' AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)
+     ORDER BY expected_on IS NULL, expected_on, id`,
+  );
+
 export interface OpenQuestions {
   topicId: number;
   open: number;
