@@ -1,9 +1,10 @@
-/** The browser that Claude Code drives, for the page on screen (ADR 0010). The user can use it at any time. */
+/** The browser that an agent drives, for the page on screen (ADR 0010). The user can use it at any time. */
 import { Globe, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { allows } from "../../core/browser/policy.ts";
-import type { Translate } from "../../shared/i18n/index.ts";
-import { afterClosing, pageOf } from "../../shared/sessions.ts";
+import { named, type Translate } from "../../shared/i18n/index.ts";
+import { ABOUT } from "../../shared/providers.ts";
+import { afterClosing, type Instance, pageOf } from "../../shared/sessions.ts";
 import { BROWSER_POLICY, typedAddress, WEB_PER_PAGE_MAX, type WebInstance } from "../../shared/web.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -29,7 +30,7 @@ export function AgentBrowserView() {
   const titles = useTitles();
   /** The number of the terminal session that opened it. */
   const sessionOf = ({ launch }: WebInstance) =>
-    launch === null ? undefined : sessions.find(({ token }) => token === launch)?.n;
+    launch === null ? undefined : sessions.find(({ token }) => token === launch);
 
   const choose = (key: string) => {
     if (page) select({ kind: "browser", page }, key);
@@ -68,9 +69,12 @@ export function AgentBrowserView() {
   const full = own.length >= WEB_PER_PAGE_MAX;
   const act = (what: "back" | "forward" | "reload") => () => shown && window.acta.web[what](shown.key);
   const title = (browser: WebInstance) => {
-    const n = sessionOf(browser);
-    return n === undefined ? t("tool.browser_n", { n: browser.n }) : t("tool.browser_for", { n });
+    const session = sessionOf(browser);
+    return session ? t("tool.browser_for", numbered(session)) : t("tool.browser_n", { n: browser.n });
   };
+  // The one that drives it, else the one that opened it.
+  const agent = shown && (shown.driver?.agent ?? sessionOf(shown)?.provider);
+  const about = agent && named(agent);
   const driver = shown && driverLine(t, shown, sessionOf(shown));
   const owner = page && ownerLabel(t, page, titles(page));
   return (
@@ -134,12 +138,18 @@ export function AgentBrowserView() {
           onReload={act("reload")}
           driver={
             shown && (shown.driver || shown.stopped)
-              ? { stopped: shown.stopped, onToggle: () => window.acta.web.stop(shown.key, !shown.stopped) }
+              ? {
+                  stopped: shown.stopped,
+                  agent: about?.agent,
+                  onToggle: () => window.acta.web.stop(shown.key, !shown.stopped),
+                }
               : undefined
           }
-          activity={shown && activityLine(t, shown)}
+          activity={shown && activityLine(t, shown, about)}
           handoff={
-            shown?.handoff ? { message: shown.handoff, onDone: () => window.acta.web.done(shown.key) } : undefined
+            shown?.handoff
+              ? { message: shown.handoff, agent: about?.agent, onDone: () => window.acta.web.done(shown.key) }
+              : undefined
           }
         >
           <Page browser={shown} title={shown ? title(shown) : ""} />
@@ -160,15 +170,20 @@ export function AgentBrowserView() {
   );
 }
 
-function driverLine(t: Translate, { driver }: WebInstance, session: number | undefined): string | null {
+const numbered = ({ provider, n }: Instance) => ({ agent: ABOUT[provider].short, n });
+
+function driverLine(t: Translate, { driver }: WebInstance, session: Instance | undefined): string | null {
   if (!driver) return null;
-  if (session !== undefined) return t("tool.driven_by", { n: session });
-  return driver.session ? t("browser.driver", { session: driver.session }) : t("browser.driver.unnamed");
+  if (session) return t("tool.driven_by", numbered(session));
+  return driver.session
+    ? t("browser.driver", { session: driver.session })
+    : t("browser.driver.unnamed", named(driver.agent));
 }
 
-function activityLine(t: Translate, { stopped, activity }: WebInstance): string | undefined {
-  if (stopped) return t("browser.stopped");
-  return activity ? t(`browser.act.${activity.kind}`, { target: activity.target ?? "" }) : undefined;
+type Named = ReturnType<typeof named>;
+function activityLine(t: Translate, { stopped, activity }: WebInstance, about: Named | undefined): string | undefined {
+  if (stopped) return t(activity?.kind === "halted" ? "browser.act.halted" : "browser.stopped", about);
+  return activity ? t(`browser.act.${activity.kind}`, { ...about, target: activity.target ?? "" }) : undefined;
 }
 
 function Page({ browser, title }: { browser: WebInstance | undefined; title: string }) {

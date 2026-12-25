@@ -7,17 +7,22 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeAtomic } from "./settings.ts";
+import init from "./skills/init/SKILL.md?raw";
 import transcript from "./skills/transcript/SKILL.md?raw";
 import triage from "./skills/triage/SKILL.md?raw";
 import usingActa from "./skills/using-acta/SKILL.md?raw";
 import wrap from "./skills/wrap/SKILL.md?raw";
 
-const SKILLS = { "using-acta": usingActa, triage, wrap, transcript };
+export const SKILLS = { "using-acta": usingActa, init, triage, wrap, transcript };
 
 /** The name of the plugin and of its marketplace. */
 export const PLUGIN = "acta";
 /** Each server, and how `acta` starts it. */
-const SERVERS: Record<string, string[]> = { acta: ["mcp"], browser: ["mcp", "browser"] };
+export const SERVERS: Record<string, string[]> = {
+  acta: ["mcp"],
+  browser: ["mcp", "browser"],
+  vault: ["mcp", "vault"],
+};
 
 export interface PluginSource {
   dataDir: string;
@@ -77,9 +82,10 @@ function hooks(exe: string) {
   };
 }
 
+export const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+
 /** Every file, by its path. */
 export function pluginFiles({ dataDir, exe, version }: PluginSource): Map<string, string> {
-  const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
   const plugin = pluginDir(dataDir);
   const servers = Object.entries(SERVERS).map(([name, args]) => [name, { command: exe, args }]);
   return new Map([

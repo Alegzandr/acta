@@ -1,7 +1,9 @@
-/** Claude Code in the status bar: the sessions that run, else what is missing before one can (layout.md 4.6). */
+/** The agents in the status bar: the sessions that run, else what is missing before one can (layout.md 4.6). */
 import { Bot, Circle, CircleCheck, CircleDashed, CircleSlash } from "lucide-react";
-import { claudeStatus } from "../../shared/claude-setup.ts";
+import { claudeStatus, isSetUp, NOT_CHECKED } from "../../shared/agent-setup.ts";
+import { named } from "../../shared/i18n/index.ts";
 import { longTime } from "../../shared/i18n/time.ts";
+import { defaultAgent, type Provider } from "../../shared/providers.ts";
 import { readiness } from "../../shared/ready.ts";
 import { stateCounts } from "../../shared/sessions.ts";
 import { useApp } from "../context.ts";
@@ -12,7 +14,7 @@ import { useActiveProject } from "../places.ts";
 import { useSessions } from "../sessions.ts";
 import { focusView } from "../workbench/focus.ts";
 import { ready } from "./ready.tsx";
-import { claudeSetup, openSettings } from "./state.ts";
+import { openSettings, setups } from "./state.ts";
 
 export function ClaudeStatus() {
   const { t } = useApp();
@@ -25,6 +27,7 @@ export function ClaudeStatus() {
   return (
     <StatusItem
       icon={Bot}
+      gives="words"
       tone={waiting ? "warning" : working ? "accent" : undefined}
       tooltip={[first, ...others].join(", ")}
       onClick={() => focusView("sessions")}
@@ -37,7 +40,7 @@ export function ClaudeStatus() {
 function ProjectStatus({ projectId }: { projectId: number }) {
   const { t, preferences } = useApp();
   const folders = useQuery("folders.all", null).data;
-  const wrote = useQuery("records.lastClaudeWrite", { id: projectId }).data;
+  const wrote = useQuery("records.lastAgentWrite", { id: projectId }).data;
   const last =
     wrote && t("statusbar.last_wrote", { when: longTime(preferences.language, wrote.at), topic: wrote.title });
   const hasFolder = folders ? folders.some((folder) => folder.projectId === projectId) : null;
@@ -48,13 +51,27 @@ const ICONS = { not_set_up: CircleDashed, no_folder: Circle, ready: CircleCheck 
 
 function SetupStatus({ project, last }: { project?: { id: number; hasFolder: boolean | null }; last?: string }) {
   const app = useApp();
-  const { t } = app;
-  const { check, checked } = claudeSetup.use();
-  const tools = readiness(ready.use());
+  const { t, preferences } = app;
+  const { providers } = preferences;
+  const found = ready.use();
+  const states = setups.use();
+  const lacks = (agent: Provider) => {
+    const check = states[agent]?.check;
+    const tools = readiness(found, agent);
+    return tools === "missing" || tools === "signed_out" || (check != null && !isSetUp(check));
+  };
+  // The one that something is missing for, else the one that starts by default.
+  const agent = providers.find(lacks) ?? defaultAgent(providers);
+  const { check, checked } = states[agent] ?? NOT_CHECKED;
+  const tools = readiness(found, agent);
   if (tools === "missing" || tools === "signed_out") {
     return (
-      <StatusItem icon={tools === "missing" ? CircleSlash : CircleDashed} onClick={() => openSettings(app, "claude")}>
-        {t(`status.claude.${tools}`)}
+      <StatusItem
+        icon={tools === "missing" ? CircleSlash : CircleDashed}
+        gives="words"
+        onClick={() => openSettings(app, "claude")}
+      >
+        {t(`status.claude.${tools}`, named(agent))}
       </StatusItem>
     );
   }
@@ -67,8 +84,13 @@ function SetupStatus({ project, last }: { project?: { id: number; hasFolder: boo
     if (path) await addFolder(app, project.id, { level: "project", id: project.id }, path);
   };
   return (
-    <StatusItem icon={ICONS[status]} tooltip={status === "ready" ? last : undefined} onClick={() => void run()}>
-      {t(`statusbar.${status}`)}
+    <StatusItem
+      icon={ICONS[status]}
+      gives="words"
+      tooltip={status === "ready" ? last : undefined}
+      onClick={() => void run()}
+    >
+      {t(`statusbar.${status}`, named(agent))}
     </StatusItem>
   );
 }

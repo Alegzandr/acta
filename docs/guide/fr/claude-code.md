@@ -51,11 +51,20 @@ Tapez-les dans Claude Code :
 
 | Commande | Ce qu’elle fait |
 |---|---|
+| `/acta:init` | Remplit Acta à partir de ce dossier et de vos notes, après votre accord. Un dossier non rattaché reçoit son projet |
 | `/acta:triage` | Classe les notes de la boîte de réception, après votre accord |
 | `/acta:transcript` | Tire d’une [transcription de réunion](transcripts-and-voice.md) des décisions, des questions et des sujets |
 | `/acta:wrap` | Consigne ce qui a été fait, met l’état à jour et vous dit ce qui a été écrit |
 
 Vous pouvez aussi demander avec vos mots : « consigne cette décision », « ajoute une question pour Marie », « retiens qu’ici on indente avec des tabulations ».
+
+## Remplir un projet en une fois
+
+Sur un projet vide qui a un dossier de travail, choisissez « Remplir depuis ce dossier », ou tapez `/acta:init` dans Claude Code. Claude Code lit le dossier, et les notes ou les exports que vous lui indiquez, puis montre un plan : epics, sujets, questions, contacts et connaissances. Rien n’est écrit sans votre accord. Dans un dossier qui n’a pas encore de projet, il en crée un et y rattache le dossier.
+
+Relancez-le plus tard et il met à jour ce qu’il a écrit. Ce que vous avez modifié dans Acta reste tel quel.
+
+Aller › Aller aux imports liste chaque import et ce qu’il a écrit. « Annuler l’import… » envoie ses éléments à la corbeille et rétablit les valeurs qu’il avait changées. Seul l’import le plus récent d’un projet peut être annulé, et la corbeille le restaure en entier.
 
 ## Suivre vos sessions
 
@@ -83,3 +92,18 @@ Claude Code peut ouvrir des pages web dans Acta : votre site local, ou un site 
 - Il n’ouvre jamais claude.ai.
 
 Ce navigateur a ses propres connexions, séparées de celles du chat et de votre navigateur habituel. « Effacer les données du navigateur… », dans le menu de la vue, les supprime.
+
+<!-- only with: codex gemini -->
+## Codex et Gemini
+
+Acta fonctionne aussi avec Codex, sur un abonnement ChatGPT, et avec Gemini, sur un compte Google (son programme est Antigravity CLI). Les deux sont désactivés, et Acta ne les montre pas tant que vous ne les activez pas : Paramètres › Claude Code › Autres agents.
+
+Avec plusieurs agents activés :
+
+- « Démarre par défaut » choisit celui que lancent les boutons. Le `+` du terminal lance n’importe lequel.
+- Ils partagent tout dans Acta. Lancez-en un autre sur le même sujet, et il reçoit en résumé ce que le premier a écrit.
+- Avec Codex, le même `+` propose « Relire avec Codex les changements non commités » : un second regard sur ce qu’un autre agent a fait.
+- Codex demande une fois si vous approuvez les hooks d’Acta. Sans eux, Acta ne peut ni l’informer au démarrage ni voir quand il vous attend.
+- Le chat de ChatGPT s’ouvre dans le panneau. Celui de Gemini s’ouvre dans votre navigateur, car Google ne permet pas de se connecter dans une autre application.
+
+Pour ne plus en utiliser un, choisissez « Désactiver » à côté de son nom. Ses sessions se ferment et le plugin d’Acta en est retiré. Ce qu’il a écrit reste.

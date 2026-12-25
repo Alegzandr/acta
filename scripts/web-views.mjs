@@ -1,4 +1,4 @@
-/** Runs `tests/electron/web-views.ts` in Electron: what the made-up views of the other tests cannot tell. */
+/** Runs `tests/electron/web-views.ts` in Electron: the web views, the process that opens bundles, and `page.tsx` in a page. */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,10 +7,24 @@ import electron from "electron";
 import * as esbuild from "esbuild";
 import { nodeOptions } from "./build.mjs";
 
+const root = path.resolve(import.meta.dirname, "..");
+
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acta-web-"));
 try {
   const main = path.join(dir, "main.cjs");
   await esbuild.build({ ...nodeOptions(true), entryPoints: ["tests/electron/web-views.ts"], outfile: main });
+  const bundle = path.join(dir, "bundle.cjs");
+  await esbuild.build({ ...nodeOptions(true), entryPoints: ["src/main/vault/bundle-reader.ts"], outfile: bundle });
+  await esbuild.build({
+    ...{ absWorkingDir: root, bundle: true, jsx: "automatic", logLevel: "warning", outdir: dir },
+    entryPoints: ["tests/electron/page.tsx"],
+    define: { "process.env.NODE_ENV": '"production"' },
+    loader: { ".ttf": "empty", ".woff2": "empty" },
+  });
+  fs.writeFileSync(
+    path.join(dir, "page.html"),
+    '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><script defer src="page.js"></script>',
+  );
   const args = [...(process.platform === "linux" ? ["--no-sandbox"] : []), main, dir];
   const { status } = spawnSync(electron, args, { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" });
   process.exitCode = status ?? 1;

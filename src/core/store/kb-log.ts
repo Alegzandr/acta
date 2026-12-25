@@ -89,7 +89,7 @@ export interface KbQualityReport {
   autoMerged: number;
 }
 
-const TEXT_CHANGES = "'edited', 'replaced_section', 'appended_section'";
+const TEXT_CHANGES = "'edited', 'replaced_section', 'appended_section', 'checked', 'unchecked'";
 
 export function qualityReport(store: Store, projectId: number, since: number, now = Date.now()): KbQualityReport {
   project(store, projectId);
@@ -129,13 +129,13 @@ export function qualityReport(store: Store, projectId: number, since: number, no
     liveMemories: memories.length,
     unflagged: memories.length - flagged.length,
     flags: byKind,
-    claudeWrites: revisions(`r.author = 'claude' AND r.change IN ('created', 'created_from_file', ${TEXT_CHANGES})`),
+    claudeWrites: revisions(`r.author <> 'human' AND r.change IN ('created', 'created_from_file', ${TEXT_CHANGES})`),
     humanCorrections:
-      revisions(`r.author = 'human' AND k.created_by = 'claude'
+      revisions(`r.author = 'human' AND k.created_by <> 'human'
                  AND r.change IN (${TEXT_CHANGES}, 'retired', 'superseded', 'moved')`) +
       count(
         `SELECT count(*) FROM kb_entries
-         WHERE project_id = ? AND kind = 'memory' AND created_by = 'claude' AND deleted_by = 'human' AND deleted_at >= ?`,
+         WHERE project_id = ? AND kind = 'memory' AND created_by <> 'human' AND deleted_by = 'human' AND deleted_at >= ?`,
       ),
     humanMerges: revisions("r.author = 'human' AND r.change = 'superseded'"),
     missed: revisions(`r.author = 'human' AND r.change = 'superseded' AND k.superseded_by IS NOT NULL
@@ -143,8 +143,8 @@ export function qualityReport(store: Store, projectId: number, since: number, no
                                        AND p.b = max(k.id, k.superseded_by))`),
     warnings: events("duplicate_warning") + events("conflict_warning"),
     keptBoth: events("kept_both"),
-    verifies: revisions("r.author = 'claude' AND r.change = 'verified'"),
-    sessions: revisions("r.author = 'claude'", "DISTINCT r.session"),
+    verifies: revisions("r.author <> 'human' AND r.change = 'verified'"),
+    sessions: revisions("r.author <> 'human'", "DISTINCT r.session"),
     flaggedReads: events("flagged_read"),
     flaggedActed: events(
       "flagged_read",

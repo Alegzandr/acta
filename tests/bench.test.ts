@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import type { OpenFiles } from "../src/core/store/open-files.ts";
 import { type Change, pushUndo, redo, undo, undoFrom } from "../src/renderer/undo.ts";
 import {
   bench,
@@ -10,6 +11,7 @@ import {
   currentRoute,
   cycleTab,
   go,
+  goFrom,
   hide,
   isAreaSeen,
   isShown,
@@ -20,6 +22,7 @@ import {
   reopenTab,
   resizeArea,
   resized,
+  retireRoute,
   saveNow,
   setWindowed,
   split,
@@ -37,11 +40,14 @@ undoFrom({ t: (key: string) => key, toast: () => {} } as Parameters<typeof undoF
 const topic = (id: number): Route => ({ page: "topic", id });
 const steps: Change[] = [];
 let kept: StoredLayout | null = null;
-const open = (stored: StoredLayout | null = null) =>
+let files: OpenFiles = {};
+const open = (stored: StoredLayout | null = null, named: OpenFiles = {}) =>
   openBench(stored, {
     has: () => true,
-    save: (layout) => {
+    files: named,
+    save: (layout, open) => {
       kept = layout;
+      files = open;
     },
     onStep: (one) => {
       steps.push(one);
@@ -54,8 +60,38 @@ const tab = () => focusedPage(bench.get().layout) ?? "tab:0";
 beforeEach(() => {
   steps.length = 0;
   kept = null;
-  setWindowed({ over: [], overlay: null, maximized: null });
+  setWindowed({ over: [], overlay: null, maximized: null, folded: false });
   open();
+});
+
+test("nothing leads back to a page that is no more", () => {
+  const owner = { level: "project", id: 1 } as const;
+  const made = (id: number): Route => ({ page: "newDocument", id, owner });
+  go(topic(1));
+  go(made(1));
+  go(topic(2));
+  step(-1);
+  // Saved: the entry takes its place, between the pages around it.
+  retireRoute(made(1), { page: "kb", id: 7 });
+  expect(bench.get().histories[tab()]).toEqual({ routes: [topic(1), { page: "kb", id: 7 }, topic(2)], at: 1 });
+  // Given up: back to the page before.
+  go(made(2));
+  retireRoute(made(2), null);
+  expect(bench.get().histories[tab()]).toEqual({ routes: [topic(1), { page: "kb", id: 7 }], at: 1 });
+  // Alone in its tab, the tab goes, and does not come back.
+  go(made(3), { newTab: true });
+  expect(pageTabs(bench.get().layout)).toHaveLength(2);
+  retireRoute(made(3), null);
+  expect(pageTabs(bench.get().layout)).toHaveLength(1);
+  expect(bench.get().closed).toEqual([]);
+  go(topic(3), { newTab: true });
+  go(made(4));
+  closeTab(tab());
+  expect(bench.get().closed).toEqual([{ routes: [topic(3)], at: 0 }]);
+  // Never in the preferences.
+  go(made(5));
+  saveNow();
+  expect(JSON.stringify(kept)).not.toContain("newDocument");
 });
 
 test("pages follow each other in a tab, back and forward", () => {
@@ -112,7 +148,7 @@ test("the topics seen last come first, five at most", () => {
   expect(bench.get().recent).toEqual([2, 6, 5, 4, 3]);
 });
 
-test("what is saved opens again, without the pages that name a path", () => {
+test("what is saved opens again, and names no path", () => {
   go(topic(1));
   go({ page: "contacts" }, { newTab: true });
   go({ page: "file", folder: 1, path: "Alexandre.md", from: null });
@@ -121,11 +157,41 @@ test("what is saved opens again, without the pages that name a path", () => {
   bring("files");
   saveNow();
   expect(JSON.stringify(kept)).not.toContain("Alexandre");
-  open(kept);
-  expect(shown()).toEqual([topic(1), { page: "contacts" }, topic(7)]);
+  open(kept, files);
+  expect(shown()).toEqual([topic(1), { page: "file", folder: 1, path: "Alexandre.md", from: null }, topic(7)]);
   expect(bench.get().layout.page.groups).toHaveLength(2);
   expect(currentRoute()).toEqual(topic(7));
   expect(isShown("files")).toBe(true);
+});
+
+test("the files of the tabs open again where they were, their paths apart from the layout", () => {
+  const file = (path: string): Route => ({ page: "file", folder: 1, path, from: "T-1" });
+  go(topic(1));
+  go(file("a/Alexandre.md"), { newTab: true });
+  go(file("b.ts"));
+  // A change is of a moment: the file seen before it comes back.
+  go({ page: "diff", folder: 1, commit: null, file: { path: "b.ts" } as never, from: null });
+  go(topic(2), { newTab: true });
+  saveNow();
+  expect(JSON.stringify(kept)).not.toMatch(/Alexandre|b\.ts/);
+  expect(files).toEqual({ 1: { folder: 1, path: "b.ts", from: "T-1" } });
+  open(kept, files);
+  expect(shown()).toEqual([topic(1), file("b.ts"), topic(2)]);
+  // Its folder is linked no more: no tab without a page.
+  open(kept, {});
+  expect(shown()).toEqual([topic(1), topic(2)]);
+});
+
+test("a tab whose path was not written is dropped, never given another file", () => {
+  const file = (path: string): Route => ({ page: "file", folder: 1, path, from: null });
+  go(topic(1));
+  go(file("a.ts"), { newTab: true });
+  saveNow();
+  const before = files;
+  go(file("b.ts"));
+  saveNow();
+  open(kept, before);
+  expect(shown()).toEqual([topic(1)]);
 });
 
 test("a layout change is undone and done again, the pages opened since stay", () => {
@@ -297,4 +363,27 @@ test("undo shows the whole window again", () => {
   undo();
   expect(windowed.get().maximized).toBeNull();
   expect(isShown("terminal")).toBe(false);
+});
+
+test("what a view among the pages opens does not cover it", () => {
+  const file = (path: string): Route => ({ page: "file", folder: 1, path, from: null });
+  const opened = (width: number) => {
+    vi.stubGlobal("document", { querySelector: () => ({ clientWidth: width }) });
+    open();
+    go(topic(1));
+    moveViewTo("files", "page", null);
+    goFrom("files", file("a"));
+    goFrom("files", file("b"));
+    const { groups } = bench.get().layout.page;
+    return groups.map(({ tabs }) => tabs.map((tab) => (tab === "view:files" ? "files" : 1)));
+  };
+  // Beside it when there is room for two, the second one in the same place.
+  expect(opened(1_000)).toEqual([[1, "files"], [1]]);
+  expect(currentRoute()).toEqual(file("b"));
+  expect(isShown("files")).toBe(true);
+  // In one tab of its own otherwise.
+  expect(opened(700)).toEqual([[1, "files", 1]]);
+  expect(currentHistory().routes).toEqual([file("a"), file("b")]);
+  vi.unstubAllGlobals();
+  vi.stubGlobal("window", globalThis);
 });

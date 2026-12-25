@@ -11,6 +11,14 @@ export const columnsOf = (text: string) => text.length + 3 * (text.split("\t").l
 
 export type DiffRow = { hunk: string; gap: boolean } | { line: DiffLine };
 
+/** The first row of each run of added and removed lines. */
+export const changesIn = (rows: readonly DiffRow[]): number[] => {
+  const isChange = (row: DiffRow | undefined) => row !== undefined && "line" in row && row.line.kind !== "context";
+  return rows.flatMap((row, i) => (isChange(row) && !isChange(rows[i - 1]) ? [i] : []));
+};
+
+export const textOf = (row: DiffRow): string => ("line" in row ? row.line.text : row.hunk);
+
 /** Hunks and their lines one after the other, and where each starts. */
 export function diffRows({ hunks }: Pick<Diff, "hunks">) {
   const rows: DiffRow[] = [];

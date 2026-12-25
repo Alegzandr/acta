@@ -11,22 +11,27 @@ import {
   nativeTheme,
   shell,
 } from "electron";
+import { type Answer, isText } from "../core/answer.ts";
 import { api, isApiName, isCommand } from "../core/api.ts";
-import type { Setup } from "../core/claude/setup.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
+import { openFiles } from "../core/store/open-files.ts";
 import type { Store } from "../core/store/store.ts";
+import { appMasks } from "../core/vault/masks.ts";
 import { openInVsCode } from "../core/vscode.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translate } from "../shared/i18n/index.ts";
-import type { AppInfo, Result } from "../shared/ipc.ts";
+import type { AppInfo, Changed, Reply, Result } from "../shared/ipc.ts";
 import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
+import { type Asked, opening } from "../shared/opening.ts";
 import { forgetRecords, type Preferences } from "../shared/preferences.ts";
+import { isProvider, type Provider } from "../shared/providers.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
-import { ClaudeSetup } from "./claude-setup.ts";
+import type { FileKept, FileProblem } from "../shared/vault.ts";
+import { AgentSetups, type AgentWork } from "./agent-setup.ts";
 import { ExchangeDesk, handleExchange } from "./exchange.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
@@ -36,6 +41,8 @@ import type { Network } from "./network.ts";
 import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
+import { Reader } from "./reader.ts";
+import type { ReaderThread } from "./reader-start.ts";
 import { ReadyDesk } from "./ready.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
@@ -49,6 +56,12 @@ const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
 /** What needs the user asks for it within this time of a key or a click. */
 const ASKED_MS = 3_000;
+/** What every window shows, whatever its page: given with the first answer, in place of a question each. */
+const FIRST = (["records.trees", "seen.unread", "vault.projects", "people.count"] as const).map((name) => ({
+  ...{ name, args: null },
+}));
+/** Then the page asks by itself: something keeps writing. */
+const FIRST_TRIES = 2;
 /** In the database: the name of a device can be a person's. */
 const MICROPHONE = "voice.microphone";
 
@@ -57,6 +70,7 @@ export interface Context {
   zoom: WindowZoom;
   preferences: PreferencesFile;
   store: Store | null;
+  readerThread: ReaderThread;
   network: Network;
   openError: WireError | null;
   config: OpenConfig;
@@ -67,11 +81,15 @@ export interface Context {
   fresh: boolean;
   /** Quits, then starts Acta again. */
   restart(): void;
+  /** Before an import, away from the main process. */
+  snapshotFirst(): Promise<void>;
+  /** A new version is on the disk. */
+  updateReady(): boolean;
   /** Goes on with a new store, or looks for the database again; the page opens again. */
   reopen(store?: Store | "empty", notice?: Notice): Running | null;
   showLog(): void;
-  /** Acta's setup in Claude Code; null where this Acta may not do it. */
-  claudeSetup(): Setup | null;
+  /** Acta's setup in an agent; null where this Acta may not do it. */
+  agentWork(agent: Provider, store: Store): AgentWork | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
   /** The models of dictation, whisper.cpp, and the native modules of a packaged app. */
@@ -86,13 +104,14 @@ const NO_SUCH_CALL: Result<never> = {
 
 /** What Acta ends as it quits. */
 export interface Running {
+  reader: Reader;
   sessions: SessionManager;
   settings: SettingsKeeper;
   vault: VaultSession | null;
   web: Web;
   files: FileDesk;
   voice: VoiceDesk;
-  claude: ClaudeSetup;
+  agents: AgentSetups;
   ready: ReadyDesk;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
@@ -100,18 +119,7 @@ export interface Running {
 
 /** Null without a database. Called again once there is one. */
 export function handleIpc(context: Context): Running | null {
-  const {
-    window,
-    zoom,
-    preferences,
-    store,
-    network,
-    openError,
-    claudeSetup,
-    openDir,
-    updated,
-    voice: voiceAt,
-  } = context;
+  const { window, zoom, preferences, store, network, openError, agentWork, openDir, updated, voice: voiceAt } = context;
   let { notice, fresh } = context;
   /** The reset signed out of the chat too, which then starts as new. */
   const signedOut = fresh && store !== null && !fs.existsSync(path.join(store.dir, "webview"));
@@ -120,8 +128,16 @@ export function handleIpc(context: Context): Running | null {
   };
   let settings: SettingsKeeper | null = null;
   let ready: ReadyDesk | null = null;
+  let providersChanged = () => {};
+  /** The page's first answers, until it takes them or the data changes. */
+  let early: Promise<(Asked & { answer: Answer | null })[]> | null = null;
+  let changes = 0;
   const dataChanged: Running["changed"] = (what) => {
+    // Before anything else reads it: what was allowed on other terms has ended.
+    vault?.broker.dataChanged();
     followNetwork();
+    early = null;
+    changes++;
     send("changed");
     settings?.check(what);
   };
@@ -144,28 +160,51 @@ export function handleIpc(context: Context): Running | null {
       if (trusted(event)) action(...args);
     });
 
-  handle("info", (): AppInfo => {
+  const reader = store && new Reader(store, context.readerThread);
+  const askFirst = () =>
+    Promise.all(
+      [...FIRST, ...opening(fresh ? null : preferences.value.layout)].map(async (asked) => ({
+        ...{ ...asked, answer: (await reader?.answer(asked.name, asked.args)) ?? null },
+      })),
+    );
+  // On their way while the page loads its code.
+  early = askFirst();
+  handle("info", async (): Promise<AppInfo> => {
     // Here, after the page before this one wrote its own as it closed.
     if (fresh) preferences.update(forgetRecords(preferences.value));
     if (fresh && signedOut) preferences.update({ chatStarted: false, chatHelpRead: false });
     fresh = false;
     const said = notice;
     notice = null;
+    let first: Awaited<ReturnType<typeof askFirst>> = [];
+    // The page heard of a change before it had anything to ask again: older answers are not for it.
+    for (let tries = 0; tries < FIRST_TRIES; tries++) {
+      const asOf = changes;
+      first = await (early ?? askFirst());
+      early = null;
+      if (asOf === changes) break;
+      first = [];
+    }
     return {
       version: app.getVersion(),
       updated,
       platform: process.platform,
       preferences: preferences.value,
       ...{ openError, lost: context.lost, notice: said },
+      first: first.flatMap(({ answer, ...asked }) => (answer ? [{ ...asked, answer }] : [])),
+      openFiles: store ? openFiles(store) : {},
     };
   });
 
-  handle("call", async (name, args): Promise<Result<unknown>> => {
-    if (!isApiName(name) || !store) return NO_SUCH_CALL;
+  handle("call", async (name, args, tag): Promise<Reply<unknown>> => {
+    if (!isApiName(name) || !store || !reader) return NO_SUCH_CALL;
+    if (isText(name)) return reader.answer(name, args, typeof tag === "string" ? tag : undefined);
     try {
       const ok = await (api[name] as (store: Store, args: unknown) => unknown)(store, args);
       // False: the command had nothing to write.
-      if (isCommand(name) && ok !== false) dataChanged();
+      // Reading a page marks it as seen: nothing else on screen says so.
+      if (name === "seen.mark") ok !== false && send("changed", "seen" satisfies Changed);
+      else if (isCommand(name) && ok !== false) dataChanged();
       return { ok };
     } catch (error) {
       const wire = toWire(error);
@@ -176,11 +215,12 @@ export function handleIpc(context: Context): Running | null {
 
   handle("zoom", () => zoom.state);
   handle("preferences", (patch) => {
-    const { zoom: before } = preferences.value;
+    const { zoom: before, providers } = preferences.value;
     const next = preferences.update(patch as Partial<Preferences>);
     nativeTheme.themeSource = next.theme;
     send("preferences", next);
     if (next.zoom !== before) zoom.chosen();
+    if (next.providers.join() !== providers.join()) providersChanged();
     if ((patch as Partial<Preferences>).vaultLock) vault?.session.touch();
     return next;
   });
@@ -217,9 +257,19 @@ export function handleIpc(context: Context): Running | null {
     );
   }
 
+  let sessions: SessionManager | null = null;
+  const terminalOf = (token: string) => sessions?.state.instances.find((one) => one.token === token) ?? null;
+  const flash = () => {
+    if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+  };
   const vault =
     store &&
-    startVault({ window, store, preferences, send, onWrite: dataChanged, onLock: () => network.forgetSignIn() });
+    startVault({
+      ...{ window, store, preferences, send, onWrite: dataChanged, onLock: () => network.forgetSignIn() },
+      terminal: terminalOf,
+      asked: () => preferences.value.flashWaiting && flash(),
+      byUser: asked,
+    });
   function followNetwork(): void {
     if (!store) return;
     try {
@@ -230,38 +280,57 @@ export function handleIpc(context: Context): Running | null {
     }
   }
   followNetwork();
-  handle("vault", async (name, args): Promise<Result<unknown>> => {
-    if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
-    const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
+  const vaultResult = async <T>(name: string, run: () => T | Promise<T>): Promise<Result<T>> => {
     try {
-      return { ok: await action(args) };
+      return { ok: await run() };
     } catch (error) {
       const wire = toWire(error);
       if (wire.code === "internal") log(`vault ${name}: ${errorKind(error)}`);
       return { error: wire };
     }
+  };
+  handle("vault", async (name, args): Promise<Result<unknown>> => {
+    if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
+    const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
+    return vaultResult(name, () => action(args));
   });
+  // The preload finds the path of a file dropped on the page: the page cannot name one itself.
+  handle("vault.drop", (id, file): Promise<Result<FileKept | FileProblem | null>> | Result<never> =>
+    vault && Number.isSafeInteger(id) && typeof file === "string" && file !== ""
+      ? vaultResult("drop", () => vault.files.take(id as number, file))
+      : NO_SUCH_CALL,
+  );
 
+  handle("update.ready", () => context.updateReady());
+  handle("update.restart", () => {
+    if (!asked() || !context.updateReady()) return null;
+    const installing = ready?.installing ?? null;
+    if (!installing) context.restart();
+    return installing;
+  });
   handle("showLog", () => asked() && context.showLog());
   const exchange = new ExchangeDesk({
     ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
     dataChanged,
     restart: context.restart,
+    snapshotFirst: context.snapshotFirst,
     installing: () => ready?.installing ?? null,
     keepSettings: (on) => settings?.pause(!on),
     reopen: (next, said) => context.reopen(next, said)?.vault ?? null,
   });
   handleExchange(exchange, () => void (store ?? context.reopen()), handle, asked);
 
-  if (!store) return null;
+  if (!store || !reader) return null;
   handle("network.route", () => network.route());
-  handle("network.test", () => network.test((place, answer) => send("network.answer", place, answer)));
+  handle("network.test", () =>
+    network.test((place, answer) => send("network.answer", place, answer), preferences.value.providers),
+  );
   handle("showDatabase", () => asked() && shell.showItemInFolder(path.join(store.dir, DB_FILE)));
   handle("openFile", (id, file) => asked() && openFile(store, id, file));
   handle("showFile", (id, file) => asked() && showFile(store, id, file));
   const pickFolder = async () => {
     const { filePaths } = await dialog.showOpenDialog(window, {
-      title: translate(preferences.value.language, "folders.picker"),
+      title: translate(preferences.value, "folders.picker"),
       properties: ["openDirectory", "createDirectory"],
     });
     return filePaths[0] ?? null;
@@ -272,7 +341,7 @@ export function handleIpc(context: Context): Running | null {
     vault?.session.checkVault();
     dataChanged();
   });
-  const sessions = new SessionManager({
+  const running = new SessionManager({
     store,
     preferences,
     changed: (state) => send("sessions", state),
@@ -281,15 +350,16 @@ export function handleIpc(context: Context): Running | null {
     chooseFolder: pickFolder,
     visible: () => isShown(window),
     environment: () => network.terminalEnv(),
-    waiting: () => {
-      if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
-    },
+    version: app.getVersion(),
+    waiting: flash,
   });
-  handleSessions(sessions, handle, on);
+  sessions = running;
+  handleSessions(running, handle, on);
   const web = startWeb(
     {
       ...{ window, zoom, store, preferences, send, asked },
-      pageOfLaunch: (token) => sessions.state.instances.find((i) => i.token === token)?.page ?? null,
+      pageOfLaunch: (token) => terminalOf(token)?.page ?? null,
+      desk: vault && { broker: vault.broker, masks: appMasks, route: (url) => network.direct(url) },
     },
     handle,
     on,
@@ -297,6 +367,7 @@ export function handleIpc(context: Context): Running | null {
   const files = new FileDesk({
     window,
     store,
+    language: () => preferences.value.language,
     root: openDir,
     copiesChanged: (copies) => send("files.copies", copies),
     event: (event) => send("files.event", event),
@@ -316,19 +387,25 @@ export function handleIpc(context: Context): Running | null {
   });
   window.webContents.on("did-navigate", () => voice.leave());
   handleVoice(voice, voiceAt.dir, handle, on, asked);
-  const claude = new ClaudeSetup({ store, setup: claudeSetup, changed: (state) => send("claude.setup", state) });
-  handle("claude.setup", () => claude.state);
-  handle("claude.check", () => claude.check());
+  const agents = new AgentSetups({
+    work: (agent) => agentWork(agent, store),
+    agents: () => preferences.value.providers,
+    changed: (states) => send("agents.setups", states),
+  });
+  handle("agents.setups", () => agents.states);
+  handle("agents.check", () => agents.check());
   handle(
-    "claude.install",
-    (project) => asked() && claude.install(Number.isSafeInteger(project) ? Number(project) : null),
+    "agents.install",
+    (agent, project) =>
+      asked() && isProvider(agent) && agents.install(agent, Number.isSafeInteger(project) ? Number(project) : null),
   );
-  handle("claude.remove", () => asked() && claude.remove());
+  handle("agents.remove", (agent) => asked() && isProvider(agent) && agents.remove(agent));
   ready = new ReadyDesk(
     {
+      agents: () => preferences.value.providers,
       folders: () => allFolders(store).map(({ path }) => path),
       changed: (state) => send("ready", state),
-      session: (once) => sessions.start(null, null, once),
+      session: (once) => running.start(null, null, { once }),
     },
     !app.isPackaged,
   );
@@ -338,10 +415,24 @@ export function handleIpc(context: Context): Running | null {
     const known = TOOLS.find((one) => one === tool);
     return asked() && known && typeof command === "string" ? ready.install(known, command) : null;
   });
-  handle("ready.signIn", () => (asked() ? ready.signIn() : null));
-  window.on("focus", () => claude.focused());
-  settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, web, files, voice, claude, ready, changed: dataChanged };
+  handle("ready.signIn", (agent) => (asked() && isProvider(agent) ? ready.signIn(agent) : null));
+  window.on("focus", () => agents.focused());
+  providersChanged = () => {
+    running.closeUnused();
+    web.closeUnused();
+    settings?.check({ folders: true });
+    send("agents.setups", agents.states);
+    void Promise.all([agents.check(), ready?.check()]);
+  };
+  settings = new SettingsKeeper(
+    store,
+    () => running.checkRules(),
+    () => preferences.value.providers.includes("claude"),
+  );
+  return {
+    ...{ reader, sessions: running, settings, vault: vault?.session ?? null, web, files, voice, agents, ready },
+    changed: dataChanged,
+  };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
@@ -359,7 +450,12 @@ export function handleSessions(sessions: SessionManager, handle: Register, on: R
   const prompt = (value: unknown) => (text(value) && /^\/acta:\P{Cc}*$/u.test(value) ? value : null);
 
   handle("sessions.state", () => sessions.state);
-  handle("sessions.start", (at, first) => (page(at) ? sessions.start(at, prompt(first)) : null));
+  handle("sessions.start", (at, first, agent) =>
+    page(at) ? sessions.start(at, prompt(first), isProvider(agent) ? { provider: agent } : {}) : null,
+  );
+  handle("sessions.review", (at) =>
+    page(at) && at !== null ? sessions.start(at, null, { provider: "codex", review: true }) : null,
+  );
   handle("sessions.restart", (key, first) => text(key) && sessions.restart(key, prompt(first)));
   handle("sessions.end", (key) => text(key) && sessions.end(key));
   handle("sessions.close", (key) => text(key) && sessions.close(key));

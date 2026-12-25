@@ -77,12 +77,11 @@ test("what is refused stays there, with why", async () => {
 
 test("presses while a forgotten test still answers ask for one more, not one each", async () => {
   const ends: (() => void)[] = [];
-  const setup = { check: null, checked: false, busy: false, cli: null };
   vi.stubGlobal(
     "acta",
     Object.assign(window, {
       acta: {
-        claude: { onSetup: () => {}, setup: async () => setup },
+        agents: { onSetups: () => {}, setups: async () => ({}) },
         network: { onAnswer: () => {}, test: vi.fn(() => new Promise<void>((resolve) => ends.push(resolve))) },
       },
     }).acta,

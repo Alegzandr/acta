@@ -1,5 +1,5 @@
 /** The commands of the app itself, which apply wherever the focus is. */
-import { UserRound } from "lucide-react";
+import { Bot, UserRound } from "lucide-react";
 import {
   canSplitActive,
   canSplitOff,
@@ -20,19 +20,27 @@ import {
   viewTab,
 } from "../../shared/layout.ts";
 import { LANGUAGES, TERMINAL_TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { ABOUT, isProvider, onlyAgent } from "../../shared/providers.ts";
 import { pageOf } from "../../shared/sessions.ts";
 import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
+import { openGuide } from "../guide/open.ts";
+import { useFill } from "../imports/fill.ts";
+import { openImports, undoDialog } from "../imports/state.ts";
 import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
+import { documentFromFile, ownerHere } from "../knowledge/new-document.tsx";
 import { openPalette } from "../palette/open.ts";
 import { details } from "../people.ts";
 import { pick } from "../pick.tsx";
 import { useActiveProject } from "../places.ts";
 import { openQuestions } from "../questions/open.ts";
-import { startSession } from "../sessions.ts";
+import { startReview, startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
+import { restartToUpdate, updateReady } from "../update.ts";
+import { useRequestCommands } from "../vault/approval.tsx";
+import { pickEntry } from "../vault/entry-actions.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault, vaultCall } from "../vault/state.ts";
 import {
@@ -75,7 +83,12 @@ export function useAppCommands(): void {
   const moves = useMoves();
   const door = useVaultDoor();
   const { unlocked } = useVault();
+  const requests = useRequestCommands();
   const hasVault = Boolean(useQuery("vault.info", null).data);
+  const ready = updateReady.use();
+  const hasImports = (useQuery("imports.total", null).data ?? 0) > 0;
+  const toUndo = useQuery("imports.toUndo", { id: projectId ?? 0 }).data ?? null;
+  const fill = useFill(app, projectId);
   const state = bench.use();
   windowed.use();
   const { applied, limit } = zoom.use();
@@ -89,10 +102,18 @@ export function useAppCommands(): void {
   const page = pageOf(route);
   const inProject = (run: (id: number) => void) => (projectId === null ? undefined : { run: () => run(projectId) });
 
+  const chooseAgent = () =>
+    pick({
+      label: app.t("tool.choose_agent"),
+      rows: preferences.providers.map((agent) => ({ id: agent, title: ABOUT[agent].name, icon: Bot })),
+      onPick: (agent) => isProvider(agent) && void startSession(page, undefined, agent),
+    });
+
   useCommands({
     "topic.new": { run: records.newTopic },
     "epic.new": records.hasProject ? { run: records.newEpic } : undefined,
     "project.new": { run: records.newProject },
+    "kb.from_file": inProject((id) => void ownerHere(route, id).then((owner) => documentFromFile(app, owner, id))),
     capture: inProject(() => openCapture()),
     "tab.close": front && {
       run() {
@@ -169,10 +190,13 @@ export function useAppCommands(): void {
     "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
     "go.contacts": { run: () => go({ page: "contacts" }) },
     "go.contact": { run: () => void pickContact(app) },
+    "go.imports": hasImports ? { run: () => openImports({ go }) } : undefined,
+    "imports.undo": toUndo === null ? undefined : { run: () => undoDialog.set(toUndo) },
     "go.trash": { run: () => go({ page: "trash" }) },
     "overview.to_check": inProject((id) => showKnowledge(go, id, { chip: "to_check" })),
     "overview.questions_late": inProject((id) => openQuestions(go, { level: "project", id }, "overdue")),
     "go.vault": { run: () => go({ page: "vault", id: null }) },
+    "vault.entry_go": hasVault ? { run: () => void pickEntry(app) } : undefined,
     back: { run: () => step(-1), disabled: at === 0 },
     forward: { run: () => step(1), disabled: at >= routes.length - 1 },
     "focus.projects": { run: () => void focusView("projects") },
@@ -183,12 +207,21 @@ export function useAppCommands(): void {
     "area.previous": { run: () => focusArea(-1) },
 
     "claude.start": page === null ? undefined : { run: () => void startSession(page) },
+    "claude.start_with": onlyAgent(preferences.providers) === null ? { run: chooseAgent } : undefined,
+    "codex.review":
+      page !== null && preferences.providers.includes("codex") ? { run: () => void startReview(page) } : undefined,
+    "claude.fill": fill?.ready ? { run: () => void fill.run() } : undefined,
     "claude.free_new": { run: () => void startSession(null) },
     "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
     "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,
+    "vault.import": hasVault ? { run: () => door.ask("import") } : undefined,
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
 
+    ...requests,
+
+    guide: { run: () => openGuide(go) },
     shortcuts: { run: () => go({ page: "shortcuts" }) },
+    "update.restart": ready ? { run: () => void restartToUpdate(app) } : undefined,
     release_notes: { run: () => void window.acta.openLink(RELEASES) },
   });
 

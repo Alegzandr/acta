@@ -1,15 +1,16 @@
 /** A document or a memory: read, corrected, and what is known of where it comes from. */
+
 import { Bot, Ellipsis, History, Pencil } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KbAround } from "../../core/kb-around.ts";
-import { type KbEntry, shortId } from "../../core/model.ts";
+import { isAgent, type KbEntry, shortId } from "../../core/model.ts";
 import type { KbReading, KbSourceView } from "../../core/store/kb-page.ts";
 import { clockTime, dateText, longTime } from "../../shared/i18n/time.ts";
 import type { Route } from "../../shared/route.ts";
-import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { call } from "../data.ts";
+import { call, useRevision } from "../data.ts";
 import {
   Button,
   Fact,
@@ -24,10 +25,12 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
+import { FromImport } from "../imports/from.tsx";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { pick } from "../pick.tsx";
 import { ownerRoute, usePlaces } from "../places.ts";
+import { useTicks } from "../record/ticks.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { opening, openNext } from "./actions.ts";
 import { EntryEditor } from "./editor.tsx";
@@ -35,9 +38,11 @@ import { EntryHistory } from "./history.tsx";
 import { type EntryCommands, entryMenu, KB_ICONS } from "./menu.ts";
 import {
   type EntryNotice,
+  kindRefusalText,
   mergeOf,
   middleOut,
   noticeOf,
+  otherKind,
   type Provenance,
   provenanceOf,
   type Reason,
@@ -51,11 +56,12 @@ import "./knowledge.css";
 
 const NOTHING: KbAround = { flags: [], defaults: [], sessions: {}, alsoOpen: null };
 
-/** Asked again each time the entry is read again. What was known stays until then. */
-function useAround(reading: KbReading): KbAround {
+/** Asked again at each change, of the entry or around it. What was known stays until then. */
+export function useAround(reading: KbReading): KbAround {
   const [around, setAround] = useState(NOTHING);
   const { id } = reading.entry;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new reading asks again
+  const revision = useRevision();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
   useEffect(() => {
     let stale = false;
     void call("kb.around", { id }).then((found) => {
@@ -64,7 +70,7 @@ function useAround(reading: KbReading): KbAround {
     return () => {
       stale = true;
     };
-  }, [id, reading]);
+  }, [id, reading, revision]);
   return around;
 }
 
@@ -81,11 +87,13 @@ type Mode = { kind: "read" | "history" } | { kind: "edit"; quiet: boolean };
 /** Mounted once for each entry. */
 export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const app = useApp();
-  const { t, go, preferences, info } = app;
+  const { t, go, preferences } = app;
+  const item = useCommandItem();
   const { language } = preferences;
-  const { entry, history } = reading;
+  const { entry, history, kindRefusal } = reading;
   const { id, kind, owner, projectId } = entry;
   const places = usePlaces();
+  const ticks = useTicks(projectId);
   const pane = usePane();
   const around = useAround(reading);
   const [mode, setMode] = useState<Mode>({ kind: "read" });
@@ -159,6 +167,9 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
       "kb.make_live": { run: () => void actions.makeLive(entry), disabled: live },
       "kb.move": when(live, () => commands.moveTo(entry)),
       ...(kind === "memory" && { "kb.merge": when(live, () => commands.mergeInto(entry)) }),
+      ...(live && {
+        [`kb.to_${otherKind(kind)}`]: when(kindRefusal === null, () => void actions.setKind(entry, otherKind(kind))),
+      }),
       ...((notice?.kind === "conflict" || notice?.kind === "duplicate") && {
         "kb.keep_both": {
           run: () => void actions.keepBoth(entry, notice.id, notice.kind),
@@ -196,25 +207,34 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
 
   const more = (at: HTMLElement) => {
     const all = entryMenu(
-      { t, places, commands, onEdit: () => enter("edit"), onHistory: () => enter("history") },
+      {
+        ...{ t, item, places, commands, refusal: kindRefusal },
+        ...{ onEdit: () => enter("edit"), onHistory: () => enter("history") },
+      },
       entry,
     );
     openMenu(at, t("common.more"), [
       ...(outline.headings.length > 1 && mode.kind === "read"
-        ? [
-            {
-              label: t("doc.go_heading"),
-              icon: iconOf("kb.go_heading"),
-              keys: info.platform === "darwin" ? "⇧⌘O" : "Ctrl+Shift+O",
-              run: goHeading,
-            },
-            "line" as const,
-          ]
+        ? [item("kb.go_heading", { run: goHeading }), "line" as const]
         : []),
       // Its page goes with it.
-      ...all.map((one) => (one !== "line" && one.danger ? { ...one, run: () => void remove() } : one)),
+      ...all.map((one) =>
+        one !== "line" && one.danger ? item("kb.delete", { run: () => void remove(), keyless: !hidden }) : one,
+      ),
     ]);
   };
+  const kinds = (at: HTMLElement) =>
+    openMenu(
+      at,
+      t("prop.kind"),
+      (["document", "memory"] as const).map((one) => ({
+        ...{ label: t(`kind.${one}`), icon: KB_ICONS[one], checked: one === kind },
+        ...(one !== kind && kindRefusal && { disabled: true, why: kindRefusalText(t, kindRefusal) }),
+        run: () => {
+          if (one !== kind) void actions.setKind(entry, one);
+        },
+      })),
+    );
   const updated = t("meta.updated", {
     when: longTime(language, entry.updatedAt),
     author: authorInline(t, entry.updatedBy),
@@ -241,11 +261,14 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
         }
         facts={
           <>
-            <Fact icon={KB_ICONS[kind]}>{t(`kind.${kind}`)}</Fact>
+            <Fact icon={KB_ICONS[kind]} tooltip={t("prop.kind")} {...(live && { onEdit: kinds })}>
+              {t(`kind.${kind}`)}
+            </Fact>
             <Fact label={t("prop.level")} onEdit={() => go(ownerRoute(owner))}>
               {places.title(owner)}
             </Fact>
             <Fact label={shortId("kb", id)}>{updated}</Fact>
+            <FromImport record={{ kind: "kb", id }} fact />
           </>
         }
         notice={
@@ -271,7 +294,12 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
           />
         ) : (
           <div ref={body}>
-            <Markdown text={entry.body} role="document" />
+            <Markdown
+              text={entry.body}
+              role="document"
+              projectId={projectId}
+              onTick={live ? ticks({ kind: "kb", id }) : undefined}
+            />
           </div>
         )}
         {mode.kind === "read" && (
@@ -292,7 +320,7 @@ interface NoticeProps {
   onShow(id: number): void;
 }
 
-function EntryNoticeBar({ notice, reading, commands, onShow }: NoticeProps) {
+export function EntryNoticeBar({ notice, reading, commands, onShow }: NoticeProps) {
   const { t, preferences } = useApp();
   const places = usePlaces();
   const { entry, others, above } = reading;
@@ -463,7 +491,7 @@ function Origins({ one, entry, language }: { one: Provenance; entry: KbEntry; la
   switch (one.kind) {
     case "written": {
       const day = t("time.datetime", { date: dateText(language, new Date(one.at)), time: clockTime(one.at) });
-      const session = one.by === "claude" && sessionText(t, sessionTopic(entry.createdSession, entry, {}));
+      const session = isAgent(one.by) && sessionText(t, sessionTopic(entry.createdSession, entry, {}));
       return (
         <span {...tip(session ? `${session}\n${day}` : day)}>
           {t(`kb.written.${entry.kind}`, { author: authorInline(t, one.by), when: longTime(language, one.at) })}

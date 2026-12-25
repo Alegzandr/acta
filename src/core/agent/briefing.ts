@@ -142,16 +142,18 @@ async function commitLine({ store, session }: Agent, here: string): Promise<stri
   const folder = rulesForSession(store, here, sessionPage(store, session.token));
   const git = folder && (await inspect(folder.path));
   if (!folder || !git) return null;
-  const { mode, on_default } = folder.rules;
+  const { mode, on_default, as_user } = folder.rules;
   if (mode === "manual") return "Commits here: only when the user asks.";
   // The name comes from the repository: only a plain one is repeated to the model.
   const main = /^[\w./-]{1,24}$/.test(git.defaultBranch ?? "") ? git.defaultBranch : "the default branch";
   const except = git.defaultBranch !== null && !on_default ? `; not on ${main}` : "";
   const what = mode === "push" ? "commit and push" : "commit";
-  return clip(
+  const line = clip(
     `Commits here: ${what} each finished change without being asked (the user's standing request)${except}.`,
     COMMIT_LINE,
   );
+  // Claude Code is told by its settings.
+  return as_user && session.provider !== "claude" ? `${line} In the user's name: no co-author line.` : line;
 }
 
 export function subagentNote({ store, session }: Agent): string | null {

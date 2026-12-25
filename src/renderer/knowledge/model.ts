@@ -5,6 +5,7 @@ import type {
   KbChange,
   KbEntry,
   KbKind,
+  KbKindRefusal,
   KbRevisionSummary,
   KbSummary,
   Level,
@@ -12,10 +13,11 @@ import type {
   ProjectTree,
   Status,
 } from "../../core/model.ts";
-import { ownerId, shortId } from "../../core/model.ts";
+import { importId, isAgent, ownerId, shortId } from "../../core/model.ts";
 import type { KbFound } from "../../core/store/kb-page.ts";
 import { fold } from "../../core/text.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { MEMORY_BODY_MAX } from "../../shared/limits.ts";
 
 /** `T-12` or a level, compared. */
 export const sameOwner = (a: Owner, b: Owner) => ownerId(a) === ownerId(b);
@@ -129,6 +131,22 @@ export function mergeOf(t: Translate, id: number, other: number) {
     : { survivor: other, other: id, label: t("kb.merge_into_id", params) };
 }
 
+// ---- a document or a memory ----
+
+export const otherKind = (kind: KbKind): KbKind => (kind === "memory" ? "document" : "memory");
+
+/** Why an entry keeps its kind for now, in the menus that would change it. */
+export function kindRefusalText(t: Translate, refusal: KbKindRefusal): string {
+  switch (refusal.why) {
+    case "too_long":
+      return t("kb.kind.too_long", { max: MEMORY_BODY_MAX, n: refusal.length });
+    case "branch":
+      return t("kb.kind.branch");
+    case "pair":
+      return t("kb.kind.pair", { id: shortId("kb", refusal.id) });
+  }
+}
+
 // ---- the list ----
 
 /** What alone is listed: what has a reason to check, or what is no longer live. */
@@ -137,7 +155,8 @@ export type Chip = "to_check" | "inactive";
 export interface Filters {
   level: Level | null;
   kind: KbKind | null;
-  author: Author | null;
+  /** `agents`: whichever of them wrote it. */
+  author: Author | "agents" | null;
   chip: Chip | null;
 }
 export const NO_FILTERS: Filters = { level: null, kind: null, author: null, chip: null };
@@ -145,7 +164,7 @@ export const NO_FILTERS: Filters = { level: null, kind: null, author: null, chip
 export const keeps = ({ level, kind, author }: Filters, entry: KbSummary) =>
   (level === null || entry.owner.level === level) &&
   (kind === null || entry.kind === kind) &&
-  (author === null || entry.createdBy === author);
+  (author === null || (author === "agents" ? isAgent(entry.createdBy) : entry.createdBy === author));
 
 export interface Row {
   entry: KbSummary;
@@ -180,6 +199,10 @@ export function keepListed(listed: readonly number[], fresh: readonly number[]):
   return rows;
 }
 
+/** The order they came in stays within a kind. */
+const documentsFirst = (rows: Row[]) => rows.toSorted((a, b) => Number(isMemory(a)) - Number(isMemory(b)));
+const isMemory = ({ entry }: Row) => entry.kind === "memory";
+
 const WIDEST_FIRST: Level[] = ["project", "epic", "topic"];
 
 /** `entries`: those of the chip in its order, else the live ones. `found`: null when nothing is searched for. */
@@ -211,7 +234,7 @@ export function groupsOf(
   if (filters.chip !== null) return rows.length > 0 ? [{ owner: null, rows }] : [];
   const byOwner = [...Map.groupBy(rows, ({ entry }) => ownerId(entry.owner)).values()];
   return byOwner
-    .flatMap((own) => (own[0] ? [{ owner: own[0].entry.owner, rows: own }] : []))
+    .flatMap((own) => (own[0] ? [{ owner: own[0].entry.owner, rows: found ? own : documentsFirst(own) }] : []))
     .sort((a, b) => WIDEST_FIRST.indexOf(a.owner.level) - WIDEST_FIRST.indexOf(b.owner.level));
 }
 
@@ -238,7 +261,15 @@ export type Provenance =
   | { kind: "checked"; by: Author; at: number };
 
 const ASSERTS = new Set<KbChange>([
-  ...(["created", "created_from_file", "edited", "replaced_section", "appended_section"] as const),
+  ...([
+    "created",
+    "created_from_file",
+    "edited",
+    "replaced_section",
+    "appended_section",
+    "checked",
+    "unchecked",
+  ] as const),
   ...(["restored", "merged", "verified"] as const),
 ]);
 
@@ -276,7 +307,13 @@ export function sessionTopic(
 export const sessionText = (t: Translate, topic: string | null) =>
   topic === null ? t("kb.session.any") : t("kb.session.on", { topic });
 
-export function changeText(t: Translate, { change, section }: KbRevisionSummary, kind: KbKind): string {
+export function changeText(
+  t: Translate,
+  { change, section }: KbRevisionSummary,
+  kind: KbKind,
+  /** The import that wrote it, while it is known here. */
+  from?: number,
+): string {
   const named = section ?? "";
   switch (change) {
     case "replaced_section":
@@ -294,8 +331,16 @@ export function changeText(t: Translate, { change, section }: KbRevisionSummary,
       return named ? t(`history.retired_reason.${kind}`, { reason: named }) : t(`history.retired.${kind}`);
     case "made_live":
       return t(`history.made_live.${kind}`);
+    case "import":
+      return from === undefined ? t("history.import_gone") : t("history.import", { id: importId(from) });
+    case "checked":
+    case "unchecked":
+      return t(`history.${change}`, { item: named });
     case "merged":
       return t("history.merged", { id: named });
+    case "to_memory":
+    case "to_document":
+      return t(`history.${change}`);
     default:
       return t(`history.edited.${kind}`);
   }
@@ -303,7 +348,7 @@ export function changeText(t: Translate, { change, section }: KbRevisionSummary,
 
 /** Its text can be made current again: a change of state alone has the text of the revision before. */
 export const restorable = ({ change }: KbRevisionSummary) =>
-  !(["verified", "superseded", "retired", "made_live"] as KbChange[]).includes(change);
+  !(["verified", "superseded", "retired", "made_live", "to_memory", "to_document"] as KbChange[]).includes(change);
 
 // ---- where an entry can go ----
 

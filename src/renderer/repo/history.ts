@@ -10,6 +10,12 @@ export function rootPath(prefix: string, path: string | null): string | null {
   return path === null ? null : [prefix, path].filter(Boolean).join("/") || null;
 }
 
+/** A path of the repository as the folder names it; null when it is not in it. */
+export function inFolder(prefix: string, path: string): string | null {
+  if (!prefix) return path;
+  return path.startsWith(`${prefix}/`) ? path.slice(prefix.length + 1) : null;
+}
+
 /** A branch and its upstream on the same commit are one chip; the current branch comes first. */
 export function chipsOf(t: Translate, commit: Commit, { branch, upstreams }: Refs): Ref[] {
   const remotes = new Set(commit.refs.filter(({ kind }) => kind === "remote").map(({ name }) => name));

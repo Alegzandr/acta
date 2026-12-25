@@ -197,8 +197,10 @@ describe("versions", () => {
     const { store, owner } = setup();
     const file = add(store, owner, "plan.txt", "first");
     const { hash } = attachments.stage(store, Buffer.from("second"));
+    expect(file.versioned).toBe(false);
     expect(attachments.replaceContent(store, { id: file.id, hash }, H)).toBe(true);
     expect(attachments.replaceContent(store, { id: file.id, hash }, H)).toBe(false);
+    expect(attachments.attachment(store, file.id).versioned).toBe(true);
     expect(text(store, file.id)).toBe("second");
     const [version] = attachments.versions(store, file.id);
     expect(version).toMatchObject({ size: 5, replacedBy: H });
@@ -240,4 +242,16 @@ it("remembers the working copies until they are gone", () => {
   expect(attachments.openCopies(store)).toEqual([
     { dir: "a1", attachmentId: id, versionId: null, readOnly: false, refused: true },
   ]);
+});
+
+describe("the files a text names", () => {
+  it("are the live ones of its project", () => {
+    const { store, owner, project } = setup();
+    const kept = add(store, owner, "plan.png", png(4, 4));
+    const gone = add(store, owner, "old.png", png(5, 5));
+    moveToTrash(store, { kind: "attachment", id: gone.id }, H);
+    const ids = [gone.id, kept.id, 99];
+    expect(attachments.attachmentsIn(store, { projectId: project, ids }).map(({ id }) => id)).toEqual([kept.id]);
+    expect(attachments.attachmentsIn(store, { projectId: project + 1, ids })).toEqual([]);
+  });
 });

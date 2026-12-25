@@ -14,11 +14,13 @@ import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
 import { ExchangeLayer } from "./exchange/layer.tsx";
 import { noticeText } from "./exchange/notice.ts";
+import { ImportsLayer } from "./imports/layer.tsx";
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
 import { ReadyDialog } from "./settings/ready.tsx";
 import { SetupDialog } from "./settings/setup-dialog.tsx";
+import { share } from "./share.ts";
 import { Shell } from "./shell.tsx";
 import { keptByApp } from "./terminal/keys.ts";
 import { AddTranscriptLayer } from "./transcripts/add.tsx";
@@ -44,8 +46,10 @@ export function App({ info }: { info: AppInfo }) {
   useEffect(
     () =>
       window.acta.onPreferences((kept) => {
-        latest.current = kept;
-        setShown(kept);
+        // The bench and the window have their own: where the tabs are is no reason to draw the page again.
+        const { layout, places, window } = latest.current;
+        latest.current = share(latest.current, { ...kept, layout, places, window });
+        setShown(latest.current);
       }),
     [],
   );
@@ -91,12 +95,20 @@ export function App({ info }: { info: AppInfo }) {
   useEffect(() => {
     const { notice, preferences: at } = info;
     if (!notice) return;
-    const { text, failed } = noticeText(translator(at.language), at.language, notice);
+    const { text, failed } = noticeText(translator(at.language, at.providers), at.language, notice);
     toast(text, failed ? "error" : undefined);
   }, [info, toast]);
 
   const context = useMemo<AppContext>(
-    () => ({ info, preferences, setPreferences, t: translator(preferences.language), route, go, toast }),
+    () => ({
+      info,
+      preferences,
+      setPreferences,
+      t: translator(preferences.language, preferences.providers),
+      route,
+      go,
+      toast,
+    }),
     [info, preferences, setPreferences, route, toast],
   );
   return (
@@ -119,6 +131,7 @@ export function App({ info }: { info: AppInfo }) {
             <SetupDialog />
             <ReadyDialog />
             <ExchangeLayer />
+            <ImportsLayer />
           </VaultProvider>
         )}
         <Toasts

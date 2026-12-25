@@ -3,10 +3,11 @@ import fs from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { parseArgs } from "node:util";
 import type { Agent } from "../core/agent/agent.ts";
-import { launchFromEnv, resolveSession } from "../core/agent/session.ts";
+import { agentIn, launchFromEnv, resolveSession } from "../core/agent/session.ts";
 import { ActaError, invalid } from "../core/error.ts";
-import type { Author } from "../core/model.ts";
+import { type Author, isAgent } from "../core/model.ts";
 import type { Store } from "../core/store/store.ts";
+import { ABOUT, isProvider, type Provider } from "../shared/providers.ts";
 
 export interface Cli {
   version: string;
@@ -67,6 +68,16 @@ export const FILE = {
   file: { type: "text", value: "PATH", about: "Read the text from this file instead of stdin" },
 } as const;
 
+/** For what an agent starts, or is set up by. Without it, Claude Code. */
+export const FOR = {
+  for: { type: "text", value: "AGENT", about: "claude, codex or gemini. Without it: claude" },
+} as const;
+/** Undefined when it was not said. */
+export function providerOf({ for: agent }: { for?: string | undefined }): Provider | undefined {
+  if (agent !== undefined && !isProvider(agent)) throw new Usage("--for takes claude, codex or gemini");
+  return agent;
+}
+
 /** Runs `command` with what follows its name. */
 export async function runCommand(cli: Cli, { args, options, run }: Command, given: string[]): Promise<void> {
   let parsed: ReturnType<typeof parseArgs>;
@@ -100,16 +111,13 @@ export async function runCommand(cli: Cli, { args, options, run }: Command, give
 
 // ---- who runs it, and where ----
 
-/**
- * Any variable of Claude Code's counts: clearing `CLAUDECODE` alone does not
- * make a call the user's. A guard rail, not a boundary (SECURITY.md).
- */
-export const author = (env: NodeJS.ProcessEnv = process.env): Author =>
-  env.CLAUDECODE === "1" || env.CLAUDE_CODE_ENTRYPOINT || env.CLAUDE_PROJECT_DIR ? "claude" : "human";
+/** An agent, when one runs the command. */
+export const author = (env: NodeJS.ProcessEnv = process.env): Author => agentIn(env) ?? "human";
 
-/** For what only the user does. `what` is the sentence that Claude Code reads. */
+/** For what only the user does. `what` is the sentence that the agent reads. */
 export function onlyTheUser(what: string): void {
-  if (author() === "claude") throw invalid(what);
+  const who = author();
+  if (isAgent(who)) throw invalid(who === "claude" ? what : what.replace("Claude Code", ABOUT[who].name));
 }
 
 /** The session is about the directory the user is in: `CLAUDE_PROJECT_DIR` is for the server. */
@@ -118,10 +126,12 @@ export async function agentHere(cli: Cli): Promise<Agent> {
   return { store, session: await resolveSession(store, { ...launchFromEnv(), dir: process.cwd() }, author()) };
 }
 
+const agentName = () => (author() === "claude" ? "in Claude Code" : "in an agent's session");
+
 /** `--json` gives stored text without the fence: for scripts, not for Claude Code. */
 export function jsonAllowed(json: boolean, name: string): boolean {
   if (json) {
-    onlyTheUser(`${name} --json is for scripts; in Claude Code use ${name} without --json (stored text is fenced)`);
+    onlyTheUser(`${name} --json is for scripts; ${agentName()} use ${name} without --json (stored text is fenced)`);
   }
   return json;
 }
@@ -181,6 +191,20 @@ export async function* lines(stream: NodeJS.ReadableStream): AsyncGenerator<stri
   }
   rest += decoder.end();
   if (rest) yield rest;
+}
+
+/** Of stdin, which is closed after it. */
+export async function firstLine(): Promise<string> {
+  for await (const line of lines(process.stdin)) return line.replace(/\r$/, "");
+  return "";
+}
+
+/** Asks on the terminal. `--yes` answers for a script, which has none. */
+export async function confirmed(question: string, { yes, what }: { yes: boolean; what: string }): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY) throw invalid(`no terminal to ask on; pass --yes to ${what} without asking`);
+  process.stderr.write(`${question} [y/N] `);
+  return /^\s*y(es)?\s*$/i.test(await firstLine());
 }
 
 /** One JSON object from a text; `what` starts the refusal. */

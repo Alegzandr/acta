@@ -103,6 +103,8 @@ type CommitRowProps = {
   /** Kind, hash, subject, author, date and refs, as one sentence. */
   label: string;
   selected?: boolean;
+  /** Its place in the list. */
+  row?: number;
   onOpen: () => void;
   onKeyDown?: (event: KeyboardEvent) => void;
 };
@@ -115,6 +117,7 @@ export function CommitRow(props: CommitRowProps) {
       aria-label={props.label}
       aria-selected={props.selected ?? false}
       tabIndex={props.selected ? 0 : -1}
+      data-row={props.row}
       data-changes={props.graph.node === "changes" || undefined}
       onClick={props.onOpen}
       onKeyDown={props.onKeyDown}
@@ -136,6 +139,7 @@ type CommitsViewProps = {
   tools: ReactNode;
   /** CommitRow list, virtualised by the app. */
   children: ReactNode;
+  /** Absent while there is no commit at all: the list has the whole width. */
   details?: ReactNode;
   /** Kept as `commits.details`; absent for 40% of the view. */
   detailsWidth?: number;
@@ -156,21 +160,25 @@ export function CommitsView(props: CommitsViewProps) {
         <div className="a-commit-list" role="listbox" aria-label={t("view.commits")}>
           {props.children}
         </div>
-        <Gutter
-          inner
-          orientation="vertical"
-          label={t("common.details")}
-          onDrag={props.onResize}
-          onReset={props.onResetWidth}
-        />
-        <div className="a-commit-details">
-          <div className="a-commit-back">
-            <Button variant="ghost" icon={ChevronLeft} onClick={props.onBack}>
-              {t("view.commits")}
-            </Button>
-          </div>
-          {props.details}
-        </div>
+        {props.details && (
+          <>
+            <Gutter
+              inner
+              orientation="vertical"
+              label={t("common.details")}
+              onDrag={props.onResize}
+              onReset={props.onResetWidth}
+            />
+            <div className="a-commit-details">
+              <div className="a-commit-back">
+                <Button variant="ghost" icon={ChevronLeft} onClick={props.onBack}>
+                  {t("view.commits")}
+                </Button>
+              </div>
+              {props.details}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -256,16 +264,31 @@ type ChangedFileProps = {
   folder: string;
   /** Delta, or "binary". */
   size: ReactNode;
-  onOpen: () => void;
+  /** The one the keys start from. */
+  selected?: boolean;
+  onOpen: (event: { newTab: boolean }) => void;
 };
 
-export function ChangedFile({ mark, name, folder, size, onOpen }: ChangedFileProps) {
+/** An option of a list that has the keys. */
+export function ChangedFile({ mark, name, folder, size, selected, onOpen }: ChangedFileProps) {
   return (
-    <button type="button" className="a-changed" onClick={onOpen}>
+    <div
+      className="a-changed"
+      role="option"
+      aria-selected={selected ?? false}
+      tabIndex={selected ? 0 : -1}
+      onClick={(e) => onOpen({ newTab: e.ctrlKey || e.metaKey })}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen({ newTab: e.ctrlKey || e.metaKey });
+      }}
+    >
       <GitLetter mark={mark} />
       <span className="a-truncate">{name}</span>
       <span className="a-changed-folder a-truncate">{folder}</span>
       {size}
-    </button>
+    </div>
   );
 }

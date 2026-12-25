@@ -322,6 +322,15 @@ export async function blob(repo: Repo, id: string, file: string): Promise<Buffer
   return truncated ? null : stdout;
 }
 
+/** Both versions of a changed file. Null for the side it is not in, "disk" for the working tree. */
+export async function sidesOf(repo: Repo, commit: string | null, { path: file, from, kind }: ChangedFile) {
+  const start = commit === null ? await headOid(repo.info) : await firstParent(repo, checkedId(commit));
+  return {
+    before: start && kind !== "A" ? { commit: start, path: from ?? file } : null,
+    after: kind === "D" ? null : commit === null ? ("disk" as const) : { commit, path: file },
+  };
+}
+
 /** The unified diff of one file. `cut`: its end is missing. */
 export function parseDiff(out: string, cut = false): Diff {
   const diff: Diff = { hunks: [], binary: false, added: 0, removed: 0, truncated: cut };

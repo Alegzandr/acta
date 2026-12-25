@@ -26,6 +26,9 @@ test("letters are found in order, whatever their case, and marked", () => {
   expect(fuzzy("  ", "Anything")).toEqual({ score: 0, matches: [] });
   // An accent stays one letter, at its place.
   expect(fuzzy("été", "Bel ÉTÉ")?.matches).toEqual([[4, 7]]);
+  // The lower case of a sigma depends on where it is: here on nothing.
+  expect(fuzzy("οσ", "ΛΟΓΟΣ")).not.toBeNull();
+  expect(fuzzy("ab", "ba")).toBeNull();
 });
 
 test("the text as typed wins, at the start of a word first", () => {

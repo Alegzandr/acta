@@ -1,10 +1,12 @@
 /** What a tab says of its page: the record's title, read again when the data changes. */
 import {
+  BookMarked,
   BookOpen,
   CircleQuestionMark,
   FileDiff,
   FileText,
   Folder,
+  Import,
   Inbox,
   KeyRound,
   Layers,
@@ -17,11 +19,12 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Status, topicsOf } from "../../core/model.ts";
+import { type Status, topicIn } from "../../core/model.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { type Route, routeKey } from "../../shared/route.ts";
 import { useApp } from "../context.ts";
 import { call, useRevision } from "../data.ts";
+import { newDocuments } from "../knowledge/new-documents.ts";
 import { type Places, usePlaces } from "../places.ts";
 
 export interface RouteTitle {
@@ -36,7 +39,7 @@ const fileName = (path: string) => path.split("/").at(-1) ?? path;
 function known(t: Translate, places: Places, route: Route): RouteTitle | undefined {
   switch (route.page) {
     case "topic": {
-      const topic = places.trees.flatMap(topicsOf).find(({ id }) => id === route.id);
+      const topic = topicIn(places.trees, route.id);
       return topic ? { title: topic.title, status: topic.status } : { title: `T-${route.id}` };
     }
     case "epic":
@@ -49,8 +52,12 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
       return { title: t("section.questions"), icon: CircleQuestionMark };
     case "knowledge":
       return { title: t("tree.knowledge"), icon: BookOpen };
+    case "newDocument":
+      return { title: newDocuments.get(route.id)?.text.title ?? "", icon: BookOpen };
     case "trash":
       return { title: t("tree.trash"), icon: Trash2 };
+    case "imports":
+      return { title: t("imports.title"), icon: Import };
     case "contacts":
       return { title: t("contacts.title"), icon: Users };
     case "vault":
@@ -59,6 +66,8 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
       return { title: t("tree.settings"), icon: Settings };
     case "shortcuts":
       return { title: t("cmd.shortcuts"), icon: SquareTerminal };
+    case "guide":
+      return { title: t("cmd.guide"), icon: BookMarked };
     case "file":
       return { title: fileName(route.path), icon: FileText };
     case "diff":

@@ -9,7 +9,7 @@ import "@xterm/xterm/css/xterm.css";
 import { findLinks, isWebLink } from "../../shared/links.ts";
 import type { Instance, Size } from "../../shared/sessions.ts";
 import { copiedText } from "./clipboard.ts";
-import { claudeIdle } from "./idle.ts";
+import { agentIdle } from "./idle.ts";
 import { type Command, keptByApp, terminalCommand } from "./keys.ts";
 
 const FONT = "JetBrains Mono NL";
@@ -148,12 +148,17 @@ export class Screen {
   get idle(): boolean {
     if (this.#ended) return false;
     const { screen, plain } = this.#text();
-    return claudeIdle(screen, plain, performance.now() - this.#lastOutput);
+    return agentIdle(screen, plain, performance.now() - this.#lastOutput);
+  }
+
+  /** At the prompt, without Enter. */
+  paste(text: string): void {
+    if (!this.#ended) this.#terminal.paste(text);
   }
 
   /** Types a command for the user, as a paste, then Enter. */
   send(command: string): void {
-    this.#terminal.paste(command);
+    this.paste(command);
     window.setTimeout(() => {
       if (!this.#ended) window.acta.sessions.input(this.#key, "\r");
     }, ENTER_AFTER_MS);

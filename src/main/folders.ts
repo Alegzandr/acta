@@ -63,14 +63,17 @@ const SETTLE_MS = 100;
 export class SettingsKeeper {
   readonly #store: Store;
   readonly #checked: () => void;
+  readonly #inUse: () => boolean;
   #timer: NodeJS.Timeout | undefined;
   /** What the settings files were last written from. */
   #from = "";
   #pass: Promise<void> = Promise.resolve();
   #paused = false;
 
-  constructor(store: Store, checked: () => void) {
+  /** `inUse`: Claude Code is on. Without it, nothing is written for it in anybody's folders. */
+  constructor(store: Store, checked: () => void, inUse: () => boolean = () => true) {
     this.#store = store;
+    this.#inUse = inUse;
     this.#checked = checked;
     this.check();
   }
@@ -100,6 +103,7 @@ export class SettingsKeeper {
   async #settle(): Promise<void> {
     restrictDetachedSessions(this.#store);
     this.#checked();
+    if (!this.#inUse()) return;
     const from = JSON.stringify([allFolders(this.#store), asUserDefault(this.#store)]);
     if (from === this.#from) return;
     this.#from = from;

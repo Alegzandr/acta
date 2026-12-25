@@ -1,5 +1,6 @@
 import { SquareTerminal, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
+import { ABOUT, onlyAgent } from "../../shared/providers.ts";
 import type { Route } from "../../shared/route.ts";
 import { numberAmong, type PageId, parsePage, placeOf } from "../../shared/sessions.ts";
 import { useApp } from "../context.ts";
@@ -7,6 +8,7 @@ import { IconButton, Item, PageState } from "../design/index.ts";
 import { SessionGlyph } from "../session-glyph.tsx";
 import { select, useSessions, viewOfPage } from "../sessions.ts";
 import { useTitles } from "../titles.ts";
+import { isAsking, vaultAsks } from "../vault/requests.ts";
 import { focusView } from "../workbench/focus.ts";
 import { ViewFrame } from "../workbench/frame.tsx";
 import { detail } from "./detail.ts";
@@ -27,6 +29,8 @@ function SessionList() {
   const { t, preferences, go } = useApp();
   const { live, instances } = useSessions();
   const title = useTitles();
+  const requests = vaultAsks.use();
+  const several = onlyAgent(preferences.providers) === null;
   if (live.length === 0) return <PageState title={t("sessions.empty")} />;
 
   const open = (page: PageId) => {
@@ -47,14 +51,17 @@ function SessionList() {
         const page = placeOf(session);
         const n = numberAmong(session, live);
         const instance = instances.find(({ token }) => token !== null && token === session.launch);
+        const state = isAsking(requests, page, session.instance) ? "waiting" : session.state;
         const name = `${page} ${title(page)}`.trim();
         return (
           <Item
             key={session.id}
-            lead={<SessionGlyph state={session.state} />}
-            text={n === null ? name : `${name}, ${t("tool.claude_n", { n })}`}
-            detail={detail(t, preferences.language, session)}
-            end={t(`sessions.state.${session.state}`)}
+            lead={<SessionGlyph state={state} agent={session.provider} />}
+            text={n === null ? name : `${name}, ${t("tool.claude_n", { agent: ABOUT[session.provider].short, n })}`}
+            detail={[several && n === null && ABOUT[session.provider].name, detail(t, preferences.language, session)]
+              .filter(Boolean)
+              .join(", ")}
+            end={t(`sessions.state.${state}`)}
             onOpen={() => open(page)}
             actions={
               instance && (

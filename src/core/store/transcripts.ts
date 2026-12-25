@@ -8,6 +8,7 @@ import { invalid, notFound } from "../error.ts";
 import {
   type Author,
   type ContactRef,
+  isAgent,
   type Owner,
   ownerId,
   type RecordKind,
@@ -171,7 +172,7 @@ export function unprocessedTranscripts(store: Store, owner: Owner): { id: number
 // ---- writing ----
 
 function humanOnly(author: Author, does: string): void {
-  if (author === "claude") {
+  if (isAgent(author)) {
     throw invalid(`only the user ${does} a transcript; Claude Code reads it and marks it processed`);
   }
 }

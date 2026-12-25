@@ -13,6 +13,8 @@ From a terminal, `Mod+N` belongs to the shell on Windows and Linux. Press `Mod+S
 ## What a note can hold
 
 - **Formatted text.** Type Markdown, or use the shortcuts: `Mod+B` for bold, `Mod+I` for italic, `Mod+Shift+8` for a list. The right-click menu has the others.
+- **The `/` menu.** Type `/` at the start of a line or after a space, then choose a heading, a list, a quote, a code block, a table or a divider.
+- **Tasks.** Click the box of a task to tick it, without opening the editor. `Mod+Z` undoes it.
 - **Files.** Paste them, drop them, or press `Mod+Shift+A`. A screenshot on the clipboard pastes as an image. A file can weigh up to 25 MB, and a note holds up to 20 files.
 - **Your voice.** Press `Mod+Shift+Space` to dictate. See [Dictation](transcripts-and-voice.md#dictation).
 - **A person to report to.** Press `Tab` after the text. The topic made from the note keeps the person.
@@ -48,6 +50,8 @@ A filed note links to where it went, and says who filed it. You can put it back 
 Click a file to view it. Its menu can also save it, or open it in another app.
 
 While a file is open in another app, Acta keeps a decrypted copy of it on your disk. Your changes are saved back into Acta each time you save. The copy is deleted when you choose Done in Acta, or when you quit Acta. On Windows, it is also deleted once Acta sees that the other app has closed the file. If Acta stops unexpectedly, the copy is dealt with at the next start.
+
+Each save from another app keeps what the file was before. To see it again, use Open an earlier version in the file's menu. It opens as a copy you can only read.
 
 A copy that could not be saved back is kept, so that you lose nothing. The status bar shows it. Acta does not open files that would run as programs.
 

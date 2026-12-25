@@ -47,6 +47,40 @@
 .a-list-group > span + span {
   font: var(--type-small);
 }
+/* The whole line is the target, the chevron included, which hangs in the padding. */
+.a-list-fold {
+  position: relative;
+  margin: 0 calc(-1 * var(--s2)) 0 calc(-1 * var(--s4));
+  padding: 0 var(--s2) 0 var(--s4);
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.a-list-fold > span + span {
+  font: var(--type-small);
+}
+.a-list-fold > .a-truncate {
+  font: inherit;
+}
+.a-list-fold:hover {
+  color: var(--text);
+}
+.a-list-fold > .a-region-chevron {
+  top: 4px;
+  left: 0;
+}
+.a-list-fold:is(:hover, :focus-visible, [aria-expanded="false"]) > .a-region-chevron {
+  opacity: 1;
+}
+.a-list-group-end {
+  display: flex;
+  margin-left: auto;
+}
 .a-detail {
   display: none;
 }
@@ -87,6 +121,14 @@
     container: detail / inline-size;
     overflow: hidden auto;
   }
+  /* A file is dropped anywhere on the pane, not only on what the entry says. */
+  .a-detail:has(> div > .a-file-drop) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .a-detail > div > .a-file-drop {
+    height: 100%;
+  }
 }
 /* --- Reader: one entry, in a detail pane or as a page of its own --- */
 .a-reader {
@@ -98,6 +140,13 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+.a-reader-page > .a-crumbs {
+  width: min(var(--width-page), 100% - 2 * var(--s6));
+  margin: var(--s4) auto 0;
+}
+.a-reader-page > .a-crumbs + .a-reader {
+  margin-top: var(--s2);
 }
 .a-reader-page {
   flex: 1;

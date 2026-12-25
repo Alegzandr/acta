@@ -3,6 +3,7 @@
  * Claude Code may do with them, readable and writable while it is locked.
  * Nothing here returns or takes a secret: that is `vault/unlocked.ts`.
  */
+import { createHash } from "node:crypto";
 import { invalid, notFound, oneOf, vaultError } from "../error.ts";
 import {
   type Author,
@@ -20,12 +21,17 @@ import {
   customFields,
   FIELD_NAME_MAX,
   FIELD_VALUE_MAX,
+  FILE_FIELDS,
+  FILE_MAX_BYTES,
   type ForeignKey,
   fieldNameProblem,
   fieldsMax,
+  fileOf,
   isBuiltinName,
+  isFileField,
   isSecretField,
   PUBLIC_KEY_MAX,
+  type SecretField,
   TITLE_MAX,
   USERNAME_MAX,
   VAULT_ASKS,
@@ -33,12 +39,14 @@ import {
   type VaultAccess,
   type VaultAction,
   type VaultActivity,
+  type VaultActivityLine,
   type VaultEntry,
   type VaultField,
   type VaultInfo,
   type VaultKind,
 } from "../vault/model.ts";
 import { normaliseSites } from "../vault/site.ts";
+import { tableOf } from "./owners.ts";
 import { checkLevel, width } from "./people.ts";
 import { STAMP_COLS } from "./rows.ts";
 import { required, type Store } from "./store.ts";
@@ -58,7 +66,7 @@ type EntryRow = Omit<VaultEntry, "level" | "sites" | "access" | "fields" | "secr
     ask: VaultAccess["ask"];
   };
 
-/** The rows with their fields and which secrets they hold. */
+/** The rows with their fields, but for the text of a certificate, and which secrets they hold. */
 function entriesOf(store: Store, where: string, ...params: number[]): VaultEntry[] {
   const rows = store.all<EntryRow>(
     `SELECT ${ENTRY_COLS} FROM vault_entries x WHERE ${where} ORDER BY title COLLATE NOCASE, id`,
@@ -82,7 +90,8 @@ function entriesOf(store: Store, where: string, ...params: number[]): VaultEntry
   const byId = new Map(entries.map((e) => [e.id, e]));
   const among = `entry_id IN (SELECT id FROM vault_entries x WHERE ${where})`;
   for (const { entryId, secret, ...field } of store.all<VaultField & { entryId: number }>(
-    `SELECT entry_id AS entryId, uuid, name, secret, value FROM vault_fields WHERE ${among} ORDER BY position, id`,
+    `SELECT entry_id AS entryId, uuid, name, secret, value FROM vault_fields
+     WHERE ${among} AND name <> '@chain' ORDER BY position, id`,
     ...params,
   )) {
     byId.get(entryId)?.fields.push({ ...field, secret: Boolean(secret) });
@@ -182,8 +191,17 @@ export function limited(what: string, text: string, max: number): string {
 export const titleArg = (title: string) => limited("a title", required("a title", title), TITLE_MAX);
 export const usernameArg = (name: string | null) => limited("a username", name?.trim() ?? "", USERNAME_MAX) || null;
 export const fieldNameArg = (name: string) => limited("a field name", required("a field name", name), FIELD_NAME_MAX);
-export const fieldValueArg = (name: string, value: string) =>
-  limited("a field value", value, name === "ssh_public_key" ? PUBLIC_KEY_MAX : FIELD_VALUE_MAX);
+export function fieldValueArg(name: string, value: string): string {
+  // In PEM, the certificates of a file take a third more than its bytes.
+  if (name === "@chain") return limited("a certificate", value, FILE_MAX_BYTES * 2);
+  const max = name === "ssh_public_key" || isFileField(name) ? PUBLIC_KEY_MAX : FIELD_VALUE_MAX;
+  return limited("a field value", value, max);
+}
+/** What a file says of itself is written with the file only. */
+function typedNameArg(name: string): string {
+  if (isFileField(name.trim())) throw invalid(`${name.trim()} is a built-in field name; choose another`);
+  return fieldNameArg(name);
+}
 
 /** Marks an entry changed, inside the caller's `write`. */
 export function touchEntry(store: Store, id: number, author: Author): void {
@@ -304,7 +322,7 @@ export function insertField(store: Store, id: number, name: string, value: strin
 
 /** Adds a public field and returns its uuid. */
 export function addField(store: Store, input: { id: number; name: string; value: string }, author: Author): string {
-  const name = fieldNameArg(input.name);
+  const name = typedNameArg(input.name);
   const value = fieldValueArg(name, input.value);
   return store.write(() => {
     const uuid = insertField(store, input.id, name, value);
@@ -324,7 +342,7 @@ export function updateField(
     if (now.secret && value !== undefined) throw invalid("a secret field's value is changed with the vault unlocked");
     store.run(
       "UPDATE vault_fields SET name = ?, value = ? WHERE uuid = ?",
-      name === undefined ? now.name : fieldNameArg(name),
+      name === undefined ? now.name : typedNameArg(name),
       value === undefined ? now.value : fieldValueArg(now.name, value),
       uuid,
     );
@@ -349,7 +367,7 @@ export function setProp(
   { id, name, value }: { id: number; name: string; value: string },
   author: Author,
 ): boolean {
-  if (!isBuiltinName(name)) throw invalid("not a row of a template");
+  if (!isBuiltinName(name) || isFileField(name)) throw invalid("not a row of a template");
   const text = value.trim();
   const now = entry(store, id).fields.find((f) => !f.secret && f.name === name);
   if (now) {
@@ -357,6 +375,76 @@ export function setProp(
     else deleteField(store, { id, uuid: now.uuid }, author);
   } else if (text) addField(store, { id, name, value: text }, author);
   return Boolean(now || text);
+}
+
+/** An entry's file and all it brought: its fields, its key and its password. Inside the caller's `write`. */
+export function removeFile(store: Store, id: number): void {
+  const sealed: SecretField[] = ["file"];
+  if (keyIsOfFile(store, id)) sealed.push("private_key");
+  if (entry(store, id).fields.some((f) => f.name === "@file_password")) sealed.push("password");
+  for (const field of sealed) store.run("DELETE FROM vault_secrets WHERE entry_id = ? AND field = ?", id, field);
+  // By name: a field of the person's own may start with "@" too.
+  for (const name of FILE_FIELDS) store.run("DELETE FROM vault_fields WHERE entry_id = ? AND name = ?", id, name);
+  dropUnusedForeignKeys(store);
+}
+
+/** Needs no unlock: it destroys, it reads nothing. */
+export function deleteFile(store: Store, { id }: { id: number }, author: Author): void {
+  store.write(() => {
+    removeFile(store, id);
+    touchEntry(store, id, author);
+  });
+}
+
+export const chainOf = (store: Store, id: number) =>
+  store.value<string>("SELECT value FROM vault_fields WHERE entry_id = ? AND name = '@chain'", id) ?? null;
+
+/** Whether the private key came with the file, which was split: another one was there before it, and stays after. */
+export const keyIsOfFile = (store: Store, id: number): boolean =>
+  chainOf(store, id) !== null && fileOf(entry(store, id))?.type === "pem_pair";
+
+/** The name of what is sealed of the entry's file and key: another one each time either is set, and the same again after an undo. */
+export function sealOf(store: Store, id: number): string {
+  const sealed = store.all<{ sealed: Buffer }>(
+    "SELECT sealed FROM vault_secrets WHERE entry_id = ? AND field IN ('file', 'private_key') ORDER BY field",
+    id,
+  );
+  const hash = createHash("sha256");
+  for (const one of sealed) hash.update(one.sealed);
+  return hash.digest("base64url");
+}
+
+/** A new entry left before anything was typed. False, and nothing done, once it holds something. */
+export function discardEntry(store: Store, { id }: { id: number }): boolean {
+  return store.write(() => {
+    const { username, sites, fields, secrets, createdAt, updatedAt } = entry(store, id);
+    if (username || sites.length + fields.length + secrets.length > 0 || createdAt !== updatedAt) return false;
+    eraseEntries(store, [id]);
+    return true;
+  });
+}
+
+export interface CertificateEnd {
+  id: number;
+  title: string;
+  level: ContactLevel;
+  validUntil: number;
+}
+/** The certificates a project sees, the soonest to end first. */
+export function certificateEnds(store: Store, projectId: number): CertificateEnd[] {
+  return store
+    .all<ContactLevel & { id: number; title: string; validUntil: string }>(
+      `SELECT x.id, x.title, x.project_id AS projectId, x.epic_id AS epicId, f.value AS validUntil
+       FROM vault_entries x JOIN vault_fields f ON f.entry_id = x.id AND f.name = '@valid_until'
+       WHERE x.kind = 'certificate' AND x.deleted_at IS NULL AND (x.project_id IS NULL OR x.project_id = ?)`,
+      projectId,
+    )
+    .map(({ projectId, epicId, validUntil, ...rest }) => ({
+      ...rest,
+      level: { projectId, epicId },
+      validUntil: Number(validUntil),
+    }))
+    .sort((a, b) => a.validUntil - b.validUntil);
 }
 
 /** Another vault's key goes with the last value it seals. Inside the caller's `write`. */
@@ -407,14 +495,24 @@ export function addActivity(store: Store, id: number, line: NewVaultActivity): s
 }
 
 /** Newest first. */
-export function activity(store: Store, id: number, page?: PageRequest): Page<VaultActivity> {
+export function activity(store: Store, id: number, page?: PageRequest): Page<VaultActivityLine> {
   const { offset, limit } = clampPage(page);
+  const lines = store.all<VaultActivity>(
+    `SELECT uuid, at, actor, action, outcome, session, page, instance, target
+     FROM vault_activity WHERE entry_id = ? ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`,
+    ...[id, limit, offset],
+  );
+  const pages = [...new Set(lines.flatMap(({ page }) => page ?? []))];
+  const among = `uuid IN (${pages.map(() => "?").join(", ")}) AND deleted_at IS NULL`;
+  const records = store.all<NonNullable<VaultActivityLine["record"]> & { uuid: string }>(
+    (["project", "epic", "topic"] as const)
+      .map((level) => `SELECT '${level}' AS kind, id, title, uuid FROM ${tableOf(level)} WHERE ${among}`)
+      .join(" UNION ALL "),
+    ...[...pages, ...pages, ...pages],
+  );
+  const byUuid = new Map(records.map(({ uuid, ...record }) => [uuid, record]));
   return {
-    items: store.all(
-      `SELECT uuid, at, actor, action, outcome, session, page, instance, target
-       FROM vault_activity WHERE entry_id = ? ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`,
-      ...[id, limit, offset],
-    ),
+    items: lines.map((line) => ({ ...line, record: byUuid.get(line.page ?? "") ?? null })),
     total: store.value<number>("SELECT count(*) FROM vault_activity WHERE entry_id = ?", id) as number,
     offset,
   };

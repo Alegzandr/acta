@@ -10,11 +10,13 @@
  */
 import { type IsoDate, parseIsoDate } from "../date.ts";
 import { ActaError, invalid } from "../error.ts";
-import { type Author, COMMIT_MODES, type RecordKind, STATUSES } from "../model.ts";
+import { AUTHORS, type Author, COMMIT_MODES, type RecordKind, STATUSES } from "../model.ts";
 
 export const FORMAT_NAME = "acta";
 /** What this build writes, and the newest it reads. */
-export const FORMAT_VERSION = 8;
+export const FORMAT_VERSION = 9;
+/** Version 9 adds the authors `codex` and `gemini`. A backup without them says this, for an older Acta to read. */
+export const CLAUDE_ONLY_VERSION = 8;
 /** The first one a backup held. */
 export const OLDEST_FORMAT_VERSION = 5;
 /** The largest document an import reads: 512 MiB. */
@@ -63,7 +65,7 @@ const bool: Field<boolean> = { ...field((v) => typeof v === "boolean"), bool: tr
 const day = field<IsoDate>((v) => typeof v === "string" && parseIsoDate(v) !== null);
 const oneOf = <const T extends string>(...allowed: readonly T[]) =>
   field<T>((v) => (allowed as readonly unknown[]).includes(v));
-const author = oneOf<Author>("human", "claude");
+const author = oneOf<Author>(...AUTHORS);
 /** What a field refers to; its column is `<name>_id` unless named. */
 const ref = (table: string): Field<string> => ({ ...text, ref: table });
 

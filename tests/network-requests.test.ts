@@ -216,6 +216,7 @@ test("the terminal gets the address without its sign-in, and the hosts around it
   expect(await network.terminalEnv()).toEqual({
     ...{ HTTPS_PROXY: "http://proxy.example.com:8080", HTTP_PROXY: "http://proxy.example.com:8080" },
     NO_PROXY: "localhost,127.0.0.1,::1,.example.org",
+    ACTA_NETWORK_ENV: "HTTPS_PROXY,HTTP_PROXY,NO_PROXY",
   });
   // The computer's own: how it is spoken to, and its exceptions.
   settings.stored = { ...manual, mode: "system" };
@@ -224,6 +225,7 @@ test("the terminal gets the address without its sign-in, and the hosts around it
   expect(await network.terminalEnv()).toEqual({
     ...{ HTTPS_PROXY: "https://secure.example.com:443", HTTP_PROXY: "https://secure.example.com:443" },
     NO_PROXY: "localhost,127.0.0.1,::1,.intra.example.com",
+    ACTA_NETWORK_ENV: "HTTPS_PROXY,HTTP_PROXY,NO_PROXY",
   });
   chromium.proxy = "SOCKS5 socks.example.com:1080";
   expect(await network.terminalEnv()).toEqual({});

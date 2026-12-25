@@ -14,6 +14,7 @@ import {
   type CommitMode,
   FOLDER_ICONS,
   type Folder,
+  isAgent,
   type Owner,
   ownerId,
   shortId,
@@ -23,7 +24,7 @@ import {
 import { currentOs } from "../paths.ts";
 import { newUuid } from "../time.ts";
 import { type OwnerRow, ownedBy, ownerIds, ownerOf, sameOwner, tableOf } from "./owners.ts";
-import { epic, orderIndex, project, reorder, topic } from "./records.ts";
+import { epic, project, topic } from "./records.ts";
 import { STAMP_COLS } from "./rows.ts";
 import type { Store } from "./store.ts";
 
@@ -220,7 +221,7 @@ export interface CommitSettings {
 }
 
 export function setCommitSettings(store: Store, input: CommitSettings, author: Author): void {
-  if (author === "claude") throw invalid("Commit modes are set by the user in Acta.");
+  if (isAgent(author)) throw invalid("Commit modes are set by the user in Acta.");
   const mode = oneOf("mode", input.mode, COMMIT_MODES);
   store.write(() => {
     folder(store, input.id);
@@ -235,12 +236,6 @@ export function setCommitSettings(store: Store, input: CommitSettings, author: A
       input.id,
     );
   });
-}
-
-/** Up (negative) or down among the owner's folders, stopping at the ends. */
-export function moveFolder(store: Store, { id, by }: { id: number; by: number }, author: Author): void {
-  const record = { kind: "folder", id } as const;
-  store.write(() => reorder(store, { record, index: orderIndex(store, record) + by }, author));
 }
 
 /** The other topics, or the other epics, that have the same folder: a session started there is about them all. */

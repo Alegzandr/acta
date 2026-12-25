@@ -130,7 +130,7 @@ describe("a backup", () => {
     const document = JSON.parse(textOf(filled()));
     const read = async (value: unknown) => refused(readBackup(await sealed(JSON.stringify(value)), PASSPHRASE));
     expect(await read({ ...document, version: 4 })).toMatch(/^format_too_old/);
-    expect(await read({ ...document, version: 9, projects: "changed" })).toMatch(/^format_too_new/);
+    expect(await read({ ...document, version: 10, projects: "changed" })).toMatch(/^format_too_new/);
     expect(await read("just a note")).toMatch(/^invalid/);
     expect(await read(null)).toMatch(/^invalid/);
     expect(await read({ format: "x", version: 5 })).toMatch(/^invalid/);

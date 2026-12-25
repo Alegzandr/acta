@@ -5,7 +5,8 @@
 import { clampGenerator, DEFAULT_GENERATOR, type GeneratorOptions } from "../core/vault/generator-options.ts";
 import { type StoredLayout, tidyStored, withoutPages } from "./layout.ts";
 import { type KeptPlaces, parsePlaces } from "./places.ts";
-import { KEPT_MAX, parsePage } from "./sessions.ts";
+import { type Provider, parseProviders } from "./providers.ts";
+import { KEPT_MAX, parseKept } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
 import { MODELS, SPOKEN, VOICE_DEFAULTS, type VoicePreferences } from "./voice.ts";
 
@@ -24,6 +25,8 @@ export interface Preferences {
   language: Language;
   /** "auto" turns the GPU process off on machines with 8 GB or less. */
   hardwareAcceleration: "auto" | "on" | "off";
+  /** The agents in use, the one that starts by default first (ADR 0023). One that is not here is not shown. */
+  providers: Provider[];
   window: { width: number; height: number; x?: number; y?: number; maximized: boolean };
   /** Areas, views, page groups and their tabs. Null: a new install. */
   layout: StoredLayout | null;
@@ -46,7 +49,7 @@ export interface Preferences {
   vaultLock: LockAfter;
   vaultGenerator: GeneratorOptions;
   terminalTextSize: number;
-  /** Pages whose Claude Code session ran when Acta last quit. */
+  /** What ran when Acta last quit: `T-12`, `T-12:codex` (`parseKept`). */
   sessions: string[];
   /** Set while they start again, and still set after a crash in between. */
   resuming: boolean;
@@ -74,6 +77,7 @@ export const DEFAULTS: Preferences = {
   theme: "system",
   language: "en",
   hardwareAcceleration: "auto",
+  providers: ["claude"],
   window: { width: 1440, height: 900, maximized: false },
   layout: null,
   places: {},
@@ -133,6 +137,7 @@ export function parsePreferences(value: unknown): Preferences {
     theme: pick(THEMES, v.theme, DEFAULTS.theme),
     language: pick(LANGUAGES, v.language, DEFAULTS.language),
     hardwareAcceleration: pick(["auto", "on", "off"], v.hardwareAcceleration, "auto"),
+    providers: parseProviders(v.providers),
     window: {
       width: number(w.width, 880, 16_384, DEFAULTS.window.width),
       height: number(w.height, 560, 16_384, DEFAULTS.window.height),
@@ -154,7 +159,7 @@ export function parsePreferences(value: unknown): Preferences {
       number(v.terminalTextSize, TERMINAL_TEXT_SIZES.min, TERMINAL_TEXT_SIZES.max, DEFAULTS.terminalTextSize),
     ),
     sessions: Array.isArray(v.sessions)
-      ? [...new Set(v.sessions.filter((page) => parsePage(page) !== null))].slice(0, KEPT_MAX)
+      ? [...new Set(v.sessions.filter((one) => parseKept(one) !== null))].slice(0, KEPT_MAX)
       : [],
     resuming: v.resuming === true,
     newConversations: v.newConversations === true,

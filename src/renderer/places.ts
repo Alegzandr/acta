@@ -1,5 +1,5 @@
 /** Projects, epics and topics by id, from the tree already loaded: their names, order and pages. */
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { type ContactLevel, type Owner, ownerId, type Place, type ProjectTree } from "../core/model.ts";
 import type { Translate } from "../shared/i18n/index.ts";
 import type { Route } from "../shared/route.ts";
@@ -68,9 +68,14 @@ export class Places {
   }
 }
 
+/** One for the page: every component asks for it, and it goes through all the records. */
+let places = new Places(undefined);
+let placesOf: ProjectTree[] | undefined;
+
 export function usePlaces(): Places {
   const trees = useQuery("records.trees", null).data;
-  return useMemo(() => new Places(trees), [trees]);
+  if (trees !== placesOf) [places, placesOf] = [new Places(trees), trees];
+  return places;
 }
 
 /** The project of the page, or null for one that belongs to none. */
@@ -85,6 +90,7 @@ export function projectOf(route: Route | null, places: Places): number | null {
       return places.get({ level: route.page, id: route.id })?.place.projectId ?? null;
     case "questions":
     case "knowledge":
+    case "newDocument":
       return places.get(route.owner)?.place.projectId ?? null;
     default:
       return null;

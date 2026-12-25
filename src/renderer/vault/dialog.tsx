@@ -8,9 +8,9 @@ import type { WireError } from "../../core/error.ts";
 import { type ForeignKey, MASTER_PASSWORD_MIN, masterPasswordStrength } from "../../core/vault/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import type { Result } from "../../shared/ipc.ts";
-import type { HelloRefusal } from "../../shared/vault.ts";
+import type { ExportPreview, HelloRefusal, SourceFile } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
-import { call } from "../data.ts";
+import { call, useQuery } from "../data.ts";
 import {
   Button,
   Checkbox,
@@ -22,10 +22,13 @@ import {
   RecoveryInput,
   RecoveryWords,
   SecretField,
+  Select,
 } from "../design/index.ts";
+import { useTrashSource } from "./files.tsx";
 import { type ForeignWith, foreignWith, otherForeign, type Step } from "./flow.ts";
 import { nextStep } from "./provider.tsx";
 import { vaultCall } from "./state.ts";
+import { useMenu } from "./use-menu.tsx";
 
 interface StepProps {
   go: (step: Step) => void;
@@ -96,6 +99,10 @@ export default function VaultDialog({ start, onClose }: { start: Step; onClose: 
     work.setError(null);
     setStep(next);
   };
+  // The dialog itself gives the focus to its first step only.
+  useEffect(() => {
+    if (step !== start) document.querySelector<HTMLElement>("dialog [data-autofocus]")?.focus();
+  }, [step, start]);
   const props: StepProps = {
     go,
     async goOn(after) {
@@ -146,7 +153,97 @@ function StepView({ step, ...props }: StepProps & { step: Step }) {
       return <Foreign {...props} />;
     case "damaged":
       return <Damaged {...props} />;
+    case "import":
+      return <Import {...props} found={step.found} />;
+    case "imported":
+      return <Imported {...props} entries={step.entries} source={step.source} />;
   }
+}
+
+// ---- the export of another password manager ----
+
+function Import({ found, go, close, work }: StepProps & { found: ExportPreview }) {
+  const { t } = useApp();
+  const trees = useQuery("records.trees", null).data ?? [];
+  const [into, setInto] = useState<number | null>(null);
+  const [menu, openMenu] = useMenu();
+  const title = t("vault.import.title", { file: found.name });
+  if (found.format === null) {
+    return (
+      <DialogForm
+        title={title}
+        text={t("vault.import.unknown")}
+        onSubmit={close}
+        actions={<Cancel close={close} work={work} label={t("common.close")} />}
+      />
+    );
+  }
+  const all = t("contact.level.all");
+  const places = [{ id: null, title: all }, ...trees.map(({ project }) => ({ id: project.id, title: project.title }))];
+  const label = t("vault.import.into");
+  return (
+    <DialogForm
+      title={title}
+      text={t("vault.import.meta", {
+        format: t(`vault.import.format.${found.format}`),
+        entries: t("vault.count", { n: found.entries }),
+      })}
+      onSubmit={() =>
+        work.run(vaultCall("importExport", { projectId: into }), (told) =>
+          told ? go({ name: "imported", ...told }) : close(),
+        )
+      }
+      actions={
+        <>
+          <Cancel close={close} work={work} />
+          <Submit work={work} ready={found.entries > 0}>
+            {t("vault.import.confirm")}
+          </Submit>
+        </>
+      }
+    >
+      <Labelled label={label}>
+        <Select
+          label={label}
+          value={places.find(({ id }) => id === into)?.title ?? all}
+          onOpen={(at) =>
+            openMenu(
+              at,
+              label,
+              places.map(({ id, title }) => ({ label: title, checked: id === into, run: () => setInto(id) })),
+            )
+          }
+        />
+      </Labelled>
+      <FieldNote>{t("vault.import.access_off")}</FieldNote>
+      {found.skipped > 0 && <FieldNote>{t("vault.import.skipped", { n: found.skipped })}</FieldNote>}
+      <Problem work={work} />
+      {menu}
+    </DialogForm>
+  );
+}
+
+function Imported({ entries, source, close }: StepProps & { entries: number; source: SourceFile }) {
+  const { t } = useApp();
+  const trash = useTrashSource();
+  return (
+    <DialogForm
+      title={t("vault.import.done", { n: entries })}
+      text={t("vault.import.plain_warning")}
+      onSubmit={() => {
+        trash(source);
+        close();
+      }}
+      actions={
+        <>
+          <Button onClick={close}>{t("vault.import.keep")}</Button>
+          <Button type="submit" variant="primary" data-autofocus>
+            {t("vault.import.trash")}
+          </Button>
+        </>
+      }
+    />
+  );
 }
 
 // ---- parts ----
@@ -257,7 +354,7 @@ function Intro({ go, close, work }: StepProps) {
 }
 
 function Words({ why, goOn, close, work }: StepProps & { why: "create" | "replace" | "make" }) {
-  const { t } = useApp();
+  const { t, info } = useApp();
   const [words, setWords] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
@@ -275,15 +372,27 @@ function Words({ why, goOn, close, work }: StepProps & { why: "create" | "replac
       if (done && "file" in done) setSaved(done.file);
       else if (done) work.setError(t("vault.recovery.save_failed", { reason: done.failed }));
     });
+  const print = () =>
+    work.run(vaultCall("printRecovery", null), (done) => {
+      if (done === "failed") work.setError(t("vault.recovery.print_failed"));
+    });
   return (
     <DialogForm
       title={t(why === "create" ? "vault.recovery.title" : "vault.recovery.title_new")}
       text={t("vault.recovery.body")}
       onSubmit={kept}
       aside={
-        <Button onClick={save} disabled={work.busy || words.length === 0}>
-          {t("vault.recovery.save")}
-        </Button>
+        <>
+          <Button onClick={save} disabled={work.busy || words.length === 0}>
+            {t("vault.recovery.save")}
+          </Button>
+          {/* On Linux a printed page goes through a file in the clear. */}
+          {info.platform !== "linux" && (
+            <Button onClick={print} disabled={work.busy || words.length === 0}>
+              {t("vault.recovery.print")}
+            </Button>
+          )}
+        </>
       }
       actions={
         <>

@@ -17,13 +17,14 @@ import {
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { type Step, stepAfterUnlock, unlockStep, withoutHello } from "./flow.ts";
+import { fileProblem } from "./rows.ts";
 import { useVault, vaultCall, vaultState } from "./state.ts";
 
 const VaultDialog = lazy(() => import("./dialog.tsx"));
 
 /** What a menu, a setting or a page may ask for. */
 export type VaultRequest =
-  "create" | "recovery" | "replace_recovery" | "make_recovery" | "hello_setup" | "change_master" | "foreign";
+  "create" | "recovery" | "replace_recovery" | "make_recovery" | "hello_setup" | "change_master" | "foreign" | "import";
 
 export interface VaultDoor {
   /** Runs `then` with the vault unlocked: at once, after the unlock, or never if it is given up. */
@@ -119,12 +120,20 @@ export function VaultProvider({ children }: { children: ReactNode }) {
           return unlock(vaultState().unlocked ? () => show({ name: "words", why: "make" }) : undefined);
         case "foreign":
           return unlock(vaultState().unlocked ? () => show({ name: "foreign" }) : undefined);
+        case "import":
+          return unlock(async () => {
+            const read = await vaultCall("readExport", null);
+            const wrong =
+              "ok" in read ? read.ok && "problem" in read.ok && fileProblem(t, read.ok, "file") : t("error.save");
+            if (wrong) return toast(wrong, "error");
+            if ("ok" in read && read.ok && !("problem" in read.ok)) show({ name: "import", found: read.ok });
+          });
         // An unlock offers these too when they are missing.
         case "hello_setup":
           return unlock(vaultState().unlocked ? () => show({ name: "hello_setup", fresh: false }) : undefined);
       }
     },
-    [show, unlock],
+    [show, unlock, t, toast],
   );
 
   useEffect(() => {

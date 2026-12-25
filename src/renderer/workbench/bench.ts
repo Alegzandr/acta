@@ -3,6 +3,8 @@
  * the undo of layout changes. One per window, outside React, so that a menu, a
  * key or a session changes it without a component in between.
  */
+
+import type { OpenFile, OpenFiles } from "../../core/store/open-files.ts";
 import {
   activate,
   addPage,
@@ -11,6 +13,7 @@ import {
   focusedPage,
   focusedTab,
   fromStored,
+  type Group,
   hideView,
   isPageTab,
   isPageView,
@@ -43,7 +46,7 @@ import {
   viewTab,
   viewToPage,
 } from "../../shared/layout.ts";
-import { isKept, parseRoute, type Route, routeKey, sameRoute } from "../../shared/route.ts";
+import { fileKey, isKept, parseFileKey, parseRoute, type Route, routeKey, sameRoute } from "../../shared/route.ts";
 import { store } from "../store.ts";
 
 const HISTORY_MAX = 50;
@@ -79,8 +82,10 @@ export interface Window {
   over: Side[];
   overlay: Side | null;
   maximized: { place: Place; group: number } | null;
+  /** Only the focused page group is drawn. */
+  folded: boolean;
 }
-export const windowed = store<Window>({ over: [], overlay: null, maximized: null });
+export const windowed = store<Window>({ over: [], overlay: null, maximized: null, folded: false });
 export function setWindowed(next: Partial<Window>): void {
   const now = windowed.get();
   if (Object.entries(next).some(([key, value]) => now[key as keyof Window] !== value)) {
@@ -93,6 +98,11 @@ export function isAreaSeen(side: Side): boolean {
   if (maximized) return maximized.place === side;
   return bench.get().layout[side].shown && (!over.includes(side) || overlay === side);
 }
+/** The page groups that are drawn. */
+export function drawnGroups({ page, focused }: Layout, { maximized, folded }: Window): Group[] {
+  const only = maximized ? (maximized.place === "page" ? maximized.group : -1) : folded ? focused : null;
+  return only === null ? page.groups : page.groups.slice(only, only + 1).filter(() => only >= 0);
+}
 /** The group that covers the rest gives way to any other one. */
 function uncover(place: Place, group: number): void {
   const { maximized } = windowed.get();
@@ -101,7 +111,7 @@ function uncover(place: Place, group: number): void {
 
 /** Drawn by this version, on this platform. */
 let has: (view: ViewId) => boolean = () => true;
-let save: (stored: StoredLayout) => void = () => {};
+let save: (stored: StoredLayout, files: OpenFiles) => void = () => {};
 let saving = 0;
 let tabs = 0;
 
@@ -132,7 +142,9 @@ export function openBench(
   stored: StoredLayout | null,
   options: {
     has: (view: ViewId) => boolean;
-    save: (stored: StoredLayout) => void;
+    save: (stored: StoredLayout, files: OpenFiles) => void;
+    /** Those the layout names. */
+    files?: OpenFiles;
     onStep?: (change: LayoutChange) => void;
   },
 ): void {
@@ -140,10 +152,17 @@ export function openBench(
   save = options.save;
   onStep = options.onStep ?? (() => {});
   done = [];
-  const { layout, pages } = fromStored(stored, has);
+  const { files = {} } = options;
+  numbers.clear();
+  for (const [n, file] of Object.entries(files)) numbers.set(nameOf(file), Number(n));
+  const routeFor = (key: string): Route | null => {
+    const file: OpenFile | undefined = files[parseFileKey(key) ?? ""];
+    return file ? { page: "file", ...file } : parseRoute(key);
+  };
+  const { layout, pages } = fromStored(stored, has, (key) => routeFor(key) !== null);
   const histories: Bench["histories"] = {};
   for (const [tab, key] of pages) {
-    const route = parseRoute(key);
+    const route = routeFor(key);
     histories[tab] = route ? { routes: [route], at: 0 } : EMPTY;
   }
   tabs = pages.size;
@@ -159,6 +178,13 @@ function newTab(): PageTab {
   return `tab:${tabs}`;
 }
 
+/**
+ * The number of each file, never given to another: the layout and the paths
+ * are written apart, and a tab whose path was not written is dropped.
+ */
+const numbers = new Map<string, number>();
+const nameOf = ({ folder, path, from }: OpenFile) => JSON.stringify([folder, path, from]);
+
 /** Written a moment after the last change, and at once when the window closes. */
 function saveSoon(): void {
   window.clearTimeout(saving);
@@ -167,13 +193,19 @@ function saveSoon(): void {
 export function saveNow(): void {
   window.clearTimeout(saving);
   const { layout, histories } = bench.get();
-  save(
-    toStored(layout, (tab) => {
-      const history = histories[tab];
-      const route = history?.routes.slice(0, history.at + 1).findLast(isKept);
-      return route ? routeKey(route) : null;
-    }),
-  );
+  const files: OpenFiles = {};
+  const stored = toStored(layout, (tab) => {
+    const history = histories[tab];
+    const route = history?.routes.slice(0, history.at + 1).findLast((one) => isKept(one) || one.page === "file");
+    if (route?.page !== "file") return route ? routeKey(route) : null;
+    const { folder, path, from } = route;
+    const file = { folder, path, from };
+    const n = numbers.get(nameOf(file)) ?? Math.max(0, ...numbers.values()) + 1;
+    numbers.set(nameOf(file), n);
+    files[n] = file;
+    return fileKey(n);
+  });
+  save(stored, files);
 }
 
 function set(change: Partial<Bench>): void {
@@ -232,6 +264,37 @@ export function go(route: Route, { newTab: inNew = false } = {}): void {
   set({ layout: front(layout, tab), histories: { ...histories, [tab]: { routes: kept, at: kept.length - 1 } } });
 }
 
+/** Two groups side by side keep this each. */
+const GROUP_LEAST = 400;
+
+/**
+ * As `go`, for what a view opens. A view that is itself among the pages is not
+ * covered by it: it opens in the next group, or in one split off for it. Where
+ * there is no room for two, one tab beside the view shows what it opens.
+ */
+export function goFrom(view: ViewId, route: Route, { newTab: inNew = false } = {}): void {
+  const spot = locate(bench.get().layout, viewTab(view));
+  if (spot?.place !== "page" || tabShowing(route)) return void go(route, { newTab: inNew });
+  const { groups } = bench.get().layout.page;
+  if (groups.length > 1) {
+    const next = (spot.group + 1) % groups.length;
+    focusGroup(next);
+    return void go(route, { newTab: inNew || !groups[next]?.tabs.some(isPageTab) });
+  }
+  const width = document.querySelector('[data-group="page-0"]')?.clientWidth ?? 0;
+  const viewer = groups[0]?.tabs.find(
+    (tab) => isPageTab(tab) && routeOf(tab) !== null && !isKept(routeOf(tab) as Route),
+  );
+  if (width < 2 * GROUP_LEAST && viewer && !inNew) {
+    show(viewer);
+    return void go(route);
+  }
+  go(route, { newTab: true });
+  const { layout } = bench.get();
+  const split = width >= 2 * GROUP_LEAST ? splitActive(layout, "row") : null;
+  if (split) set({ layout: split });
+}
+
 /** A view tab in front of the page steps aside. */
 function front(layout: Layout, tab: Tab): Layout {
   const spot = focusedTab(layout) === tab ? null : locate(layout, tab);
@@ -275,7 +338,9 @@ export function closeTab(tab: Tab): void {
   const { layout, histories, closed } = bench.get();
   const next = closePage(layout, tab);
   if (!next) return;
-  const { [tab]: history = EMPTY, ...others } = histories;
+  const { [tab]: whole = EMPTY, ...others } = histories;
+  // A document that was not saved goes with its page: its file is still there.
+  const history = without(whole, ({ page }) => page === "newDocument", null);
   const kept = history.routes.length > 0 ? [...closed, history].slice(-CLOSED_MAX) : closed;
   set({ layout: next, histories: others, closed: kept });
 }
@@ -295,6 +360,36 @@ export function reopenTab(): void {
   const open = route && tabShowing(route);
   if (open) show(open);
   else openTab(history);
+}
+
+/**
+ * A page that is no more, as a new document once saved or given up: nothing
+ * leads back to it. `to` takes its place in the tabs that show it, else they
+ * go back to the page before. A tab with nothing else closes.
+ */
+export function retireRoute(route: Route, to: Route | null): void {
+  const { histories, closed } = bench.get();
+  const next: Bench["histories"] = {};
+  const empty: PageTab[] = [];
+  for (const [tab, history] of Object.entries(histories) as [PageTab, History][]) {
+    next[tab] = without(history, (one) => sameRoute(one, route), to);
+    if (history.routes.length > 0 && next[tab]?.routes.length === 0) empty.push(tab);
+  }
+  const left = closed.map((history) => without(history, (one) => sameRoute(one, route), null));
+  set({ histories: next, closed: left.filter(({ routes }) => routes.length > 0) });
+  // The last one stays, with no page.
+  for (const tab of empty) closeTab(tab);
+}
+function without(history: History, gone: (route: Route) => boolean, to: Route | null): History {
+  const routes: Route[] = [];
+  let at = 0;
+  history.routes.forEach((route, i) => {
+    const kept = !gone(route) ? route : i === history.at ? to : null;
+    // The pages on each side of it can be the same one.
+    if (kept && !sameRoute(routes.at(-1) ?? null, kept)) routes.push(kept);
+    if (i <= history.at) at = Math.max(0, routes.length - 1);
+  });
+  return { routes, at };
 }
 
 /** The next tab of the focused group, around. */

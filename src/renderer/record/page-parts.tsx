@@ -1,13 +1,11 @@
 /** What the pages of a topic, an epic and a project share. */
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { Owner, RecordRef } from "../../core/model.ts";
-import { compactTime } from "../../shared/i18n/time.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
-import { call, type Query, reload, useQuery } from "../data.ts";
-import { Button, type KnowledgeItem, LoadError, Notice, Page, PageState } from "../design/index.ts";
-
-const KNOWLEDGE_ROWS = 6;
+import { call, type Query, reload } from "../data.ts";
+import { Button, LoadError, Notice, Page, PageState } from "../design/index.ts";
+import { useMark } from "../marks.ts";
 
 /** Puts a record back from the page that still shows it. */
 export function Restore({ record }: { record: RecordRef }) {
@@ -32,6 +30,7 @@ export function RecordPage<T>({ owner, query, children }: RecordPageProps<T>) {
   const { t } = useApp();
   const last = useRef<T>(undefined);
   if (query.data !== undefined) last.current = query.data;
+  useMark("page", last.current !== undefined);
   const gone = query.error?.code === "not_found";
   const title = t(`deleted.notice.${owner.level}`);
   if (query.error && !gone) return <LoadError onRetry={reload} />;
@@ -88,38 +87,6 @@ export function useSeen(
     };
   }, [before, kind, id, updatedAt]);
   return before ?? null;
-}
-
-/** The knowledge written at a record, and how much more is above and below it. */
-export function useKnowledge(owner: Owner): { items: KnowledgeItem[]; more: ReactNode; open(id: string): void } {
-  const { t, preferences, go } = useApp();
-  const own = useQuery("kb.list", { owner, filter: { level: owner.level } }).data;
-  const all = useQuery("kb.list", { owner }).data;
-  const scope = useQuery("kb.counts", { owner }).data;
-  const unread = useQuery("seen.unread", null).data?.kb;
-  if (!own || !all || !scope) return { items: [], more: null, open: () => {} };
-  const inherited = scope.documents + scope.memories - own.total;
-  const below = all.total - own.total;
-  const lines = [
-    own.total > KNOWLEDGE_ROWS && t("common.show_all_n", { n: own.total }),
-    below > 0 && t(owner.level === "project" ? "kb.more_project" : "kb.more_epic", { n: below }),
-    inherited > 0 && t("kb.more_inherited", { n: inherited }),
-  ].filter((line) => line !== false);
-  return {
-    items: own.items.slice(0, KNOWLEDGE_ROWS).map(({ id, kind, title, summary, updatedAt }) => ({
-      ...{ id: String(id), kind, title, summary },
-      updated: compactTime(preferences.language, updatedAt),
-      unread: unread?.some((one) => one.id === id) ?? false,
-    })),
-    more:
-      lines.length > 0 &&
-      lines.map((line) => (
-        <button key={line} type="button" className="a-fold-row" onClick={() => go({ page: "knowledge", owner })}>
-          {line}
-        </button>
-      )),
-    open: (id) => go({ page: "kb", id: Number(id) }),
-  };
 }
 
 /** The items a page was left with a draft of, by id. */

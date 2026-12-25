@@ -1,12 +1,12 @@
 /**
- * Ready for Claude Code (ADR 0013): what was found on this computer, in memory
- * only, and the installs that the user confirmed. Claude Code and its sign-in
- * are looked for once after a launch, all four when the block is shown, after
+ * Ready for the agents (ADR 0013): what was found on this computer, in memory
+ * only, and the installs that the user confirmed. The agents that are on and
+ * their sign-in are looked for once after a launch, all the tools when the block is shown, after
  * an install, or when a session it opened ends.
  */
 import os from "node:os";
 import { plainLaunch } from "../core/claude/launch.ts";
-import { resolveClaude } from "../core/claude/program.ts";
+import { resolveAgent } from "../core/claude/program.ts";
 import {
   type Choice,
   commandText,
@@ -19,16 +19,18 @@ import {
 import {
   anyGithubRemote,
   checkFailures,
+  type Detection,
   detect,
-  detectClaude,
+  detectAgents,
   locate,
   type Machine,
   platformOf,
   thisMachine,
 } from "../core/prereqs/detect.ts";
 import { LOG_LINES, runInstall } from "../core/prereqs/installer.ts";
-import { type Platform, TOOL_NAMES, TOOLS, type Tool, type ToolRow } from "../core/prereqs/tools.ts";
+import { type Platform, TOOL_COMMANDS, TOOL_NAMES, TOOLS, type Tool } from "../core/prereqs/tools.ts";
 import { runWithin } from "../core/process.ts";
+import type { Provider } from "../shared/providers.ts";
 import {
   busyTool,
   type Failure,
@@ -36,6 +38,9 @@ import {
   NOTHING_CHECKED,
   type ReadyRow,
   type ReadyState,
+  rowOf,
+  signedInBy,
+  signInRow,
   type Wait,
 } from "../shared/ready.ts";
 import { errorKind, log } from "./log.ts";
@@ -47,6 +52,8 @@ const LOG_MS = 250;
 const APPLE_MS = 60_000;
 
 export interface ReadyHost {
+  /** Those that are on. */
+  agents(): readonly Provider[];
   folders(): string[];
   changed(state: ReadyState): void;
   /** A session of no project that runs one thing. Null at the limit. */
@@ -81,9 +88,9 @@ export class ReadyDesk {
   /** What the status bar says: neither `git` nor `gh` is run. */
   async atLaunch(): Promise<void> {
     try {
-      const found = await detectClaude(await this.#machine());
+      const agents = await detectAgents(await this.#machine(), this.#host.agents());
       // A whole check that ended meanwhile is newer.
-      if (this.#checkedAt < 0) this.#set(found);
+      if (this.#checkedAt < 0) this.#set({ agents });
     } catch (error) {
       log(`prereqs: not checked (${errorKind(error)})`);
     }
@@ -111,7 +118,7 @@ export class ReadyDesk {
       try {
         const machine = await this.#machine();
         const [found, platform, github] = await Promise.all([
-          detect(machine),
+          detect(machine, this.#host.agents()),
           platformOf(machine),
           anyGithubRemote(this.#host.folders()),
         ]);
@@ -132,12 +139,12 @@ export class ReadyDesk {
   }
 
   /** A wait ends once its row is ready. */
-  #stillWaiting({ claude, signIn, git, gh }: Pick<ReadyState, "claude" | "signIn" | "git" | "gh">) {
-    const ready: Record<ReadyRow, boolean> = {
-      ...{ claude: claude?.state === "ok", git: git?.state === "ok", gh: gh?.state === "ok" },
-      signin: signIn?.state === "in",
+  #stillWaiting(found: Detection) {
+    const ready = (row: ReadyRow) => {
+      const agent = signedInBy(row);
+      return agent ? found.agents[agent]?.signIn.state === "in" : rowOf(found, row as Tool)?.state === "ok";
     };
-    const waits = Object.entries(this.#state.waits).filter(([row]) => !ready[row as ReadyRow]);
+    const waits = Object.entries(this.#state.waits).filter(([row]) => !ready(row as ReadyRow));
     return Object.fromEntries(waits) as ReadyState["waits"];
   }
 
@@ -155,9 +162,9 @@ export class ReadyDesk {
     return null;
   }
 
-  signIn(): Promise<string | null> {
-    return this.#inTerminal("signin", TOOL_NAMES.claude, async (searchPath) => {
-      const program = await resolveClaude(searchPath);
+  signIn(agent: Provider): Promise<string | null> {
+    return this.#inTerminal(signInRow(agent), TOOL_NAMES[agent], async (searchPath) => {
+      const program = await resolveAgent(agent, searchPath);
       return program && plainLaunch(program);
     });
   }
@@ -204,7 +211,7 @@ export class ReadyDesk {
 
   async #run(tool: Tool, plan: Plan): Promise<void> {
     const lines: string[] = [];
-    const update = this.#state[tool]?.state === "outdated";
+    const update = rowOf(this.#state, tool)?.state === "outdated";
     const job = (part: Partial<Job>) => {
       const before: Job = this.#state.jobs[tool] ?? {
         phase: "running",
@@ -242,7 +249,7 @@ export class ReadyDesk {
       if (ended === "no_start") return { why: "no_start" };
       if (ended.code !== 0) return { why: "exit", code: ended.code };
       // It changed the `PATH`, maybe: it is read again.
-      return (await locate(await this.#machine(), tool)) ? null : { why: "not_found" };
+      return (await locate(await this.#machine(), TOOL_COMMANDS[tool])) ? null : { why: "not_found" };
     } catch {
       return { why: "no_start" };
     }
@@ -261,10 +268,11 @@ export class ReadyDesk {
   }
 }
 
-function choicesFor(found: Record<Tool, ToolRow>, platform: Platform): ReadyState["choices"] {
+function choicesFor(found: Detection, platform: Platform): ReadyState["choices"] {
   const choices: Partial<Record<Tool, Choice>> = {};
   for (const tool of TOOLS) {
-    const { state, kind } = found[tool];
+    const { state, kind } = rowOf(found, tool) ?? {};
+    if (!state || !kind) continue;
     if (state === "missing") choices[tool] = installChoice(tool, platform);
     if (state === "outdated") choices[tool] = updateChoice(tool, kind, platform);
   }

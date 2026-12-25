@@ -2,17 +2,25 @@
 import type { ReactNode } from "react";
 import type { IsoDate } from "../core/date.ts";
 import { daysBetween } from "../core/date.ts";
-import type { Author, Entry, TopicSummary } from "../core/model.ts";
+import { type Author, type Entry, isAgent, type TopicSummary } from "../core/model.ts";
 import type { Translate } from "../shared/i18n/index.ts";
 import { clockTime, compactTime, dateText, dayTitle } from "../shared/i18n/time.ts";
 import type { Language } from "../shared/preferences.ts";
+import { ABOUT } from "../shared/providers.ts";
+import type { Author as Mark } from "./design/components/marks.tsx";
 import type { Due, TimelineDay, TimelineEntry, TopicRow } from "./design/index.ts";
 
-export const authorName = (t: Translate, author: Author) => (author === "claude" ? "Claude Code" : t("author.you"));
+export const authorName = (t: Translate, author: Author) => (isAgent(author) ? ABOUT[author].name : t("author.you"));
 
 /** The same inside a sentence: "Updated 2 h ago by you". */
 export const authorInline = (t: Translate, author: Author) =>
-  author === "claude" ? "Claude Code" : t("author.you_inline");
+  isAgent(author) ? ABOUT[author].name : t("author.you_inline");
+
+/** As the timeline and the history draw it. */
+export const authorMark = (t: Translate, author: Author): Mark => ({
+  kind: isAgent(author) ? "agent" : "human",
+  name: authorName(t, author),
+});
 
 export function today(now = new Date()): IsoDate {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -66,13 +74,18 @@ function eventText(
       return event.new
         ? named(event.new, (name) => t("event.reported", { author: who, name }))
         : t("event.report_unmarked", { author: who });
+    case "import_created":
+    case "import_updated":
+      return named(event.new ?? "", (id) =>
+        t(`event.${event.kind as "import_created"}`, { id, source: event.old ?? "" }),
+      );
     default:
       return null;
   }
 }
 
 export const isNew = (entry: Entry, seenAt: number | null) =>
-  seenAt !== null && entry.kind !== "system" && entry.updatedBy === "claude" && entry.updatedAt > seenAt;
+  seenAt !== null && entry.kind !== "system" && isAgent(entry.updatedBy) && entry.updatedAt > seenAt;
 
 const EDIT_MS = 1_000;
 /** Said when it is no longer what was first written. */
@@ -92,8 +105,14 @@ export const namedIn = (entries: Entry[]): string[] => [
   ),
 ];
 
+/** The imports they name, by UUID. */
+export const importsIn = (entries: Entry[]): string[] => [
+  ...new Set(entries.flatMap(({ event }) => (event?.kind.startsWith("import_") && event.new ? [event.new] : []))),
+];
+
 interface TimelineOptions {
   body: (entry: Entry) => ReactNode;
+  /** Of the contacts and the imports the events name, by UUID. */
   names: Record<string, string>;
   /** What Claude Code wrote after this is new. */
   seenAt: number | null;
@@ -124,7 +143,7 @@ export function timelineDays(
       const status = entry.event?.kind === "status" ? (entry.event.new as TopicRow["status"]) : undefined;
       shown = { ...base, kind: "event", text, status };
     } else {
-      const author = { kind: entry.author, name: authorName(t, entry.author) };
+      const author = authorMark(t, entry.author);
       shown = { ...base, kind: entry.kind, author, body: body(entry), note: editedNote(t, entry) };
     }
     const label = dayTitle(language, entry.createdAt);

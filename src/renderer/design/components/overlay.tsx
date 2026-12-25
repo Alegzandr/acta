@@ -1,7 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronRight, TriangleAlert } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { heading } from "../aim";
+import { useFadeOut } from "../leaving";
 import { Button, Icon, Kbd, tip } from "./controls";
 
 export type MenuEntry =
@@ -37,6 +39,8 @@ type MenuProps = {
 };
 
 const EDGE = 8;
+/** On its way to a submenu, the pointer opens the line it stays on this long. */
+const REST_MS = 150;
 
 /** Closes on Esc, Tab, a press outside or a pick, and gives the focus back. */
 export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProps) {
@@ -44,6 +48,11 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
   const typed = useRef({ text: "", at: 0 });
   const [open, setOpen] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  /** Where the pointer was last on a line that opens a submenu. */
+  const left = useRef({ id: "", x: 0, y: 0 });
+  const rest = useRef(0);
+  useEffect(() => () => window.clearTimeout(rest.current), []);
+  useFadeOut(box, "a-menu");
 
   useLayoutEffect(() => {
     if (!box.current) return;
@@ -78,6 +87,38 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [onClose]);
+
+  /** Whether the pointer is to be left alone here: it crosses this line on its way to the submenu that is open. */
+  function crossing(e: PointerEvent, id: string): boolean {
+    const to = { x: e.clientX, y: e.clientY };
+    if (!open || open.id === id) {
+      left.current = { id, ...to };
+      return false;
+    }
+    const beside = open.id === left.current.id && document.querySelector(".a-menu[data-nested]");
+    return Boolean(beside && heading(left.current, to, beside.getBoundingClientRect()));
+  }
+  /** On a line: it takes the keyboard, and what it opens replaces what another one did. */
+  function onPointer(e: PointerEvent<HTMLElement>, item: Exclude<MenuEntry, "line">): void {
+    const line = e.currentTarget;
+    const take = () => {
+      if (!item.disabled) line.focus({ preventScroll: true });
+      setOpen(item.submenu && !item.disabled ? { id: item.id, anchor: line } : null);
+    };
+    const crosses = crossing(e, item.id);
+    const waits = rest.current !== 0;
+    if (e.type === "pointermove" && !waits) return;
+    window.clearTimeout(rest.current);
+    rest.current = 0;
+    if (!crosses) {
+      take();
+      return;
+    }
+    rest.current = window.setTimeout(() => {
+      rest.current = 0;
+      if (line.matches(":hover")) take();
+    }, REST_MS);
+  }
 
   function rows(): HTMLElement[] {
     return [...(box.current?.querySelectorAll<HTMLElement>(":scope > [role^=menuitem]") ?? [])];
@@ -172,10 +213,8 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
               tabIndex={-1}
               className="a-menu-item"
               data-tone={item.danger ? "danger" : undefined}
-              onPointerEnter={(e) => {
-                if (!item.disabled) e.currentTarget.focus({ preventScroll: true });
-                setOpen(item.submenu && !item.disabled ? { id: item.id, anchor: e.currentTarget } : null);
-              }}
+              onPointerEnter={(e) => onPointer(e, item)}
+              onPointerMove={(e) => onPointer(e, item)}
               onClick={(e) => {
                 if (item.disabled) return;
                 if (item.submenu) setOpen({ id: item.id, anchor: e.currentTarget });
@@ -349,6 +388,8 @@ type PaletteProps = {
   onClearScope?: () => void;
   /** Tab: narrows the list to the kind of the current row. */
   onNarrow?: (id: string) => void;
+  /** The end of the list is near: there may be more to draw. */
+  onEnd?: () => void;
   /** Enter with no row to pick. */
   onNothing?: () => void;
   onPick: (id: string, event: { newTab: boolean }) => void;
@@ -408,7 +449,16 @@ export function Palette(props: PaletteProps) {
           onKeyDown={onKeyDown}
         />
       </div>
-      <div className="a-palette-list" id="a-palette-list" role="listbox" aria-label={props.label} ref={list}>
+      <div
+        className="a-palette-list"
+        id="a-palette-list"
+        role="listbox"
+        aria-label={props.label}
+        ref={list}
+        onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+          if (scrollHeight - scrollTop < 2 * clientHeight) props.onEnd?.();
+        }}
+      >
         {props.message && <div className="a-palette-group">{props.message}</div>}
         {props.groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a group of options is not a fieldset

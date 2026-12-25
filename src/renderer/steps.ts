@@ -7,6 +7,7 @@ import type {
   Contact,
   Entry,
   Folder,
+  KbKind,
   KbPairKind,
   KbPairState,
   Note,
@@ -18,8 +19,11 @@ import type {
   Transcript,
 } from "../core/model.ts";
 import type { ContactPatch, ContactTies, MergeTrace } from "../core/store/people.ts";
+import type { TaskText } from "../core/store/ticks.ts";
 import type { TranscriptPatch } from "../core/store/transcripts.ts";
+import { type Tick, tickedLine } from "../core/tasks.ts";
 import type { Expect, Step } from "../core/undo.ts";
+import type { VaultAccess } from "../core/vault/model.ts";
 import type { Change } from "./undo.ts";
 
 /** Both ways are steps of the store. */
@@ -75,6 +79,16 @@ export function textChange(
     back: [run("records.saveText", { owner, field, text, base })],
   });
   return between(projectId, side(from, to), side(to, from));
+}
+
+/** One character of the text: what else was written in it since stays. Where several tasks say the same, it is refused then. */
+export function tickChange(projectId: number, of: TaskText, tick: Tick): DataChange {
+  const back: Tick = { ...tick, was: tickedLine(tick), checked: !tick.checked };
+  const step = (one: Tick): Step => ({
+    expect: [so("tasks.canTick", { of, tick: one }, true)],
+    calls: [run("tasks.tick", { of, tick: one })],
+  });
+  return { projectId, undo: step(back), redo: step(tick) };
 }
 
 export function statusChange(projectId: number, id: number, from: Status, to: Status): DataChange {
@@ -293,6 +307,24 @@ export function contactMove({ id, level: from }: Contact, to: Contact["level"]):
   return between(null, side(from), side(to));
 }
 
+/** The states are kept by the store, under these names. */
+export function vaultChange(projectId: number | null, id: number, from: string, to: string): DataChange {
+  const side = (state: string) => ({
+    is: [so("vault.stateOf", { id }, state)],
+    back: [run("vault.putBack", { id, state })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+/** Its values, its sites and the rest are left as they are: an undo gives back the access alone. */
+export function accessChange(projectId: number | null, id: number, from: VaultAccess, to: VaultAccess): DataChange {
+  const side = (access: VaultAccess) => ({
+    is: [so("vault.entry", { id }, { access })],
+    back: [run("vault.setAccess", { id, access })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
 export const keptApart = (a: number, b: number): DataChange => ({
   projectId: null,
   undo: { expect: [], calls: [run("people.clearDistinct", { a, b })] },
@@ -434,6 +466,11 @@ export function processedCleared(
 
 export function kbMove(projectId: number, id: number, from: Owner, to: Owner): DataChange {
   const side = (owner: Owner) => ({ is: [so("kb.entry", { id }, { owner })], back: [run("kb.move", { id, owner })] });
+  return between(projectId, side(from), side(to));
+}
+
+export function kbKindChange(projectId: number, id: number, from: KbKind, to: KbKind): DataChange {
+  const side = (kind: KbKind) => ({ is: [so("kb.entry", { id }, { kind })], back: [run("kb.setKind", { id, kind })] });
   return between(projectId, side(from), side(to));
 }
 

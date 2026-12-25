@@ -42,6 +42,11 @@ const CHANGES: ReadonlySet<string> = new Set([
   "retired",
   "made_live",
   "merged",
+  "to_memory",
+  "to_document",
+  "import",
+  "checked",
+  "unchecked",
 ] satisfies KbChange[]);
 
 /** What a write says about where it comes from (ADR 0015, 5): nothing for the human's. */
@@ -67,13 +72,20 @@ export interface KbContext extends KbProvenance {
 type EntryRow = Omit<KbEntry, "owner"> & OwnerRow;
 
 export function entry(store: Store, id: number): KbEntry {
+  const found = entryAny(store, id);
+  if (found.deletedAt !== null) throw notFound(shortId("kb", id));
+  return found;
+}
+
+/** The same, in the trash too. */
+export function entryAny(store: Store, id: number): KbEntry {
   const row = store.get<EntryRow>(
     `SELECT id, kind, project_id AS projectId, epic_id AS epicId, topic_id AS topicId, title, summary, body, rev,
             created_by AS createdBy, ${STAMP_COLS}, coalesce(verified_at, updated_at) AS verifiedAt,
             coalesce(verified_by, updated_by) AS verifiedBy, state, superseded_by AS supersededBy,
             context_branch AS contextBranch, context_folder_id AS contextFolderId,
             created_session AS createdSession, created_topic_id AS createdTopicId
-     FROM kb_entries WHERE id = ? AND deleted_at IS NULL`,
+     FROM kb_entries WHERE id = ?`,
     id,
   );
   if (!row) throw notFound(shortId("kb", id));
@@ -151,7 +163,9 @@ export type KbEdit =
   | { type: "body"; text: string }
   /** One section by its outline number, renamed with `heading`. */
   | { type: "replace_section"; section: string; heading?: string; text: string }
-  | { type: "append_section"; heading: string; text: string };
+  | { type: "append_section"; heading: string; text: string }
+  /** The body with one task ticked or cleared; `item`: what it says. */
+  | { type: "task"; text: string; item: string; checked: boolean };
 
 export interface KbPatch {
   /** The revision the writer read: any other current one refuses the save. */
@@ -181,6 +195,8 @@ function applyEdit(current: KbEntry, edit?: KbEdit): { body: string; change: KbC
       const heading = required("heading", edit.heading);
       return { body: appendSection(current.body, heading, edit.text), change: "appended_section", section: heading };
     }
+    case "task":
+      return { body: edit.text, change: edit.checked ? "checked" : "unchecked", section: edit.item };
     default:
       throw invalid("unknown edit");
   }
@@ -340,6 +356,8 @@ export interface KbFilter {
   level?: Level | undefined;
   /** Live entries unless said otherwise; "inactive" is superseded or retired. */
   states?: "live" | "inactive" | "all" | undefined;
+  /** Within a level, as a person's page lists them. */
+  documentsFirst?: boolean | undefined;
   /**
    * An agent's place (ADR 0015, 4): the memories of other branches are left
    * out, and the rest ranks by branch, folder, level and verified date.
@@ -402,7 +420,7 @@ type SummaryRow = Omit<KbSummary, "owner"> & OwnerRow;
 
 function list(store: Store, within: Condition, filter: KbFilter, page?: PageRequest): Page<KbSummary> {
   const { offset, limit } = clampPage(page);
-  const { kind, createdBy, level, states = "live", place } = filter;
+  const { kind, createdBy, level, states = "live", place, documentsFirst } = filter;
   const conditions: Condition[] = [
     { sql: "k.deleted_at IS NULL", params: [] },
     within,
@@ -420,7 +438,7 @@ function list(store: Store, within: Condition, filter: KbFilter, page?: PageRequ
               ${LEVEL_RANK}, coalesce(k.verified_at, k.updated_at) DESC, k.id DESC`,
         params: [place.folderId],
       }
-    : { sql: `${LEVEL_RANK}, k.updated_at DESC, k.id DESC`, params: [] };
+    : { sql: `${LEVEL_RANK}, ${documentsFirst ? "k.kind = 'memory', " : ""}k.updated_at DESC, k.id DESC`, params: [] };
   const rows = store.all<SummaryRow>(
     `SELECT k.id, k.kind, k.project_id AS projectId, k.epic_id AS epicId, k.topic_id AS topicId, k.title, k.summary,
             k.rev, length(CAST(k.body AS BLOB)) AS size, k.created_by AS createdBy, k.updated_at AS updatedAt,

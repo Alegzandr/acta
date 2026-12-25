@@ -6,11 +6,22 @@
 import { vaultError } from "../../core/error.ts";
 import type { XVault, XVaultKey } from "../../core/exchange/format.ts";
 import type { ImportReport } from "../../core/exchange/place.ts";
+import type { ContactLevel } from "../../core/model.ts";
 import type { Store } from "../../core/store/store.ts";
-import { entry, foreignKeys, recordUse, vaultInfo, vaultUuid } from "../../core/store/vault.ts";
+import {
+  createEntry,
+  entry,
+  foreignKeys,
+  recordUse,
+  updateVaultEntry,
+  vaultInfo,
+  vaultUuid,
+} from "../../core/store/vault.ts";
 import { newUuid } from "../../core/time.ts";
 import { type BackupKey, backupWrap, resealImported } from "../../core/vault/backup.ts";
 import { type EnvText, parseEnv } from "../../core/vault/env.ts";
+import { privateKeyIn, type VaultFile } from "../../core/vault/file.ts";
+import type { ImportedEntry } from "../../core/vault/import.ts";
 import { customFields, customSecret, refName, type SecretField, VARIABLES_MAX } from "../../core/vault/model.ts";
 import { generateRecoveryKey, recoveryWords } from "../../core/vault/recovery.ts";
 import { type Opener, UnlockedVault } from "../../core/vault/unlocked.ts";
@@ -100,6 +111,12 @@ export class VaultSession {
   /** The vault this key is for is gone or another took its place: an import or a restore, here or elsewhere. */
   checkVault(): void {
     if (this.#vault && vaultUuid(this.#parts.store) !== this.#vault.uuid) this.lock();
+  }
+
+  /** For one value given to an agent. Null while locked. The use is told by `touch`, once the value is given. */
+  lend(): UnlockedVault | null {
+    this.checkVault();
+    return this.#vault;
   }
 
   /** Something was read or changed in the vault, or "Lock after" was. */
@@ -442,6 +459,32 @@ export class VaultSession {
   makeSecret = (id: number, uuid: string): void =>
     this.#write((vault, store) => vault.makeSecret(store, id, uuid, "human"));
 
+  // ---- files and keys ----
+
+  /** Refused while locked. Counts as a use. */
+  use(): void {
+    this.#use();
+  }
+
+  setFile = (id: number, file: VaultFile): void =>
+    this.#write((vault, store) => vault.setFile(store, id, file, "human"));
+
+  /** Null without a file. The caller wipes it. */
+  fileBytes = (id: number): Buffer | null => this.#use().fileBytes(this.#parts.store, id);
+
+  /** Takes the private key on the clipboard and empties it. Null, and nothing done, when it holds none. */
+  async pasteKey(id: number): Promise<{ locked: boolean } | null> {
+    this.#use();
+    const turn = this.#turn;
+    const { text, mark } = await this.#parts.clipboard.take();
+    if (turn !== this.#turn) throw vaultError("vault_locked");
+    const found = privateKeyIn(text);
+    if (!found) return null;
+    this.setSecret(id, "private_key", found.key);
+    await mark.clear();
+    return { locked: found.locked };
+  }
+
   // ---- .env ----
 
   /** Reads the clipboard and empties it: the page is told names and lengths only. */
@@ -449,12 +492,17 @@ export class VaultSession {
     this.#use();
     const turn = this.#turn;
     const { text, mark } = await this.#parts.clipboard.take();
-    const read = parseEnv(text);
     if (turn !== this.#turn) throw vaultError("vault_locked");
-    if (read.variables.size > 0) {
-      this.#env = { id, text: read };
-      await mark.clear();
-    }
+    const preview = this.readEnvText(id, text);
+    if (preview.variables.length > 0) await mark.clear();
+    return preview;
+  }
+
+  /** The same of a text at hand. */
+  readEnvText(id: number, text: string): EnvPreview {
+    this.#use();
+    const read = parseEnv(text);
+    this.#env = read.variables.size > 0 ? { id, text: read } : null;
     const taken = this.#variables(id);
     const names = new Set([...taken.keys(), ...[...read.variables.keys()].map((name) => name.toLowerCase())]);
     return {
@@ -499,6 +547,30 @@ export class VaultSession {
       }),
     );
     this.#env = null;
+  }
+
+  /** All that an export of another manager held, or none of it. No agent has access to it. */
+  addImported(found: ImportedEntry[], level: ContactLevel): void {
+    this.#write((vault, store) =>
+      store.write(() => {
+        for (const { kind, title, username, sites, fields, ...secrets } of found) {
+          const id = createEntry(store, { title, kind, level }, "human");
+          updateVaultEntry(store, id, { username, sites }, "human");
+          const seal = (value: string | null, put: (bytes: Buffer) => void) => {
+            if (value === null) return;
+            const bytes = Buffer.from(value);
+            put(bytes);
+            bytes.fill(0);
+          };
+          for (const field of ["password", "totp", "note"] as const) {
+            seal(secrets[field], (bytes) => vault.setSecret(store, id, field, bytes, "human"));
+          }
+          for (const { name, value } of fields) {
+            seal(value, (bytes) => void vault.addSecretField(store, id, { name, value: bytes }, "human"));
+          }
+        }
+      }),
+    );
   }
 
   // ---- entries of other vaults ----

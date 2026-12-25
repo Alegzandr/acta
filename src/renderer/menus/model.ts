@@ -18,17 +18,32 @@ type Item = "line" | string | { id: string; label: Key; items: Item[]; keysOf?: 
 
 /** Absent, not disabled, while nothing answers them: they belong to a system, a state or a page. */
 const ONLY_WHEN_THERE = new Set([
-  ...["vault.new", "vault.lock", "vault.unlock", "vault.create"],
+  ...["vault.new", "vault.entry_go", "vault.lock", "vault.unlock", "vault.create", "vault.import"],
+  ...["vault.request_show", "vault.request_allow", "vault.request_allow_session", "vault.request_deny"],
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
-  ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate", "dictate.stop", "claude.setup"],
+  ...[
+    "kb.keep_both",
+    "kb.replace",
+    "kb.history",
+    "kb.edit",
+    "kb.restore",
+    "kb.to_memory",
+    "kb.to_document",
+    "dictate",
+    "dictate.stop",
+    "claude.setup",
+  ],
+  ...["claude.start_with", "codex.review"],
+  ...["claude.fill", "go.imports"],
+  ...["viewer.find", "viewer.go_to_line", "viewer.source", "viewer.rendered", "viewer.fit", "viewer.actual"],
   ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
 ]);
 /** One line for two commands: the first while the second does not answer. */
 const INSTEAD: Record<string, string> = { dictate: "dictate.stop" };
 
 const FILE: Item[] = [
-  ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "line"],
+  ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "kb.from_file", "line"],
   ...["capture", "transcript.add", "file.attach", "line"],
   ...["data.export", "data.import", "data.handover", "data.snapshot", "line"],
   ...["tab.close", "tab.close_others", "tab.reopen"],
@@ -36,7 +51,7 @@ const FILE: Item[] = [
 const EDIT: Item[] = [
   ...["undo", "redo", "line"],
   ...["edit.cut", "edit.copy", "edit.paste", "edit.paste_plain", "edit.select_all", "line"],
-  ...["record.rename", "record.move", "line", "record.delete"],
+  ...["record.rename", "record.move", "entry.copy_markdown", "line", "record.delete"],
 ];
 const VIEW: Item[] = [
   ...VIEWS.map((view) => `view.toggle.${view}`),
@@ -63,17 +78,29 @@ const VIEW: Item[] = [
   ...["line", "sections.collapse", "sections.expand", "editor.source"],
 ];
 const GO: Item[] = [
-  ...["palette", "go.topic", "go.project", "go.kb_entry", "go.contact", "go.file", "kb.go_heading", "line"],
-  ...["go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.trash", "line"],
+  ...[
+    "palette",
+    "go.topic",
+    "go.project",
+    "go.kb_entry",
+    "go.contact",
+    "vault.entry_go",
+    "go.file",
+    "kb.go_heading",
+    "line",
+  ],
+  ...["go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.imports", "go.trash", "line"],
   ...["back", "forward", "line", "tab.next", "tab.previous", "line"],
   ...["focus.projects", "focus.page", "focus.terminal", "focus.chat", "area.next", "area.previous"],
 ];
 const TOOLS: Item[] = [
-  ...["claude.start", "claude.restart", "claude.free_new", "line"],
+  ...["claude.start", "claude.start_with", "codex.review", "claude.restart", "claude.free_new", "claude.fill", "line"],
   ...["chat.new", "chat.browser", "chat.sign_out", "line"],
   ...["browser.new", "browser.devtools", "browser.clear", "line"],
   ...["dictate", "line", "folder.vscode", "line"],
-  ...["vault.lock", "vault.unlock", "vault.create", "line", "claude.setup", "voice.settings"],
+  ...["vault.lock", "vault.unlock", "vault.create", "vault.import"],
+  ...["vault.request_show", "vault.request_allow", "vault.request_allow_session", "vault.request_deny"],
+  ...["line", "claude.setup", "voice.settings"],
 ];
 
 const STATUS: Item = {
@@ -97,24 +124,73 @@ const FOLDERS: Item = {
   label: "folders.title",
   items: [
     ...["folder.switch", "folder.set", "folder.add", "folder.show_all", "line"],
-    ...["folder.commit_mode", "folder.settings", "line", "folder.pull", "folder.fetch", "folder.branch"],
+    ...[
+      "folder.commit_mode",
+      "folder.settings",
+      "line",
+      "folder.pull",
+      "folder.fetch",
+      "folder.branch",
+      "folder.new_branch",
+    ],
   ],
 };
+/** Of a file, as it is or as it changed. */
+const FILE_ITEMS: Item[] = [
+  ...["repo.open_default", "repo.show", "line", "repo.mention", "repo.reveal", "repo.show_changes", "repo.history"],
+  ...["line", "repo.copy_path", "repo.copy_relative"],
+];
 /** By the kind of page. The others have nothing of their own. */
 const PAGE: Partial<Record<string, Item[]>> = {
   topic: [STATUS, ...DUE, ...REPORT, "line", FOLDERS, "line", "record.copy_id"],
   epic: [...DUE, ...REPORT, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
   project: [...DUE, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
   kb: [
-    ...["kb.edit", "kb.history", "kb.save_file", "line"],
-    ...["kb.verify", "kb.retire", "kb.make_live", "kb.merge", "kb.keep_both", "kb.replace"],
+    ...["kb.edit", "kb.history", "kb.restore", "kb.save_file", "line"],
+    ...[
+      "kb.verify",
+      "kb.retire",
+      "kb.make_live",
+      "kb.merge",
+      "kb.to_memory",
+      "kb.to_document",
+      "kb.keep_both",
+      "kb.replace",
+    ],
   ],
   knowledge: ["kb.review", "overview.to_check", "kb.inactive", "kb.find_duplicates"],
+  inbox: ["inbox.open", "inbox.filed"],
   questions: ["overview.questions_late"],
   contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
-  transcript: ["transcript.date", "transcript.person", "transcript.copy_command", "transcript.not_processed"],
+  transcript: [
+    ...["transcript.find", "line", "transcript.date", "transcript.person"],
+    ...["transcript.copy_command", "transcript.not_processed"],
+  ],
+  imports: ["imports.undo"],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],
+  file: [
+    ...["viewer.find", "viewer.go_to_line", "viewer.source", "viewer.rendered", "viewer.fit", "viewer.actual"],
+    ...["line", ...FILE_ITEMS],
+  ],
+  diff: [
+    ...["viewer.find", "line", "diff.next_change", "diff.prev_change", "diff.next_file", "diff.prev_file"],
+    ...["line", "diff.open_current", ...FILE_ITEMS],
+  ],
 };
+
+/** What the Edit menu names once, for a record as for a contact, a note, a question or a document. */
+const FOR_ANY: Record<string, string> = {
+  "record.rename": ".rename",
+  "record.move": ".move",
+  "record.delete": ".delete",
+};
+/** The command that does `id` to what is the closest: `handlers` go from the row with the focus out to the page. */
+export function nearest(id: string, handlers: ReadonlyMap<string, unknown>): string {
+  const ending = FOR_ANY[id];
+  if (!ending) return id;
+  const same = (one: string) => one === id || (one.endsWith(ending) && commandOf(one)?.home === "row");
+  return [...handlers.keys()].find(same) ?? id;
+}
 
 export interface MenuContext {
   t: Translate;
@@ -144,7 +220,7 @@ function itemsOf(menu: MenuId, { mac, page }: MenuContext): Item[] {
     case "tools":
       return TOOLS;
     case "help":
-      return ["shortcuts", "release_notes", "update.restart", ...(mac ? [] : ["line", "about"])];
+      return ["guide", "shortcuts", "release_notes", "update.restart", ...(mac ? [] : ["line", "about"])];
   }
 }
 

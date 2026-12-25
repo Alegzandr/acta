@@ -5,6 +5,7 @@ import type { FileState } from "../../core/claude/settings.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, ownerId, type VisibleFolder } from "../../core/model.ts";
 import { samePlace } from "../../shared/path-text.ts";
+import { useKeyNames } from "../commands/hints.ts";
 import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -22,6 +23,7 @@ import {
 import { usePlaces } from "../places.ts";
 import { useLive } from "../repo/live.ts";
 import { useShowRepo } from "../repo/state.ts";
+import { useRowDragging } from "../row-drag.tsx";
 import { useSessions } from "../sessions.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import {
@@ -29,7 +31,7 @@ import {
   addFolder,
   canPull,
   goTo,
-  moveInList,
+  placeInList,
   relocate,
   relocateOthers,
   removeFolder,
@@ -37,6 +39,7 @@ import {
   type SameMove,
 } from "./actions.ts";
 import { folderIcon } from "./icons.ts";
+import { type FolderDrop, folderDrop } from "./order.ts";
 import { SameMoveNotice } from "./same-move.tsx";
 import { FolderSettings, PageCommits } from "./settings.tsx";
 
@@ -70,7 +73,7 @@ interface Asked {
 }
 
 /** What to do with the active folder once it is shown, for a command. */
-export type FolderStart = "settings" | "pull" | "fetch" | "branch";
+export type FolderStart = "settings" | "pull" | "fetch" | "branch" | "new_branch";
 
 interface Props {
   owner: Owner;
@@ -83,6 +86,7 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
   const app = useApp();
   const { t } = app;
   const places = usePlaces();
+  const keyNames = useKeyNames();
   const { data: folders } = useQuery("folders.visible", { owner });
   const { data: modes = {} } = useQuery("commits.modes", { owner });
   const { disk, read } = useDisk(owner, folders);
@@ -97,6 +101,30 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
   const [others, setOthers] = useState<SameMove | null>(null);
   const inUse = folders?.find((seen) => seen.active);
   const active = inUse?.folder;
+  const list = useRef<HTMLDivElement>(null);
+  const ownFolders =
+    folders?.filter(({ origin }) => ownerId(origin) === ownerId(owner)).map(({ folder }) => folder) ?? [];
+  const drag = useRowDragging<number, FolderDrop>({
+    rowAt(target) {
+      const id = Number(target.closest(".a-folder-row")?.closest<HTMLElement>("[data-folder]")?.dataset.folder);
+      return ownFolders.length > 1 && ownFolders.some((folder) => folder.id === id) ? id : null;
+    },
+    dropAt(id, { x, y }) {
+      const box = list.current?.getBoundingClientRect();
+      if (!box || x < box.left || x > box.right) return null;
+      const laid = ownFolders.flatMap((folder) => {
+        const row = list.current?.querySelector(`[data-folder="${folder.id}"]`)?.getBoundingClientRect();
+        return row ? [{ id: folder.id, top: row.top, bottom: row.bottom }] : [];
+      });
+      return folderDrop(laid, id, y);
+    },
+    land(id, { index }) {
+      const folder = ownFolders.find((one) => one.id === id);
+      if (folder) void placeInList(app, folder, index);
+    },
+    scroller: () => list.current?.closest(".a-dialog-body"),
+    label: (id) => folderName(ownFolders.find((one) => one.id === id) ?? { name: "", path: "" }),
+  });
   const onDisk = active && disk.get(active.id);
   const started = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when what it needs was read
@@ -113,6 +141,7 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
     else if (!repo && (start !== "settings" || !mine)) refuse(t("commits.not_repo", { folder }));
     else if (start === "settings") void settings(active);
     else if (start === "branch" && at) void branchMenu(at, active, onDisk);
+    else if (start === "new_branch") setNaming(active.id);
     else if (!branch) refuse(t("folders.git.err.detached"));
     else if (!canPull(onDisk)) refuse(t("folders.git.err.no_upstream", { branch }));
     else if (start === "pull") pull(active, branch);
@@ -264,14 +293,16 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
             {
               label: t("folders.move_up"),
               icon: iconOf("record.reorder_up"),
+              keys: keyNames("Alt+ArrowUp"),
               disabled: index === 0,
-              run: () => void moveInList(app, folder, -1),
+              run: () => void placeInList(app, folder, index - 1),
             },
             {
               label: t("folders.move_down"),
               icon: iconOf("record.reorder_down"),
+              keys: keyNames("Alt+ArrowDown"),
               disabled: index === own.length - 1,
-              run: () => void moveInList(app, folder, 1),
+              run: () => void placeInList(app, folder, index + 1),
             },
             { label: t("folders.choose_other"), icon: iconOf("folder.set"), run: () => void locate(seen) },
             "line",
@@ -340,6 +371,16 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
     return (
       <FolderRow
         key={id}
+        id={id}
+        place={drag.row === id ? "moving" : drag.drop?.beside === id ? drag.drop.side : undefined}
+        onMove={
+          mine
+            ? (by) => {
+                const to = own.indexOf(seen) + by;
+                if (to >= 0 && to < own.length) void placeInList(app, folder, to);
+              }
+            : undefined
+        }
         icon={folderIcon(folder, state)}
         name={folderName(folder)}
         path={folder.path}
@@ -466,16 +507,20 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
             onDismiss={() => setOthers(null)}
           />
         )}
-        {folders.length > 0 &&
-          levels.map(({ id, own, origin }) => (
-            <div key={id}>
-              <FieldNote>{groupTitle(origin)}</FieldNote>
-              {own.length === 0 && <p className="a-quiet">{t("folders.no_own")}</p>}
-              {own.map((seen) => row(seen, own))}
-            </div>
-          ))}
+        {folders.length > 0 && (
+          <div className="a-folders" ref={list} onPointerDown={drag.onPointerDown}>
+            {levels.map(({ id, own, origin }) => (
+              <div key={id}>
+                <FieldNote>{groupTitle(origin)}</FieldNote>
+                {own.length === 0 && <p className="a-quiet">{t("folders.no_own")}</p>}
+                {own.map((seen) => row(seen, own))}
+              </div>
+            ))}
+          </div>
+        )}
       </DialogForm>
       {menu}
+      {drag.chip}
       {asked && (
         <Confirm
           title={asked.title}

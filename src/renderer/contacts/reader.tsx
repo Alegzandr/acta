@@ -1,4 +1,5 @@
 /** A contact as it is read, on its own page and beside the list (docs/design/components-contacts.md 5). */
+
 import {
   Captions,
   Check,
@@ -13,13 +14,13 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type Contact, type Question, refId, sameLevel, shortId } from "../../core/model.ts";
 import type { ToReport } from "../../core/store/contact-page.ts";
 import { dateText, longTime } from "../../shared/i18n/time.ts";
 import { act } from "../act.ts";
-import { iconOf } from "../commands/icons.ts";
-import { useCommands } from "../commands/use-commands.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
+import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
@@ -38,6 +39,7 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline, due } from "../format.ts";
+import { FromImport } from "../imports/from.tsx";
 import { Markdown } from "../markdown.tsx";
 import { details, levels, moveRefusal, outside, sameName } from "../people.ts";
 import { type Choice, Choose } from "../pickers/choose.tsx";
@@ -46,6 +48,7 @@ import { QuestionRow } from "../questions/row.tsx";
 import { useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { setReported } from "../record/actions.ts";
 import { useUnfolded } from "../record/folds.tsx";
+import { store } from "../store.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { type ContactField, keepBoth, mergeInto, moveTo, removeContact } from "./actions.ts";
 import { DRAFT_FIELDS, FieldEdit } from "./field.tsx";
@@ -60,6 +63,14 @@ interface Props {
 
 const FIELDS = Object.keys(DRAFT_FIELDS) as ContactField[];
 
+/** What was asked of a contact whose page had to open first, for as long as opening takes. */
+const onItsPage = store<{ id: number; command: string } | null>(null);
+const OPENING_MS = 2000;
+function askOnItsPage(asked: { id: number; command: string }): void {
+  onItsPage.set(asked);
+  setTimeout(() => onItsPage.get() === asked && onItsPage.set(null), OPENING_MS);
+}
+
 export function ContactReader({ contact, onGone, onHidden }: Props) {
   const app = useApp();
   const { t, preferences } = app;
@@ -67,6 +78,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
   const { id, name, level, deletedAt } = contact;
   const live = deletedAt === null;
   const places = usePlaces();
+  const item = useCommandItem();
   const [menu, openMenu] = useMenu();
   const [open, setOpen] = useState<Partial<Record<ContactField, "typed" | "restored">>>({});
   const [choosing, setChoosing] = useState<{ label: string; choices: Choice[] } | null>(null);
@@ -132,20 +144,35 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
   };
 
   /** A narrow list hides its reader: the contact opens on its page, where the same can be done. */
-  const there = (run: () => void) => ({ run: () => (onHidden?.() ? undefined : run()) });
+  const command = (name: string, run: () => void) => ({
+    [name]: {
+      run: () => {
+        if (onHidden?.()) askOnItsPage({ id, command: name });
+        else run();
+      },
+    },
+  });
   useCommands(
     live
       ? {
-          "contact.rename": there(() => edit("name")),
-          "contact.move": there(() => void chooseLevel()),
+          ...command("contact.rename", () => edit("name")),
+          ...command("contact.move", () => void chooseLevel()),
           "contact.delete": { run: () => void remove(), keyless: !onHidden },
-          "contact.job_title": there(() => edit("jobTitle")),
-          "contact.company": there(() => edit("company")),
-          "contact.address": there(() => edit("addressNote")),
-          "contact.merge": there(() => void chooseMerge()),
+          ...command("contact.job_title", () => edit("jobTitle")),
+          ...command("contact.company", () => edit("company")),
+          ...command("contact.address", () => edit("addressNote")),
+          ...command("contact.merge", () => void chooseMerge()),
         }
       : {},
   );
+  // Asked for in a list too narrow for its reader.
+  const beside = onHidden !== undefined;
+  const asked = onItsPage.use();
+  useEffect(() => {
+    if (beside || asked?.id !== id) return;
+    onItsPage.set(null);
+    runCommand(asked.command, null);
+  }, [beside, id, asked]);
 
   const row = (which: "jobTitle" | "company", label: string) =>
     open[which] && live ? (
@@ -180,6 +207,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
         facts={
           <>
             {live ? <WorkLine contact={contact} /> : <Fact>{t("contact.in_trash")}</Fact>}
+            <FromImport record={{ kind: "contact", id: contact.id }} fact />
             {add("jobTitle", t("contact.add.job_title"))}
             {add("company", t("contact.add.company"))}
             {add("addressNote", t("contact.add.address"))}
@@ -193,16 +221,12 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
               aria-haspopup="menu"
               onClick={(e) =>
                 openMenu(e.currentTarget, name, [
-                  { label: t("contact.rename"), icon: iconOf("contact.rename"), keys: "F2", run: () => edit("name") },
-                  { label: t("contact.move"), icon: iconOf("contact.move"), keys: "M", run: () => void chooseLevel() },
-                  { label: t("contact.merge"), icon: iconOf("contact.merge"), run: () => void chooseMerge() },
+                  item("contact.merge", { run: () => void chooseMerge() }),
                   "line",
-                  {
-                    label: t("contact.delete"),
-                    icon: iconOf("contact.delete"),
-                    danger: true,
-                    run: () => void remove(),
-                  },
+                  item("contact.rename", { run: () => edit("name") }),
+                  item("contact.move", { run: () => void chooseLevel() }),
+                  "line",
+                  item("contact.delete", { run: () => void remove(), keyless: !onHidden }),
                 ])
               }
             />

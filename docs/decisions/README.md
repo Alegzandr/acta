@@ -25,8 +25,10 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0017](0017-official-gpui.md) | Official GPUI, Longbridge's redistribution dropped | accepted |
 | [0018](0018-vault.md) | Vault: a password manager Claude Code can use without reading | accepted (design); built in stages |
 | [0019](0019-corporate-networks.md) | Corporate networks: proxies and TLS inspection | accepted; built |
-| [0020](0020-first-fill-in-bulk.md) | First fill in bulk (`/acta:init`, the `fill` tool, undo import) | proposed; the user's open points decided |
-| [0021](0021-electron-rewrite.md) | Acta in Electron, React and TypeScript | accepted |
+| [0020](0020-first-fill-in-bulk.md) | First fill in bulk (`/acta:init`, the `fill` tool, undo import) | accepted; built |
+| [0021](0021-electron-rewrite.md) | Acta in Electron, React and TypeScript | accepted; where queries run and how the page holds data amended by 0022 |
+| [0022](0022-speed.md) | Speed: a thread that reads, shared answers, budgets | accepted |
+| [0023](0023-several-agents.md) | Claude, Codex and Gemini | accepted (hand checks pending) |
 
 
 Template:

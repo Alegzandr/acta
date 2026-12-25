@@ -18,6 +18,10 @@
   background: var(--surface);
   overflow: clip;
 }
+/* In the trash, a topic may have nothing to put there. */
+.a-topic-side:not(:has(.a-region)) {
+  display: none;
+}
 :is(.a-brief, .a-topic-side, .a-project-side) .a-region {
   border: 0;
   border-radius: 0;
@@ -35,6 +39,8 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+  /* In a side that scrolls, nothing is squeezed over what follows it. */
+  flex: none;
 }
 @container page (width >= 960px) {
   .a-topic,
@@ -49,6 +55,8 @@
   .a-project-side {
     position: sticky;
     top: var(--s4);
+    /* Its menus reach over the sticky titles beside it. */
+    z-index: 2;
     max-height: calc(100cqh - 2 * var(--s4));
     overflow: hidden auto;
   }

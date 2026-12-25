@@ -144,6 +144,7 @@ export function placeOf(trees: ProjectTree[], route: Route | null): { path: stri
       return route.owner.level === "project" && found.key ? { ...found, key: `knowledge-${route.owner.id}` } : found;
     }
     case "questions":
+    case "newDocument":
       return { ...at(route.owner), key: null };
     default:
       return none;
@@ -170,7 +171,12 @@ export function revealed(trees: ProjectTree[], folds: Folds, route: Route | null
 interface Unread {
   topics: number[];
   kb: { projectId: number }[];
+  imports: { projectId: number }[];
 }
+/** Claude Code filled it, and neither its page nor the Imports page was shown since. Folded or not. */
+export const hasNewImport = (row: TreeRow, unread: Unread | undefined): boolean =>
+  row.kind === "project" && (unread?.imports.some(({ projectId }) => projectId === row.projectId) ?? false);
+
 /** Claude Code wrote it since it was last shown. A folded row says it for what it hides. */
 export function isUnread(row: TreeRow, tree: ProjectTree | undefined, unread: Unread | undefined): boolean {
   if (!unread) return false;
@@ -285,17 +291,23 @@ export function anchored(before: { rows: TreeRow[]; laid: Laid }, rows: TreeRow[
 // ---- keys ----
 
 const nothing = { run() {}, disabled: true };
+/** For a row one cannot rename, move or delete here: the Edit menu would do it to the page in front. */
+export const NOT_THE_PAGE: CommandHandlers = {
+  "record.rename": nothing,
+  "record.move": nothing,
+  "record.delete": nothing,
+};
+/** For one that is moved and deleted by commands of its own, but has no name to type. */
+export const NO_NAME: CommandHandlers = { "record.rename": nothing };
 /** For a row that is no record: without these, its keys would act on the page in front. */
 export const NO_RECORD: CommandHandlers = {
+  ...NOT_THE_PAGE,
   "record.open_new_tab": nothing,
-  "record.rename": nothing,
   "record.due": nothing,
   "record.report": nothing,
   "record.status": nothing,
-  "record.move": nothing,
   "record.reorder_up": nothing,
   "record.reorder_down": nothing,
-  "record.delete": nothing,
 };
 
 export const parentIndex = (rows: TreeRow[], at: number): number =>
@@ -404,13 +416,4 @@ export function dropAt(trees: ProjectTree[], rows: TreeRow[], laid: Laid, dragge
   let end = head;
   while (rows[end + 1] && (rows[end + 1] as TreeRow).depth > depth) end++;
   return { epicId: null, index, show: { line: after ? top(end) + ROW : top(head), depth } };
-}
-
-const EDGE = 28;
-const FASTEST = 12;
-/** What to scroll in a frame while something is dragged near an edge of the view: more the nearer. */
-export function autoScroll(y: number, height: number): number {
-  if (height <= 2 * EDGE) return 0;
-  if (y < EDGE) return (-FASTEST * (EDGE - Math.max(0, y))) / EDGE;
-  return y > height - EDGE ? (FASTEST * (Math.min(y, height) - (height - EDGE))) / EDGE : 0;
 }

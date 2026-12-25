@@ -1,14 +1,16 @@
 /** The revisions of an entry, and what each says or changed. */
 import { History } from "lucide-react";
 import { useMemo, useState } from "react";
-import { type KbEntry, type KbRevisionSummary, shortId } from "../../core/model.ts";
+import { isAgent, type KbEntry, type KbRevisionSummary, shortId } from "../../core/model.ts";
 import { clockTime, compactTime, dateText } from "../../shared/i18n/time.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { AuthorMark, Button, Code, DiffLine, Item, Notice, Segmented, tip } from "../design/index.ts";
-import { authorInline, authorName } from "../format.ts";
+import { authorInline, authorMark, authorName } from "../format.ts";
 import { useRowKeys } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
+import { usePane } from "../pane.ts";
 import type { KbActions } from "./actions.ts";
 import { changeText, lineDiff, restorable, sessionText, sessionTopic } from "./model.ts";
 
@@ -31,11 +33,21 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
   const [as, setAs] = useState<"text" | "changes">("changes");
   const [all, setAll] = useState(false);
   useRowKeys();
+  const imports = useQuery("imports.ofRevisions", { id: entry.id }).data ?? {};
   const at = history.find(({ rev }) => rev === chosen);
+  const pane = usePane();
+  const restore =
+    at && at.rev !== entry.rev && restorable(at)
+      ? () => {
+          void actions.restore(entry, at.rev, day(at.createdAt));
+          onClose();
+        }
+      : null;
+  useCommands(restore ? { "kb.restore": { run: restore } } : {}, pane.scope);
   const day = (time: number) => t("time.datetime", { date: dateText(language, new Date(time)), time: clockTime(time) });
   /** Which session of Claude Code wrote it, and where. */
   const whose = ({ author, session, branch }: KbRevisionSummary) => {
-    if (author !== "claude") return {};
+    if (!isAgent(author)) return {};
     const lines = [sessionText(t, sessionTopic(session, entry, sessions))];
     if (branch && !defaults.includes(branch)) lines.push(t("kb.session.branch", { branch }));
     return tip(lines.join("\n"));
@@ -47,9 +59,9 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
           <Item
             key={one.rev}
             focusKey={`revision:${one.rev}`}
-            lead={<AuthorMark author={{ kind: one.author, name: authorName(t, one.author) }} />}
+            lead={<AuthorMark author={authorMark(t, one.author)} />}
             text={<span {...whose(one)}>{authorName(t, one.author)}</span>}
-            detail={changeText(t, one, entry.kind)}
+            detail={changeText(t, one, entry.kind, imports[one.rev])}
             end={compactTime(language, one.createdAt)}
             selected={one.rev === chosen}
             onOpen={() => setChosen(one.rev)}
@@ -66,16 +78,8 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
           <Notice
             icon={History}
             actions={
-              at.rev !== entry.rev &&
-              restorable(at) && (
-                <Button
-                  variant="ghost"
-                  compact
-                  onClick={() => {
-                    void actions.restore(entry, at.rev, day(at.createdAt));
-                    onClose();
-                  }}
-                >
+              restore && (
+                <Button variant="ghost" compact onClick={restore}>
                   {t("history.restore")}
                 </Button>
               )
@@ -92,7 +96,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
             ]}
             onChange={setAs}
           />
-          <Revision id={entry.id} rev={at.rev} as={as} />
+          <Revision projectId={entry.projectId} id={entry.id} rev={at.rev} as={as} />
         </section>
       )}
     </>
@@ -102,7 +106,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
 /** Lines drawn at once: a long text goes on with a button. */
 const LINES = 1_000;
 
-function Revision({ id, rev, as }: { id: number; rev: number; as: "text" | "changes" }) {
+function Revision({ projectId, id, rev, as }: { projectId: number; id: number; rev: number; as: "text" | "changes" }) {
   const { t } = useApp();
   const now = useQuery("kb.revision", { id, rev }).data;
   // The first has none before it: all of it is new.
@@ -113,7 +117,7 @@ function Revision({ id, rev, as }: { id: number; rev: number; as: "text" | "chan
     [as, rev, now, before],
   );
   if (!now || !before) return null;
-  if (as === "text") return <Markdown text={now.body} role="document" />;
+  if (as === "text") return <Markdown text={now.body} role="document" projectId={projectId} />;
   const renamed = rev > 1 && (now.title !== before.title || now.summary !== before.summary);
   return (
     <>

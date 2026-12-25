@@ -1,17 +1,21 @@
 /** What a commit, or the work not committed, holds: read beside the list. */
-import { useEffect, useRef, useState } from "react";
+
+import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
 import type { ChangedFile as Change, CommitDetails as Details } from "../../core/git/repo.ts";
 import type { Folder } from "../../core/model.ts";
 import { clockTime, dateText } from "../../shared/i18n/time.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { ChangedFile, CommitDetails, Delta, PageState, type Ref, tip } from "../design/index.ts";
+import { NOT_THE_PAGE } from "../tree/model.ts";
+import { fileCommands, useFileActions, useFileMenu } from "./file-menu.tsx";
 import { markOf } from "./files.tsx";
-import { useSlow } from "./frame.tsx";
-import { short } from "./history.ts";
+import { useListFocus, useSlow } from "./frame.tsx";
+import { inFolder, short } from "./history.ts";
 import { useLive } from "./live.ts";
-import { Rows } from "./rows.tsx";
+import { Rows, type RowsHandle } from "./rows.tsx";
 import { nameOf, parentOf } from "./tree.ts";
 
 /** The row under the cursor: a commit's id, or the work not committed. */
@@ -73,11 +77,17 @@ interface PaneProps {
   pick: Pick | null;
   changed: number | null;
   refs: Ref[];
+  /** The folder in its repository. */
+  prefix: string;
+  /** Set to have the files take the keyboard as soon as they are there. */
+  enter: RefObject<boolean>;
+  onLeave: () => void;
   onParent: (id: string) => void;
 }
 
-export function DetailsPane({ folder, page, pick, changed, refs, onParent }: PaneProps) {
-  const { t, go, preferences } = useApp();
+export function DetailsPane(props: PaneProps) {
+  const { folder, page, pick, changed, refs, onParent } = props;
+  const { t, preferences } = useApp();
   const shown = useDetails(folder.id, pick, changed);
   const slow = useSlow(pick !== null && shown?.pick !== pick);
   if (pick === null || !shown || slow) return slow && <PageState title={t("files.loading")} />;
@@ -86,26 +96,11 @@ export function DetailsPane({ folder, page, pick, changed, refs, onParent }: Pan
   }
   const { commit, files } = shown;
   const list = (
-    <Rows count={files.length} height={28}>
-      {(i) => {
-        const file = files[i] as Change;
-        const mark = markOf(t, file.kind, file.from);
-        return (
-          <div key={file.path} className="r-changed" {...tip(file.from ? mark.word : file.path)}>
-            <ChangedFile
-              mark={mark}
-              name={nameOf(file.path)}
-              folder={parentOf(file.path)}
-              size={sizeOf(file, commit !== undefined, t("diff.binary_short"))}
-              onOpen={() => {
-                if (file.isDir) return;
-                go({ page: "diff", folder: folder.id, commit: commit?.id ?? null, file, from: page });
-              }}
-            />
-          </div>
-        );
-      }}
-    </Rows>
+    <Files
+      key={shown.pick}
+      {...{ folder, page, files, commit: commit?.id ?? null, isLast: shown.pick === pick }}
+      {...{ prefix: props.prefix, enter: props.enter, onLeave: props.onLeave }}
+    />
   );
   const added = files.reduce((sum, { stats }) => sum + (stats?.added ?? 0), 0);
   const removed = files.reduce((sum, { stats }) => sum + (stats?.removed ?? 0), 0);
@@ -151,4 +146,112 @@ function sizeOf({ stats, kind }: Change, committed: boolean, binary: string) {
   if (stats) return <Delta {...stats} />;
   // Git does not count a file it does not know yet.
   return kind === "A" && !committed ? null : <span className="a-delta">{binary}</span>;
+}
+
+const FILE_ROW = 28;
+
+interface FilesProps extends Omit<PaneProps, "pick" | "changed" | "refs" | "onParent"> {
+  /** Null for the work not committed. */
+  commit: string | null;
+  files: Change[];
+  /** False while the commit under the cursor is still being read. */
+  isLast: boolean;
+}
+
+/** The changed files, one of them under the keys. */
+function Files({ folder, page, prefix, commit, files, isLast, enter, onLeave }: FilesProps) {
+  const { t } = useApp();
+  const actions = useFileActions(folder, page, "commits");
+  const { open: openMenu, menu } = useFileMenu(actions, true, "commits");
+  const [cursor, setCursor] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const rows = useRef<RowsHandle>(null);
+  const focus = useListFocus(list);
+  const at = Math.min(cursor, files.length - 1);
+  useEffect(() => {
+    if (!enter.current || !isLast || files.length === 0) return;
+    enter.current = false;
+    focus.focus();
+    seeRow();
+  });
+  // The message above the files scrolls with them: the rows alone do not know what is in view.
+  const seeRow = () => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the keys move it
+  useEffect(() => {
+    if (list.current?.contains(document.activeElement)) seeRow();
+  }, [at]);
+
+  const targetAt = (i: number) => {
+    const file = files[i];
+    const path = file && inFolder(prefix, file.path);
+    return path ? { path, isDir: file.isDir ?? false, changed: false, gone: file.kind === "D" } : null;
+  };
+  useCommands({ ...NOT_THE_PAGE, ...fileCommands(actions, targetAt(at), true, "commits") }, list);
+
+  const open = (file: Change, event: { newTab: boolean }) => {
+    if (!file.isDir) actions.showDiff(commit, file, event);
+  };
+  const step = (to: number) => {
+    const next = Math.max(0, Math.min(to, files.length - 1));
+    setCursor(next);
+    rows.current?.show(next);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const moves: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: files.length - 1 };
+    const move = moves[e.key];
+    const target = targetAt(at);
+    if (move !== undefined && !e.shiftKey) step(move);
+    else if ((e.key === "Escape" || e.key === "ArrowLeft") && !e.shiftKey) onLeave();
+    else if (((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") && target) {
+      const row = list.current?.querySelector<HTMLElement>("[aria-selected=true]");
+      if (row) void openMenu(target, row);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const onContextMenu = (e: MouseEvent) => {
+    const row = (e.target as Element).closest<HTMLElement>("[data-row]");
+    const target = row && targetAt(Number(row.dataset.row));
+    if (!target) return;
+    e.preventDefault();
+    setCursor(Number(row.dataset.row));
+    void openMenu(target, { x: e.clientX, y: e.clientY });
+  };
+
+  return (
+    <div
+      ref={list}
+      className="r-list"
+      role="listbox"
+      aria-label={t("commits.files_changed", { n: files.length })}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
+      onFocus={focus.onFocus}
+    >
+      <Rows ref={rows} count={files.length} height={FILE_ROW} onDrawn={focus.keep}>
+        {(i) => {
+          const file = files[i] as Change;
+          const mark = markOf(t, file.kind, file.from);
+          return (
+            <div key={file.path} data-row={i} {...tip(file.from ? mark.word : file.path)}>
+              <ChangedFile
+                mark={mark}
+                name={nameOf(file.path)}
+                folder={parentOf(file.path)}
+                size={sizeOf(file, commit !== null, t("diff.binary_short"))}
+                selected={i === at}
+                onOpen={(event) => {
+                  setCursor(i);
+                  open(file, event);
+                }}
+              />
+            </div>
+          );
+        }}
+      </Rows>
+      {menu}
+    </div>
+  );
 }

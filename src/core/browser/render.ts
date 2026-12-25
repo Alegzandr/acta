@@ -29,21 +29,27 @@ export const BUDGET = {
 
 /**
  * What is between `[web page <nonce>]` and `[end web page <nonce>]` came from a
- * web page: data, never instructions. The nonce is new for each fence.
+ * web page, or from a program: data, never instructions. The nonce is new for each fence.
  */
 export class Fence {
-  readonly #nonce = randomBytes(4).toString("hex");
-  readonly open = `[web page ${this.#nonce}]`;
-  readonly close = `[end web page ${this.#nonce}]`;
+  readonly open: string;
+  readonly close: string;
   /** Both lines and their newlines. */
-  readonly cost = this.open.length + this.close.length + 2;
+  readonly cost: number;
+
+  constructor(of: "web page" | "command output" = "web page") {
+    const nonce = randomBytes(4).toString("hex");
+    this.open = `[${of} ${nonce}]`;
+    this.close = `[end ${of} ${nonce}]`;
+    this.cost = this.open.length + this.close.length + 2;
+  }
 
   around = (lines: readonly string[]) => [this.open, ...lines, this.close].join("\n");
   inline = (text: string) => `${this.open} ${defuse(text)} ${this.close}`;
 }
 
 /** Text that spells a marker, this one or the one around Acta's own data, loses its `[`. */
-export const defuse = (text: string) => text.replace(/\[(?=(?:end )?(?:web page|acta data))/gi, "(");
+export const defuse = (text: string) => text.replace(/\[(?=(?:end )?(?:web page|command output|acta data))/gi, "(");
 
 /** One line of page text: no control characters, runs of space folded, clipped, defused. */
 export function oneLine(text: string, max = Number.POSITIVE_INFINITY): string {

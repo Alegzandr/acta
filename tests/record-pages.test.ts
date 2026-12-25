@@ -385,6 +385,7 @@ describe("the topics of a project", () => {
     expect(attentionOf(o, "project").map(({ kind }) => kind)).toEqual(["blocked", "overdue", "idle", "inbox"]);
     expect(attentionOf(o, "epic").map(({ kind }) => kind)).toEqual(["blocked", "overdue", "idle"]);
     expect(attentionOf({ ...o, inboxOldestDays: 1 }, "project")).toHaveLength(3);
+    expect(attentionOf(o, "project", 2)[2]).toEqual({ kind: "certs", n: 2 });
   });
 });
 

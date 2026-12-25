@@ -3,10 +3,13 @@
  * without a project (docs/design/layout.md 4.5.1). The terminal follows the
  * page: it never shows the session of another one.
  */
+
 import { Bot, Plus, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { folderName } from "../../core/model.ts";
+import { type Key, named } from "../../shared/i18n/index.ts";
 import { TERMINAL_TEXT_SIZES } from "../../shared/preferences.ts";
+import { ABOUT, onlyAgent } from "../../shared/providers.ts";
 import {
   afterClosing,
   type Instance,
@@ -37,9 +40,12 @@ import {
 import { SessionGlyph } from "../session-glyph.tsx";
 import { select, shownInstance, startSession, useSelected, useSessions, viewOfPage } from "../sessions.ts";
 import { levelWord, ownerLabel, useTitles } from "../titles.ts";
+import { isAsking, vaultAsks } from "../vault/requests.ts";
+import { useMenu } from "../vault/use-menu.tsx";
 import { focusView, takeFocus, useFocusAsked } from "../workbench/focus.ts";
 import { ViewFrame } from "../workbench/frame.tsx";
 import { useInstanceKeys } from "../workbench/instance-keys.ts";
+import { useAgentEntries } from "./entries.ts";
 import { screenOf, screens } from "./screens.ts";
 import "./terminal.css";
 
@@ -56,7 +62,7 @@ export const FreeClaudeView = () => <SessionsOf page={null} free />;
 
 /** `page` is null for Claude Code (no project), and on a page that owns no session. */
 function SessionsOf({ page, free = false }: { page: PageId; free?: boolean }) {
-  const { t } = useApp();
+  const { t, preferences } = useApp();
   const { instances, skipped } = useSessions();
   const selected = useSelected();
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -88,10 +94,18 @@ function SessionsOf({ page, free = false }: { page: PageId; free?: boolean }) {
   useCommands({ "claude.restart": instance && { run: () => ask("restart", instance.key) } });
   useInstanceKeys(own, instance, view, choose);
 
+  const askedAbout = asked && own.find(({ key }) => key === asked.key);
+
   const tabs = own.map(
-    ({ key, n, title }): TabItem => ({ id: key, title: title ?? t("tool.claude_n", { n }), icon: Bot }),
+    ({ key, n, title, provider }): TabItem => ({
+      ...{ id: key, title: title ?? t("tool.claude_n", { agent: ABOUT[provider].short, n }), icon: Bot },
+    }),
   );
   const full = own.length >= PER_PAGE_MAX;
+  const label = t(free ? "tool.free_new" : "tool.claude_new");
+  const [menu, openMenu] = useMenu();
+  const only = onlyAgent(preferences.providers) !== null;
+  const entries = useAgentEntries(page);
   return (
     <ViewFrame
       view={view}
@@ -115,22 +129,24 @@ function SessionsOf({ page, free = false }: { page: PageId; free?: boolean }) {
             <IconButton
               icon={Plus}
               compact
-              label={full ? t("tool.limit", { n: PER_PAGE_MAX }) : t(free ? "tool.free_new" : "tool.claude_new")}
+              label={full ? t("tool.limit", { n: PER_PAGE_MAX }) : label}
               aria-disabled={full}
-              onClick={() => full || void startSession(page)}
+              onClick={(e) => full || (only ? void startSession(page) : openMenu(e.currentTarget, label, entries))}
+              {...(!only && { "aria-haspopup": "menu" })}
             />
           )}
           {instance && (
             <IconButton
               icon={RotateCw}
               compact
-              label={t("cmd.claude_restart")}
+              label={t("cmd.claude_restart", named(instance.provider))}
               onClick={() => ask("restart", instance.key)}
             />
           )}
         </>
       }
     >
+      {menu}
       {own.length > 1 && (
         <TabStrip
           label={t(VIEW_NAMES[view])}
@@ -163,7 +179,7 @@ function SessionsOf({ page, free = false }: { page: PageId; free?: boolean }) {
       {asked && (
         <Confirm
           title={t(`terminal.${asked.what}.title`)}
-          text={t(`terminal.${asked.what}.body`)}
+          text={t(`terminal.${asked.what}.body`, askedAbout ? named(askedAbout.provider) : undefined)}
           confirmLabel={t(`terminal.${asked.what}.confirm`)}
           cancelLabel={t("common.cancel")}
           danger={asked.what === "close"}
@@ -213,7 +229,9 @@ function Context({ page, instance, onRestart }: PageSessionProps & { page: strin
   const cwd = instance && isRunning(instance) ? instance.cwd : null;
   const elsewhere = active && cwd !== null && active.path !== cwd;
   const changed = active && cwd !== null && instance?.rules === "changed";
-  const waits = instance && ofLaunch(live, instance.token)?.state === "waiting";
+  const requests = vaultAsks.use();
+  const waits =
+    instance && (ofLaunch(live, instance.token)?.state === "waiting" || isAsking(requests, instance.page, instance.n));
   const owner = parsePage(page);
   return (
     <>
@@ -283,16 +301,30 @@ function useFolders(page: string) {
 }
 
 function NoSession({ page }: { page: PageId }) {
-  const { t } = useApp();
-  const start = (label: string) => (
-    <Button data-autofocus onClick={() => void startSession(page)}>
-      {label}
-    </Button>
-  );
+  const { t, preferences } = useApp();
+  const { providers } = preferences;
+  const start = (label: Key) =>
+    onlyAgent(providers) ? (
+      <Button data-autofocus onClick={() => void startSession(page)}>
+        {t(label)}
+      </Button>
+    ) : (
+      <span className="x-actions">
+        {providers.map((agent, i) => (
+          <Button
+            key={agent}
+            data-autofocus={i === 0 || undefined}
+            onClick={() => void startSession(page, undefined, agent)}
+          >
+            {t("tool.start_with", named(agent))}
+          </Button>
+        ))}
+      </span>
+    );
   if (page === null) {
-    return <PageState title={t("tool.free_title")} text={t("tool.free_body")} action={start(t("tool.free_start"))} />;
+    return <PageState title={t("tool.free_title")} text={t("tool.free_body")} action={start("tool.free_start")} />;
   }
-  return <NoPageSession page={page} action={start(t("tool.claude_start"))} />;
+  return <NoPageSession page={page} action={start("tool.claude_start")} />;
 }
 
 function NoPageSession({ page, action }: { page: string; action: React.ReactNode }) {
@@ -312,6 +344,7 @@ function NoPageSession({ page, action }: { page: string; action: React.ReactNode
 function Session({ instance, onRestart }: { instance: Instance; onRestart: (key: string) => void }) {
   const { t } = useApp();
   const { key, page, state } = instance;
+  const about = named(instance.provider);
   // It ran when Acta last quit: seen again, it starts again.
   useEffect(() => {
     if (state.phase === "kept") void window.acta.sessions.restart(key);
@@ -327,9 +360,9 @@ function Session({ instance, onRestart }: { instance: Instance; onRestart: (key:
     case "missing":
       return <MissingFolder instance={instance} path={state.path} />;
     case "not_found":
-      return <PageState title={t("status.claude.missing")} action={retry} />;
+      return <PageState title={t("status.claude.missing", about)} action={retry} />;
     case "failed":
-      return <PageState title={t("terminal.failed")} action={retry} />;
+      return <PageState title={t("terminal.failed", about)} action={retry} />;
     default:
       return (
         <>
@@ -382,7 +415,7 @@ const goOn = (key: string, answer: Promise<void>) => {
 };
 
 /** No folder anywhere up the chain. */
-function AskFolder({ instance: { key, page } }: { instance: Instance }) {
+function AskFolder({ instance: { key, page, provider } }: { instance: Instance }) {
   const { t } = useApp();
   const [save, setSave] = useState(true);
   const title = useTitles();
@@ -390,7 +423,7 @@ function AskFolder({ instance: { key, page } }: { instance: Instance }) {
   const level = parsePage(page)?.level ?? "project";
   return (
     <PageState
-      title={t("terminal.ask.title")}
+      title={t("terminal.ask.title", named(provider))}
       text={t(`terminal.ask.${level}`, { name: title(page) })}
       action={
         <>
@@ -420,7 +453,7 @@ function useProjectOf(page: PageId): PageId {
 }
 
 /** The active folder is not on this computer: show where it is now, or start in another one of the page. */
-function MissingFolder({ instance: { key, page }, path }: { instance: Instance; path: string }) {
+function MissingFolder({ instance: { key, page, provider }, path }: { instance: Instance; path: string }) {
   const { t } = useApp();
   const title = useTitles();
   const owner = parsePage(page);
@@ -429,7 +462,7 @@ function MissingFolder({ instance: { key, page }, path }: { instance: Instance; 
   return (
     <PageState
       title={t("terminal.missing.title")}
-      text={t(`terminal.missing.body.${owner.level}`, { name: title(page) })}
+      text={t(`terminal.missing.body.${owner.level}`, { ...named(provider), name: title(page) })}
       action={
         <>
           <p>{path}</p>

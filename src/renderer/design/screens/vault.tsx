@@ -1,6 +1,6 @@
 import { Clock, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, FieldNote, Icon, Labelled, SecretField, tip } from "../components/controls";
 import { useStrings } from "../strings";
 
@@ -104,6 +104,8 @@ export type VaultRequest = {
 type ApprovalBarProps = {
   request: VaultRequest;
   onAllow: () => void;
+  /** One allows what one has read: a long command was scrolled to its end. */
+  onRead?: () => void;
   /** Absent when each use is asked. */
   onAllowSession?: () => void;
   onDeny: () => void;
@@ -123,7 +125,7 @@ export function ApprovalBar(props: ApprovalBarProps) {
 
 const GUARD_MS = 600;
 
-function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismiss }: ApprovalBarProps) {
+function Approval({ request, onAllow, onRead, onAllowSession, onDeny, onUnlock, onDismiss }: ApprovalBarProps) {
   const t = useStrings();
   // The second press of a double click must not allow what nobody has read.
   const [armed, setArmed] = useState(false);
@@ -132,13 +134,32 @@ function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismis
     return () => window.clearTimeout(timer);
   }, []);
   const { state, message, command, detail, left, more } = request;
+  const [read, setRead] = useState(false);
+  const box = useRef<HTMLPreElement>(null);
+  const look = () => {
+    const at = box.current;
+    if (!at || at.scrollTop + at.clientHeight >= at.scrollHeight - 4) {
+      setRead(true);
+      onRead?.();
+    }
+  };
+  // At each drawing: the bar may have become larger.
+  useLayoutEffect(look);
+  const canAllow = armed && read;
   return (
     <section className="a-approval" aria-label={t("vault.title")} data-state={state}>
-      <Icon of={state === "late" ? Clock : KeyRound} />
+      <span className="a-approval-mark">
+        <Icon of={state === "late" ? Clock : KeyRound} />
+      </span>
       <div className="a-approval-text" role="status">
         <p>{message}</p>
-        {command && state !== "late" && <pre className="a-approval-command">{command}</pre>}
+        {command && state !== "late" && (
+          <pre className="a-approval-command" ref={box} onScroll={look} tabIndex={read ? undefined : 0}>
+            {command}
+          </pre>
+        )}
         {detail && state !== "late" && <p className="a-approval-detail">{detail}</p>}
+        {state === "waiting" && !read && <p className="a-approval-detail">{t("vault.req.read")}</p>}
         {state === "locked" && <p className="a-approval-detail">{t("vault.req.unlock_first")}</p>}
       </div>
       <div className="a-approval-end">
@@ -150,11 +171,11 @@ function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismis
         )}
         {state === "waiting" && (
           <>
-            <Button variant="primary" compact disabled={!armed} onClick={onAllow}>
+            <Button variant="primary" compact disabled={!canAllow} onClick={onAllow}>
               {t("vault.allow")}
             </Button>
             {onAllowSession && (
-              <Button compact disabled={!armed} onClick={onAllowSession}>
+              <Button compact disabled={!canAllow} onClick={onAllowSession}>
                 {t("vault.allow_session")}
               </Button>
             )}

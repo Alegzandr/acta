@@ -7,20 +7,22 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo
 import type { ProjectTree } from "../../core/model.ts";
 import { sameRoute } from "../../shared/route.ts";
 import { here, pageOf } from "../../shared/sessions.ts";
-import { useKeys } from "../commands/hints.ts";
 import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Icon, TreeRow as Row, tip, UnreadDot } from "../design/index.ts";
-import { exchangeDialog } from "../exchange/state.ts";
 import { due, today } from "../format.ts";
+import { useMark } from "../marks.ts";
 import { usePlaces } from "../places.ts";
 import { remove, rename, reorderTo } from "../record/actions.ts";
 import { epicActions, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "../record/facts.tsx";
+import { useRecordMenu } from "../record/record-menu.ts";
 import { TitleEdit } from "../record/text-edit.tsx";
 import { SessionGlyph } from "../session-glyph.tsx";
 import { useSessions } from "../sessions.ts";
+import { isAsking, vaultAsks } from "../vault/requests.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { focusPage, takeFocus, useFocusAsked } from "../workbench/focus.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
@@ -30,6 +32,7 @@ import {
   drawn,
   dueMark,
   type Folds,
+  hasNewImport,
   isUnread,
   layRows,
   NO_RECORD,
@@ -96,12 +99,15 @@ export function Tree() {
   const { t, route, preferences, setPreferences, go } = app;
   const { data } = useQuery("records.trees", null);
   const trees = data ?? NO_TREES;
+  useMark("tree", data !== undefined);
   const vaults = useQuery("vault.projects", null).data;
   const unread = useQuery("seen.unread", null).data;
   const { live } = useSessions();
+  const requests = vaultAsks.use();
   const places = usePlaces();
   const records = useNewRecords();
-  const keys = useKeys();
+  const item = useCommandItem();
+  const recordMenu = useRecordMenu();
   const [menu, openMenu] = useMenu();
   const [pickers, pick] = useRecordPickers();
   const [naming, setNaming] = useState<string | null>(null);
@@ -167,6 +173,12 @@ export function Tree() {
       "record.rename": { run: () => setNaming(key) },
       "record.due": { run: () => pick({ kind: "due", at: rectOf(key), record }) },
       ...(reporting && { "record.report": { run: () => pick({ kind: "report", at: rectOf(key), record }) } }),
+      // A topic made with the focus on a project or an epic is one of its own.
+      ...(!topic && {
+        "topic.new": {
+          run: () => records.newTopicIn({ projectId, epicId: row.kind === "epic" ? row.record.id : null }),
+        },
+      }),
       ...(topic && {
         "record.status": {
           run: () => openMenu(rowElement(key) ?? rectOf(key), t("tree.set_status"), statusActions(app, topic)),
@@ -191,56 +203,26 @@ export function Tree() {
   useCommands({ ...NO_RECORD, ...handlersOf(rows[at]) }, box);
 
   function menuOf(row: TreeRow): MenuAction[] {
-    const act = handlersOf(row);
-    const item = (id: string, label: string): MenuAction[] => {
-      const handler = act[id];
-      return handler ? [{ label, icon: iconOf(id), keys: keys(id), run: handler.run }] : [];
-    };
     const to = routeOf(row);
     if (!to) return [];
-    const actions: MenuAction[] = [
-      { label: t("common.open"), icon: iconOf("tab.open"), run: () => openRow(row) },
-      {
-        label: t("tab.open_new"),
-        icon: iconOf("record.open_new_tab"),
-        keys: keys("record.open_new_tab"),
-        run: () => openRow(row, { newTab: true }),
-      },
-    ];
-    const record = ownerOf(row);
-    if (!record) return actions;
-    return [
-      ...actions,
-      "line",
-      ...(row.kind === "topic"
-        ? [
-            {
-              ...{ label: t("tree.set_status"), icon: iconOf("record.status"), keys: keys("record.status") },
-              submenu: statusActions(app, row.record),
-            },
-          ]
-        : []),
-      ...item("record.due", t("cmd.due_set")),
-      ...item("record.report", t("cmd.report_set")),
-      "line",
-      ...item("record.rename", t("tree.rename")),
-      ...item("record.move", t("tree.move_epic")),
-      "line",
-      {
-        label: t("cmd.handover"),
-        detail: t("cmd.handover_hint"),
-        icon: iconOf("data.handover"),
-        run: () => exchangeDialog.set({ kind: "handover", record }),
-      },
-      "line",
-      {
-        label: t("common.delete"),
-        icon: iconOf("record.delete"),
-        danger: true,
-        keys: keys("record.delete"),
-        run: () => act["record.delete"]?.run(),
-      },
-    ];
+    const owner = ownerOf(row);
+    if (!owner) {
+      return [
+        { label: t("common.open"), icon: iconOf("tab.open"), run: () => openRow(row) },
+        item("record.open_new_tab", { run: () => openRow(row, { newTab: true }) }),
+      ];
+    }
+    const act = handlersOf(row);
+    const topic = row.kind === "topic" ? row.record : null;
+    return recordMenu(owner, {
+      newTopic: act["topic.new"]?.run,
+      status: topic ? statusActions(app, topic) : undefined,
+      due: () => act["record.due"]?.run(),
+      report: act["record.report"]?.run,
+      rename: () => act["record.rename"]?.run(),
+      epics: topic ? epicActions(app, places, topic) : undefined,
+      remove: () => act["record.delete"]?.run(),
+    });
   }
 
   // ---- keys ----
@@ -344,7 +326,11 @@ export function Tree() {
   const mark = (row: TreeRow): ReactNode => {
     const to = routeOf(row);
     const session = ownerOf(row) && here(live, pageOf(to));
-    if (session) return <SessionGlyph {...session} />;
+    if (session) {
+      const asks = isAsking(requests, pageOf(to));
+      return <SessionGlyph {...session} state={asks ? "waiting" : session.state} />;
+    }
+    if (hasNewImport(row, unread)) return <UnreadDot label={t("tree.import_unread")} />;
     if (isUnread(row, places.tree(row.projectId), unread)) return <UnreadDot label={t("tree.unread")} />;
     const late = dueMark(row, now);
     if (late && "record" in row) {

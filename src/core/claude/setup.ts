@@ -8,7 +8,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { SetupCheck } from "../../shared/claude-setup.ts";
+import type { SetupCheck } from "../../shared/agent-setup.ts";
+import { ABOUT, type Provider } from "../../shared/providers.ts";
 import { ActaError, invalid } from "../error.ts";
 import { storedForm } from "../folder-path.ts";
 import { currentOs } from "../paths.ts";
@@ -16,16 +17,28 @@ import { type Ran, runWithin } from "../process.ts";
 import { samePath } from "./commit-rules.ts";
 import { command } from "./launch.ts";
 import { isPluginCurrent, PLUGIN, type PluginSource, pluginDir, pluginRoot, writePlugin } from "./plugin.ts";
-import { type ClaudeProgram, envName, findClaude, freshPath, isFile, knownDirs, splitPath } from "./program.ts";
+import {
+  type AgentProgram,
+  envName,
+  findAgent,
+  freshPath,
+  isFile,
+  knownDirs,
+  resolveAgent,
+  splitPath,
+} from "./program.ts";
 import { dataDirDenied } from "./session-rules.ts";
 import { settingsText, writeAtomic } from "./settings.ts";
 import { isActaStatusLine, readRecord, type SetupRecord, saveRecord, statusLineCommand } from "./status-line.ts";
 
+/** Asked before every call with `--ask-fill` (ADR 0020, 8). It wins over the rule that allows the whole server. */
+export const ASK_FILL_RULE = "mcp__plugin_acta_acta__fill";
 /** Its tools never ask: they only reach Acta. The browser and the vault ask in Acta itself. */
 export const ALLOW_RULES = ["acta", "browser", "vault"].map((server) => `mcp__plugin_acta_${server}__*`);
 const [ACTA_RULE = ""] = ALLOW_RULES;
 const PLUGIN_ID = `${PLUGIN}@${PLUGIN}`;
 const CLAUDE_MS = 60_000;
+const SHELL_MS = 10_000;
 
 export interface Setup extends PluginSource {
   /** Claude Code's own directory. */
@@ -55,38 +68,81 @@ export interface Prereq {
 
 // ---- the claude command ----
 
-async function locate(env: NodeJS.ProcessEnv): Promise<ClaudeProgram | null> {
+async function locate(agent: Provider, env: NodeJS.ProcessEnv): Promise<AgentProgram | null> {
   const dirs = [...splitPath(currentOs, await freshPath(env)), ...knownDirs(currentOs, env)];
-  if (currentOs === "windows") return findClaude(currentOs, env, dirs, isFile);
+  if (currentOs === "windows") return findAgent(agent, { os: currentOs, env, dirs, exists: isFile });
   // Not through the user's shell, which may print more than the answer.
   for (const dir of dirs) {
-    const file = path.join(dir, "claude");
+    const file = path.join(dir, ABOUT[agent].command);
     if (await isFile(file)) return { kind: "exe", path: file };
   }
   return null;
 }
 
-/** The one on this computer. */
-export async function runClaude(args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
-  const program = await locate(env);
-  if (!program) throw invalid("cannot run claude: is Claude Code installed?");
+interface Found {
+  program: AgentProgram;
+  /** The `PATH` it was found in: it may be a script that looks for `node`. */
+  searchPath: string;
+}
+
+/**
+ * Acta opened from the Dock does not have the `PATH` of the user's shell, where
+ * a session finds an agent that nvm installed: the shell is asked where it is.
+ * Null when it says that it has none, a refusal when it does not say.
+ */
+async function askShell(agent: Provider, env: NodeJS.ProcessEnv): Promise<Found | null> {
+  const { name, command: word } = ABOUT[agent];
+  const shell = await resolveAgent(agent, "", env);
+  const script = `printf '\\nacta-at:%s\\nacta-path:%s\\n' "$(command -v ${word})" "$PATH"`;
+  const ran =
+    shell?.kind === "shell" &&
+    (await runWithin({ program: shell.path, args: ["-l", "-i", "-c", script] }, { limit: SHELL_MS, env }).catch(
+      () => null,
+    ));
+  // Its own files may print anything before.
+  const [, file, searchPath] = /\nacta-at:(.*)\nacta-path:(.*)\n$/.exec((ran || null)?.stdout ?? "") ?? [];
+  if (file === "") return null;
+  if (!file || !searchPath || !path.isAbsolute(file)) throw invalid(`cannot tell whether ${name} is installed`);
+  return { program: { kind: "exe", path: file }, searchPath };
+}
+
+/** Its program is nowhere on this computer. */
+export class NotInstalled extends ActaError {
+  constructor(agent: Provider) {
+    const { name, command: word } = ABOUT[agent];
+    super("invalid", `cannot run ${word}: is ${name} installed?`);
+  }
+}
+
+/** Runs an agent's command, the one on this computer. */
+export async function runAgent(agent: Provider, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  const { command: word } = ABOUT[agent];
+  const own = await locate(agent, env);
+  const found = own
+    ? { program: own, searchPath: await freshPath(env) }
+    : currentOs === "windows"
+      ? null
+      : await askShell(agent, env);
+  if (!found) throw new NotInstalled(agent);
+  const { program } = found;
   const started = command(program, args);
-  if (!started) throw invalid("cannot run claude: its path has characters that cmd.exe would misread");
-  // `claude` may be a script that looks for `node`.
-  const searchPath = { [envName(currentOs, env, "PATH")]: await freshPath(env) };
+  if (!started) throw invalid(`cannot run ${word}: its path has characters that cmd.exe would misread`);
+  const searchPath = { [envName(currentOs, env, "PATH")]: found.searchPath };
   let ran: Ran | null;
   try {
     ran = await runWithin(started, { limit: CLAUDE_MS, env: { ...env, ...searchPath } });
   } catch (error) {
-    throw invalid(`cannot run claude (${(error as NodeJS.ErrnoException).code})`);
+    throw invalid(`cannot run ${word} (${(error as NodeJS.ErrnoException).code})`);
   }
-  if (!ran) throw invalid(`claude did not answer within ${CLAUDE_MS / 1000} s`);
+  if (!ran) throw invalid(`${word} did not answer within ${CLAUDE_MS / 1000} s`);
   if (ran.code !== 0) throw invalid(ran.stdout + ran.stderr);
   return ran.stdout;
 }
 
+export const runClaude = (args: string[], env?: NodeJS.ProcessEnv) => runAgent("claude", args, env);
+
 /** `there`: from this very directory. `elsewhere`: an old data directory, or a development build. */
-type Registered = "absent" | "here" | "elsewhere";
+export type Registered = "absent" | "here" | "elsewhere";
 
 async function listed(setup: Setup, args: string[]): Promise<Record<string, unknown>[]> {
   const text = await setup.claude([...args, "--json"]);
@@ -97,7 +153,7 @@ async function listed(setup: Setup, args: string[]): Promise<Record<string, unkn
   throw invalid("unexpected output from the claude CLI; update Claude Code");
 }
 
-function registered(item: { from: unknown } | undefined, dir: string): Registered {
+export function registered(item: { from: unknown } | undefined, dir: string): Registered {
   if (!item) return "absent";
   const { from } = item;
   return typeof from === "string" && from && samePath(storedForm(from), storedForm(dir)) ? "here" : "elsewhere";
@@ -197,14 +253,14 @@ function editSettings(
   return detail;
 }
 
-type Created = "created_settings" | "created_permissions" | "created_allow" | "created_deny";
+type Created = "created_settings" | "created_permissions" | "created_allow" | "created_deny" | "created_ask";
 /** What an earlier setup made stays noted. */
 function note(record: SetupRecord, what: Created, made: boolean): void {
   if (made || record[what] === undefined) record[what] = made;
 }
 
-type List = "allow" | "deny";
-const RECORDED = { allow: "allow_rules_added", deny: "deny_rules_added" } as const;
+type List = "allow" | "deny" | "ask";
+const RECORDED = { allow: "allow_rules_added", deny: "deny_rules_added", ask: "ask_rules_added" } as const;
 
 const rulesIn = (settings: Json | null, list: List): unknown[] => {
   const { permissions } = settings ?? {};
@@ -215,7 +271,7 @@ const rulesIn = (settings: Json | null, list: List): unknown[] => {
 /** Those that setup added. */
 function recorded(record: SetupRecord, list: List): string[] {
   const rules = record[RECORDED[list]] ?? [];
-  if (list === "deny") return rules;
+  if (list !== "allow") return rules;
   const known = rules.filter((rule) => ALLOW_RULES.includes(rule));
   return record.allow_rule_added && !known.includes(ACTA_RULE) ? [ACTA_RULE, ...known] : known;
 }
@@ -298,7 +354,7 @@ const oneLine = (text: string) => {
 };
 
 /** The detail that `action` returns, or why it failed. */
-async function step(name: string, action: () => string | Promise<string>): Promise<Step> {
+export async function step(name: string, action: () => string | Promise<string>): Promise<Step> {
   try {
     return { name, ok: true, detail: await action() };
   } catch (error) {
@@ -317,9 +373,11 @@ export interface InstallOptions {
   /** The rules of both lists: without them the settings file is left alone. */
   rules: boolean;
   statusLine: boolean;
+  /** Claude Code asks before every `fill`. Without it, a rule that an earlier setup added stays. */
+  askFill?: boolean;
 }
 
-export async function install(setup: Setup, { rules, statusLine }: InstallOptions): Promise<Step[]> {
+export async function install(setup: Setup, { rules, statusLine, askFill = false }: InstallOptions): Promise<Step[]> {
   const files = await pluginStep(setup);
   if (!files.ok) return [files];
   const steps = [files];
@@ -368,6 +426,13 @@ export async function install(setup: Setup, { rules, statusLine }: InstallOption
   } else {
     record.statusline_opt_out = true;
     steps.push({ name: "status line", ok: true, detail: "skipped (--no-statusline)" });
+  }
+  if (askFill) {
+    const ask = edit((settings, noted) => {
+      const [added] = addRules(settings, noted, "ask", [ASK_FILL_RULE]);
+      return added ? `added ${added}` : "already present";
+    });
+    steps.push(await step("ask rule", ask));
   }
   const saved = await step("record", () => {
     saveRecord(setup.dataDir, record);
@@ -449,6 +514,9 @@ export async function remove(setup: Setup): Promise<Step[]> {
   } else steps.push({ name: "allow rule", ok: true, detail: "left as is (not added by setup)" });
   if (recorded(record, "deny").length > 0) {
     steps.push(await edit("deny rules", (settings, noted) => removeRules(settings, noted, "deny")));
+  }
+  if (recorded(record, "ask").length > 0) {
+    steps.push(await edit("ask rule", (settings, noted) => removeRules(settings, noted, "ask")));
   }
   if (record.backup_created && fs.existsSync(backupFile(setup))) {
     steps.push(

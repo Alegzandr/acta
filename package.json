@@ -25,6 +25,7 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "test:web": "node scripts/web-views.mjs",
     "memory": "node scripts/memory.mjs",
+    "perf": "node scripts/perf.mjs",
     "package": "node scripts/package.mjs"
   },
   "dependencies": {

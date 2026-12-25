@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { draft, drafts, draftToNote, setDraft, settleDrafts } from "../src/core/store/drafts.ts";
+import { draft, draftedEntries, drafts, draftToNote, setDraft, settleDrafts } from "../src/core/store/drafts.ts";
 import { addNote, dismissNotes, inbox } from "../src/core/store/notes.ts";
 import * as people from "../src/core/store/people.ts";
 import { purge } from "../src/core/store/purge.ts";
@@ -182,6 +182,13 @@ describe("the stored drafts", () => {
     expect(drafts(store, "capture")).toEqual({ "": "note" });
     setDraft(store, { key: "T-1.description", value: null });
     expect(drafts(store, "T-1")).toEqual({ entry_7: "e" });
+  });
+
+  it("name the memories left while they were written", () => {
+    const { store } = pages();
+    store.setLocalValue("draft.K-2.doc", "typed");
+    store.setLocalValue("draft.K-20.doc", "typed");
+    expect(draftedEntries(store, [3, 2])).toEqual([2]);
   });
 
   it("take no other key", () => {

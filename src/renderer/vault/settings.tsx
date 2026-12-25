@@ -71,6 +71,9 @@ export function VaultSettings({ info }: { info: VaultInfo | null }) {
               )}
             </Setting>
           )}
+          <Setting label={t("settings.vault.import")} hint={t("settings.vault.import_hint")}>
+            <Button onClick={() => door.ask("import")}>{t("vault.import.choose")}</Button>
+          </Setting>
         </>
       ) : (
         <Setting label={t("vault.none.title")}>

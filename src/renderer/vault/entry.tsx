@@ -1,5 +1,5 @@
 /** A vault entry, read and edited in place: beside the list, or as a page of its own. */
-import { Copy, Ellipsis, Plus, Trash2, X } from "lucide-react";
+import { Copy, Ellipsis, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import {
@@ -8,7 +8,6 @@ import {
   ENGINES,
   FIELD_VALUE_MAX,
   fieldsMax,
-  hasSecret,
   isFromBackup,
   PROPS,
   PROTOCOLS,
@@ -24,11 +23,14 @@ import {
   type VaultEntry,
   type VaultField,
 } from "../../core/vault/model.ts";
+import type { Key } from "../../shared/i18n/index.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import { iconOf } from "../commands/icons.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
+  Badge,
   Button,
   Fact,
   FieldRow,
@@ -38,15 +40,35 @@ import {
   Reader,
   Segmented,
   Select,
+  tip,
   useStrings,
 } from "../design/index.ts";
+import { created } from "../steps.ts";
+import { pushUndo } from "../undo.ts";
+import { Access, Activity } from "./access.tsx";
+import { ask, useAsked } from "./asks.ts";
+import { edit } from "./changes.ts";
 import { FieldDialog, focus, ValueEditor } from "./editors.tsx";
+import { useEntryActions } from "./entry-actions.ts";
+import { FileDrop } from "./files.tsx";
 import { KIND_ICONS } from "./kind-icons.ts";
 import { useVaultDoor } from "./provider.tsx";
 import { problem, useAlive } from "./results.ts";
-import { copyMainKey, isHostName, isPort, KIND_KEYS, levelName, missingProps, PROP_KEYS, TITLE_KEYS } from "./rows.ts";
-import { Secrets, useCopySecret } from "./secrets.tsx";
+import {
+  CERTIFICATE_KEYS,
+  certificateText,
+  expiry,
+  isHostName,
+  isPort,
+  KIND_KEYS,
+  levelName,
+  missingProps,
+  PROP_KEYS,
+  TITLE_KEYS,
+} from "./rows.ts";
+import { Secrets } from "./secrets.tsx";
 import { useVault, vaultCall } from "./state.ts";
+import { useVaultFiles } from "./use-files.tsx";
 import { type MenuAction, useMenu } from "./use-menu.tsx";
 
 const ENGINE_NAMES: Record<(typeof ENGINES)[number], string> = {
@@ -58,49 +80,60 @@ const ENGINE_NAMES: Record<(typeof ENGINES)[number], string> = {
 };
 const PROTOCOL_NAMES = { ssh: "SSH", rdp: "RDP" };
 
-/** The entry just made, which opens with its title to type. */
-let fresh: number | null = null;
-export const openWithTitle = (id: number): void => {
-  fresh = id;
-};
+interface ReaderProps {
+  entry: VaultEntry;
+  onDeleted?: () => void;
+  /** The entry just made was given up before anything was typed: it is gone. */
+  onDiscarded?: () => void;
+  /** Beside a list, whose own commands are those of the entry; on its page, the reader's. */
+  beside?: boolean;
+}
 
 /** Mount it with the entry's id as key: nothing typed or shown goes from one entry to the next. */
-export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted?: () => void }) {
-  const { t, preferences, toast, go } = useApp();
+export function EntryReader({ entry, onDeleted, onDiscarded, beside }: ReaderProps) {
+  const { t, preferences, toast } = useApp();
+  const door = useVaultDoor();
   const trees = useQuery("records.trees", null).data ?? [];
-  const copySecret = useCopySecret(entry.id);
   const [menu, openMenu] = useMenu();
-  const [isNew] = useState(() => fresh === entry.id);
-  const [titleOpen, setTitleOpen] = useState(isNew);
+  const box = useRef<HTMLDivElement>(null);
+  /** Just made: nothing to undo but the entry itself. */
+  const [isNew, setIsNew] = useState(false);
+  const [titleOpen, setTitleOpen] = useState(false);
   /** Where the keyboard goes once the title is kept: on to the first field of a new entry, else back to it. */
   const [then, setThen] = useState<"field" | "title" | null>(null);
-  useEffect(() => {
-    fresh = null;
-  }, []);
 
-  const { id, title, kind, username } = entry;
-  const { main } = TEMPLATES[kind];
-  const update = async (patch: Parameters<typeof call<"vault.update">>[1]["patch"]) =>
-    problem(t, await call("vault.update", { id, patch }));
-  const actions: MenuAction[] = [];
-  if (main && hasSecret(entry, main) && !isFromBackup(entry)) {
-    actions.push({ label: t(copyMainKey(kind)), icon: Copy, run: () => copySecret(main) });
-  }
-  if (username) actions.push({ label: t("vault.copy_username"), run: () => window.acta.copyText(username) });
-  if (actions.length > 0) actions.push("line");
-  actions.push(
-    { label: t("tree.rename"), icon: iconOf("record.rename"), run: () => setTitleOpen(true) },
-    {
-      ...{ label: t("vault.delete"), icon: Trash2, danger: true },
-      run: () =>
-        void call("trash.delete", { kind: "vaultEntry", id }).then((result) => {
-          const wrong = problem(t, result);
-          toast(wrong ?? t("vault.deleted"), wrong ? "error" : undefined);
-          if (!wrong) onDeleted?.();
-        }),
+  const { id, title, kind } = entry;
+  const actionsFor = useEntryActions({ ask: (of, what) => ask(of.id, what), onDeleted, keylessDelete: !beside });
+  const { menu: actions, commands } = actionsFor(entry);
+  useCommands(beside ? {} : commands);
+  useAsked(id, box, {
+    new() {
+      setIsNew(true);
+      setTitleOpen(true);
     },
-  );
-  return (
+    rename: () => setTitleOpen(true),
+  });
+
+  const saveTitle = async (text: string) => {
+    if (!text.trim()) return t("vault.title_required");
+    const write = () => call("vault.update", { id, patch: { title: text } });
+    return problem(t, await (isNew ? write() : edit(entry, write)));
+  };
+  const closeTitle = async (by: "enter" | "escape" | "leaving") => {
+    if (isNew) {
+      setIsNew(false);
+      if (by === "escape") {
+        const gone = await call("vault.discard", { id });
+        if ("ok" in gone && gone.ok) return onDiscarded?.();
+      }
+      pushUndo(created(entry.level.projectId, { kind: "vaultEntry", id }));
+    }
+    setTitleOpen(false);
+    setThen(by === "leaving" ? null : isNew && by === "enter" ? "field" : "title");
+  };
+  const takesFile = kind === "certificate";
+  const files = useVaultFiles(entry);
+  const reader = (
     <Reader
       title={
         titleOpen ? (
@@ -109,11 +142,8 @@ export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted
             value={title}
             placeholder={t(TITLE_KEYS[kind])}
             max={TITLE_MAX}
-            onSave={(text) => (text.trim() ? update({ title: text }) : t("vault.title_required"))}
-            onClose={(by) => {
-              setTitleOpen(false);
-              setThen(by === "leaving" ? null : isNew && by === "enter" && then === null ? "field" : "title");
-            }}
+            onSave={saveTitle}
+            onClose={(by) => void closeTitle(by)}
           />
         ) : (
           <button
@@ -138,14 +168,18 @@ export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted
                 VAULT_KINDS.map((one) => ({
                   label: t(KIND_KEYS[one]),
                   checked: one === kind,
-                  run: () => void update({ kind: one }).then((wrong) => wrong && toast(wrong, "error")),
+                  run: () =>
+                    void edit(entry, () => call("vault.update", { id, patch: { kind: one } })).then((result) => {
+                      const wrong = problem(t, result);
+                      if (wrong) toast(wrong, "error");
+                    }),
                 })),
               )
             }
           >
             {t(KIND_KEYS[kind])}
           </Fact>
-          <Fact label={t("vault.prop.level")} onEdit={() => go({ page: "vault", id: entry.level.projectId })}>
+          <Fact label={t("vault.prop.level")} onEdit={() => commands["vault.move"]?.run()}>
             {levelName(entry.level, trees) ?? t("contact.level.all")}
           </Fact>
           <Fact>
@@ -166,9 +200,23 @@ export function EntryReader({ entry, onDeleted }: { entry: VaultEntry; onDeleted
       notice={isFromBackup(entry) && <FromBackup />}
     >
       <PublicFields entry={entry} start={then === "field"} />
-      <Secrets entry={entry} start={then === "field"} />
+      <Secrets entry={entry} start={then === "field"} files={files} reader={box} />
+      <Access entry={entry} />
+      <Activity entry={entry} />
       {menu}
+      {files.dialog}
     </Reader>
+  );
+  return (
+    <div ref={box}>
+      {takesFile && !isFromBackup(entry) ? (
+        <FileDrop onFile={(file) => door.unlock(() => void files.take(() => window.acta.vaultDrop(id, file)))}>
+          {reader}
+        </FileDrop>
+      ) : (
+        reader
+      )}
+    </div>
   );
 }
 
@@ -202,7 +250,8 @@ const FIRST_FIELD: Partial<Record<VaultEntry["kind"], string>> = {
 };
 
 function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
-  const { t, toast } = useApp();
+  const { t, toast, preferences } = useApp();
+  const { language } = preferences;
   const door = useVaultDoor();
   const alive = useAlive();
   const [menu, openMenu] = useMenu();
@@ -229,14 +278,16 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
 
   const say = (wrong: string | null) => wrong && toast(wrong, "error");
   const saveUsername = async (text: string) =>
-    problem(t, await call("vault.update", { id, patch: { username: text } }));
+    problem(t, await edit(entry, () => call("vault.update", { id, patch: { username: text } })));
   const saveSites = async (next: string[]) =>
-    problem(t, await call("vault.update", { id, patch: { sites: next } }), { invalid: "vault.site_invalid" });
+    problem(t, await edit(entry, () => call("vault.update", { id, patch: { sites: next } })), {
+      invalid: "vault.site_invalid",
+    });
   const saveProp = async (name: Prop, text: string) => {
     const value = text.trim();
     if (value && name === "host" && !isHostName(value)) return t("vault.host_invalid");
     if (value && name === "port" && !isPort(value)) return t("vault.port_invalid");
-    return problem(t, await call("vault.setProp", { id, name, value }));
+    return problem(t, await edit(entry, () => call("vault.setProp", { id, name, value })));
   };
 
   /** A row whose value a press edits. */
@@ -351,22 +402,31 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
   const fieldMenu = (field: VaultField): MenuAction[] => [
     {
       label: t(kind === "env" ? "vault.rename_variable" : "vault.rename_field"),
+      icon: iconOf("rename"),
       run: () => setDialog({ renamed: field }),
     },
     {
       label: t("vault.make_secret"),
+      icon: iconOf("vault.lock"),
       run: () =>
         door.unlock(() => {
-          if (alive.current) void vaultCall("makeSecret", { id, uuid: field.uuid }).then((r) => say(problem(t, r)));
+          if (!alive.current) return;
+          void edit(entry, () => vaultCall("makeSecret", { id, uuid: field.uuid })).then((r) => say(problem(t, r)));
         }),
     },
     "line",
     {
-      ...{ label: t(kind === "env" ? "vault.delete_variable" : "vault.delete_field"), danger: true },
-      run: () => void call("vault.deleteField", { id, uuid: field.uuid }).then((r) => say(problem(t, r))),
+      ...{
+        label: t(kind === "env" ? "vault.delete_variable" : "vault.delete_field"),
+        icon: iconOf("delete"),
+        danger: true,
+      },
+      run: () =>
+        void edit(entry, () => call("vault.deleteField", { id, uuid: field.uuid })).then((r) => say(problem(t, r))),
     },
   ];
 
+  const certificate = Object.entries(CERTIFICATE_KEYS) as [keyof typeof CERTIFICATE_KEYS, Key][];
   const hosts = kind === "certificate";
   const sitesLabel = t(hosts ? "vault.prop.hosts" : "vault.prop.sites");
   const showSites = sites.length > 0 || editing === "sites" || (template.sites && !hosts);
@@ -387,6 +447,23 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
             onSave: saveUsername,
           })}
         {props.map(propRow)}
+        {certificate.map(([name, label]) => {
+          const value = prop(entry, name)?.value;
+          if (!value) return null;
+          const text = certificateText(t, language, name, value);
+          const ends = name === "@valid_until" ? expiry(t, language, Number(value)) : null;
+          const copied = !name.startsWith("@valid") && name !== "@file_type";
+          return (
+            <FieldRow
+              key={name}
+              label={t(label)}
+              mono={name === "@serial" || name === "@fingerprint"}
+              actions={copied && <CopyValue text={value} />}
+            >
+              <span {...(copied ? tip(value) : {})}>{text}</span> {ends && <Badge tone={ends.tone}>{ends.left}</Badge>}
+            </FieldRow>
+          );
+        })}
         {showSites && (
           <FieldRow label={sitesLabel} open>
             {sites.map((site) => (
@@ -430,7 +507,8 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
               label: field.name,
               value: field.value,
               max: FIELD_VALUE_MAX,
-              onSave: async (value) => problem(t, await call("vault.updateField", { id, uuid: field.uuid, value })),
+              onSave: async (value) =>
+                problem(t, await edit(entry, () => call("vault.updateField", { id, uuid: field.uuid, value }))),
               actions: (
                 <IconButton
                   icon={Ellipsis}
@@ -495,7 +573,9 @@ export function AddField(props: {
           door.unlock(async () => {
             if (!alive.current || adding.current) return;
             adding.current = true;
-            const added = await vaultCall("addSecretField", { id, name: field.name, value: field.value });
+            const added = await edit(entry, () =>
+              vaultCall("addSecretField", { id, name: field.name, value: field.value }),
+            );
             adding.current = false;
             const wrong = problem(t, added);
             if (wrong) toast(wrong, "error");
@@ -505,9 +585,11 @@ export function AddField(props: {
         }
         const wrong = problem(
           t,
-          await (renamed
-            ? call("vault.updateField", { id, uuid: renamed.uuid, name: field.name })
-            : call("vault.addField", { id, name: field.name, value: field.value })),
+          await edit<unknown>(entry, async () =>
+            renamed
+              ? call("vault.updateField", { id, uuid: renamed.uuid, name: field.name })
+              : call("vault.addField", { id, name: field.name, value: field.value }),
+          ),
         );
         if (!wrong) onClose();
         return wrong;

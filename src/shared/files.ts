@@ -1,5 +1,6 @@
 /** Attached files in the hands of another app, and files saved out of Acta. */
 import type { WireError } from "../core/error.ts";
+import type { FromFile } from "../core/files/document.ts";
 import type { Result } from "./ipc.ts";
 
 /** An attached file open in another app. `refused`: its last save could not come back. */
@@ -30,8 +31,8 @@ export interface FilesBridge {
   copies(): Promise<OpenCopyState[]>;
   onCopies(listener: (copies: OpenCopyState[]) => void): () => void;
   onCopyEvent(listener: (event: CopyEvent) => void): () => void;
-  /** Opens an attached file in the system's app for it, as a copy. False when no app took it. */
-  open(id: number): Promise<Result<boolean>>;
+  /** Opens an attached file, or a version it had, in the system's app for it, as a copy. False when no app took it. */
+  open(id: number, versionId: number | null): Promise<Result<boolean>>;
   /** The last save comes back and the copy goes. "busy": the other app still has it. */
   done(key: number): Promise<"done" | "busy" | WireError>;
   discard(key: number): Promise<void>;
@@ -41,4 +42,6 @@ export interface FilesBridge {
   /** The same file at the same place, after a failure. */
   saveAgain(target: number): Promise<SaveOutcome | null>;
   showSaved(target: number): Promise<void>;
+  /** Asks for a Markdown or text file, and gives the document it makes. Null when the user gave up. */
+  readDocument(): Promise<FromFile | null>;
 }

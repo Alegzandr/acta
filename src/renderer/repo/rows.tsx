@@ -4,6 +4,7 @@
  * while the wheel and the keys still move by lines.
  */
 import { type ReactNode, type Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { selectedRows } from "./selection.ts";
 
 /** Chromium lays nothing out past 33,554,432 px. */
 const TALLEST = 16_000_000;
@@ -15,10 +16,15 @@ export interface Range {
   from: number;
   to: number;
 }
+/** `kept`: rows further away, where a selection starts or ends. */
+export interface Drawn extends Range {
+  kept: readonly number[];
+}
+const NONE: readonly number[] = [];
 
 export interface RowsHandle {
-  /** Scrolls the row into view by the least amount, or to the top. */
-  show(row: number, place?: "nearest" | "top"): void;
+  /** Scrolls the row into view by the least amount, to the top, or to the middle unless it is there already. */
+  show(row: number, place?: "nearest" | "top" | "middle"): void;
   seen(): Range;
 }
 
@@ -27,8 +33,8 @@ interface Props {
   height: number;
   /** Rows taller than the others: where each row starts, and where the last one ends. */
   starts?: number[];
-  children: (row: number, drawn: Range) => ReactNode;
-  onDrawn?: (drawn: Range) => void;
+  children: (row: number, drawn: Drawn) => ReactNode;
+  onDrawn?: (drawn: Drawn) => void;
   /** What a row is, and where it is now: rows added above then leave those on screen in place. */
   anchor?: { key: (row: number) => string; find: (key: string) => number };
   minWidth?: string;
@@ -44,7 +50,7 @@ function scrollerOf(element: HTMLElement): HTMLElement {
 
 export function Rows({ count, height, starts, children, onDrawn, anchor, minWidth, ref }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ from: 0, to: Math.min(count, WHOLE), shift: 0 });
+  const [view, setView] = useState({ from: 0, to: Math.min(count, WHOLE), shift: 0, kept: NONE });
 
   const startOf = (row: number) => starts?.[row] ?? row * height;
   const total = startOf(count);
@@ -96,7 +102,12 @@ export function Rows({ count, height, starts, children, onDrawn, anchor, minWidt
       const to = whole ? count : Math.min(count, rowAt(y + seen) + 1 + AROUND);
       // Under a scaled scrollbar the rows may start above the box.
       const shift = at + startOf(from) - y;
-      setView((v) => (v.from === from && v.to === to && v.shift === shift ? v : { from, to, shift }));
+      const held = whole ? NONE : selectedRows(box.current).filter((row) => row < count && (row < from || row >= to));
+      setView((v) => {
+        const kept = held.join() === v.kept.join() ? v.kept : held;
+        const same = v.from === from && v.to === to && v.shift === shift && v.kept === kept;
+        return same ? v : { from, to, shift, kept };
+      });
     },
   };
   const latest = useRef(now);
@@ -147,7 +158,9 @@ export function Rows({ count, height, starts, children, onDrawn, anchor, minWidt
         const seen = latest.current.scroller().clientHeight;
         const { y } = self.current;
         const [top, bottom] = [startOf(row), startOf(row + 1)];
-        if (place === "top" || top < y) latest.current.scrollTo(top);
+        if (place === "middle") {
+          if (top < y || bottom > y + seen) latest.current.scrollTo(top - (seen - height) / 2);
+        } else if (place === "top" || top < y) latest.current.scrollTo(top);
         else if (bottom > y + seen) latest.current.scrollTo(bottom - seen);
       },
       seen() {
@@ -158,18 +171,23 @@ export function Rows({ count, height, starts, children, onDrawn, anchor, minWidt
   );
 
   const drawn = useMemo(
-    () => ({ from: Math.min(view.from, count), to: Math.min(view.to, count) }),
-    [view.from, view.to, count],
+    () => ({ from: Math.min(view.from, count), to: Math.min(view.to, count), kept: view.kept }),
+    [view.from, view.to, view.kept, count],
   );
   useLayoutEffect(() => {
     onDrawn?.(drawn);
   }, [onDrawn, drawn]);
 
-  const rows: ReactNode[] = [];
+  const above = drawn.kept.filter((row) => row < drawn.from);
+  const below = drawn.kept.filter((row) => row >= drawn.to && row < count);
+  const rows = above.map((row) => children(row, drawn));
   for (let row = drawn.from; row < drawn.to; row++) rows.push(children(row, drawn));
+  rows.push(...below.map((row) => children(row, drawn)));
+  // The kept ones above take room: the others stay where they were.
+  const lead = above.reduce((sum, row) => sum + startOf(row + 1) - startOf(row), 0);
   return (
     <div ref={box} role="presentation" style={{ display: "flow-root", height: tall, minWidth, overflowAnchor: "none" }}>
-      <div style={{ marginTop: view.shift }}>{rows}</div>
+      <div style={{ marginTop: view.shift - lead }}>{rows}</div>
     </div>
   );
 }

@@ -1,11 +1,13 @@
-/** Acta's setup in Claude Code, as Settings and the status bar show it (layout.md 4.6). */
+/** Acta's setup in the agents, as Settings and the status bar show it (layout.md 4.6). */
+
+import type { Provider } from "./providers.ts";
 
 export interface SetupCheck {
   /** The plugin's files are written, and the `acta` command is there. */
   files: boolean;
   /** The marketplace is added and the plugin installed. */
   plugin: boolean;
-  /** Claude Code's settings hold Acta's rules. */
+  /** Claude Code's settings hold Acta's rules. The others have none: as `plugin`. */
   rule: boolean;
 }
 
@@ -19,6 +21,10 @@ export interface SetupState {
   /** The `acta` command, to run setup by hand. */
   cli: string | null;
 }
+
+export const NOT_CHECKED: SetupState = { check: null, checked: false, busy: false, cli: null };
+/** Of those that are on. */
+export type SetupStates = Partial<Record<Provider, SetupState>>;
 
 export const isSetUp = ({ files, plugin, rule }: SetupCheck): boolean => files && plugin && rule;
 

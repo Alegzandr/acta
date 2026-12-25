@@ -1,19 +1,26 @@
 /** What the preload exposes to the renderer as `window.acta`. */
+import type { Answer } from "../core/answer.ts";
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
+import type { OpenFiles } from "../core/store/open-files.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
-import type { SetupState } from "./claude-setup.ts";
+import type { SetupStates } from "./agent-setup.ts";
 import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
 import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
+import type { Asked } from "./opening.ts";
 import type { Preferences } from "./preferences.ts";
+import type { Provider } from "./providers.ts";
 import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
-import type { VaultState } from "./vault.ts";
+import type { FileKept, FileProblem, VaultAsks, VaultState } from "./vault.ts";
 import type { VoiceBridge } from "./voice.ts";
 import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
+
+/** Answers once the main process has all its other channels. */
+export const OPENED = "opened";
 
 export interface AppInfo {
   version: string;
@@ -27,22 +34,40 @@ export interface AppInfo {
   lost: Lost | null;
   /** Said once, by the page that opens first. */
   notice: Notice | null;
+  /** What the page asks as it opens, already answered. */
+  first: (Asked & { answer: Answer })[];
+  /** The files that were open in tabs, by the number the layout has for each. */
+  openFiles: OpenFiles;
 }
 
 export type Result<T> = { ok: T } | { error: WireError };
+/** What `call` gives: a `Result`, that of a query as text (core/answer.ts). Null: the same as `tag`. */
+export type Reply<T> = Result<T> | Answer | null;
+
+/** The queries a change concerns, by the start of their names, when it is not all of them. */
+export type Changed = "seen";
 
 export interface Bridge {
   info(): Promise<AppInfo>;
-  call<N extends ApiName>(name: N, args: Parameters<Api[N]>[1]): Promise<Result<Awaited<ReturnType<Api[N]>>>>;
+  /** `tag`: that of the answer held, for a query that is asked again. */
+  call<N extends ApiName>(
+    name: N,
+    args: Parameters<Api[N]>[1],
+    tag?: string,
+  ): Promise<Reply<Awaited<ReturnType<Api[N]>>>>;
   /** The vault's secrets go through here and nowhere else (main/vault/actions.ts). */
   vault<N extends VaultActionName>(
     name: N,
     args: Parameters<VaultApi[N]>[0],
   ): Promise<Result<Awaited<ReturnType<VaultApi[N]>>>>;
+  /** A file dropped on a certificate, read by the main process. */
+  vaultDrop(id: number, file: File): Promise<Result<FileKept | FileProblem | null>>;
   onVault(listener: (state: VaultState) => void): () => void;
+  /** What the agents ask of it. */
+  onVaultAsks(listener: (asks: VaultAsks) => void): () => void;
   setPreferences(patch: Partial<Preferences>): Promise<Preferences>;
   /** The data changed, here or in another process. Returns the unsubscribe. */
-  onChanged(listener: () => void): () => void;
+  onChanged(listener: (only?: Changed) => void): () => void;
   onPreferences(listener: (preferences: Preferences) => void): () => void;
   /** What the window has room for of the zoom chosen. */
   zoom(): Promise<ZoomState>;
@@ -52,6 +77,13 @@ export interface Bridge {
   files: FilesBridge;
   voice: VoiceBridge;
   exchange: ExchangeBridge;
+  /** A new version on the disk, which a restart applies. */
+  update: {
+    ready(): Promise<boolean>;
+    onReady(listener: () => void): () => void;
+    /** Just after a key or a click. The name of what is being installed, which a restart would cut short; else null. */
+    restart(): Promise<string | null>;
+  };
   network: {
     /** What applies now. */
     route(): Promise<NetworkRoute>;
@@ -59,16 +91,17 @@ export interface Bridge {
     test(): Promise<void>;
     onAnswer(listener: (place: NetworkPlace, answer: NetworkAnswer) => void): () => void;
   };
-  /** Acta's plugin, rules and status line in Claude Code. */
-  claude: {
-    setup(): Promise<SetupState>;
-    onSetup(listener: (state: SetupState) => void): () => void;
+  /** Acta's plugin in the agents that are on, with its rules and status line in Claude Code. */
+  agents: {
+    setups(): Promise<SetupStates>;
+    onSetups(listener: (states: SetupStates) => void): () => void;
     check(): Promise<void>;
     /** Also turns Claude Code's own memory off in this project's folders. */
-    install(projectId: number | null): Promise<void>;
-    remove(): Promise<void>;
+    install(agent: Provider, projectId: number | null): Promise<void>;
+    /** Whether nothing of Acta is left in it. */
+    remove(agent: Provider): Promise<boolean>;
   };
-  /** What Claude Code needs on this computer. */
+  /** What the agents need on this computer. */
   ready: ReadyBridge;
   /** The database file, selected in the system's file manager; or Acta's log. */
   showDatabase(): Promise<void>;
@@ -95,13 +128,15 @@ export interface Bridge {
   openInVsCode(folder: number): Promise<boolean>;
 }
 
-/** Claude Code in Acta's terminal. `key` names an instance, `run` one of its starts. */
+/** The agents in Acta's terminal. `key` names an instance, `run` one of its starts. */
 export interface SessionsBridge {
   state(): Promise<Sessions>;
   onChanged(listener: (sessions: Sessions) => void): () => void;
   onData(listener: (key: string, run: number, text: string) => void): () => void;
   /** The new instance's key; null at the limit. */
-  start(page: PageId, prompt?: string): Promise<string | null>;
+  start(page: PageId, prompt?: string, agent?: Provider): Promise<string | null>;
+  /** Codex reads what is not committed in the page's folder, and says what is wrong with it. */
+  review(page: PageId): Promise<string | null>;
   restart(key: string, prompt?: string): Promise<void>;
   end(key: string): Promise<void>;
   close(key: string): Promise<void>;
@@ -115,7 +150,7 @@ export interface SessionsBridge {
   drawn(key: string, run: number, length: number): void;
 }
 
-/** The chats and the browsers of Claude Code. `key` names one. What their pages hold never comes through here. */
+/** The chats and the browsers of the agents. `key` names one. What their pages hold never comes through here. */
 export interface WebBridge {
   state(): Promise<WebState>;
   onChanged(listener: (state: WebState) => void): () => void;
@@ -123,15 +158,15 @@ export interface WebBridge {
   onFocused(listener: (key: string) => void): () => void;
   /** A key that Acta keeps was pressed in a web page: the command it runs. */
   onCommand(listener: (id: string) => void): () => void;
-  /** A new one on `page`: its key, or null at the limit. */
-  open(kind: WebKind, page: string): Promise<string | null>;
+  /** A new one on `page`, a chat with `agent`: its key, or null at the limit. */
+  open(kind: WebKind, page: string, agent?: Provider): Promise<string | null>;
   close(key: string): Promise<void>;
   /** False for an address that Acta does not open there. */
   go(key: string, address: string): Promise<boolean>;
   /** Signs out of everything and closes them all. False when something could not be deleted. */
   clear(kind: WebKind): Promise<boolean>;
   /** The chat's page in the user's own browser, just after a key or a click. */
-  outside(key: string | null): Promise<void>;
+  outside(key: string | null, agent?: Provider): Promise<void>;
   /** Where it shows, in the page's own pixels. Null: off screen. */
   place(key: string, at: Rect | null): void;
   /** Gives the keyboard to its web page. */

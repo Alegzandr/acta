@@ -4,8 +4,8 @@ import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decrypt } from "../src/core/age.ts";
 import { ActaError } from "../src/core/error.ts";
-import { type ExportFile, readDocument, type XVault } from "../src/core/exchange/format.ts";
-import { emptyReport, type ImportReport, Placing } from "../src/core/exchange/place.ts";
+import { readDocument, type XVault } from "../src/core/exchange/format.ts";
+import { emptyReport, type ImportInto, type ImportReport, Placing } from "../src/core/exchange/place.ts";
 import { ALL_PROJECTS, type Author } from "../src/core/model.ts";
 import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
@@ -18,8 +18,8 @@ import {
   fieldNameProblem,
   hasSecret,
   isFromBackup,
+  isShared,
   type SecretField,
-  sharedWithClaudeCode,
   type VaultAccess,
 } from "../src/core/vault/model.ts";
 import { generateRecoveryKey } from "../src/core/vault/recovery.ts";
@@ -343,13 +343,13 @@ describe("entries", () => {
       ...{ on: true, signIn: true, http: false, run: false },
       ...{ httpHosts: null, ask: "session" },
     };
-    expect(sharedWithClaudeCode(vaults.entry(store, id))).toBe(false);
+    expect(isShared(vaults.entry(store, id))).toBe(false);
     expect(vaults.setVaultAccess(store, { id, access })).toBe(true);
     expect(vaults.setVaultAccess(store, { id, access })).toBe(false);
     const more: VaultAccess = { ...access, http: true, httpHosts: ["api.github.com"], ask: "each_time" };
     vaults.setVaultAccess(store, { id, access: more });
     expect(vaults.entry(store, id).access).toEqual({ ...more, httpHosts: ["https://api.github.com"] });
-    expect(sharedWithClaudeCode(vaults.entry(store, id))).toBe(true);
+    expect(isShared(vaults.entry(store, id))).toBe(true);
     const plain = { ...more, httpHosts: ["http://api.github.com"] };
     expect(refusal(() => vaults.setVaultAccess(store, { id, access: plain }))).toMatch(/https hosts only/);
     vaults.addActivity(store, id, {
@@ -373,12 +373,13 @@ function importVault(
     author = "human",
     key = null,
     mine = null,
-  }: { author?: Author; key?: BackupKey | null; mine?: UnlockedVault | null } = {},
+    into = null,
+  }: { author?: Author; key?: BackupKey | null; mine?: UnlockedVault | null; into?: ImportInto | null } = {},
 ): ImportReport {
   const report = emptyReport();
-  const file = { projects: [], project: null } as unknown as ExportFile;
+  const file = (into ? { projects: [{ uuid: "p" }], project: "p" } : { projects: [], project: null }) as never;
   store.write(() => {
-    mergeVault(store, vault, author, new Placing(store, file, null), report);
+    mergeVault(store, vault, author, new Placing(store, file, into), report);
     if (key) resealImported(store, vault, key, mine, report);
   });
   return report;
@@ -419,6 +420,21 @@ describe("in a backup", () => {
     const there = await UnlockedVault.unlock(fresh, by(MASTER));
     expect(read(fresh, there, id)).toBe("changed-Alexandre");
     expect(kinds(fresh)).toEqual(["password"]);
+  });
+
+  it("leaves an entry where it was moved to, and its value opens, when a newer one comes", async () => {
+    const { store, vault, id } = await withVault();
+    const fresh = openStore();
+    importVault(fresh, payload(store));
+    const projectId = records.createProject(fresh, { title: "Garden" }, "human");
+    const level = { projectId, epicId: null };
+    await later();
+    vaults.moveEntry(fresh, { id, level }, "human");
+    await later();
+    put(store, vault, id, "password", "changed-Alexandre");
+    expect(importVault(fresh, payload(store), { into: { projectId } }).vaultEntries.updated).toBe(1);
+    expect(vaults.entry(fresh, id).level).toEqual(level);
+    expect(read(fresh, await UnlockedVault.unlock(fresh, by(MASTER)), id)).toBe("changed-Alexandre");
   });
 
   it("keeps another vault's entries until its key is given", async () => {

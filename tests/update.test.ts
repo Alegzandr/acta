@@ -40,6 +40,7 @@ function updater({ assets = [asset], body = PACKAGE, fetch, dir = path.join(temp
     },
     log: (line) => lines.push(line),
     tell: (step) => steps.push(step),
+    ready: () => lines.push("ready"),
   });
   return { updater: made, applied, asked, lines, steps, dir };
 }
@@ -61,11 +62,13 @@ test("a new version is downloaded, checked and applied at launch", async () => {
 });
 
 test("a launch by the updater downloads and never applies", async () => {
-  const { updater: u, applied, steps, dir } = updater();
+  const { updater: u, applied, lines, steps, dir } = updater();
   expect(await u.atLaunch(true)).toBe(false);
   await expect.poll(() => fs.existsSync(path.join(dir, "releases.linux-x64.json"))).toBe(true);
   expect(applied).toEqual([]);
   expect(steps).toEqual([]);
+  // Told to the person: a restart applies it.
+  expect(lines.at(-1)).toBe("ready");
 });
 
 test("a package from an earlier launch is applied offline", async () => {

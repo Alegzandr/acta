@@ -14,10 +14,21 @@ import {
   VERDICTS,
   type Verdict,
 } from "../kb-quality.ts";
-import type { Author, KbFlag, KbKind, KbPair, KbPairKind, KbPairState, Owner, Status } from "../model.ts";
+import {
+  AUTHORS,
+  type Author,
+  type KbFlag,
+  type KbKind,
+  type KbPair,
+  type KbPairKind,
+  type KbPairState,
+  type Owner,
+  type Status,
+} from "../model.ts";
 import { entry, IN_EPIC, rollup, scopeCondition } from "./kb.ts";
 import { type OwnerRow, ownerOf } from "./owners.ts";
 import type { SqlValue, Store } from "./store.ts";
+import { isTrashed } from "./trash-rows.ts";
 
 /** The candidates the full-text search hands to the checker. */
 const CANDIDATES = 20;
@@ -46,7 +57,7 @@ export const pairState = (store: Store, x: number, y: number, kind: KbPairKind) 
 
 /** A trace comes back through the page: the columns SQL does not check are checked here. */
 export function checkAuthor(author: Author): void {
-  if (author !== "human" && author !== "claude") throw invalid("unknown author");
+  if (!AUTHORS.includes(author)) throw invalid("unknown author");
 }
 
 function insertPair(store: Store, x: number, y: number, pair: Omit<KbPair, "a" | "b">): void {
@@ -199,7 +210,8 @@ export function check(store: Store, owner: Owner, text: MemoryText, self?: numbe
 /**
  * Checks a memory as it is now: each conflict or duplicate becomes an open
  * pair, a settled one is open again, one kept apart stays so, and an open one
- * no longer found is settled. Nothing for a document or an entry not live.
+ * no longer found is settled, unless its other side is in the trash, where it
+ * was not looked at. Nothing for a document or an entry not live.
  */
 export function recheck(store: Store, id: number, author: Author): void {
   store.write(() => {
@@ -215,7 +227,8 @@ export function recheck(store: Store, id: number, author: Author): void {
       found.add(`${kind} ${candidate.id}`);
     }
     for (const { a, b, kind, state } of pairsOf(store, id)) {
-      if (state === "open" && !found.has(`${kind} ${a === id ? b : a}`)) {
+      const other = a === id ? b : a;
+      if (state === "open" && !found.has(`${kind} ${other}`) && !isTrashed(store, { kind: "kb", id: other })) {
         changeState(store, a, b, kind, "resolved", author);
       }
     }

@@ -20,6 +20,7 @@ function daysAgo(t: Translate, at: number): string {
 export function DataSettings({ stored }: { stored: StoredData }) {
   const { t, info, preferences, go } = useApp();
   const trash = useQuery("trash.list", {}).data;
+  const imports = useQuery("imports.total", null).data ?? 0;
   const exported = useQuery("backup.lastAt", null).data;
   const { language } = preferences;
   const { files, path } = stored;
@@ -56,6 +57,11 @@ export function DataSettings({ stored }: { stored: StoredData }) {
       <Setting label={t("tree.trash")} hint={trash && t("settings.trash_count", { n: trash.total })}>
         <Button onClick={() => go({ page: "trash" })}>{t("common.open")}</Button>
       </Setting>
+      {imports > 0 && (
+        <Setting label={t("imports.title")} hint={t("imports.count", { n: imports })}>
+          <Button onClick={() => go({ page: "imports" })}>{t("common.open")}</Button>
+        </Setting>
+      )}
       <Setting
         label={t("settings.database")}
         hint={

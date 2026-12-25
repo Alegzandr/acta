@@ -25,6 +25,8 @@ export type ErrorCode =
   | "too_many_files"
   | "file_gone"
   | "file_missing"
+  | "copy_changed"
+  | "left_beside"
   | "runs_as_program"
   | VaultErrorCode;
 
@@ -64,6 +66,16 @@ export class ActaError extends Error {
 
 export const notFound = (what: string) => new ActaError("not_found", `${what} not found`);
 export const invalid = (why: string) => new ActaError("invalid", why);
+
+/** What `read` gives, or null when the record is not there. */
+export function ifThere<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof ActaError && error.code === "not_found") return null;
+    throw error;
+  }
+}
 
 const VAULT_ERRORS: Record<VaultErrorCode, string> = {
   vault_exists: "there is already a vault",

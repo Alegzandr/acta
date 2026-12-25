@@ -15,6 +15,7 @@ import {
   excerptRuns,
   groupsOf,
   keepListed,
+  kindRefusalText,
   lineDiff,
   mergeOf,
   middleOut,
@@ -26,6 +27,7 @@ import {
   readDraft,
   reasonsOf,
   reasonText,
+  restorable,
   sessionTopic,
   sharesScope,
   toCheck,
@@ -141,7 +143,8 @@ describe("the list", () => {
       query = "",
       found: { id: number; snippet: string }[] | null = null,
     ) => groupsOf(entries, { ...NO_FILTERS, ...filters }, query, found).map(({ rows }) => rows.map((r) => r.entry.id));
-    expect(ids({})).toEqual([[2], [1, 3]]);
+    // Documents before memories, and what a search found by how well it matches.
+    expect(ids({})).toEqual([[2], [3, 1]]);
     expect(ids({ kind: "memory", author: "claude" })).toEqual([[1]]);
     expect(ids({ level: "project" })).toEqual([[2]]);
     expect(
@@ -155,6 +158,15 @@ describe("the list", () => {
     const gone = [row(7, { state: "retired", title: "Été" }), row(6, { state: "retired" })];
     const groups = groupsOf(gone, { ...NO_FILTERS, chip: "inactive" }, "ete", []);
     expect(groups).toEqual([{ owner: null, rows: [{ entry: gone[0], snippet: null }] }]);
+  });
+
+  it("says why an entry keeps its kind, and what its history calls a change of it", () => {
+    expect(kindRefusalText(en, { why: "too_long", length: 3412 })).toBe(
+      "A memory holds at most 800 characters, this document has 3,412.",
+    );
+    expect(kindRefusalText(fr, { why: "pair", id: 9 })).toBe("Réglez d’abord la paire avec K-9.");
+    const changed = revOf(2, "to_memory");
+    expect([changeText(en, changed, "memory"), restorable(changed)]).toEqual(["Changed to memory", false]);
   });
 
   it("splits an excerpt at the words found", () => {

@@ -5,6 +5,7 @@ import {
   folderName,
   type KbEntry,
   type KbFlag,
+  type KbKindRefusal,
   type KbRevisionSummary,
   type KbSummary,
   type Owner,
@@ -19,10 +20,11 @@ import { folder } from "./folders.ts";
 import { entry, history, type KbFilter, revision, rollup, rollupCondition, update } from "./kb.ts";
 import { links } from "./kb-links.ts";
 import { flags, pairsOf } from "./kb-pairs.ts";
+import { kindRefusal } from "./kb-states.ts";
 import { note } from "./notes.ts";
 import { question } from "./questions.ts";
 import { topic } from "./records.ts";
-import { ftsQuery, SNIPPET_CLOSE, SNIPPET_OPEN } from "./search.ts";
+import { excerpt, ftsQuery, isLong, SNIPPET_CLOSE, SNIPPET_OPEN } from "./search.ts";
 import type { Store } from "./store.ts";
 import { entry as timelineEntry } from "./timeline.ts";
 
@@ -71,8 +73,9 @@ export function findRows(store: Store, { owner, query }: { owner: Owner; query: 
   const words = ftsQuery(query);
   if (words === null) return null;
   const { sql, params } = rollupCondition(store, owner);
-  return store.all<KbFound>(
-    `SELECT k.id, snippet(kb_fts, -1, ?, ?, '…', 16) AS snippet
+  const rows = store.all<{ id: number; snippet: string | null; body: string | null }>(
+    `SELECT k.id, CASE WHEN NOT ${isLong("k.body")} THEN snippet(kb_fts, -1, ?, ?, '…', 16) END AS snippet,
+            CASE WHEN ${isLong("k.body")} THEN k.body END AS body
      FROM kb_fts JOIN kb_entries k ON k.id = kb_fts.rowid
      WHERE kb_fts MATCH ? AND k.deleted_at IS NULL AND k.state = 'live' AND ${sql}
      ORDER BY bm25(kb_fts), k.id`,
@@ -81,6 +84,7 @@ export function findRows(store: Store, { owner, query }: { owner: Owner; query: 
     words,
     ...params,
   );
+  return rows.map(({ id, snippet, body }) => ({ id, snippet: snippet ?? excerpt(body ?? "", words) }));
 }
 
 /** A source as its row says it. */
@@ -102,6 +106,8 @@ export interface KbReading {
   sources: KbSourceView[];
   /** The entries its notice names, by id: the one that took its place, those it may repeat or contradict. */
   others: Record<number, { title: string; summary: string }>;
+  /** Why it cannot be made a memory, or a document. Null when it can, and when it is no longer live. */
+  kindRefusal: KbKindRefusal | null;
   /** What is above its topic. */
   above: Owner | null;
   /** The folder a branch memory is true in, by name. */
@@ -183,6 +189,7 @@ export function reading(store: Store, id: number): KbReading {
     flags: flags(store, [id])[id] ?? [],
     sources,
     others,
+    kindRefusal: found.state === "live" ? kindRefusal(store, found) : null,
     above,
     branchFolder: contextBranch === null ? null : nameOf(contextFolderId),
   };

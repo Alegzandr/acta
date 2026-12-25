@@ -8,18 +8,19 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
+import { isProvider, type Provider } from "../../shared/providers.ts";
 import { currentOs, type Os } from "../paths.ts";
 import { clip } from "./policy.ts";
 
 /** In every proof too: two versions refuse each other at once, not at an operation that one does not know. */
-export const PROTOCOL = "acta-agent-browser/3";
+export const PROTOCOL = "acta-agent-browser/4";
 const PROTOCOL_FAMILY = "acta-agent-browser/";
 /** For `Store.deriveSecret`. */
 export const KEY_LABEL = "acta agent-browser ipc v1";
 
 const HANDSHAKE_MAX = 4_096;
-/** A request is small: its text is capped. */
-export const REQUEST_MAX = 64 * 1024;
+/** A request is small: its texts are capped, the longest being the body of `vault_http`, escaped. */
+export const REQUEST_MAX = 512 * 1024;
 /** A reply can carry an image. */
 export const REPLY_MAX = 16 * 1024 * 1024;
 /** Who connects and says nothing does not stay. */
@@ -163,6 +164,7 @@ export interface Hello {
   page: string | null;
   /** `ACTA_LAUNCH`: the terminal of Acta that started it. */
   launch: string | null;
+  agent: Provider;
 }
 
 /** The app's side. Throws what to log, never a key. */
@@ -183,7 +185,8 @@ export async function greetClient(conn: Conn, key: Buffer): Promise<Hello> {
       const value = hello[name];
       return typeof value === "string" && value.trim() ? clip(value.trim(), max) : null;
     };
-    return { session: field("session", 24), page: field("page", 24), launch: field("launch", 64) };
+    const agent = isProvider(hello.agent) ? hello.agent : "claude";
+    return { session: field("session", 24), page: field("page", 24), launch: field("launch", 64), agent };
   } finally {
     clearTimeout(late);
   }

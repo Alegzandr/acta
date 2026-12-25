@@ -3,21 +3,30 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import { type Status, shortId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
-import { useKeyNames } from "../commands/hints.ts";
-import { iconOf } from "../commands/icons.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, Chip, type MenuOpener, PageState, type TopicGroupData, type TopicSort } from "../design/index.ts";
 import { today, topicRow } from "../format.ts";
+import { toggled } from "../group-folds.ts";
 import { focusedRow } from "../list-keys.ts";
 import { usePlaces } from "../places.ts";
-import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
+import { useMenu } from "../vault/use-menu.tsx";
 import { createTopic, remove, rename, reorder } from "./actions.ts";
 import { epicActions, ownerOfTopic, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "./facts.tsx";
 import { useUnfold } from "./folds.tsx";
+import { useRecordMenu } from "./record-menu.ts";
 import { TitleEdit } from "./text-edit.tsx";
-import { type Counts, filterOf, groupsOf, hasDates, nextSort, shownGroups, type TableView } from "./topic-table.ts";
+import {
+  type Counts,
+  filterOf,
+  groupsOf,
+  hasDates,
+  LOOSE,
+  nextSort,
+  shownGroups,
+  type TableView,
+} from "./topic-table.ts";
 
 const CHIPS = {
   blocked: "filter.blocked",
@@ -48,7 +57,7 @@ interface Props {
 
 export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const app = useApp();
-  const keyName = useKeyNames();
+  const recordMenu = useRecordMenu();
   const { t, preferences, go } = app;
   const { language } = preferences;
   const epicId = owner.level === "epic" ? owner.id : null;
@@ -110,31 +119,19 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     const topic = topics.find((one) => one.id === Number(id));
     if (!topic) return;
     const act = acts(topic);
-    const actions: MenuAction[] = [
-      { label: t("common.open"), icon: iconOf("tab.open"), run: () => go({ page: "topic", id: topic.id }) },
-      "line",
-      { label: t("tree.rename"), icon: iconOf("record.rename"), keys: "F2", run: act.rename },
-      {
-        ...{ label: t("tree.set_status"), icon: iconOf("record.status"), keys: "S" },
-        run: () => openMenu(at, t("tree.set_status"), statusActions(app, topic)),
-      },
-      { label: t("cmd.due_set"), icon: iconOf("record.due"), keys: "D", run: () => act.due(rowAt(topic.id)) },
-      { label: t("cmd.report_set"), icon: iconOf("record.report"), keys: "R", run: () => act.report(rowAt(topic.id)) },
-      {
-        ...{ label: t("tree.move_epic"), icon: iconOf("record.move"), keys: "M" },
-        run: () => openMenu(at, t("tree.move_epic"), epicActions(app, places, topic)),
-      },
-      { label: t("meta.copy_id"), icon: iconOf("record.copy_id"), run: act.copyId },
-      "line",
-      {
-        label: t("common.delete"),
-        icon: iconOf("record.delete"),
-        danger: true,
-        keys: keyName("Delete"),
-        run: act.remove,
-      },
-    ];
-    openMenu(at, topic.title, actions);
+    openMenu(
+      at,
+      topic.title,
+      recordMenu(ownerOfTopic(topic.id), {
+        status: statusActions(app, topic),
+        due: () => act.due(rowAt(topic.id)),
+        report: () => act.report(rowAt(topic.id)),
+        copyId: act.copyId,
+        rename: act.rename,
+        epics: epicActions(app, places, topic),
+        remove: act.remove,
+      }),
+    );
   };
   const rowAt = (id: number) =>
     table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`) ?? (table.current as HTMLElement);
@@ -142,7 +139,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   // With the focus on a row, the keys are for it.
   const onRow = (run: (topic: TopicSummary, row: HTMLElement) => void) => ({
     run: () => {
-      const focused = row.current?.dataset.focus;
+      const focused = row()?.dataset.focus;
       const topic = topics.find(({ id }) => `topic:${id}` === focused);
       if (topic) run(topic, rowAt(topic.id));
     },
@@ -153,6 +150,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     );
   const grouped = shown.every(({ id }) => id !== "all");
   const handlers: CommandHandlers = {
+    "record.open_new_tab": onRow(({ id }) => go({ page: "topic", id }, { newTab: true })),
     "record.rename": onRow((topic) => acts(topic).rename()),
     "record.status": onRow((topic, row) => openMenu(row, t("tree.set_status"), statusActions(app, topic))),
     "record.due": onRow((topic, row) => acts(topic).due(row)),
@@ -177,7 +175,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     const frame = requestAnimationFrame(() => {
       const at = table.current;
       at?.scrollIntoView({ block: "nearest" });
-      at?.querySelector<HTMLElement>("[data-focus]")?.focus();
+      at?.querySelector<HTMLElement>('[data-focus^="topic:"]')?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [wanted]);
@@ -226,8 +224,12 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
           needed={t("topic.needs_title")}
           onSave={(title) =>
             createTopic(app, { projectId, epicId, title }).then((id) => {
-              // Seen at once, whatever the table was filtered by.
-              onView({ chip: null, filter: view.filter === "all" ? "all" : "open" });
+              // Seen at once, whatever the table was filtered by or folded.
+              onView({
+                chip: null,
+                filter: view.filter === "all" ? "all" : "open",
+                folded: view.folded.filter((group) => group !== LOOSE),
+              });
               if (id !== null) setTimeout(() => focusRow(id), 100);
               return id !== null;
             })
@@ -241,10 +243,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       ),
       filter: filterOf(view, dated),
       onFilter: (filter: TableView["filter"]) => onView({ filter }),
-      onToggleGroup: (id: string) =>
-        onView({
-          folded: view.folded.includes(id) ? view.folded.filter((one) => one !== id) : [...view.folded, id],
-        }),
+      onToggleGroup: (id: string) => onView({ folded: toggled(view.folded, id) }),
       dated,
       onTopic: (id: string) => go({ page: "topic", id: Number(id) }),
       onTopicMenu: rowMenu,

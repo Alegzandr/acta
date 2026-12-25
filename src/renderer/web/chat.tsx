@@ -1,13 +1,15 @@
-/** claude.ai in a view, for the page on screen (ADR 0009). Acta never reads what it shows. */
+/** The chat of an agent's provider in a view, for the page on screen (ADR 0009, 0023). Acta never reads what it shows. */
 import { ExternalLink, Info, MessageCircle, Plus, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ABOUT, defaultAgent, type Provider } from "../../shared/providers.ts";
 import { afterClosing, pageOf } from "../../shared/sessions.ts";
-import { WEB_PER_PAGE_MAX, type WebInstance } from "../../shared/web.ts";
+import { chatOf, inPanel, WEB_PER_PAGE_MAX, type WebInstance } from "../../shared/web.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { Button, Confirm, IconButton, Notice, PageState, type TabItem, TabStrip, tip } from "../design/index.ts";
 import { useSlow } from "../repo/frame.tsx";
 import { ownerLabel, useTitles } from "../titles.ts";
+import { useMenu } from "../vault/use-menu.tsx";
 import { focusView } from "../workbench/focus.ts";
 import { ViewFrame } from "../workbench/frame.tsx";
 import { useInstanceKeys } from "../workbench/instance-keys.ts";
@@ -22,24 +24,28 @@ const met = new Set<string>();
 
 export function ChatView() {
   const { t, route, preferences, setPreferences, toast } = useApp();
-  const { chatStarted, chatHelpRead } = preferences;
+  const { chatStarted, chatHelpRead, providers } = preferences;
+  const panels = providers.filter(inPanel);
+  const [first] = panels;
+  const [menu, openMenu] = useMenu();
   const page = pageOf(route);
   const { own, shown } = useOwn("chat", page);
   const [asked, setAsked] = useState(false);
   const [help, setHelp] = useState(false);
   const titles = useTitles();
-  const outside = () => void window.acta.web.outside(shown?.key ?? null);
+  const outside = (agent?: Provider) => void window.acta.web.outside(shown?.key ?? null, agent);
 
   // The user agreed to it once: from then on the chat of a page opens with it.
-  const opens = page !== null && chatStarted && !shown && !met.has(page);
+  const opens =
+    page !== null && chatStarted && panels.length === 1 && providers.length === 1 && !shown && !met.has(page);
   useEffect(() => {
     if (!page) return;
     if (opens) void window.acta.web.open("chat", page);
     if (shown) met.add(page);
   }, [page, opens, shown]);
 
-  const start = async () => {
-    if (!page || !(await openWeb("chat", page))) return;
+  const start = async (agent?: Provider) => {
+    if (!page || !(await openWeb("chat", page, agent))) return;
     setPreferences({ chatStarted: true });
   };
   const choose = (key: string) => {
@@ -64,6 +70,16 @@ export function ChatView() {
   useCommands({ "chat.sign_out": { run: () => setAsked(true) } });
   useInstanceKeys(own, shown, "chat", choose);
 
+  /** Another one beside: of the only agent that can, else of the one chosen. */
+  const add = (anchor: HTMLElement) => {
+    if (!page) return;
+    if (panels.length < 2) return void openWeb("chat", page, first);
+    const entries = panels.map((agent) => ({
+      ...{ label: ABOUT[agent].who, icon: MessageCircle, run: () => void openWeb("chat", page, agent) },
+    }));
+    openMenu(anchor, t("tool.chat_new"), entries);
+  };
+  const about = chatOf(shown?.site ?? defaultAgent(providers));
   const full = own.length >= WEB_PER_PAGE_MAX;
   const isLive = shown?.phase === "open" && !shown.error;
   return (
@@ -84,10 +100,11 @@ export function ChatView() {
                 compact
                 label={full ? t("tool.limit", { n: WEB_PER_PAGE_MAX }) : t("tool.chat_new")}
                 aria-disabled={full}
-                onClick={() => full || void openWeb("chat", page)}
+                onClick={(e) => full || add(e.currentTarget)}
+                {...(panels.length > 1 && { "aria-haspopup": "menu" })}
               />
             )}
-            <IconButton icon={ExternalLink} compact label={t("chat.open_browser")} onClick={outside} />
+            <IconButton icon={ExternalLink} compact label={t("chat.open_browser")} onClick={() => outside()} />
             {shown && (
               <IconButton
                 icon={RotateCw}
@@ -100,10 +117,17 @@ export function ChatView() {
         )
       }
     >
+      {menu}
       {own.length > 1 && (
         <TabStrip
           label={t("chat.title")}
-          tabs={own.map(({ key, n }): TabItem => ({ id: key, title: t("tool.chat_n", { n }), icon: MessageCircle }))}
+          tabs={own.map(
+            ({ key, n, site }): TabItem => ({
+              id: key,
+              title: providers.length > 1 && site ? `${ABOUT[site].who} ${n}` : t("tool.chat_n", { n }),
+              icon: MessageCircle,
+            }),
+          )}
           active={shown?.key ?? ""}
           onSelect={choose}
           onClose={close}
@@ -131,7 +155,7 @@ export function ChatView() {
             </Button>
           }
         >
-          {t("chat.signin")}
+          {t(shown?.site === "codex" ? "chat.signin_codex" : "chat.signin")}
         </Notice>
       )}
       {shown?.leaving && (
@@ -158,20 +182,38 @@ export function ChatView() {
       {page === null ? (
         <PageState title={t("chat.title")} text={t("chat.no_owner")} />
       ) : shown ? (
-        <Chat key={shown.key} chat={shown} onOutside={outside} />
+        <Chat key={shown.key} chat={shown} onOutside={() => outside()} />
       ) : (
         !opens && (
           <PageState
-            title={t("chat.start.title")}
-            text={t("chat.start.body")}
+            title={t("chat.start.title", about)}
+            text={t(first || providers.length > 1 ? "chat.start.body" : "chat.start.outside", about)}
             action={
               <span className="x-actions">
-                <Button variant="primary" data-autofocus onClick={() => void start()} {...tip(t("chat.start.memory"))}>
-                  {t("chat.start.here")}
-                </Button>
-                <Button variant="ghost" onClick={outside}>
-                  {t("chat.start.browser")}
-                </Button>
+                {panels.map((agent) => (
+                  <Button
+                    key={agent}
+                    variant={agent === first ? "primary" : "secondary"}
+                    data-autofocus={agent === first || undefined}
+                    onClick={() => void start(agent)}
+                    {...tip(t("chat.start.memory"))}
+                  >
+                    {t("chat.start.here", chatOf(agent))}
+                  </Button>
+                ))}
+                {providers.length === 1 ? (
+                  <Button variant="ghost" onClick={() => outside()}>
+                    {t("chat.start.browser")}
+                  </Button>
+                ) : (
+                  providers
+                    .filter((agent) => !inPanel(agent))
+                    .map((agent) => (
+                      <Button key={agent} variant="ghost" onClick={() => outside(agent)}>
+                        {t("chat.browser_of", chatOf(agent))}
+                      </Button>
+                    ))
+                )}
               </span>
             }
           />
@@ -180,7 +222,7 @@ export function ChatView() {
       {asked && (
         <Confirm
           title={t("chat.signout.title")}
-          text={t("chat.signout.body")}
+          text={t("chat.signout.body", about)}
           confirmLabel={t("chat.signout.confirm")}
           cancelLabel={t("common.cancel")}
           danger
@@ -194,11 +236,12 @@ export function ChatView() {
 
 function Chat({ chat, onOutside }: { chat: WebInstance; onOutside: () => void }) {
   const { t } = useApp();
+  const about = chatOf(chat.site ?? "claude");
   const slow = useSlow(chat.phase === "starting" || chat.phase === "closed");
   if (chat.phase === "failed" || chat.error) {
     return (
       <PageState
-        title={t("chat.failed.title")}
+        title={t("chat.failed.title", about)}
         text={chat.error && OFFLINE.test(chat.error) ? t("chat.failed.offline") : undefined}
         action={
           <span className="x-actions">
@@ -206,7 +249,7 @@ function Chat({ chat, onOutside }: { chat: WebInstance; onOutside: () => void })
               {t("common.try_again")}
             </Button>
             <Button variant="ghost" onClick={onOutside}>
-              {t("chat.browser")}
+              {t("chat.browser_of", about)}
             </Button>
           </span>
         }
@@ -215,7 +258,7 @@ function Chat({ chat, onOutside }: { chat: WebInstance; onOutside: () => void })
   }
   return (
     <div className="x-chat">
-      {slow && <p className="x-line">{t("chat.starting")}</p>}
+      {slow && <p className="x-line">{t("chat.starting", about)}</p>}
       <WebSlot web={chat} label={t("chat.title")} hidden={t("chat.hidden")} />
     </div>
   );

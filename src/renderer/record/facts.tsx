@@ -4,10 +4,12 @@ import type { IsoDate } from "../../core/date.ts";
 import { folderName, isOpen, type Owner, type Report, STATUSES, type Status, shortId } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import type { CommandHandlers } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { AddFact, DueText, Fact, StatusBadge, StatusGlyph } from "../design/index.ts";
+import { exchangeDialog } from "../exchange/state.ts";
 import { activate, addFolder } from "../folders/actions.ts";
 import type { FolderStart } from "../folders/dialog.tsx";
 import { due } from "../format.ts";
@@ -116,6 +118,7 @@ const FoldersDialog = lazy(() => import("../folders/dialog.tsx").then((module) =
 export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   const app = useApp();
   const { t, go, preferences } = app;
+  const item = useCommandItem();
   const { language } = preferences;
   const { owner, projectId, epicId, status, dueOn, report, closed } = record;
   const places = usePlaces();
@@ -255,6 +258,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
           ["pull", "pull"],
           ["fetch", "fetch"],
           ["branch", "branch"],
+          ["new_branch", "new_branch"],
         ] as const
       ).map(([name, start]) => [`folder.${name}`, { run: () => setFolders({ start }), disabled: !folder }]),
     ),
@@ -288,39 +292,22 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
   /** The page's own menu, at the end of its head. */
   const more = (at: HTMLElement) =>
     openMenu(at, t("common.more"), [
-      { label: t("tree.rename"), icon: iconOf("record.rename"), keys: "F2", run: onRename },
-      ...(topic
-        ? [{ label: t("tree.move_epic"), icon: iconOf("record.move"), keys: "M", run: () => moveMenu(at) }]
-        : []),
-      {
-        label: t(dueOn ? "cmd.due_set" : "prop.add_due"),
-        icon: iconOf("record.due"),
-        keys: "D",
-        run: () => pickAt("due", anchor("due")),
-      },
-      ...(report && !person
-        ? [
-            {
-              label: t("cmd.report_set"),
-              icon: iconOf("record.report"),
-              keys: "R",
-              run: () => pickAt("report", anchor("report")),
-            },
-          ]
-        : []),
+      item("record.due", { run: () => pickAt("due", anchor("due")), ...(!dueOn && { label: t("prop.add_due") }) }),
+      ...(report && !person ? [item("record.report", { run: () => pickAt("report", anchor("report")) })] : []),
+      ...(level === "project" ? [] : [item("record.copy_id", { run: copyId })]),
       ...(level === "project"
         ? []
-        : [
-            { label: `${t("transcript.add")}…`, icon: iconOf("transcript.add"), run: () => openAddTranscript(owner) },
-            { label: t("meta.copy_id"), icon: iconOf("record.copy_id"), run: copyId },
-          ]),
+        : ["line" as const, item("transcript.add", { run: () => openAddTranscript(owner) })]),
       "line",
-      {
-        label: t("common.delete"),
-        icon: iconOf("record.delete"),
-        danger: true,
-        run: () => remove(app, record, onDeleted),
-      },
+      item("data.handover", {
+        detail: t("cmd.handover_hint"),
+        run: () => exchangeDialog.set({ kind: "handover", record: owner }),
+      }),
+      "line",
+      item("record.rename", { run: onRename }),
+      ...(topic ? [item("record.move", { submenu: epicActions(app, places, topic) })] : []),
+      "line",
+      item("record.delete", { run: () => remove(app, record, onDeleted), keyless: true }),
     ]);
 
   return {

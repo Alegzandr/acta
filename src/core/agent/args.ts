@@ -56,6 +56,17 @@ const list = <T>(items: Field<T>, description?: string): Field<T[]> => ({
   },
 });
 
+/** Texts by name. */
+export const texts = (description?: string): Field<Record<string, string>> => ({
+  schema: { ...(description && { description }), type: "object", additionalProperties: { type: "string" } },
+  read(value, name) {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw invalid(`${name} must be an object`);
+    const wrong = Object.entries(value).find(([, one]) => typeof one !== "string");
+    if (wrong) throw invalid(`${name}.${wrong[0].slice(0, 40)} must be text`);
+    return value as Record<string, string>;
+  },
+});
+
 export const required = <T>(of: Field<T>) => ({ ...of, required: true as const });
 
 /** Unknown names are ignored, and null is the same as absent. */
@@ -140,6 +151,7 @@ export const ARGS = {
     cursor: int(),
   }),
   create: object({ items: list(createItem), dismiss: list(text(), "N-ids to close unfiled.") }),
+  fill: object({ outline: text("Dry run."), confirm: text("Its code."), batch: text("I-n, to continue.") }),
   kb: object({ query: text(), kind: text(), id: text("Default: the focus."), cursor: int() }),
   kbRead: object({
     id: required(text("K-n.")),
@@ -173,12 +185,12 @@ export const ARGS = {
     processed: text('Mark id processed: ids filed from it (T-12#14, Q-3), or "".'),
   }),
   hook: object({
-    event: required(
-      text("clear, compact or subagent (briefings); prompt, tool, waiting, stop or end (session presence)."),
-    ),
+    /** `clear`, `compact` or `subagent` are briefings; `prompt`, `tool`, `waiting`, `stop` or `end` the session's presence. */
+    event: required(text()),
     session: text(),
     agent: text(),
-    detail: text("tool: the tool name; end: the reason."),
+    /** The name of the tool, or the reason of the end. */
+    detail: text(),
   }),
 };
 

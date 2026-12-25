@@ -8,6 +8,15 @@ GitHub release.
 - Acta is a new program: rewritten in Electron, with the look redone. The update arrives
   as usual. At its first start it copies your data into a new encrypted database with a
   key of its own; the earlier files stay as they were, readable by 0.7.0.
+- "New document from file…", in the File menu, makes a document of the knowledge base from
+  a Markdown or text file: check the text, say in one line what it is, save.
+- Every row has a complete menu by right click: topics and epics, notes, timeline
+  entries, questions, contacts, documents, the trash and the tabs. Each command keeps the
+  same words and the same key everywhere.
+- The Guide is in the app: press `F1`, or Help › Documentation.
+- Working folders are reordered by dragging them, and the file you were viewing comes
+  back when Acta starts again.
+- When an update is ready, "Restart to update" in the Help menu applies it at once.
 - The download grows from about 60 MB to about 180 MB. On a computer with 8 GB of memory,
   Acta draws without the graphics card to use less of it.
 - Topic and epic pages fill the window as project pages do: the current state, the
@@ -19,11 +28,24 @@ GitHub release.
 - A document or memory page shows its contents, its properties and its history beside its
   text: a heading in Contents scrolls the text to it, a version in History shows in the
   text's place.
+- A memory unfolds on the page of its topic, epic or project, and `E` edits it there. A
+  document can become a memory, and a memory a document, from its menu.
+- The groups of the knowledge base, Questions and Contacts, and the epics in a project's
+  topics, fold and unfold with a click on their title.
 - Contacts shows the list and, beside it, who the focused contact is and what is open with
   them. A contact's page fills the window the same way and lists the meeting transcripts
   they took part in.
 - A meeting transcript shows its words on the left and its date, people and what Claude
   Code made of it on the right.
+- In a meeting transcript, `Mod+F` finds a word or a name, and what you select is copied with
+  the time and the speaker of each line.
+- A file you save from another app beside the one Acta opened for it is no longer deleted when
+  you are done: Acta keeps it and says so.
+- "Add a transcript" keeps the title, the date and the people you typed if Acta closes before
+  you add it.
+- A file changed in another app keeps what it was: its menu has "Open an earlier version".
+- The status bar gives way in order when the window is narrow, and always keeps the files
+  open in another app.
 - The Questions page and the trash fill the window, with who was asked, the answer date
   or the place and the days left in columns.
 - Settings shows its sections side by side, each with its own place, and the keyboard
@@ -43,6 +65,16 @@ GitHub release.
   keeps it in the list. Before, it left the list in silence without coming back. What
   still holds things in use can be restored but not deleted for good, and the
   confirmation counts what had been deleted separately.
+- Claude Code can fill a project in one go: type `/acta:init`, or choose "Fill from this
+  folder" on an empty project. It proposes an outline of epics, topics, questions,
+  contacts and knowledge from the folder, your notes or an export, and writes nothing
+  before your yes. A folder with no project gets one. Run again, it updates what it
+  wrote and leaves what you changed.
+- "Imports by Claude Code" lists each import with what it wrote, and undoes the newest
+  one: its records go to the trash, and the values it changed go back to what they were.
+- An undone import is one row in the trash. Restore brings all of it back, its folder link included; Delete permanently
+  removes all of it. When something must be restored, undone or selected first, the
+  trash says what.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
 - Importing a colleague's handover, or a backup of one project: "Into" puts it in its own
@@ -71,6 +103,19 @@ GitHub release.
   password. It locks itself after 30 minutes without use, when the session locks and
   when Acta quits. Reveal shows a value for 15 seconds; Copy clears the clipboard after
   30 seconds. Find it under Go › Go to vault and in the sidebar.
+- Certificates and key files in the vault: choose or drop a PEM, DER or PKCS#12 file, a VPN
+  profile or a kubeconfig. Acta reads who a certificate is for and until when, seals its
+  key, and offers to move the file left on the disk to the trash. A certificate that ends
+  within 30 days says so in the list and on its project's page. "Save as…" gives the file
+  back. A `.env` file can be imported, and a private key pasted or chosen.
+- Vault entries can be renamed, moved, changed of kind, copied and deleted from a right
+  click on their row, by keys or from the palette, which also opens any of them by name.
+  `Ctrl+Z` undoes a change to an entry, a password included. `Esc` on a new entry whose
+  title was not typed removes it.
+- Your recovery key can be printed, on Windows and macOS.
+- Files and Commits: find in a file or a diff, copy a part of it or mention it to Claude
+  Code, see an image before and after, show only the changed files, and go back and
+  forward through what you read.
 - A menu bar: File, Edit, View, Go, Page, Tools and Help hold every command with its
   key. On Windows and Linux it sits in the titlebar (press `Alt` or `F10` to reach it
   by keyboard, `Alt+F` and the other underlined letters to open a menu; on a narrow

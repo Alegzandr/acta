@@ -13,7 +13,18 @@ import { today } from "./date.ts";
 import { DB_FILE } from "./db.ts";
 import { lastExportAt } from "./exchange/backup.ts";
 import { kbAround } from "./kb-around.ts";
-import type { AttachOwner, CommitMode, KbPairKind, KbPairState, Owner, Place, Profile, RecordRef } from "./model.ts";
+import type {
+  AttachOwner,
+  CommitMode,
+  KbPairKind,
+  KbPairState,
+  Owner,
+  PageRequest,
+  Place,
+  Profile,
+  RecordRef,
+  TrashRef,
+} from "./model.ts";
 import { changeProxy, makeProxyEntry, proxySettings } from "./net/settings.ts";
 import { onDisk } from "./on-disk.ts";
 import { resetCounts } from "./reset.ts";
@@ -23,12 +34,17 @@ import { contactWork } from "./store/contact-page.ts";
 import * as drafts from "./store/drafts.ts";
 import * as filing from "./store/filing.ts";
 import * as folders from "./store/folders.ts";
+import { closeImportNotice, importOrigin, markImportSeen } from "./store/imports.ts";
+import * as importsPage from "./store/imports-page.ts";
+import { restoreRows, undoImport, undoPreview } from "./store/imports-settings.ts";
+import type { UndoPreview } from "./store/imports-undo.ts";
 import * as kb from "./store/kb.ts";
 import { links } from "./store/kb-links.ts";
 import * as kbPage from "./store/kb-page.ts";
 import * as kbPairs from "./store/kb-pairs.ts";
 import * as kbStates from "./store/kb-states.ts";
 import * as notes from "./store/notes.ts";
+import { keepOpenFiles } from "./store/open-files.ts";
 import * as overview from "./store/overview.ts";
 import * as people from "./store/people.ts";
 import { purge, purgeAll, purgePreview } from "./store/purge.ts";
@@ -38,14 +54,17 @@ import * as revise from "./store/revise.ts";
 import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
+import { canTick, type TickInput, tickText } from "./store/ticks.ts";
 import * as timeline from "./store/timeline.ts";
 import { transcriptOutputs } from "./store/transcript-outputs.ts";
 import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
 import { trashDetails } from "./store/trash-details.ts";
 import * as vault from "./store/vault.ts";
+import * as vaultStates from "./store/vault-states.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
+import type { VaultAccess } from "./vault/model.ts";
 
 /** What Settings tells of the data. */
 export interface StoredSnapshot extends Omit<Snapshot, "path"> {
@@ -93,14 +112,16 @@ export const queries = {
   "records.topic": (s: Store, a: Id) => records.topic(s, a.id),
   "records.topics": (s: Store, a: records.TopicFilter & Offset) => records.topics(s, a, page(a)),
   "records.orderIndex": (s: Store, a: RecordRef) => records.orderIndex(s, a),
-  "records.lastClaudeWrite": (s: Store, a: Id) => records.lastClaudeWrite(s, a.id),
+  "records.lastAgentWrite": (s: Store, a: Id) => records.lastAgentWrite(s, a.id),
   "records.entryCounts": (s: Store, a: { topicIds: number[] }) => records.entryCounts(s, a.topicIds),
   "records.stateLines": (s: Store, a: { topicIds: number[] }) => records.stateLines(s, a.topicIds),
   "drafts.one": (s: Store, a: { key: string }) => drafts.draft(s, a.key),
+  "drafts.entries": (s: Store, a: { ids: number[] }) => drafts.draftedEntries(s, a.ids),
   "drafts.of": (s: Store, a: { place: string }) => drafts.drafts(s, a.place),
   "timeline.entry": (s: Store, a: Id) => timeline.entry(s, a.id),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
     timeline.entries(s, a.id, a.filter, page(a)),
+  "tasks.canTick": canTick,
   "notes.note": (s: Store, a: Id) => notes.note(s, a.id),
   "notes.inbox": (s: Store, a: Id & Offset) => notes.inbox(s, a.id, page(a)),
   "notes.filed": (s: Store, a: Id & Offset) => notes.filedNotes(s, a.id, page(a)),
@@ -167,17 +188,31 @@ export const queries = {
   "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
   "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
   "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
+  "vault.certificateEnds": (s: Store, a: { projectId: number }) => vault.certificateEnds(s, a.projectId),
+  "vault.sealOf": (s: Store, a: Id) => vault.sealOf(s, a.id),
+  "vault.stateOf": (s: Store, a: Id) => vaultStates.stateOf(s, a.id),
+  "vault.activity": (s: Store, a: Id & PageRequest) => vault.activity(s, a.id, a),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
   "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
   "kb.reading": (s: Store, a: Id) => kbPage.reading(s, a.id),
+  "kb.kindRefusal": (s: Store, a: Id) => kbStates.kindRefusal(s, kb.entry(s, a.id)),
   "kb.saysAsAt": (s: Store, a: Id & { rev: number }) => kbPage.saysAsAt(s, a),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
   "trash.list": (s: Store, { limit, ...at }: Offset & { limit?: number }) =>
     trash.trash(s, { ...page(at), ...(limit !== undefined && { limit }) }),
   "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
-  "trash.purgePreview": (s: Store, a: { records?: RecordRef[] }) => purgePreview(s, a.records),
+  "trash.purgePreview": (s: Store, a: { records?: TrashRef[] }) => purgePreview(s, a.records),
+  "imports.list": (s: Store, _: null) => importsPage.importList(s),
+  "imports.total": (s: Store, _: null) => importsPage.importTotal(s),
+  "imports.notice": (s: Store, a: Id) => importsPage.importNotice(s, a.id),
+  "imports.toUndo": (s: Store, a: Id) => importsPage.importToUndo(s, a.id),
+  "imports.records": (s: Store, { id, limit, ...at }: Id & Offset & { limit?: number }) =>
+    importsPage.importedRecords(s, id, { ...page(at), ...(limit !== undefined && { limit }) }),
+  "imports.origin": (s: Store, a: RecordRef) => importOrigin(s, a),
+  "imports.names": (s: Store, a: { uuids: string[] }) => importsPage.importNames(s, a.uuids),
+  "imports.ofRevisions": (s: Store, a: Id) => importsPage.revisionImports(s, a.id),
   "data.stored": (s: Store, _: null): StoredData => {
     const snapshots = s.snapshots();
     return {
@@ -194,6 +229,7 @@ export const queries = {
   "data.resetCounts": (s: Store, _: null) => resetCounts(s),
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
+  "files.inProject": (s: Store, a: Ids & { projectId: number }) => files.attachmentsIn(s, a),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
   "files.content": (s: Store, a: Id & { max?: number }) => files.content(s, a),
   "files.versions": (s: Store, a: Id) => files.versions(s, a.id),
@@ -225,7 +261,10 @@ const plainCommands = {
   "records.setDue": human(records.setDue),
   "records.reorder": human(records.reorder),
   "records.saveText": human(revise.saveText),
+  "tasks.tick": (s: Store, a: TickInput) =>
+    a.of.kind === "kb" ? checked(s, a.of.id, () => tickText(s, a, "human")) : tickText(s, a, "human"),
   "drafts.set": drafts.setDraft,
+  "openFiles.keep": keepOpenFiles,
   "drafts.settle": human(drafts.settleDrafts),
   "drafts.toNote": human(drafts.draftToNote),
   "timeline.log": human(timeline.log),
@@ -275,7 +314,6 @@ const plainCommands = {
   "folders.setName": human(folders.setFolderName),
   "folders.setIcon": human(folders.setFolderIcon),
   "folders.setCommits": human(folders.setCommitSettings),
-  "folders.move": human(folders.moveFolder),
   "network.change": (s: Store, a: ProxyPatch) => changeProxy(s, a),
   "network.makeEntry": (s: Store, a: { title: string }) => makeProxyEntry(s, a),
   "commits.setAsUserDefault": (s: Store, a: { on: boolean }) => commits.setAsUserDefault(s, a.on),
@@ -295,6 +333,7 @@ const plainCommands = {
   "kb.move": (s: Store, a: Id & { owner: Owner }) => checked(s, a.id, () => kb.move(s, a.id, a.owner, "human")),
   "kb.restoreRevision": (s: Store, a: Id & { rev: number }) =>
     checked(s, a.id, () => kb.restoreRevision(s, a.id, a.rev, "human")),
+  "kb.setKind": human(kbStates.setKind),
   "kb.verify": (s: Store, { id, expectedRev, blobs }: Id & { expectedRev?: number; blobs?: kbStates.KbBlob[] }) =>
     kbStates.verify(s, id, "human", { expectedRev, blobs }),
   "kb.unverify": (s: Store, a: kbStates.KbVerifyTrace) => kbStates.unverify(s, a),
@@ -322,10 +361,16 @@ const plainCommands = {
   "vault.updateField": human(vault.updateField),
   "vault.deleteField": human(vault.deleteField),
   "vault.setProp": human(vault.setProp),
+  "vault.deleteFile": human(vault.deleteFile),
+  "vault.setAccess": (s: Store, a: { id: number; access: VaultAccess }) => vault.setVaultAccess(s, a),
+  "vault.discard": (s: Store, a: Id) => vault.discardEntry(s, a),
+  "vault.putBack": human(vaultStates.putBack),
   "trash.delete": human(trash.moveToTrash),
   "trash.restore": human(trash.restore),
   "trash.restoreMany": (s: Store, a: { records: RecordRef[] }) => trash.restoreMany(s, a.records, "human"),
-  "trash.purge": (s: Store, a: { records: RecordRef[] }) => purge(s, a.records),
+  "trash.purge": (s: Store, a: { records: TrashRef[] }) => purge(s, a.records),
+  "imports.seen": (s: Store, a: Id) => markImportSeen(s, a.id),
+  "imports.closeNotice": (s: Store, a: Id) => closeImportNotice(s, a.id),
   "trash.purgeAll": (s: Store, _: null) => purgeAll(s),
   "files.stage": (s: Store, a: { bytes: Uint8Array }) => files.stage(s, a.bytes),
   "files.touchStaged": (s: Store, a: { hashes: string[] }) => files.touchStaged(s, a.hashes),
@@ -341,13 +386,24 @@ const plainCommands = {
   "transcripts.restoreProcessed": human(transcripts.restoreProcessed),
 };
 
+/** They also write Claude Code's settings in the folder of an import, so they are no part of an undo step. */
+const slowCommands = {
+  "imports.undo": async (s: Store, a: Id & { expected: UndoPreview }) => undoImport(s, a, "human"),
+  /** Of any rows of the trash, undone imports among them. */
+  "trash.restoreRows": async (s: Store, a: { records: TrashRef[] }) => restoreRows(s, a.records, "human"),
+};
+
 export const commands = {
   ...plainCommands,
+  ...slowCommands,
   /** Undo and redo, as the page kept them: false when something changed since. */
   "undo.apply": (s: Store, step: Step): boolean => applyStep(s, step, queries, plainCommands),
 };
 
-export const api = { ...queries, ...commands, ...onDisk, ...kbAround };
+/** Asked, not kept up to date: it reads the settings file in the folder. */
+const asked = { "imports.undoPreview": (s: Store, a: Id) => undoPreview(s, a.id) };
+
+export const api = { ...queries, ...commands, ...onDisk, ...kbAround, ...asked };
 export type Api = typeof api;
 export type ApiName = keyof Api;
 

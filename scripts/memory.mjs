@@ -125,7 +125,7 @@ async function measure(hardwareAcceleration) {
   }
 }
 
-// What Acta chooses by itself on an 8 GB machine: see `LOW_MEMORY_BYTES` in src/main/main.ts.
+// What Acta chooses by itself on an 8 GB machine: see src/main/graphics.ts.
 const frugal = process.platform === "darwin" ? "on" : "off";
 for (const acceleration of ["off", "on"]) {
   const { mb, processes } = await measure(acceleration);

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import electron from "electron";
 import * as esbuild from "esbuild";
 import * as vite from "vite";
-import { build, mainBuilds, pageConfig, root } from "./build.mjs";
+import { build, mainBuilds, pageConfigs, root } from "./build.mjs";
 
 let app = null;
 let restarting = false;
@@ -37,5 +37,4 @@ for (const options of mainBuilds(true)) {
   const context = await esbuild.context({ ...options, plugins: [...options.plugins, restart] });
   await context.watch();
 }
-const config = pageConfig(true);
-await vite.build({ ...config, build: { ...config.build, watch: {} } });
+for (const config of pageConfigs(true)) await vite.build({ ...config, build: { ...config.build, watch: {} } });

@@ -51,11 +51,20 @@ Type these in Claude Code:
 
 | Command | What it does |
 |---|---|
+| `/acta:init` | Fills Acta from this folder and your notes, after your yes. An unlinked folder gets its project |
 | `/acta:triage` | Files the notes of the inbox, after your yes |
 | `/acta:transcript` | Turns a [meeting transcript](transcripts-and-voice.md) into decisions, questions and topics |
 | `/acta:wrap` | Logs what was done, updates the state, and tells you what was written |
 
 You can also just ask, in your own words: "log this decision", "add a question for Marie", "remember that we use tabs here".
+
+## Fill a project in one go
+
+On an empty project with a working folder, choose “Fill from this folder”, or type `/acta:init` in Claude Code. Claude Code reads the folder, and the notes or exports you point it to, then shows an outline: epics, topics, questions, contacts and knowledge. Nothing is written until you say yes. In a folder that has no project yet, it creates one and links the folder.
+
+Run it again later and it updates what it wrote. What you changed in Acta stays as you had it.
+
+Go › Go to imports lists every import and what it wrote. “Undo import…” sends its records to the trash and puts back the values it had changed. Only the newest import of a project can be undone, and the trash restores it as a whole.
 
 ## Follow your sessions
 
@@ -83,3 +92,18 @@ Claude Code can open web pages in Acta: your local site, or a site you signed in
 - It never opens claude.ai.
 
 This browser has its own sign-ins, separate from the chat's and from your usual browser. "Clear browser data…", in the view's menu, removes them.
+
+<!-- only with: codex gemini -->
+## Codex and Gemini
+
+Acta also works with Codex, on a ChatGPT subscription, and with Gemini, on a Google account (its program is the Antigravity CLI). Both are off, and Acta does not show them until you turn them on: Settings › Claude Code › Other agents.
+
+With several agents on:
+
+- “Starts by default” chooses the one that the buttons start. The `+` of the terminal starts any of them.
+- They share everything in Acta. Start another one on the same topic, and it is briefed with what the first one wrote.
+- With Codex on, the same `+` offers “Review uncommitted changes with Codex”: a second look at what another agent did.
+- Codex asks once whether you trust Acta's hooks. Without them, Acta cannot brief it at the start or see when it waits for you.
+- The ChatGPT chat opens in the panel. The Gemini chat opens in your browser, because Google does not allow signing in inside another app.
+
+To stop using one, choose “Turn off” beside its name. Its sessions close and Acta's plugin is removed from it. What it wrote stays.

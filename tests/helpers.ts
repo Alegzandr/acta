@@ -18,6 +18,9 @@ afterEach(() => {
   for (const action of cleanups.splice(0).reverse()) action();
 });
 
+/** Done after the test, the last given first: what is open in a directory closes before it goes. */
+export const later = (action: () => void) => void cleanups.push(action);
+
 export function tempDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acta-test-"));
   // Windows keeps the directory of a program that is still ending.

@@ -3,9 +3,13 @@
  * integer keys of the database; people and agents see them with a prefix
  * (`T-42`, `shortId`). The identity that survives export is the UUID.
  */
+import { PROVIDERS, type Provider } from "../shared/providers.ts";
 import type { IsoDate } from "./date.ts";
 
-export type Author = "human" | "claude";
+/** The user, or the agent that wrote it. The columns that hold one are plain text: a new provider needs no migration. */
+export type Author = "human" | Provider;
+export const AUTHORS: readonly Author[] = ["human", ...PROVIDERS];
+export const isAgent = (author: Author): author is Provider => author !== "human";
 
 export const STATUSES = ["draft", "planned", "active", "blocked", "done", "dropped"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -15,7 +19,19 @@ export type EntryKind = "progress" | "decision" | "discussion" | "system";
 
 /** What a system entry records; a newer build's event reads as "unknown". */
 export type EventKind =
-  "created" | "status" | "moved" | "state" | "restored" | "edited" | "due" | "report" | "reported" | "unknown";
+  | "created"
+  | "status"
+  | "moved"
+  | "state"
+  | "restored"
+  | "edited"
+  | "due"
+  | "report"
+  | "reported"
+  /** By an import (ADR 0020): `old` is its source, `new` its UUID. */
+  | "import_created"
+  | "import_updated"
+  | "unknown";
 
 export const ID_PREFIX = {
   project: "P",
@@ -56,7 +72,16 @@ export interface RecordRef {
   id: number;
 }
 
-export const refId = (ref: RecordRef) => shortId(ref.kind, ref.id);
+/** A row of the trash: a record deleted on its own, or an undone import with all it took. */
+export type TrashRef = RecordRef | { kind: "import"; id: number };
+
+export const importId = (id: number) => `I-${id}`;
+export function parseImportId(text: string): number | null {
+  const m = /^I-([1-9]\d{0,14})$/i.exec(text.trim());
+  return m ? Number(m[1]) : null;
+}
+
+export const refId = (ref: TrashRef) => (ref.kind === "import" ? importId(ref.id) : shortId(ref.kind, ref.id));
 export const ownerId = (owner: Owner) => shortId(owner.level, owner.id);
 
 export interface Stamp {
@@ -151,6 +176,17 @@ export interface ProjectTree {
   project: ProjectSummary;
   looseTopics: TopicSummary[];
   epics: { epic: EpicSummary; topics: TopicSummary[] }[];
+}
+
+/** Without a list of them all: each tab asks. */
+export function topicIn(trees: ProjectTree[], id: number): TopicSummary | undefined {
+  for (const { looseTopics, epics } of trees) {
+    for (const topics of [looseTopics, ...epics.map((group) => group.topics)]) {
+      const found = topics.find((topic) => topic.id === id);
+      if (found) return found;
+    }
+  }
+  return undefined;
 }
 
 /** All its topics, in the tree's order. */
@@ -364,6 +400,15 @@ export type KbKind = "document" | "memory";
 /** Only live entries are listed and searched; the others are read by id. */
 export type KbState = "live" | "superseded" | "retired";
 
+/** Why an entry cannot take the other kind now. */
+export type KbKindRefusal =
+  /** A document with more characters than a memory holds. */
+  | { why: "too_long"; length: number }
+  /** A memory of a branch: a document has none. */
+  | { why: "branch" }
+  /** A memory in an open pair with this entry. */
+  | { why: "pair"; id: number };
+
 /** What a revision did; a newer build's change reads as "unknown". */
 export type KbChange =
   | "created"
@@ -378,6 +423,14 @@ export type KbChange =
   | "retired"
   | "made_live"
   | "merged"
+  /** A document made a memory, or a memory a document; the text is the same. */
+  | "to_memory"
+  | "to_document"
+  /** Written by an import. */
+  | "import"
+  /** A task of the text, by a click where it is read. */
+  | "checked"
+  | "unchecked"
   | "unknown";
 
 /** An entry without its body: what lists show. */
@@ -486,7 +539,7 @@ export type Leaves =
 
 /** What was deleted on its own; what went with it is not listed. */
 export interface TrashItem {
-  record: RecordRef;
+  record: TrashRef;
   /** Null for a contact or a vault entry of all projects. */
   projectId: number | null;
   /** Title, or the start of the text. */
@@ -498,12 +551,91 @@ export interface TrashItem {
   named: number;
   /**
    * The rows of the trash it is under, the nearest first: it cannot be
-   * restored before the last one, and goes with any of them.
+   * restored before the last one, and goes with any of them. An import also
+   * waits for an undone import it adds to, which does not take it.
    */
-  above: RecordRef[];
-  /** The title of the last one of `above`. */
+  above: TrashRef[];
+  /** The title of the last one of `above`; null for an import, which its id names. */
   parentLabel: string | null;
+  /** Of an undone import only. */
+  import?: TrashedImport;
 }
+
+/** What the row of an undone import says beyond any other row's. */
+export interface TrashedImport {
+  /** Its project's title, also when the project is in the trash with it. */
+  projectTitle: string;
+  /** What a restore brings back, without the folder it linked and Acta's own timeline events. */
+  records: number;
+  counts: TrashCounts;
+  /** Rows deleted on their own that are under it: it is not deleted for good by hand without them. */
+  separate: TrashRef[];
+  /** The import that has imported the same things since: this one cannot come back before that one is undone. */
+  rebound: number | null;
+}
+
+/** Records in the trash by kind; knowledge is memories and documents. */
+export type TrashCounts = Partial<Record<Exclude<RecordKind, "kb"> | "memory" | "document", number>>;
+
+// ---- imports by Claude Code (ADR 0020) ----
+
+/** What an import writes, in the order it is counted. */
+export const IMPORT_KINDS = [
+  ...(["project", "epic", "topic", "question", "note", "contact", "memory", "document", "entry"] as const),
+];
+export type ImportKind = (typeof IMPORT_KINDS)[number];
+export type ImportCounts = Partial<Record<ImportKind, number>>;
+
+export const recordOfImport = (kind: ImportKind, id: number): RecordRef => ({
+  kind: kind === "memory" || kind === "document" ? "kb" : kind,
+  id,
+});
+
+/** One write of an import. */
+export interface ImportPart {
+  part: number;
+  session: string | null;
+  source: string;
+  writtenAt: number;
+  created: ImportCounts;
+  updated: ImportCounts;
+  /** Values left alone: changed in Acta since. */
+  kept: number;
+}
+
+export interface Import {
+  id: number;
+  uuid: string;
+  projectId: number;
+  author: Author;
+  createdAt: number;
+  writtenAt: number;
+  createdProject: boolean;
+  /** The folder it linked, until it is deleted for good, and the path it had. */
+  folderId: number | null;
+  folderPath: string | null;
+  keepMemory: boolean;
+  /** What it added to the folder's Claude Code settings. */
+  settings: string[];
+  seenAt: number | null;
+  noticeClosedAt: number | null;
+  undoneAt: number | null;
+  undoneBy: Author | null;
+  parts: ImportPart[];
+}
+
+/** All parts together. */
+export function importCounts({ parts }: Pick<Import, "parts">, what: "created" | "updated"): ImportCounts {
+  const counts: ImportCounts = {};
+  for (const kind of IMPORT_KINDS) {
+    const n = parts.reduce((sum, part) => sum + (part[what][kind] ?? 0), 0);
+    if (n > 0) counts[kind] = n;
+  }
+  return counts;
+}
+
+/** The parts' sources, each once, in order. */
+export const importSources = ({ parts }: Pick<Import, "parts">) => [...new Set(parts.map((part) => part.source))];
 
 // ---- attached files (ADR 0012) ----
 
@@ -527,6 +659,8 @@ export interface Attachment extends Stamp {
   /** The note a filing took it from. */
   movedFromNoteId: number | null;
   createdBy: Author;
+  /** Contents it had before are kept. */
+  versioned: boolean;
 }
 
 /** Content a file had before a change. */

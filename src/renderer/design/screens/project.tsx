@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { IconButton, Segmented } from "../components/controls";
 import { Badge, type Tone } from "../components/marks";
-import { Column, type Figure, Figures, Item, type MenuOpener, Page, Region } from "../components/page";
+import { Column, type Figure, Figures, groupKeys, Item, type MenuOpener, Page, Region } from "../components/page";
 import {
   type TopicColumn,
   TopicGroup,
@@ -13,7 +13,7 @@ import {
   TopicTableRow,
 } from "../components/table";
 import { useStrings } from "../strings";
-import { Knowledge, type KnowledgeItem, type Question, Questions } from "./topic";
+import { type Question, Questions } from "./topic";
 
 /**
  * One line of what needs the reader, at most five. A line about one record
@@ -63,13 +63,12 @@ type ProjectPageProps = {
   onAnswered: (id: string) => void;
   description?: ReactNode;
   descriptionEnd?: ReactNode;
-  knowledge: KnowledgeItem[];
-  knowledgeMore?: ReactNode;
+  /** `Knowledge`, with what is known here. */
+  knowledge: ReactNode;
   /** Under the knowledge: transcripts. */
   shelf?: ReactNode;
-  onKnowledge: (id: string) => void;
   groups: TopicGroupData[];
-  topicCount: number;
+  topicCount?: number;
   /** In place of the table: no topic yet, or none under this filter. */
   empty?: ReactNode;
   sort?: TopicSort;
@@ -155,7 +154,7 @@ export function ProjectPage(props: ProjectPageProps) {
                 <div className="a-prose">{props.description}</div>
               </Region>
             )}
-            <Knowledge items={props.knowledge} more={props.knowledgeMore} onOpen={props.onKnowledge} />
+            {props.knowledge}
             {props.shelf}
           </Column>
         </Column>
@@ -197,9 +196,14 @@ export function ProjectPage(props: ProjectPageProps) {
               ) : (
                 <TopicTable columns={columnsOf(props.groups)} sort={props.sort} onSort={props.onSort}>
                   {props.groups.map((group) => (
-                    <section key={group.id} aria-label={group.title ?? t("section.topics")}>
+                    <section key={group.id} aria-label={group.title ?? t("section.topics")} onKeyDown={groupKeys}>
                       {group.title !== undefined && (
-                        <TopicGroup {...group} title={group.title} onToggle={() => props.onToggleGroup(group.id)} />
+                        <TopicGroup
+                          {...group}
+                          title={group.title}
+                          unread={group.rows.some(({ unread }) => unread)}
+                          onToggle={() => props.onToggleGroup(group.id)}
+                        />
                       )}
                       {(group.open || group.title === undefined) &&
                         group.rows.map((row) => (

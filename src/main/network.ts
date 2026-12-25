@@ -5,8 +5,10 @@
  * environment names, the system's.
  */
 import dns from "node:dns/promises";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import tls from "node:tls";
 import { Worker } from "node:worker_threads";
 import { net, session } from "electron";
 import {
@@ -21,14 +23,16 @@ import {
 import { followedProxy, manualProxy, proxyEntry, type StoredProxy } from "../core/net/settings.ts";
 import { systemBypass } from "../core/net/system-bypass.ts";
 import type { Store } from "../core/store/store.ts";
+import { ADDED_ENV } from "../shared/env.ts";
 import {
-  NETWORK_PLACES,
   type NetworkAnswer,
   type NetworkFailure,
   type NetworkPlace,
   type NetworkRoute,
   type ProxySource,
+  placesFor,
 } from "../shared/network.ts";
+import type { Provider } from "../shared/providers.ts";
 import { errorKind, log } from "./log.ts";
 
 const TEST_MS = 10_000;
@@ -36,6 +40,8 @@ const URLS: Record<NetworkPlace, string> = {
   updates: "https://github.com/Alegzandr/acta/releases/latest",
   models: "https://huggingface.co/",
   claude: "https://api.anthropic.com/",
+  codex: "https://chatgpt.com/",
+  gemini: "https://cloudcode-pa.googleapis.com/",
 };
 
 /** Why a request failed. Its `code` is for the log: never a host. */
@@ -234,6 +240,25 @@ export class Network {
     return label ? { label, scheme: kind === "PROXY" ? "http" : kind === "HTTPS" ? "https" : null } : null;
   }
 
+  /**
+   * For a request of the vault's (ADR 0018), which this process makes itself:
+   * Chromium keeps what it sends in memory and takes no certificate for one
+   * request. Null through a SOCKS proxy. The sign-in is for that request alone.
+   */
+  async direct(url: string): Promise<{ proxy: string | null; trusted: string[] } | null> {
+    const found = await this.#proxyOf(url);
+    if (found && !found.scheme) return null;
+    const signIn = found && this.#signIn();
+    const part = encodeURIComponent;
+    const as = signIn ? `${part(signIn.username)}:${part(signIn.password)}@` : "";
+    const extra = process.env.NODE_EXTRA_CA_CERTS ? null : await this.#exported();
+    const more = extra ? [await fs.readFile(extra, "utf8")] : [];
+    return {
+      proxy: found && `${found.scheme}://${as}${found.label}`,
+      trusted: [...tls.getCACertificates("default"), ...more],
+    };
+  }
+
   async route(): Promise<NetworkRoute> {
     const [found, env] = await Promise.all([this.#proxyOf(URLS.updates), this.terminalEnv()]);
     const named = Object.entries(env).filter(([name]) => name === "HTTPS_PROXY" || name === "NODE_EXTRA_CA_CERTS");
@@ -262,7 +287,9 @@ export class Network {
     }
     const file = process.env.NODE_EXTRA_CA_CERTS ? null : await this.#exported();
     if (file) env.NODE_EXTRA_CA_CERTS = file;
-    return env;
+    // An Acta started from there finds its own way again: these would pass for the person's.
+    const added = Object.keys(env).join(",");
+    return added ? { ...env, [ADDED_ENV]: added } : env;
   }
 
   /** Once in the life of the app, when first needed. */
@@ -280,8 +307,11 @@ export class Network {
   }
 
   /** One test at a time: two would try a wrong password twice. */
-  test(tell: (place: NetworkPlace, answer: NetworkAnswer) => void): Promise<void> {
-    const run = this.#testing.then(() => this.#test(tell));
+  test(
+    tell: (place: NetworkPlace, answer: NetworkAnswer) => void,
+    agents: readonly Provider[] = ["claude"],
+  ): Promise<void> {
+    const run = this.#testing.then(() => this.#test(tell, agents));
     this.#testing = run.catch(() => {});
     return run;
   }
@@ -291,7 +321,7 @@ export class Network {
    * signed in to one after the other, until one ends in a way that may be a
    * refused password, whose answer the rest take: several failures lock an account.
    */
-  async #test(tell: (place: NetworkPlace, answer: NetworkAnswer) => void): Promise<void> {
+  async #test(tell: (place: NetworkPlace, answer: NetworkAnswer) => void, agents: readonly Provider[]): Promise<void> {
     const { defaultSession } = session;
     await this.#ready;
     await defaultSession.forceReloadProxyConfig();
@@ -301,7 +331,7 @@ export class Network {
     const signsIn = this.#signIn() !== null;
     const inTurn: NetworkPlace[] = [];
     const sideBySide: NetworkPlace[] = [];
-    for (const { id } of NETWORK_PLACES) {
+    for (const { id } of placesFor(agents)) {
       (signsIn && (await this.#proxyOf(URLS[id])) ? inTurn : sideBySide).push(id);
     }
     const alone = sideBySide.map(async (place) => tell(place, await this.#check(place)));

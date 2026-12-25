@@ -1,7 +1,8 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
 import type { CSSProperties, ReactNode, TextareaHTMLAttributes } from "react";
-import { Button, tip } from "../components/controls";
-import { Column, Page } from "../components/page";
+import { Button, Icon, tip } from "../components/controls";
+import { UnreadDot } from "../components/marks";
+import { Column, type Crumb, Crumbs, Page } from "../components/page";
 import { useStrings } from "../strings";
 
 export type ListPageProps = {
@@ -54,11 +55,48 @@ export function ToolLine({ end, children }: { end?: ReactNode; children?: ReactN
   );
 }
 
-export function ListGroup({ title, count }: { title: string; count?: number }) {
-  return (
-    <h2 className="a-list-group">
+type ListGroupProps = {
+  title: string;
+  count?: number;
+  end?: ReactNode;
+  /** Of a group that folds to this header, inside a section with `groupKeys`. */
+  fold?: { id: string; open: boolean; onToggle: () => void; unread?: boolean };
+};
+
+export function ListGroup({ title, count, end, fold }: ListGroupProps) {
+  const t = useStrings();
+  const inside = (
+    <>
       <span className="a-truncate">{title}</span>
       {count !== undefined && <span className="a-num">{count}</span>}
+    </>
+  );
+  const last = end && <span className="a-list-group-end">{end}</span>;
+  if (!fold)
+    return (
+      <h2 className="a-list-group">
+        {inside}
+        {last}
+      </h2>
+    );
+  const { id, open, onToggle, unread } = fold;
+  return (
+    <h2 className="a-list-group">
+      <button
+        type="button"
+        className="a-list-fold"
+        data-group-head={id}
+        aria-expanded={open}
+        onClick={onToggle}
+        {...tip(t(open ? "group.fold" : "group.unfold", { name: title }))}
+      >
+        <span className="a-region-chevron">
+          <Icon of={open ? ChevronDown : ChevronRight} />
+        </span>
+        {inside}
+        {!open && unread && <UnreadDot label={t("tree.unread")} />}
+      </button>
+      {last}
     </h2>
   );
 }
@@ -112,8 +150,13 @@ export function Reader({ title, summary, facts, actions, notice, outline, childr
   );
 }
 
-export function ReaderPage({ children }: { children: ReactNode }) {
-  return <main className="a-reader-page">{children}</main>;
+export function ReaderPage({ crumbs, children }: { crumbs?: Crumb[]; children: ReactNode }) {
+  return (
+    <main className="a-reader-page">
+      {crumbs && <Crumbs crumbs={crumbs} />}
+      {children}
+    </main>
+  );
 }
 
 type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "children"> & {

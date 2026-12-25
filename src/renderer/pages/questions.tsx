@@ -7,6 +7,7 @@ import { useQuery } from "../data.ts";
 import {
   Button,
   Fact,
+  groupKeys,
   IconButton,
   Item,
   ListGroup,
@@ -22,15 +23,18 @@ import {
   UnreadDot,
 } from "../design/index.ts";
 import { today } from "../format.ts";
+import { useGroupFolds } from "../group-folds.ts";
+import { FromImport } from "../imports/from.tsx";
 import { useChoice } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { ownerRoute, type Places, usePlaces } from "../places.ts";
 import { FILTERS, isOverdue, pageOf, type QuestionFilter } from "../questions/model.ts";
-import { type QuestionsView, questionsView } from "../questions/open.ts";
+import { NEW_QUESTIONS, type QuestionsView, questionsView } from "../questions/open.ts";
 import { type Editing, useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { GLYPHS, Joined, useQuestion } from "../questions/use-question.tsx";
 import { useSeen } from "../record/page-parts.tsx";
+import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
 import { Loaded } from "./loaded.tsx";
 
@@ -77,7 +81,7 @@ interface Props {
 function Questions({ owner, projectId, places, all }: Props) {
   const { t, go } = useApp();
   const pane = usePane();
-  const [view, setView] = useView<QuestionsView>(questionsView(owner), { filter: "open", chosen: null });
+  const [view, setView] = useView<QuestionsView>(questionsView(owner), NEW_QUESTIONS);
   const [reading, setReading] = useState(false);
   const editing = useEditing();
   useLeftQuestions(all, editing);
@@ -88,9 +92,19 @@ function Questions({ owner, projectId, places, all }: Props) {
   const filter: QuestionFilter = view.filter === "overdue" && !anyLate ? "open" : view.filter;
   const groups = pageOf(all, filter, now, (one) => places.get(one)?.order ?? 0);
   const shown = groups.flatMap(({ questions }) => questions);
+  // The late ones are one list, without headers.
+  const listed = groups.flatMap(({ owner, questions }) =>
+    owner ? [{ key: ownerId(owner), ids: questions.map(({ id }) => id) }] : [],
+  );
+  const folds = useGroupFolds({
+    ...{ keys: listed.map(({ key }) => key), folded: view.folded },
+    onFold: (folded) => setView({ folded }),
+  });
   const choose = (chosen: number) => setView({ chosen });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
+    groups: listed.length > 0 ? folds.stops(listed) : undefined,
+    reading,
     chosenId: view.chosen,
     onChoose: choose,
     onOpen: (id) => {
@@ -175,28 +189,39 @@ function Questions({ owner, projectId, places, all }: Props) {
     >
       {shown.length === 0 && <p className="a-quiet">{none}</p>}
       {groups.map(({ owner: group, questions }) => (
-        <section key={group ? ownerId(group) : "late"}>
-          {group && <ListGroup title={places.label(t, group)} count={questions.length} />}
+        // biome-ignore lint/a11y/noStaticElementInteractions: the keys of its header and its rows
+        <section key={group ? ownerId(group) : "late"} onKeyDown={groupKeys}>
+          {group && (
+            <ListGroup
+              title={places.label(t, group)}
+              count={questions.length}
+              fold={folds.header(
+                ownerId(group),
+                questions.some(({ id }) => unread?.some((one) => one.id === id)),
+              )}
+            />
+          )}
           <div className="a-items">
-            {questions.map((question) => (
-              <Row
-                key={question.id}
-                question={question}
-                where={group ? undefined : t("question.in", { level: places.label(t, question.owner) })}
-                unread={unread?.some(({ id }) => id === question.id) ?? false}
-                selected={question.id === at}
-                onChoose={() => choose(question.id)}
-                onOpen={() => {
-                  choose(question.id);
-                  if (!pane.hasReader()) setReading(true);
-                }}
-                onEdit={() => {
-                  choose(question.id);
-                  editing.set(question.id, true);
-                  if (!pane.hasReader()) setReading(true);
-                }}
-              />
-            ))}
+            {(!group || folds.isOpen(ownerId(group))) &&
+              questions.map((question) => (
+                <Row
+                  key={question.id}
+                  question={question}
+                  where={group ? undefined : t("question.in", { level: places.label(t, question.owner) })}
+                  unread={unread?.some(({ id }) => id === question.id) ?? false}
+                  selected={question.id === at}
+                  onChoose={() => choose(question.id)}
+                  onOpen={() => {
+                    choose(question.id);
+                    if (!pane.hasReader()) setReading(true);
+                  }}
+                  onEdit={() => {
+                    choose(question.id);
+                    editing.set(question.id, true);
+                    if (!pane.hasReader()) setReading(true);
+                  }}
+                />
+              ))}
           </div>
         </section>
       ))}
@@ -260,7 +285,8 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
   const { t, go } = useApp();
   const places = usePlaces();
   const box = useRef<HTMLDivElement>(null);
-  const { id, status, owner } = question;
+  const { id, status, owner, projectId } = question;
+  const ticks = useTicks(projectId);
   useSeen({ kind: "question", id }, question.updatedAt, box);
   const topic = useQuery("records.topic", { id: owner.level === "topic" ? owner.id : 0 }).data;
   const { facts, editor, canEdit, answer, openMenu, layer } = useQuestion(question, {
@@ -284,6 +310,7 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
               {facts.closedText && <Fact>{facts.closedText}</Fact>}
               {facts.logged && <Fact>{facts.logged}</Fact>}
               <Fact onEdit={() => go(ownerRoute(owner))}>{places.path(owner)}</Fact>
+              <FromImport record={{ kind: "question", id: question.id }} fact />
             </>
           }
           actions={
@@ -310,13 +337,25 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
             </>
           }
         >
-          {corrected ? editor(editing.quiet(id)) : question.answer && <Markdown text={question.answer} />}
+          {corrected
+            ? editor(editing.quiet(id))
+            : question.answer && (
+                <Markdown
+                  text={question.answer}
+                  projectId={projectId}
+                  onTick={status === "answered" ? ticks({ kind: "answer", id }) : undefined}
+                />
+              )}
           {topic && (
             <Region
               title={places.label(t, owner)}
               end={<StatusBadge status={topic.status} label={t(`status.${topic.status}`)} />}
             >
-              {topic.state ? <Markdown text={topic.state} /> : <p className="a-quiet">{t("state.empty")}</p>}
+              {topic.state ? (
+                <Markdown text={topic.state} projectId={projectId} onTick={ticks({ kind: "state", owner })} />
+              ) : (
+                <p className="a-quiet">{t("state.empty")}</p>
+              )}
             </Region>
           )}
         </Reader>

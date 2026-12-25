@@ -4,12 +4,25 @@
  * its own and reversible: the functions return a trace, plain data that the
  * undo gives back.
  */
+
+import { MEMORY_BODY_MAX } from "../../shared/limits.ts";
 import { invalid } from "../error.ts";
-import { type Author, type KbChange, type KbEntry, type KbPair, type KbState, type Owner, shortId } from "../model.ts";
+import {
+  type Author,
+  type KbChange,
+  type KbEntry,
+  type KbKind,
+  type KbKindRefusal,
+  type KbPair,
+  type KbState,
+  type Owner,
+  shortId,
+} from "../model.ts";
 import { collapse, length } from "../text.ts";
 import {
   create,
   entry,
+  entryAny,
   entryAt,
   type KbContext,
   type KbPatch,
@@ -22,10 +35,11 @@ import {
   update,
 } from "./kb.ts";
 import { copySources } from "./kb-links.ts";
-import { checkAuthor, pairsBetween, resolvePairs, restorePairs } from "./kb-pairs.ts";
+import { checkAuthor, flags, pairsBetween, resolvePairs, restorePairs } from "./kb-pairs.ts";
 import { ownerIds, sameOwner, tableOf } from "./owners.ts";
 import { epic, topic } from "./records.ts";
 import type { Store } from "./store.ts";
+import { undoneWith } from "./trash-rows.ts";
 
 /** The most entries one write supersedes. */
 export const MAX_SUPERSEDES = 3;
@@ -120,6 +134,49 @@ export function unverify(store: Store, trace: KbVerifyTrace): void {
   });
 }
 
+// ---- a document or a memory ----
+
+/** Why a live entry cannot take the other kind now, or null. */
+export function kindRefusal(store: Store, current: KbEntry): KbKindRefusal | null {
+  if (current.kind === "document") {
+    const chars = length(current.body);
+    return chars > MEMORY_BODY_MAX ? { why: "too_long", length: chars } : null;
+  }
+  if (current.contextBranch !== null) return { why: "branch" };
+  // The pairs a person can settle: those the entry's notice names.
+  const pair = flags(store, [current.id])[current.id]?.find((one) => "id" in one);
+  return pair && "id" in pair ? { why: "pair", id: pair.id } : null;
+}
+
+function refusalText(id: number, refusal: KbKindRefusal): string {
+  switch (refusal.why) {
+    case "too_long":
+      return `${name(id)} has ${refusal.length} characters; a memory holds at most ${MEMORY_BODY_MAX}`;
+    case "branch":
+      return `${name(id)} is a branch memory`;
+    case "pair":
+      return `settle the pair with ${name(refusal.id)} first`;
+  }
+}
+
+/**
+ * Turns a document into a memory, or a memory into a document (ADR 0007: the
+ * same entity underneath). Only the kind changes, and nothing is vouched for.
+ * Returns the entry's revision, or null when it was of that kind already.
+ */
+export function setKind(store: Store, { id, kind }: { id: number; kind: KbKind }, author: Author): number | null {
+  if (kind !== "document" && kind !== "memory") throw invalid("an entry is a document or a memory");
+  return store.write(() => {
+    const current = live(entry(store, id));
+    if (current.kind === kind) return null;
+    const refusal = kindRefusal(store, current);
+    if (refusal) throw invalid(refusalText(id, refusal));
+    const rev = revise(store, id, current, { change: `to_${kind}`, author });
+    store.run("UPDATE kb_entries SET kind = ? WHERE id = ?", kind, id);
+    return rev;
+  });
+}
+
 // ---- a branch memory, true everywhere ----
 
 export interface KbBranchTrace {
@@ -191,7 +248,8 @@ function supersedeAll(
   if (olds.length === 0 || olds.length > MAX_SUPERSEDES) {
     throw invalid(`supersedes names 1 to ${MAX_SUPERSEDES} entries`);
   }
-  const { projectId } = entry(store, by);
+  // Live: nothing it stands behind already can come round to it.
+  const { projectId } = live(entry(store, by));
   const now = Date.now();
   return olds.map((id, i) => {
     if (id === by) throw invalid(`${name(id)} cannot supersede itself`);
@@ -230,7 +288,6 @@ export function replaceWith(
 ): KbStateTrace[] {
   return store.write(() => {
     asRead(store, expected);
-    live(entry(store, by));
     return supersedeAll(store, by, olds, author);
   });
 }
@@ -277,6 +334,58 @@ export function makeLive(
   });
 }
 
+/** `id` and what replaced it, one after the other, in the trash or not. */
+export function replacedBy(store: Store, id: number): number[] {
+  const chain: number[] = [];
+  let next: number | null | undefined = id;
+  // Each once: a file made elsewhere may hold a ring.
+  while (next != null && !chain.includes(next)) {
+    chain.push(next);
+    next = store.value<number | null>("SELECT superseded_by FROM kb_entries WHERE id = ?", next);
+  }
+  return chain;
+}
+
+/**
+ * What stands for a superseded entry in the end, when everything after it is
+ * in `going` or went to the trash with an undone import: its text is live
+ * nowhere then. Null when it was settled otherwise: by an entry that stays,
+ * one retired, or one the person deleted.
+ */
+export function endedIn(store: Store, id: number, going: ReadonlySet<number> = new Set()): number | null {
+  for (const next of replacedBy(store, id).slice(1)) {
+    if (!going.has(next) && undoneWith(store, { kind: "kb", id: next }) === null) return null;
+    if (entryAny(store, next).state === "live") return next;
+  }
+  return null;
+}
+
+/** The superseded entries that name what replaced them. */
+export const superseded = (store: Store): { id: number; kind: KbKind; trashed: number }[] =>
+  store.all(
+    `SELECT id, kind, deleted_at IS NOT NULL AS trashed FROM kb_entries
+     WHERE state = 'superseded' AND superseded_by IS NOT NULL`,
+  );
+
+function liveAgain(store: Store, id: number, author: Author, now: number): void {
+  revise(store, id, entryAny(store, id), { change: "made_live", author, now });
+  setState(store, id, "live", null);
+}
+
+/** Entries back from the trash alone, which ended in one of an undone import still there: live, as the undo makes them. */
+export function liveWithoutSuccessor(store: Store, back: readonly number[], author: Author, now: number): void {
+  for (const id of back) if (endedIn(store, id) !== null) liveAgain(store, id, author, now);
+}
+
+/** The same before a purge: an entry that ended in one of `purged` would come back replaced by nothing. */
+export function liveBeforePurge(store: Store, purged: ReadonlySet<number>, now: number): void {
+  for (const { id } of superseded(store)) {
+    const end = endedIn(store, id);
+    // Only the person undoes an import.
+    if (!purged.has(id) && end !== null && purged.has(end)) liveAgain(store, id, "human", now);
+  }
+}
+
 const BACK_TO: Record<KbState, KbChange> = { live: "made_live", superseded: "superseded", retired: "retired" };
 
 /** Takes back a retire, a make live or a supersede, unless the entry changed since. */
@@ -290,6 +399,13 @@ export function revertState(store: Store, trace: KbStateTrace, author: Author): 
       if (state !== "superseded" || supersededBy === id || home !== current.projectId) {
         throw invalid(`${name(supersededBy)} is not a successor of ${name(id)}`);
       }
+      if (replacedBy(store, supersededBy).includes(id)) {
+        throw invalid(`${name(id)} has replaced what replaced it since`);
+      }
+    }
+    if (successor?.pairs.some((pair) => pair.state === "open")) {
+      const { kind } = entryAny(store, successor.id);
+      if (kind !== current.kind) throw invalid(`${name(successor.id)} is now a ${kind}`);
     }
     const note = state === "superseded" && supersededBy !== null ? name(supersededBy) : null;
     const rev = revise(store, id, current, { change: BACK_TO[state], note, author });
@@ -371,19 +487,24 @@ export function merge(
  */
 function unmergeRefusal(store: Store, trace: KbMergeTrace): string | null {
   const { survivor, other, revMerged } = trace;
-  if (entry(store, survivor).rev !== revMerged) {
+  const now = entry(store, survivor);
+  if (now.rev !== revMerged) {
     const until = revision(store, survivor, revMerged).createdAt + UNMERGE_WINDOW_MS;
     const others = store.value<number>(
       `SELECT count(*) FROM kb_revisions WHERE entry_id = ? AND rev > ?
          AND NOT (author = 'human' AND created_at <= ?
-                  AND change IN ('edited', 'replaced_section', 'appended_section', 'restored'))`,
+                  AND change IN ('edited', 'replaced_section', 'appended_section', 'restored', 'checked', 'unchecked',
+                                 'to_memory', 'to_document'))`,
       survivor,
       revMerged,
       until,
     );
     if (others) return `${name(survivor)} changed since the merge`;
   }
-  if (entry(store, other).supersededBy !== survivor) return `${name(other)} is no longer merged into ${name(survivor)}`;
+  const gone = entry(store, other);
+  if (gone.supersededBy !== survivor) return `${name(other)} is no longer merged into ${name(survivor)}`;
+  // Their pair would come back between a document and a memory, which nothing settles.
+  if (gone.kind !== now.kind) return `${name(survivor)} is now a ${now.kind}`;
   return null;
 }
 

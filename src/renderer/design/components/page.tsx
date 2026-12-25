@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Bot, ChevronDown, ChevronRight, Plus, SquareTerminal, TriangleAlert } from "lucide-react";
-import type { MouseEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 import { createContext, Fragment, use } from "react";
 import { useStrings } from "../strings";
 import { Button, Icon, tip } from "./controls";
@@ -29,27 +29,34 @@ type PageHeadProps = {
   title: ReactNode;
   actions?: ReactNode;
   facts?: ReactNode;
+  /** The record is in the trash: it is read, and nothing of the head can be used. */
+  still?: boolean;
 };
 
-export function PageHead({ crumbs, meta, id, title, actions, facts }: PageHeadProps) {
+/** The way up from a page, each part a link. */
+export function Crumbs({ crumbs }: { crumbs: Crumb[] }) {
+  return (
+    <nav className="a-crumbs">
+      {crumbs.map((crumb, i) => (
+        <Fragment key={crumb.label}>
+          {i > 0 && <span aria-hidden>/</span>}
+          <button type="button" className="a-truncate" onClick={crumb.onOpen}>
+            {crumb.label}
+          </button>
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
+
+export function PageHead({ crumbs, meta, id, title, actions, facts, still }: PageHeadProps) {
   return (
     <header className="a-head">
-      {crumbs && crumbs.length > 0 && (
-        <div className="a-crumbs">
-          {crumbs.map((crumb, i) => (
-            <Fragment key={crumb.label}>
-              {i > 0 && <span aria-hidden>/</span>}
-              <button type="button" className="a-truncate" onClick={crumb.onOpen}>
-                {crumb.label}
-              </button>
-            </Fragment>
-          ))}
-        </div>
-      )}
+      {crumbs && crumbs.length > 0 && <Crumbs crumbs={crumbs} />}
       <h1 className="a-title a-truncate">{title}</h1>
-      {actions && <div className="a-head-actions">{actions}</div>}
+      {actions && !still && <div className="a-head-actions">{actions}</div>}
       {(facts || meta || id) && (
-        <div className="a-facts">
+        <div className="a-facts" inert={still}>
           {facts}
           {(meta || id) && (
             <span className="a-head-meta">
@@ -183,6 +190,23 @@ export function Region({ title, count, end, fold, className, children }: RegionP
   );
 }
 
+/**
+ * On the box of a group that folds, whose header has `data-group-head`: Left
+ * folds it and Right unfolds it from there, and Left on a row goes to it.
+ */
+export function groupKeys(e: KeyboardEvent<HTMLElement>): void {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const head = e.currentTarget.querySelector<HTMLElement>("[data-group-head]");
+  if (!head || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+  const target = e.target as Element;
+  const open = head.getAttribute("aria-expanded") === "true";
+  if (target === head) {
+    if (open === (e.key === "ArrowLeft")) head.click();
+  } else if (e.key === "ArrowLeft" && target.matches(".a-item, .a-table-row")) head.focus();
+  else return;
+  e.preventDefault();
+}
+
 type ItemProps = {
   icon?: LucideIcon;
   lead?: ReactNode;
@@ -194,6 +218,8 @@ type ItemProps = {
   end?: ReactNode;
   actions?: ReactNode;
   selected?: boolean;
+  /** Of a row that opens under itself. */
+  expanded?: boolean;
   /** What the row stands for ("question:12"): the arrows go from one to the next. */
   focusKey?: string;
   onOpen: () => void;
@@ -203,7 +229,8 @@ type ItemProps = {
 
 /** A row that opens something, with a line of detail and hover actions. */
 export function Item(props: ItemProps) {
-  const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, focusKey, onOpen, onMenu } = props;
+  const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, expanded, focusKey, onOpen, onMenu } =
+    props;
   return (
     // biome-ignore lint/a11y/useSemanticElements: the row holds its own action buttons, which a button cannot
     <div
@@ -212,6 +239,7 @@ export function Item(props: ItemProps) {
       role="button"
       tabIndex={0}
       aria-current={selected || undefined}
+      aria-expanded={expanded}
       data-focus={focusKey}
       onClick={(e) => {
         // A link of the row goes where it says.
@@ -315,53 +343,88 @@ export function PageSkeleton() {
 
 type PageStateProps = { title: string; text?: string; action?: ReactNode };
 
+/** The first sentence is the title, without its full stop. The others go under it. */
+export function headline(sentences: string): [title: string, rest: string] {
+  const [, title = sentences, rest = ""] = /^(.*?[^.\s])\.(?:\s+(.*))?$/s.exec(sentences) ?? [];
+  return [title, rest];
+}
+
 /** A whole page or column that is empty, or could not be read. */
 export function PageState({ title, text, action }: PageStateProps) {
+  const [first, rest] = headline(title);
   return (
     <div className="a-state">
-      <h2 className="a-state-title">{title}</h2>
+      <h2 className="a-state-title">{first}</h2>
+      {rest && <p>{rest}</p>}
       {text && <p>{text}</p>}
       {action}
     </div>
   );
 }
 
-/** The load-error form of PageState. */
+/** In the place of the rows a search or a filter left out, with the way back to them. */
+type NoMatchProps = {
+  children: ReactNode;
+  onClear?: () => void;
+  /** What the button says, when it is not a search that it clears. */
+  clear?: string | undefined;
+};
+
+export function NoMatch({ children, onClear, clear }: NoMatchProps) {
+  const t = useStrings();
+  return (
+    <div className="a-no-match">
+      <p>{children}</p>
+      {onClear && (
+        <Button compact onClick={onClear}>
+          {clear ?? t("search.clear")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** In place of a page whose data could not be read. */
 export function LoadError({ onRetry }: { onRetry: () => void }) {
   const t = useStrings();
   return (
-    <PageState
-      title={t("page.load_failed")}
-      text={t("page.load_failed_body")}
-      action={<Button onClick={onRetry}>{t("common.try_again")}</Button>}
-    />
+    <Page head={null}>
+      <PageState
+        title={t("page.load_failed")}
+        text={t("page.load_failed_body")}
+        action={<Button onClick={onRetry}>{t("common.try_again")}</Button>}
+      />
+    </Page>
   );
 }
 
 type SessionButtonProps = {
-  /** The state of the page's own Claude Code session, absent when it has none. */
+  /** The state of the page's own session, absent when it has none. */
   state?: "working" | "waiting" | "idle";
+  /** The one it starts, or the one there. Absent when several are. */
+  agent?: string;
   keys?: string;
   onClick: () => void;
 };
 
 /**
- * What a record page is for: putting Claude Code to work on it. The page's one
+ * What a record page is for: putting an agent to work on it. The page's one
  * primary button starts a session here; once there is one, it says what the
  * session is doing and brings its terminal back.
  */
-export function SessionButton({ state, keys, onClick }: SessionButtonProps) {
+export function SessionButton({ state, agent, keys, onClick }: SessionButtonProps) {
   const t = useStrings();
+  const args = agent ? { agent, Agent: agent } : undefined;
   if (!state) {
     return (
-      <Button variant="primary" icon={SquareTerminal} onClick={onClick} {...tip(t("tool.claude_start"), keys)}>
-        {t("page.start_claude")}
+      <Button variant="primary" icon={SquareTerminal} onClick={onClick} {...tip(t("tool.claude_start", args), keys)}>
+        {t("page.start_claude", args)}
       </Button>
     );
   }
   return (
     <Button icon={Bot} onClick={onClick}>
-      {t(`sessions.here.${state}`)}
+      {t(`sessions.here.${state}`, args)}
     </Button>
   );
 }

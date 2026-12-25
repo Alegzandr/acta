@@ -18,9 +18,15 @@ export interface CommandHandler extends Shown {
 }
 export type CommandHandlers = Record<string, CommandHandler | undefined>;
 
+/**
+ * What holds the focus when a scope answers. As a function, it is told the
+ * element: from a menu or the palette, that is no longer the one with the focus.
+ */
+type Inside = RefObject<HTMLElement | null> | ((focus: Element) => HTMLElement | null);
+
 interface Scope {
   handlers: CommandHandlers;
-  inside: RefObject<HTMLElement | null> | undefined;
+  inside: Inside | undefined;
   tab: PageTab | null;
 }
 type Held = { readonly current: Scope };
@@ -29,11 +35,11 @@ const scopes: Held[] = [];
 /** The page tab a component is drawn in; none for the app's own and for views. */
 export const TabContext = createContext<PageTab | null>(null);
 
-/** While mounted. With `ref`, only while the focus is inside it. */
-export function useCommands(handlers: CommandHandlers, ref?: RefObject<HTMLElement | null>): void {
+/** While mounted. With `inside`, only while the focus is in it. */
+export function useCommands(handlers: CommandHandlers, inside?: Inside): void {
   const tab = use(TabContext);
-  const scope = useRef<Scope>({ handlers, inside: ref, tab });
-  scope.current = { handlers, inside: ref, tab };
+  const scope = useRef<Scope>({ handlers, inside, tab });
+  scope.current = { handlers, inside, tab };
   useEffect(() => {
     scopes.push(scope);
     return () => void scopes.splice(scopes.indexOf(scope), 1);
@@ -58,9 +64,11 @@ function answering(focus: Element | null, shown: PageTab | undefined): Held[] {
     for (let at = element?.parentElement; at; at = at.parentElement) depth++;
     return depth;
   };
+  const boxOf = ({ inside }: Scope) => (typeof inside === "function" ? focus && inside(focus) : inside?.current);
   const inside = scopes
-    .filter(({ current }) => focus !== null && current.inside?.current?.contains(focus))
-    .map((held) => ({ held, depth: around(held.current.inside?.current) }))
+    .map((held) => ({ held, box: boxOf(held.current) }))
+    .filter(({ box }) => focus !== null && box?.contains(focus))
+    .map(({ held, box }) => ({ held, depth: around(box) }))
     .toSorted((a, b) => b.depth - a.depth)
     .map(({ held }) => held);
   // The last mounted first: what a page opened over itself.
@@ -139,7 +147,9 @@ export function listenToKeys({ mac, linux, passes }: KeyOptions): () => void {
       const scope = answering(target, shownTab()).find(({ current }) =>
         named.some(({ id }) => current.handlers[id] !== undefined && !current.handlers[id]?.keyless),
       );
-      const handler = named.map(({ id }) => scope?.current.handlers[id]).find((one) => one && !one.keyless);
+      const found = named.map(({ id }) => scope?.current.handlers[id]).filter((one) => one && !one.keyless);
+      // Of two commands with this key, the one that can be done.
+      const handler = found.find((one) => !one?.disabled) ?? found[0];
       if (!handler) continue;
       e.preventDefault();
       if (!handler.disabled) handler.run();

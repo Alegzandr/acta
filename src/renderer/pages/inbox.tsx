@@ -10,13 +10,13 @@ import {
   Undo2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { type Note, type ProjectTree, shortId } from "../../core/model.ts";
+import { isAgent, type Note, type ProjectTree, shortId } from "../../core/model.ts";
 import type { FilingPlace } from "../../core/store/filing.ts";
 import { compactTime, longTime } from "../../shared/i18n/time.ts";
+import { ABOUT } from "../../shared/providers.ts";
 import { Files, MovedFiles, TrayDrop, useFiles, useTray } from "../attach/strip.tsx";
 import { NoteForm } from "../capture/note-form.tsx";
-import { useKeyNames } from "../commands/hints.ts";
-import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -32,6 +32,7 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
+import { FromImport } from "../imports/from.tsx";
 import { editNote, file, removeNote, reportNote, unfile } from "../inbox/actions.ts";
 import { destinations, outcome, reportPeople } from "../inbox/model.ts";
 import { useChoice } from "../list-keys.ts";
@@ -44,6 +45,7 @@ import { ownerRoute, usePlaces } from "../places.ts";
 import { useEditing } from "../questions/section.tsx";
 import { leftOpen } from "../record/page-parts.tsx";
 import { TextEdit } from "../record/text-edit.tsx";
+import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
 import { sendToPage } from "../sessions.ts";
 import { useMenu } from "../vault/use-menu.tsx";
@@ -85,7 +87,7 @@ interface View {
 
 function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const app = useApp();
-  const keyName = useKeyNames();
+  const item = useCommandItem();
   const pane = usePane();
   const { t, preferences, go } = app;
   const { language } = preferences;
@@ -132,7 +134,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     return [
       compactTime(language, one.filedAt ?? one.createdAt),
       filed.text,
-      one.filedBy === "claude" && t("inbox.by_claude"),
+      one.filedBy !== null && isAgent(one.filedBy) && t("inbox.by_agent", { agent: ABOUT[one.filedBy].name }),
       one.reportTo && t("report.to", { name: one.reportTo.name }),
       one.answersId !== null && isOpen && t("inbox.answers", { id: shortId("question", one.answersId) }),
     ]
@@ -151,6 +153,11 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     requestAnimationFrame(() => pane.find("[data-file-field]")?.focus());
   };
   const report = (one: Note, from: Parameters<MenuOpener>[0]) => setPicking({ note: one, at: anchorOf(from) });
+  const show = (filter: View["filter"]) => {
+    setView({ filter, chosen: null });
+    setPages(1);
+    setReading(false);
+  };
   /** The reader, where it took the place of the list. */
   const row = () =>
     pane.find(reading && !pane.hasReader() ? ".a-reader" : ".a-list-scroll [aria-current]") ?? document.body;
@@ -170,43 +177,34 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
       : {},
     pane.scope,
   );
+  useCommands(
+    {
+      "inbox.open": { run: () => show("open"), checked: isOpen },
+      "inbox.filed": { run: () => show("filed"), checked: !isOpen },
+    },
+    pane.scope,
+  );
 
   const noteMenu = (id: string, from: Parameters<MenuOpener>[0]) => {
     const one = notes.find((each) => each.id === Number(id));
     if (!one) return;
     choose(one.id);
-    const remove = {
-      label: t("common.delete"),
-      icon: iconOf("record.delete"),
-      danger: true,
-      keys: keyName("Delete"),
-      run: () => removeNote(app, one),
-    };
+    const remove = item("note.delete", { run: () => removeNote(app, one) });
     openMenu(
       from,
       t("tree.inbox"),
       isOpen
         ? [
-            {
-              ...{ label: t("inbox.make_topic"), icon: iconOf("note.make_topic"), keys: "T" },
-              run: () => void file(app, one, { kind: "topic", epicId: null }),
-            },
-            { label: t("inbox.file_to"), icon: iconOf("note.file"), keys: "F", run: () => fileFrom(one) },
-            { label: t("common.edit"), icon: iconOf("record.edit"), keys: "E", run: () => edit(one) },
-            { label: t("cmd.report_set"), icon: iconOf("record.report"), keys: "R", run: () => report(one, from) },
-            ...(one.reportTo
-              ? [
-                  {
-                    label: t("cmd.report_clear"),
-                    icon: iconOf("record.report_clear"),
-                    run: () => reportNote(app, one, null),
-                  },
-                ]
-              : []),
+            item("note.make_topic", { run: () => void file(app, one, { kind: "topic", epicId: null }) }),
+            item("note.file", { run: () => fileFrom(one) }),
+            item("record.report", { run: () => report(one, from) }),
+            ...(one.reportTo ? [item("record.report_clear", { run: () => reportNote(app, one, null) })] : []),
+            "line",
+            item("note.edit", { run: () => edit(one) }),
             "line",
             remove,
           ]
-        : [{ label: t("cmd.unfile"), icon: iconOf("note.unfile"), run: () => unfile(app, one) }, "line", remove],
+        : [item("note.unfile", { run: () => unfile(app, one) }), "line", remove],
     );
   };
 
@@ -237,11 +235,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
         }
         composer={<NoteForm projectId={projectId} draftKey={`${place}.inbox`} />}
         filter={view.filter}
-        onFilter={(filter) => {
-          setView({ filter, chosen: null });
-          setPages(1);
-          setReading(false);
-        }}
+        onFilter={show}
         filters={
           people.length > 0 && (
             <Filter
@@ -302,6 +296,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
               <span>
                 {t("common.by", { when: longTime(language, note.createdAt), author: authorInline(t, note.author) })}
                 {note.reportTo && ` · ${t("report.to", { name: note.reportTo.name })}`}
+                <FromImport record={{ kind: "note", id: note.id }} before=" · " />
               </span>
             ),
             actions: filed && (
@@ -363,10 +358,11 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
 }
 
 /** What is dropped on an open note is attached to it at once. */
-function NoteText({ note: { id, text }, open }: { note: Note; open: boolean }) {
+function NoteText({ note: { id, text, projectId }, open }: { note: Note; open: boolean }) {
   const owner = { kind: "note", id } as const;
   const tray = useTray(owner);
-  const body = <Markdown text={text} />;
+  const ticks = useTicks(projectId);
+  const body = <Markdown text={text} projectId={projectId} onTick={open ? ticks(owner) : undefined} />;
   return open ? (
     <TrayDrop tray={tray} atRest={owner}>
       {body}

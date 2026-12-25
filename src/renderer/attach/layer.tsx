@@ -23,7 +23,7 @@ export function FilesLayer() {
         </Suspense>
       );
     case "menu": {
-      const items = actions.items(shown.file, shown.siblings);
+      const items = actions.items(shown.file, shown.siblings, shown.versions);
       return (
         <Menu
           label={shown.file.name}
@@ -42,7 +42,7 @@ export function FilesLayer() {
       const open = () => {
         close();
         setPreferences({ openNoticeSeen: true });
-        void actions.openNow(shown.file);
+        void actions.openNow(shown.file, shown.versionId);
       };
       return (
         <Dialog label={t("attach.open_title")} onClose={close}>

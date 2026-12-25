@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { Icon, tip } from "./controls";
 
 export type Status = "draft" | "planned" | "active" | "blocked" | "done" | "dropped";
-export type Author = { kind: "human"; name: string } | { kind: "claude"; name: string };
+export type Author = { kind: "human"; name: string } | { kind: "agent"; name: string };
 
 const STATUS_GLYPH: Record<Status, LucideIcon> = {
   draft: CircleDashed,

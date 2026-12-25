@@ -4,7 +4,7 @@
  * at a time, or hidden with its last place remembered. Every change takes a
  * layout and gives a new one, or null when a rule refuses it.
  */
-import { parseRoute } from "./route.ts";
+import { parseFileKey, parseRoute } from "./route.ts";
 
 export const VIEWS = [
   ...["projects", "inbox", "knowledge", "terminal", "chat", "agent_browser"],
@@ -541,8 +541,10 @@ const count = (value: unknown): number | null =>
   Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 const isView = (value: unknown): value is ViewId => VIEWS.includes(value as ViewId);
 
-/** Whatever was written, a whole layout: what cannot be read takes its default. */
-export function fromStored(value: unknown, has: Has): Loaded {
+const isPageKey = (key: string) => parseRoute(key) !== null || parseFileKey(key) !== null;
+
+/** Whatever was written, a whole layout: what cannot be read takes its default. `isPage`: the keys there is a page for. */
+export function fromStored(value: unknown, has: Has, isPage = isPageKey): Loaded {
   const stored = object(value);
   const pages = new Map<PageTab, string>();
   const next = defaults([], () => true);
@@ -550,7 +552,7 @@ export function fromStored(value: unknown, has: Has): Loaded {
   const tabOf = (key: unknown): Tab | null => {
     if (typeof key !== "string") return null;
     if (key.startsWith("view:")) return isView(key.slice(5)) ? (key as Tab) : null;
-    if (parseRoute(key) === null || [...pages.values()].includes(key)) return null;
+    if (!isPage(key) || [...pages.values()].includes(key)) return null;
     const tab: PageTab = `tab:${pages.size + 1}`;
     pages.set(tab, key);
     return tab;

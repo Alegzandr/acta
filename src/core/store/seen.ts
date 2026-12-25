@@ -4,6 +4,7 @@
  * exported, and never a write to the record.
  */
 import type { Owner, RecordRef } from "../model.ts";
+import { unseenImports } from "./imports-page.ts";
 import { type OwnerRow, ownerOf } from "./owners.ts";
 import type { Store } from "./store.ts";
 
@@ -58,12 +59,12 @@ export function seenOnImport(store: Store, kind: Marked, id: number, at: number)
   );
 }
 
-/** Live records Claude Code wrote last, which this installation has not shown since. */
+/** Live records an agent wrote last, which this installation has not shown since. */
 function unreadRows<Row>(store: Store, kind: Marked, cols: string, only = ""): Row[] {
   const { markers, table } = MARKERS[kind];
   return store.all<Row>(
     `SELECT ${cols} FROM ${table} x LEFT JOIN ${markers} m ON m.kind = '${kind}' AND m.record_id = x.id
-     WHERE x.deleted_at IS NULL AND x.updated_by = 'claude' ${only}
+     WHERE x.deleted_at IS NULL AND x.updated_by <> 'human' ${only}
        AND (m.last_seen_at IS NULL OR x.updated_at > m.last_seen_at) ORDER BY x.id`,
   );
 }
@@ -74,6 +75,8 @@ export interface Unread {
   kb: { id: number; projectId: number }[];
   questions: { id: number; owner: Owner }[];
   contacts: number[];
+  /** Imports by Claude Code not shown since they were written. */
+  imports: { id: number; projectId: number }[];
 }
 
 export const unread = (store: Store): Unread => ({
@@ -85,4 +88,5 @@ export const unread = (store: Store): Unread => ({
     "x.id, x.project_id AS projectId, x.epic_id AS epicId, x.topic_id AS topicId",
   ).map(({ id, ...owner }) => ({ id, owner: ownerOf(owner) })),
   contacts: unreadRows<{ id: number }>(store, "contact", "x.id").map((row) => row.id),
+  imports: unseenImports(store),
 });

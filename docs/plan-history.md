@@ -392,3 +392,42 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 ## Files and commits in Electron
 - [x] Files and Commits views, the file viewer and the diffs (2026-12-24): `src/core/git/`, `src/core/files/`, `src/core/on-disk.ts` and `src/renderer/repo/`. Git runs only through `src/core/git/run.ts`: no hook, monitor, filter, extension or worktree that the repository's config names is followed. Images are shown up to 50 MB and 128 megapixels, texts up to 2 GB
 - [x] The guard of automatic commits (`guard.ts`, `shell.ts`): besides the Rust rules, scripts that come by the input, expanded options, and a branch or a setting changed earlier in the same command are refused
+- [x] What the Rust branch de00fef had started (2026-12-25): find in a file and in a diff, spans copied and mentioned, images before and after, files as tabs, changed only, "Show files of folder...", the viewer's back and forward. Search and copy of a long file run in the main process (`src/core/files/find.ts`): the page holds only the lines on screen.
+
+## Vault in Electron
+- [x] Entry screens completed (2026-12-25): files, keys and `.env` files are read by `src/main/vault/files.ts`, parsed by `src/core/vault/file.ts`; the page names an entry and gets a file's name back. Menus and commands of an entry come from one place, `src/renderer/vault/entry-actions.ts`; what a command asks of a reader that may have to open first goes through `asks.ts`.
+- [x] Undo of vault edits: `vault.stateOf` before and after a write, `vault.putBack` (`src/core/store/vault-states.ts`). The states keep sealed values, in memory only, so an undo needs no unlock and shows the page nothing.
+- [x] Stage 2, the agents sign in (2026-12-25, ADR 0018, last amendment): `src/core/vault/broker.ts` is what an agent may ask, `src/main/vault/broker.ts` the policy and the person's answers, `src/core/vault/masks.ts` what hides a value, `src/renderer/vault/approval.tsx` the bar, `access.tsx` the access and the activity of an entry. To see it whole, the app must run without a debugging port (Playwright opens one, and the agent browser then refuses to start): an Electron script that loads `dist/main/main.cjs` and sends real input events works.
+- [x] Stages 3 and 4 (2026-12-25): `src/core/vault/http.ts` and `run.ts`, answered by `ops.ts` for the `vault` server; the names an agent may write are in `names.ts`. `src/core/vault/import.ts` reads the exports, `src/main/vault/files.ts` holds one until the person says where it goes.
+
+## First fill in bulk in Electron
+- [x] `/acta:init`, the `fill` tool, `acta fill` and `acta imports`, undo, the undone import in the trash, and the app side (2026-12-25, ADR 0020 and its amendment): `src/core/agent/fill/`, `src/core/store/imports*.ts`, `src/renderer/imports/`, schema 15. The random-order tests of the Rust branch are ported and were run over 600 seeds on topics and 400 on people
+
+## The editor and Markdown in Electron
+- [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
+- [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
+- [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work
+
+## Attachments and transcripts in Electron
+- [x] Earlier versions of a file (2026-12-25): `versionItems` and `pickVersion` in `renderer/attach/actions.ts`, `versionFileName` in `main/copy-name.ts`. An old version left by a crash is deleted without a look at its name, which was written in the language of that day
+- [x] Transcripts (2026-12-25): find, selection and copy (`renderer/transcripts/lines.tsx`, `findLines` and `excerpt` in `model.ts`), the dialog's draft (`draft.ts`, key `T-n.transcript`)
+- [x] The status bar's give-way (2026-12-25): `StatusBar` measures its items and gives way by steps, an item says how with `gives`
+- [x] Quitting while a file was open in another app left Acta running without a window (2026-12-25): `app.quit()` does nothing until Electron is done with `will-quit`
+- [x] Deny rules for sessions started outside Acta: done on the Rust app's main, carried over with the setup
+
+## Knowledge edited in place, in Electron
+- [x] Change of kind (2026-12-25): `setKind` and `kindRefusal` in `src/core/store/kb-states.ts`, undone as one step. No new check for duplicates after it: a pair it would open could keep it from being undone
+- [x] Memories unfold and are edited on topic, epic and project pages: `src/renderer/knowledge/section.tsx`, `unfolded.tsx`
+- [x] Group folds of the lists and of the topic table: `src/renderer/group-folds.ts`, the walk of the keys in `list-keys.ts`
+
+## Codex and Gemini
+- [x] ADR 0023 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4
+
+## Small items finished in Electron (2026-12-25)
+- [x] Working folders dragged to reorder: `src/renderer/row-drag.tsx`, taken out of the tree's drag, which uses it too. The neighbouring rows do not shift: a line says where the row will land, as in the tree
+- [x] The Guide in the app (`F1`): `src/renderer/guide/` reads `docs/guide` as it is. A section under `<!-- only with: ... -->` shows only to who uses one of these agents
+- [x] The last file viewed comes back: its path is in the database (`src/core/store/open-files.ts`, a local value), the preferences hold `file:<n>`
+- [x] The file viewer's rows in the Page menu; `Ctrl+PageUp/Down` from inside a web page
+- [x] The snapshot before an import is taken in the maintenance thread. An Acta started from its own terminal no longer takes the proxy of that terminal for the person's (`ACTA_NETWORK_ENV`)
+- [x] Found done on the way: the first run, "Or start in another folder:", the resize handle of the commit's details, the window minimum while zoomed and its move on growth. Chromium brings a control that takes the focus into view
+- Dropped: a timeline entry written by hand (settled 2026-11-22: the person writes prose in notes only); another text for the chat's sign-out dialog, whose own says it; the head's "New: Transcripts" slot, as adding is in the page's menu; regions by keyboard and geometry by region width of the fitted layout, whose pages now scroll whole (electron.md)

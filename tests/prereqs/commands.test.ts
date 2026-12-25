@@ -4,6 +4,7 @@ import {
   CLAUDE_INSTALL_PS1,
   CLAUDE_INSTALL_SH,
   commandText,
+  INSTALLERS,
   installChoice,
   PAGES,
   type Plan,
@@ -61,7 +62,7 @@ test("versions are read from each tool's first line, and compared as numbers", (
   ] as const;
   for (const [text, version] of read) expect(parseVersion(text), text).toBe(version);
 
-  expect(MINIMUM).toEqual({ claude: "2.1.329", git: "2.31.0", gh: "2.47.0" });
+  expect(MINIMUM).toEqual({ claude: "2.1.329", codex: "0.180.0", gemini: "1.6.4", git: "2.31.0", gh: "2.47.0" });
   const enough = ["2.1.330", "2.1.329", "2.1.100", "2.0.999", "3.0.0"].map((one) => atLeast(one, MINIMUM.claude));
   expect(enough).toEqual([true, true, false, false, true]);
   expect([atLeast("2.105.0", MINIMUM.gh), atLeast("2.46.0", MINIMUM.gh)]).toEqual([true, false]);
@@ -72,6 +73,7 @@ test("every command is made of these words only", () => {
     ...["winget", "install", "upgrade", "--id", ...WINGET_FLAGS, ...Object.values(WINGET_IDS)],
     ...["-NoProfile", "-NonInteractive", "-Command", CLAUDE_INSTALL_PS1, "bash", "-c", CLAUDE_INSTALL_SH],
     ...["xcode-select", "--install", "brew", "gh", "git", "claude-code", "claude", "update"],
+    ...["codex", "agy", ...Object.values(INSTALLERS).flatMap(({ sh, ps1 }) => [sh, ps1]), "@openai/codex@latest"],
     ...["npm", "-g", "@anthropic-ai/claude-code@latest", "sudo", "apt-get", "--only-upgrade", "dnf"],
     ...["pacman", "-S", "github-cli", "zypper", "apk", "add"],
   ]);
