@@ -1,4 +1,9 @@
 /* What the transcripts add to the components of the design. */
+/* Drawn blocks out of view cost nothing: a search goes from end to end of 20,000 lines. */
+.r-block {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2800px;
+}
 .r-block:not(:first-child) > .a-line[data-turn]:first-child {
   padding-top: var(--s2);
 }

@@ -51,6 +51,8 @@ Cliquez sur un fichier pour le voir. Son menu permet aussi de l’enregistrer, o
 
 Pendant qu’un fichier est ouvert dans une autre application, Acta en garde une copie déchiffrée sur votre disque. Vos modifications sont reprises dans Acta à chaque enregistrement. La copie est supprimée quand vous choisissez Terminé dans Acta, ou quand vous quittez Acta. Sous Windows, elle l’est aussi dès qu’Acta voit que l’autre application a fermé le fichier. Si Acta s’arrête de façon imprévue, la copie est traitée au lancement suivant.
 
+Chaque enregistrement depuis une autre application garde ce que le fichier était avant. Pour le revoir, utilisez Ouvrir une version antérieure dans le menu du fichier. Elle s’ouvre dans une copie en lecture seule.
+
 Une copie dont les modifications n’ont pas pu être reprises est gardée, pour que vous ne perdiez rien. La barre d’état l’affiche. Acta n’ouvre pas les fichiers qui s’exécuteraient comme des programmes.
 
 Claude Code peut lire les fichiers d’une note ou d’une entrée. Il ne peut pas en ajouter, en déplacer ni en retirer.

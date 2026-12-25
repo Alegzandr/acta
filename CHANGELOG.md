@@ -30,6 +30,15 @@ GitHub release.
   they took part in.
 - A meeting transcript shows its words on the left and its date, people and what Claude
   Code made of it on the right.
+- In a meeting transcript, `Mod+F` finds a word or a name, and what you select is copied with
+  the time and the speaker of each line.
+- A file you save from another app beside the one Acta opened for it is no longer deleted when
+  you are done: Acta keeps it and says so.
+- "Add a transcript" keeps the title, the date and the people you typed if Acta closes before
+  you add it.
+- A file changed in another app keeps what it was: its menu has "Open an earlier version".
+- The status bar gives way in order when the window is narrow, and always keeps the files
+  open in another app.
 - The Questions page and the trash fill the window, with who was asked, the answer date
   or the place and the days left in columns.
 - Settings shows its sections side by side, each with its own place, and the keyboard

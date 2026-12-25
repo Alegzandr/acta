@@ -187,7 +187,8 @@ export function replaceContent(store: Store, { id, hash }: { id: number; hash: s
 
 // ---- reading ----
 
-type Row = Omit<Attachment, "owner" | "kind" | "pixels"> & {
+type Row = Omit<Attachment, "owner" | "kind" | "pixels" | "versioned"> & {
+  versioned: 0 | 1;
   ownerKind: AttachOwner["kind"];
   ownerId: number;
   width: number | null;
@@ -200,6 +201,7 @@ const filesOf = (store: Store, rest: string, ...params: SqlValue[]): Attachment[
     .all<Row>(
       `SELECT id, project_id AS projectId, name, position, moved_from_note_id AS movedFromNoteId,
               created_by AS createdBy, hash, size, mediaType, width, height, ${STAMP_COLS},
+              id IN (SELECT attachment_id FROM attachment_versions) AS versioned,
               coalesce(note_id, entry_id, topic_id, epic_id) AS ownerId,
               CASE WHEN note_id IS NOT NULL THEN 'note' WHEN entry_id IS NOT NULL THEN 'entry'
                    WHEN topic_id IS NOT NULL THEN 'topic' ELSE 'epic' END AS ownerKind
@@ -207,8 +209,9 @@ const filesOf = (store: Store, rest: string, ...params: SqlValue[]): Attachment[
          ON blobId = blob_id ${rest}`,
       ...params,
     )
-    .map(({ ownerKind, ownerId, width, height, ...row }) => ({
+    .map(({ ownerKind, ownerId, width, height, versioned, ...row }) => ({
       ...row,
+      versioned: versioned === 1,
       owner: { kind: ownerKind, id: ownerId },
       kind: kindOf(row.mediaType),
       pixels: width === null || height === null ? null : { width, height },
@@ -273,6 +276,15 @@ export function versions(store: Store, id: number): AttachmentVersion[] {
      WHERE v.attachment_id = ? ORDER BY v.replaced_at DESC, v.id DESC`,
     id,
   );
+}
+
+/** The file has this content, or had it in a version that is kept. */
+export function hasContent(store: Store, { id, hash }: { id: number; hash: string }): boolean {
+  const blob = blobId(store, hash);
+  if (blob === null) return false;
+  if (blobOf(store, id) === blob) return true;
+  const sql = "SELECT 1 FROM attachment_versions WHERE attachment_id = ? AND blob_id = ?";
+  return store.value<number>(sql, id, blob) !== undefined;
 }
 
 export function versionContent(store: Store, { id, versionId }: { id: number; versionId: number }): Buffer {

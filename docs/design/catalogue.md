@@ -268,7 +268,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `attach.editing` | {n} file being edited · {n} files being edited | {n} fichier en cours de modification · {n} fichiers en cours de modification |
 | `attach.editing_done` | Done with {file} | Terminer {file} |
 | `attach.edit_busy` | {file} is still open in another app. Close it there, then choose Done. | {file} est encore ouvert dans une autre application. Fermez-le, puis choisissez Terminé. |
-| `attach.editing_show` | Show {file} (not saved back) | Afficher {file} (non enregistré) |
+| `attach.editing_show` | Show {file} in its folder | Afficher {file} dans son dossier |
 | `attach.editing_discard` | Delete the copy of {file} | Supprimer la copie de {file} |
 | `attach.recover_kept` | A file edited in another app was not saved back to Acta. It is listed in the status bar. · {n} files edited in another app were not saved back to Acta. They are listed in the status bar. | Un fichier modifié dans une autre application n'a pas été enregistré dans Acta. Il figure dans la barre d'état. · {n} fichiers modifiés dans une autre application n'ont pas été enregistrés dans Acta. Ils figurent dans la barre d'état. |
 | `voice.button` | Dictate | Dicter |

@@ -43,6 +43,7 @@ export function UsageStatus() {
       <StatusItem
         key={`${agent} ${name}`}
         icon={Gauge}
+        gives="usage"
         tone={used > HIGH ? "warning" : undefined}
         tooltip={of(agent, `${t(`usage.${name}.tip`, shown)}, ${resets}`)}
       >

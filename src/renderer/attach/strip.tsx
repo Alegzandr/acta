@@ -109,7 +109,9 @@ function Stored({
   const size = sizeText(preferences.language, file.size);
   const button = useRef<HTMLButtonElement>(null);
   const open = openable(file, info.platform) ? { run: () => actions.open(file) } : undefined;
-  useCommands({ "file.save_as": { run: () => actions.saveAs(file) }, "file.open": open }, button);
+  const versions = open && file.versioned ? { run: () => void actions.pickVersion(file) } : undefined;
+  const saveAs = { run: () => actions.saveAs(file) };
+  useCommands({ "file.save_as": saveAs, "file.open": open, "file.versions": versions }, button);
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     const mac = info.platform === "darwin";
     const mod = mac ? e.metaKey : e.ctrlKey;

@@ -27,6 +27,7 @@ const picking = store<{ pick: Pick } | null>(null);
 /** Closes by itself once something is chosen. */
 export const pick = (asked: Pick) => picking.set({ pick: asked });
 
+/** Drawn at first, and again each time the end of the list comes near. */
 const ROWS = 200;
 const CREATE = "\u0000create";
 
@@ -43,6 +44,7 @@ function Picker({ label, scope, placeholder, rows, message, create, onPick }: Pi
   const { t } = useApp();
   const keyName = useKeyNames();
   const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(ROWS);
   const [found, setFound] = useState<{ query: string; rows: PaletteRow[] } | null>(null);
   useEffect(() => {
     if (Array.isArray(rows)) return;
@@ -57,7 +59,7 @@ function Picker({ label, scope, placeholder, rows, message, create, onPick }: Pi
 
   const typed = query.trim();
   const shown = Array.isArray(rows)
-    ? arrange(choices(rows, query), "choices", ROWS, query).map(({ of, matches }) => ({ ...of, matches }))
+    ? arrange(choices(rows, query), "choices", limit, query).map(({ of, matches }) => ({ ...of, matches }))
     : (found?.rows ?? []);
   const nothing = shown.length === 0 && typed !== "" && (Array.isArray(rows) || found?.query === query);
   const made = create && typed !== "" ? [{ id: CREATE, title: create.label(typed), icon: Plus }] : [];
@@ -78,7 +80,11 @@ function Picker({ label, scope, placeholder, rows, message, create, onPick }: Pi
         },
         { keys: keyName("Escape"), label: t("palette.hint.close", { keys: "" }).trim() },
       ]}
-      onQuery={setQuery}
+      onQuery={(next) => {
+        setQuery(next);
+        setLimit(ROWS);
+      }}
+      onEnd={() => shown.length === limit && setLimit(limit + ROWS)}
       onPick={(id, event) => {
         // The focus is back where it was before anything is done with the choice.
         flushSync(close);

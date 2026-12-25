@@ -105,7 +105,7 @@ export function Shell() {
               <ZoomStatus />
               {ready && <StatusItem onClick={() => runCommand("update.restart")}>{t("update.ready")}</StatusItem>}
               {info.updated && !ready && (
-                <StatusItem onClick={() => runCommand("release_notes")}>
+                <StatusItem gives="version" onClick={() => runCommand("release_notes")}>
                   {t("update.done", { version: info.version })}
                 </StatusItem>
               )}
