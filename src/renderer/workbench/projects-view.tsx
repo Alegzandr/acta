@@ -1,11 +1,11 @@
 /** The Projects view: capture, the tree, and the pages of no project under it. */
-import { CalendarDays, ChevronsDownUp, KeyRound, Settings, Trash2, Users } from "lucide-react";
+import { CalendarDays, ChevronsDownUp, KeyRound, Plus, Settings, Trash2, Users } from "lucide-react";
 import { type MouseEvent, use, useRef } from "react";
 import { type Route, sameRoute } from "../../shared/route.ts";
 import { openCapture } from "../capture/open.ts";
 import { useKeys } from "../commands/hints.ts";
 import { iconOf } from "../commands/icons.ts";
-import { useCommands } from "../commands/use-commands.ts";
+import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { IconButton, Sidebar, TreeRow, type TreeRowProps } from "../design/index.ts";
@@ -67,6 +67,7 @@ export function ProjectsView() {
         onCapture={() => (places.known && places.trees.length === 0 ? void startFromFolder(app) : openCapture())}
         actions={
           <>
+            <IconButton icon={Plus} compact label={t("cmd.new_project")} onClick={() => runCommand("project.new")} />
             <IconButton icon={ChevronsDownUp} compact label={t("tree.collapse_all")} onClick={foldAll} />
             {group?.tabs.length === 1 && button}
           </>

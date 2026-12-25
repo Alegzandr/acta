@@ -248,7 +248,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
             <IconButton
               icon={Pencil}
               compact
-              label={`${t("common.edit")}: ${t("section.description")}`}
+              label={t("common.pair", { label: t("common.edit"), value: t("section.description") })}
               onClick={() => {
                 unfold("description");
                 setDescribing("typed");

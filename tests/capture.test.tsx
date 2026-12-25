@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { drafts, setDraft } from "../src/core/store/drafts.ts";
 import { inbox } from "../src/core/store/notes.ts";
 import * as questions from "../src/core/store/questions.ts";
+import { createProject } from "../src/core/store/records.ts";
 import { levels } from "./helpers.ts";
 import { button, click, world } from "./page.tsx";
 
@@ -97,4 +98,41 @@ test("a note that answers no more says so", async () => {
   await click(document.querySelector(".a-chip-group button"));
   expect(words()).toMatch(/^Note for/);
   expect(document.querySelector(".cm-placeholder")?.textContent).toMatch(/^Note for/);
+});
+
+test("a note left open stays for the project it was written for", async () => {
+  const { store, agent, open, leave, words, write, notes } = await capture();
+  let other = 0;
+  await agent(() => {
+    other = createProject(store, { title: "Mairie" }, "human");
+  });
+  const scope = () => document.querySelector<HTMLElement>(".a-palette-scope");
+  await open();
+  const here = scope()?.textContent;
+  await write("Two pages for the mayor");
+  await click(scope());
+  await click([...document.querySelectorAll("[role^=menuitem]")].find((l) => l.textContent?.includes("Mairie")));
+  await leave();
+  await open();
+  expect([words(), scope()?.textContent]).toEqual(["Two pages for the mayor", "Mairie"]);
+  await click(button("Add"));
+  expect(notes()).toEqual([]);
+  expect(inbox(store, other, { limit: 9 }).items.map(({ text }) => text)).toEqual(["Two pages for the mayor"]);
+  expect(drafts(store, "capture")).toEqual({});
+  await open();
+  expect(scope()?.textContent).toBe(here);
+});
+
+test("a note said not to answer its question keeps the project chosen since", async () => {
+  const { agent, store, answers, open, leave, words, write } = await capture();
+  await agent(() => createProject(store, { title: "Mairie" }, "human"));
+  const scope = () => document.querySelector<HTMLElement>(".a-palette-scope");
+  await open(answers);
+  await write("For the mayor");
+  await click(document.querySelector(".a-chip-group button"));
+  await click(scope());
+  await click([...document.querySelectorAll("[role^=menuitem]")].find((l) => l.textContent?.includes("Mairie")));
+  await leave();
+  await open();
+  expect([words(), scope()?.textContent]).toEqual(["For the mayor", "Mairie"]);
 });

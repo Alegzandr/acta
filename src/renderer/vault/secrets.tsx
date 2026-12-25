@@ -365,7 +365,7 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
       <IconButton
         icon={Ellipsis}
         compact
-        label={`${label}: ${t("common.more")}`}
+        label={t("common.pair", { label, value: t("common.more") })}
         ref={set && left === field ? focus : undefined}
         onClick={(e) => openMenu(e.currentTarget, label, rowMenu(secret))}
       />

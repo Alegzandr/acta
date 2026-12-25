@@ -1,18 +1,38 @@
 /** What the pages of a topic, an epic and a project share. */
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import type { Owner, RecordRef } from "../../core/model.ts";
+import type { WireError } from "../../core/error.ts";
+import { importId, type Owner, type RecordRef, refId } from "../../core/model.ts";
 import { act } from "../act.ts";
-import { useApp } from "../context.ts";
+import { type AppContext, useApp } from "../context.ts";
 import { call, type Query, reload, useQuery } from "../data.ts";
 import { Button, LoadError, Notice, Page, PageState } from "../design/index.ts";
+import { saveError } from "../disk-reason.ts";
 import { useMark } from "../marks.ts";
+
+/** What to restore before it: the project or the epic it was deleted with, by its name. */
+async function parentFirst(t: AppContext["t"], { kind, id }: WireError["data"]): Promise<string> {
+  if (kind === "import") return t("trash.import_first", { id: importId(Number(id)) });
+  const parent = refId({ kind, id } as RecordRef);
+  const all = await call("trash.list", { limit: PARENTS });
+  const row = "ok" in all ? all.ok.items.find(({ record }) => refId(record) === parent) : undefined;
+  return t("trash.parent_first", { what: `${parent} ${row?.label ?? ""}`.trimEnd() });
+}
+/** Those deleted last; one further down is named by its id. */
+const PARENTS = 200;
 
 /** Puts a record back from the page that still shows it. Nothing once it was deleted permanently. */
 export function Restore({ record }: { record: RecordRef }) {
   const app = useApp();
   const inTrash = useQuery("trash.has", record).data;
   if (!inTrash) return null;
-  const restore = () => void act(app, "trash.restore", record);
+  const restore = () =>
+    void act(app, "trash.restore", record, {
+      failed: (error) => {
+        if (error.code !== "parent_deleted") return saveError(app.t, error);
+        void parentFirst(app.t, error.data).then((text) => app.toast(text, "error"));
+        return null;
+      },
+    });
   return (
     <Button compact onClick={restore}>
       {app.t("common.restore")}

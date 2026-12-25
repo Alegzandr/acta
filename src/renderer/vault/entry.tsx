@@ -335,7 +335,7 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
             type="button"
             className="a-field-edit"
             data-empty={value ? undefined : ""}
-            aria-label={`${label}: ${value || empty}`}
+            aria-label={t("common.pair", { label, value: value || empty })}
             ref={left === key ? focus : undefined}
             onClick={() => setEditing(key)}
           >

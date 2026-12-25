@@ -255,7 +255,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
       <IconButton
         icon={Pencil}
         compact
-        label={`${t("common.edit")}: ${label}`}
+        label={t("common.pair", { label: t("common.edit"), value: label })}
         onClick={() => {
           unfold(field);
           setOpen((now) => ({ ...now, [field]: "typed" }));

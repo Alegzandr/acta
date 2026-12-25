@@ -1,11 +1,13 @@
 /** Projects, epics and topics by id, from the tree already loaded: their names, order and pages. */
-import { useEffect } from "react";
+import { use, useEffect } from "react";
 import { type ContactLevel, type Owner, ownerId, type Place, type ProjectTree } from "../core/model.ts";
 import type { Translate } from "../shared/i18n/index.ts";
 import type { Route } from "../shared/route.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
 import { store } from "./store.ts";
+import { bench } from "./workbench/bench.ts";
+import { GroupContext } from "./workbench/group.ts";
 
 interface Found {
   title: string;
@@ -98,9 +100,18 @@ export function projectOf(route: Route | null, places: Places): number | null {
 }
 
 const last = store<number | null>(null);
-/** A page whose route does not say its project tells it, once its record is there. */
-export function usePageProject(projectId: number): void {
-  useEffect(() => last.set(projectId), [projectId]);
+/** A page whose route does not say its project tells it, once its record is there; null when it has none. */
+export function usePageProject(projectId: number | null): void {
+  const places = usePlaces();
+  const group = use(GroupContext);
+  const { focused } = bench.use().layout;
+  // Of two pages side by side, the one in use says it, each time it is in use again.
+  const front = group?.place !== "page" || group.index === focused;
+  // One in the trash would leave the choice to the first of the list.
+  const known = places.tree(projectId) !== undefined;
+  useEffect(() => {
+    if (front && known) last.set(projectId);
+  }, [projectId, front, known]);
 }
 
 /** The page's project, else that of the last page that had one, else the only one there is. */

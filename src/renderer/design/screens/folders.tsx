@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Icon, tip } from "../components/controls";
 import { type MenuOpener, openMenuAt } from "../components/page";
+import { useStrings } from "../strings";
 
 type FolderRowProps = {
   id: number;
@@ -27,6 +28,7 @@ type FolderRowProps = {
 
 /** A working folder: the mark of the active one, its name and path, and the state of its repository. */
 export function FolderRow(props: FolderRowProps) {
+  const t = useStrings();
   const { id, place, onMove } = props;
   const { icon, name, path, active, activeLabel, missing, state, actions, children, onActive, onMenu } = props;
   return (
@@ -46,7 +48,7 @@ export function FolderRow(props: FolderRowProps) {
           type="button"
           className="a-folder-mark"
           aria-pressed={active}
-          aria-label={`${activeLabel}: ${name}`}
+          aria-label={t("common.pair", { label: activeLabel, value: name })}
           {...tip(activeLabel)}
           onClick={onActive}
         />

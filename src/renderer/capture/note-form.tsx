@@ -1,8 +1,8 @@
 import { X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import { act } from "../act.ts";
-import { AttachButton, TrayDrop, TrayFiles, useTray } from "../attach/strip.tsx";
+import { AttachButton, TrayDrop, TrayFiles, useShown, useTray } from "../attach/strip.tsx";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, Composer, FieldNote, Filter, IconButton } from "../design/index.ts";
@@ -28,6 +28,8 @@ interface Props {
   tools?: ReactNode;
   minLines?: number;
   onSaved?(): void;
+  /** At each change of the text, and of its files. */
+  onTyped?(): void;
   /** Esc. The text stays as a draft. */
   onLeave?(): void;
   /** What was typed before the form was there. */
@@ -60,6 +62,7 @@ function Fields({
   tools,
   minLines,
   onSaved,
+  onTyped,
   onLeave,
   early: given,
 }: Props) {
@@ -68,6 +71,12 @@ function Fields({
   const places = usePlaces();
   const draft = useDraft(draftKey, "", projectId);
   const tray = useTray(null, draftKey);
+  const { files } = useShown(tray);
+  const typed = useRef(onTyped);
+  typed.current = onTyped;
+  useEffect(() => {
+    if (files.length > 0) typed.current?.();
+  }, [files]);
   const editor = useRef<EditorHandle>(null);
   const own = useRef("");
   const early = given ?? own;
@@ -137,6 +146,7 @@ function Fields({
                   const text = editor.current?.value() ?? "";
                   setEmpty(!text.trim());
                   draft.typed(text);
+                  onTyped?.();
                 }}
                 onSave={() => void save()}
                 {...(onLeave && { onCancel: onLeave })}

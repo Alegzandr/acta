@@ -273,7 +273,7 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
                 <IconButton
                   icon={X}
                   compact
-                  label={`${t("attach.remove")}: ${one.name}`}
+                  label={t("common.pair", { label: t("attach.remove"), value: one.name })}
                   onClick={() => void setPeople((now) => now.filter((other) => other !== one.to))}
                 />
               </li>

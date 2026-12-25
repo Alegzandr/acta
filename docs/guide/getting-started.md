@@ -31,7 +31,7 @@ Acta's builds are not signed. If you download a file with a browser instead, Win
 
 A project is a folder you work on with Claude Code. On the first start, choose "Choose a folder" and pick it. The project takes the folder's name; you can rename it later. Acta changes nothing in your files.
 
-To add another project, use File › New project…, then "Choose a folder". A project without a folder only needs a name: type it there. `Mod+O` switches between projects.
+To add another project, use File › New project… or the `+` beside "Projects", then "Choose a folder". A project without a folder only needs a name: type it there. `Mod+O` switches between projects.
 
 A project can also have several folders, and an epic or a topic can have its own. See [Working folders](files-and-commits.md#working-folders).
 

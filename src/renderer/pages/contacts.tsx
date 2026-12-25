@@ -29,15 +29,17 @@ import { useGroupFolds } from "../group-folds.ts";
 import { useChoice } from "../list-keys.ts";
 import { usePane } from "../pane.ts";
 import { details, pageGroups } from "../people.ts";
-import { useActiveProject, usePlaces } from "../places.ts";
+import { useActiveProject, usePageProject, usePlaces } from "../places.ts";
 import { useView } from "../record/views.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
 
 export function ContactPage({ id }: { id: number }) {
   const { t, go } = useApp();
+  const query = useQuery("people.contact", { id });
+  usePageProject(query.data?.level.projectId ?? null);
   return (
-    <Loaded query={useQuery("people.contact", { id })}>
+    <Loaded query={query}>
       {(contact) => (
         <ReaderPage crumbs={[{ label: t("contacts.title"), onOpen: () => go({ page: "contacts" }) }]}>
           <ContactReader
@@ -93,6 +95,8 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     onOpen: openPage,
   });
   const chosen = shown.find(({ id }) => id === at);
+  // The contact read here, chosen now or before: a note is for their client. The first row, chosen by no one, says nothing.
+  usePageProject(at === view.chosen ? (chosen?.level.projectId ?? null) : null);
   const inFront = useRef(at);
   inFront.current = at;
   useCommands({ "contact.new": { run: () => setNaming(true) } });
