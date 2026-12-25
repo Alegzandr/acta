@@ -14,6 +14,7 @@ import { ActaError, invalid } from "../error.ts";
 import { storedForm } from "../folder-path.ts";
 import { currentOs } from "../paths.ts";
 import { type Ran, runWithin } from "../process.ts";
+import { withoutBom } from "../text.ts";
 import { samePath } from "./commit-rules.ts";
 import { command } from "./launch.ts";
 import { isPluginCurrent, PLUGIN, type PluginSource, pluginDir, pluginRoot, writePlugin } from "./plugin.ts";
@@ -218,7 +219,7 @@ function readSettings(setup: Setup): Json | null {
   }
   if (!text.trim()) return {};
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = JSON.parse(withoutBom(text));
     if (isObject(value)) return value;
   } catch {}
   throw invalid("settings.json is not a JSON object setup can edit; add the rule by hand");

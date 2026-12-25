@@ -147,6 +147,12 @@ describe("setup", () => {
     expect(fs.readFileSync(settings, "utf8")).toBe("{ broken");
   });
 
+  test("reads settings with a byte order mark", async () => {
+    fs.writeFileSync(settings, '\ufeff{"model": "haiku"}');
+    expect(failed(await install(setup, all))).toEqual([]);
+    expect(read()).toMatchObject({ model: "haiku", permissions: { allow: ALLOW_RULES } });
+  });
+
   test("does without the rules or the status line when told to", async () => {
     await install(setup, { rules: false, statusLine: false });
     expect(fs.existsSync(settings)).toBe(false);

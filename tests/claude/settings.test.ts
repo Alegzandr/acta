@@ -88,6 +88,14 @@ describe("the entries of a commit mode", () => {
     expect(ledgers(store)).toBe(0);
   });
 
+  test("a file with a byte order mark is read", async () => {
+    const store = openStore();
+    const dir = tempDir();
+    write(dir, '\ufeff{"model": "haiku"}');
+    await applySettings(store, dir, rules("commit"));
+    expect(read(dir)).toEqual({ model: "haiku", ...COMMIT });
+  });
+
   test("the file and what Acta wrote in it change under the database's lock", async () => {
     const store = openStore();
     const { dir } = new TestRepo();
