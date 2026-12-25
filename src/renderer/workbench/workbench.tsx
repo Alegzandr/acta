@@ -22,6 +22,7 @@ import { TabContext } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { Gutter, Sheet } from "../design/index.ts";
 import { Page } from "../pages/page.tsx";
+import { PageRequest } from "../vault/approval.tsx";
 import { bench, focusGroup, resizeArea, resized, resizeGroups, resizing, setWindowed, windowed } from "./bench.ts";
 import { groupKey, TabDrag } from "./drag.tsx";
 import { focusPage, rememberFocus } from "./focus.ts";
@@ -291,6 +292,7 @@ function GroupView({ layout, place, index }: { layout: Layout; place: Place; ind
           <Sheet label={t("area.page")} strip={hasStrip(layout) && <GroupStrip />}>
             <TabContext value={tab}>
               <TabPage key={tab} tab={tab} />
+              <TabRequest tab={tab} />
             </TabContext>
           </Sheet>
         )}
@@ -301,6 +303,12 @@ function GroupView({ layout, place, index }: { layout: Layout; place: Place; ind
 
 /** A lone page in a lone group needs no tab. */
 const hasStrip = ({ page }: Layout) => page.groups.length > 1 || (page.groups[0]?.tabs.length ?? 0) > 1;
+
+/** What an agent asks for, under the page it works on. */
+function TabRequest({ tab }: { tab: PageTab }) {
+  const history = bench.use().histories[tab];
+  return <PageRequest route={history?.routes[history.at] ?? null} />;
+}
 
 function TabPage({ tab }: { tab: PageTab }) {
   const { histories } = bench.use();

@@ -1,5 +1,5 @@
 /** What a call that failed says, in the person's words. */
-import { useEffect, useRef } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import type { ErrorCode } from "../../core/error.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import type { Result } from "../../shared/ipc.ts";
@@ -26,4 +26,14 @@ export function useAlive(): { readonly current: boolean } {
     };
   }, []);
   return alive;
+}
+
+/** The seconds left until then. It draws again at each, while something on screen counts down. */
+export function useSeconds(until: number): number {
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const timer = setInterval(tick, 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  return Math.max(0, Math.ceil((until - Date.now()) / 1_000));
 }

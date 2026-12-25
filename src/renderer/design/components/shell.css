@@ -234,6 +234,10 @@
   background: var(--fill-selected);
   color: var(--text);
 }
+.a-tab-asks {
+  display: flex;
+  color: var(--warning);
+}
 .a-tab-close {
   display: grid;
   place-items: center;

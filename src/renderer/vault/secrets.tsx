@@ -3,7 +3,7 @@
  * none stays here after a lock, a change of entry or a second press.
  */
 import { Copy, Ellipsis, Eye, EyeOff, Plus } from "lucide-react";
-import { type RefObject, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import {
   customFields,
@@ -26,7 +26,7 @@ import { EnvDialog, focus, Generator, SecretEditor } from "./editors.tsx";
 import { AddField } from "./entry.tsx";
 import { SourceNotice, useTrashSource } from "./files.tsx";
 import { useVaultDoor } from "./provider.tsx";
-import { problem, useAlive } from "./results.ts";
+import { problem, useAlive, useSeconds } from "./results.ts";
 import { codeGroups, fileProblem, missingSecrets, type SecretRow, secretKey, secretRef, secretRows } from "./rows.ts";
 import { useVault, vaultCall, vaultState } from "./state.ts";
 import type { VaultFiles } from "./use-files.tsx";
@@ -48,16 +48,6 @@ export function useCopySecret(): (id: number, field: SecretField) => void {
       if ("ok" in result && result.ok) return;
       toast(problem(t, result) ?? t("vault.copy_failed"), "error");
     });
-}
-
-/** Draws again each second, while something on screen counts down. */
-function useSeconds(until: number): number {
-  const [, tick] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    const timer = setInterval(tick, 1_000);
-    return () => clearInterval(timer);
-  }, []);
-  return Math.max(0, Math.ceil((until - Date.now()) / 1_000));
 }
 
 function ClearsIn({ until }: { until: number }) {

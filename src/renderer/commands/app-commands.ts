@@ -36,6 +36,7 @@ import { useActiveProject } from "../places.ts";
 import { openQuestions } from "../questions/open.ts";
 import { startReview, startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
+import { useRequestCommands } from "../vault/approval.tsx";
 import { pickEntry } from "../vault/entry-actions.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault, vaultCall } from "../vault/state.ts";
@@ -79,6 +80,7 @@ export function useAppCommands(): void {
   const moves = useMoves();
   const door = useVaultDoor();
   const { unlocked } = useVault();
+  const requests = useRequestCommands();
   const hasVault = Boolean(useQuery("vault.info", null).data);
   const hasImports = (useQuery("imports.total", null).data ?? 0) > 0;
   const toUndo = useQuery("imports.toUndo", { id: projectId ?? 0 }).data ?? null;
@@ -208,6 +210,8 @@ export function useAppCommands(): void {
     "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
     "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
+
+    ...requests,
 
     shortcuts: { run: () => go({ page: "shortcuts" }) },
     release_notes: { run: () => void window.acta.openLink(RELEASES) },

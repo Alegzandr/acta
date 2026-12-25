@@ -18,7 +18,7 @@ import { useRepoCommands } from "./repo/commands.ts";
 import { ClaudeStatus } from "./settings/claude-status.tsx";
 import { undoFrom } from "./undo.ts";
 import { UsageStatus } from "./usage-status.tsx";
-import { VaultStatus } from "./vault/status.tsx";
+import { RequestStatus, VaultStatus } from "./vault/status.tsx";
 import { HandoffStatus } from "./web/status.tsx";
 import { useWebCommands } from "./web/store.ts";
 import { bench, currentHistory, isAreaSeen, isShown, step, toggleArea, windowed } from "./workbench/bench.ts";
@@ -111,6 +111,7 @@ export function Shell() {
         >
           <ClaudeStatus />
           <HandoffStatus />
+          <RequestStatus />
           <VaultStatus />
           <CopiesStatus />
           <UsageStatus />

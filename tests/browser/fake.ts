@@ -41,6 +41,12 @@ export function bigTree(links: number): AxTree {
   };
 }
 
+interface Params {
+  backendNodeId?: number;
+  text?: string;
+  key?: string;
+}
+
 export class FakeHost implements Host {
   readonly events = new Events();
   readonly policy = { blocked: [] };
@@ -66,6 +72,13 @@ export class FakeHost implements Host {
   handoffEnd: HandoffEnd = "done";
   handoffMs = 0;
   #focus: number | null = null;
+  /** The page it shows, and the document of it. */
+  url = "http://127.0.0.1/";
+  document = "l1";
+  /** The attributes of its fields, by node: a type and more. */
+  readonly inputs = new Map<number, string[]>();
+  /** What was put in each field. */
+  readonly typed = new Map<number, string>();
 
   constructor(tree: AxTree = bigTree(1)) {
     this.tree = tree;
@@ -77,12 +90,14 @@ export class FakeHost implements Host {
     this.isSetUp = true;
   }
 
-  cdp = async <T>(method: string, params: { backendNodeId?: number } = {}): Promise<T> => {
+  cdp = async <T>(method: string, params: Params = {}): Promise<T> => {
     this.calls.push(method);
-    return this.#answer(method, params.backendNodeId ?? 0) as T;
+    return this.#answer(method, params) as T;
   };
 
-  #answer(method: string, id: number): unknown {
+  #attributes = (id: number) => this.inputs.get(id) ?? ["type", id === 5 ? "password" : "text"];
+
+  #answer(method: string, { backendNodeId: id = 0, text = "", key }: Params): unknown {
     switch (method) {
       case "Page.enable":
         if (this.setupFails) throw new Error("Page.enable: no answer in 10 s");
@@ -91,7 +106,7 @@ export class FakeHost implements Host {
         this.events.on("Page.loadEventFired", {});
         return { frameId: "main", loaderId: "l1" };
       case "Page.getFrameTree":
-        return { frameTree: { frame: { id: "main" } } };
+        return { frameTree: { frame: { id: "main", loaderId: this.document, url: this.url } } };
       case "Page.getNavigationHistory": {
         const entry = { id: 1, url: `http://127.0.0.1/${"a".repeat(400)}`, title: INJECTION + "t".repeat(400) };
         return { currentIndex: 0, entries: [entry] };
@@ -103,12 +118,18 @@ export class FakeHost implements Host {
         return { nodes: this.tree.nodes.map(focused) };
       }
       case "Accessibility.getPartialAXTree":
-        return { nodes: [node("x", null, "button", "Greet", id)] };
+        return { nodes: [{ ...node("x", null, "button", "Greet", id), value: { value: this.typed.get(id) ?? "" } }] };
       case "DOM.focus":
         this.#focus = id;
         return {};
       case "DOM.describeNode":
-        return { node: { nodeName: "INPUT", backendNodeId: id, attributes: ["type", id === 5 ? "password" : "text"] } };
+        return { node: { nodeName: "INPUT", backendNodeId: id, attributes: this.#attributes(id) } };
+      case "Input.insertText":
+        if (this.#focus) this.typed.set(this.#focus, (this.typed.get(this.#focus) ?? "") + text);
+        return {};
+      case "Input.dispatchKeyEvent":
+        if (key === "Delete" && this.#focus) this.typed.delete(this.#focus);
+        return {};
       case "DOM.getContentQuads":
         return { quads: [[10, 10, 110, 10, 110, 40, 10, 40]] };
       case "DOM.getNodeForLocation":

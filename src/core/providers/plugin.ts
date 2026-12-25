@@ -26,8 +26,8 @@ export const CODEX_ENV = [
   ...["ACTA_DEV_KEY_FILE", "XDG_DATA_HOME", "LOCALAPPDATA", "APPDATA"],
   ...["DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY"],
 ];
-/** The browser may wait for the user: longer than Codex's own limit for a call. */
-const BROWSER_S = 600;
+/** The browser and the vault may wait for the user, and a command run: longer than Codex's own limit for a call. */
+const WAIT_S = 780;
 
 /** Quoted only where a shell would split it. */
 const word = (exe: string) => (/^[\w/\\:.-]+$/.test(exe) ? exe : `"${exe}"`);
@@ -150,7 +150,7 @@ export function otherFiles({ dataDir, exe, version }: PluginSource, agent: Other
       {
         ...{ command: exe, args: [...args, "--for", agent] },
         ...(agent === "codex" && { env_vars: CODEX_ENV }),
-        ...(agent === "codex" && name === "browser" && { tool_timeout_sec: BROWSER_S }),
+        ...(agent === "codex" && name !== "acta" && { tool_timeout_sec: WAIT_S }),
       },
     ]),
   );

@@ -39,6 +39,7 @@ export const nodeOptions = (dev) => ({
   // Overridden by package.mjs --version.
   define: { __ACTA_VERSION__: JSON.stringify(process.env.ACTA_VERSION ?? version) },
   plugins: [raw],
+  loader: { ".png": "dataurl" },
   minify: !dev,
   sourcemap: dev ? "inline" : false,
   legalComments: "none",

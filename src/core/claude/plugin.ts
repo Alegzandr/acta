@@ -18,7 +18,11 @@ export const SKILLS = { "using-acta": usingActa, init, triage, wrap, transcript 
 /** The name of the plugin and of its marketplace. */
 export const PLUGIN = "acta";
 /** Each server, and how `acta` starts it. */
-export const SERVERS: Record<string, string[]> = { acta: ["mcp"], browser: ["mcp", "browser"] };
+export const SERVERS: Record<string, string[]> = {
+  acta: ["mcp"],
+  browser: ["mcp", "browser"],
+  vault: ["mcp", "vault"],
+};
 
 export interface PluginSource {
   dataDir: string;

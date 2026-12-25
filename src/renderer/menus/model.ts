@@ -19,6 +19,7 @@ type Item = "line" | string | { id: string; label: Key; items: Item[]; keysOf?: 
 /** Absent, not disabled, while nothing answers them: they belong to a system, a state or a page. */
 const ONLY_WHEN_THERE = new Set([
   ...["vault.new", "vault.entry_go", "vault.lock", "vault.unlock", "vault.create"],
+  ...["vault.request_show", "vault.request_allow", "vault.request_allow_session", "vault.request_deny"],
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
   ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate", "dictate.stop", "claude.setup"],
@@ -85,7 +86,9 @@ const TOOLS: Item[] = [
   ...["chat.new", "chat.browser", "chat.sign_out", "line"],
   ...["browser.new", "browser.devtools", "browser.clear", "line"],
   ...["dictate", "line", "folder.vscode", "line"],
-  ...["vault.lock", "vault.unlock", "vault.create", "line", "claude.setup", "voice.settings"],
+  ...["vault.lock", "vault.unlock", "vault.create"],
+  ...["vault.request_show", "vault.request_allow", "vault.request_allow_session", "vault.request_deny"],
+  ...["line", "claude.setup", "voice.settings"],
 ];
 
 const STATUS: Item = {

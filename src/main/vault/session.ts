@@ -103,6 +103,12 @@ export class VaultSession {
     if (this.#vault && vaultUuid(this.#parts.store) !== this.#vault.uuid) this.lock();
   }
 
+  /** For one value given to an agent. Null while locked. The use is told by `touch`, once the value is given. */
+  lend(): UnlockedVault | null {
+    this.checkVault();
+    return this.#vault;
+  }
+
   /** Something was read or changed in the vault, or "Lock after" was. */
   touch(): void {
     if (!this.#vault) return;

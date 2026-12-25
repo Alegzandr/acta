@@ -110,7 +110,7 @@ describe("one session drives a browser at a time", () => {
     const host = new FakeHost();
     host.handoffMs = 300;
     pages.add("T-1", null, host);
-    const server = new Server(pages, KEY, 50);
+    const server = new Server(pages, KEY, { idle: 50 });
     const a = await connect(server, from("T-1", "a"));
     const b = await connect(server, from("T-1", "b"));
     const waiting = a.call({ ...handoff, args: { ...handoff.args, browser: 1 } });
@@ -126,10 +126,17 @@ describe("the connection", () => {
   test("a line too long, or no operation, is refused and the next one answered in step", async () => {
     const server = new Server(new FakePages(), KEY);
     const { stream, conn, call, look } = await connect(server, from("T-1", "a"));
-    stream.write(`{"op":"type","args":{"ref":"e2","text":"${"a".repeat(200_000)}"}}\n`);
+    stream.write(`{"op":"type","args":{"ref":"e2","text":"${"a".repeat(600_000)}"}}\n`);
     expect(((await conn.receive()) as unknown as Reply).text).toMatch(/^bad request/);
     expect((await call({ op: "eval", args: { script: "document.cookie" } })).text).toMatch(/^bad request/);
     expect((await call({ op: "type", args: { ref: "e2", text: "a".repeat(3_000) } })).text).toContain("at most 2000");
+    expect((await look()).ok).toBe(true);
+  });
+
+  test("without the vault, its tools say so and the others go on", async () => {
+    const { call, look } = await connect(new Server(new FakePages(), KEY), from("T-1", "a"));
+    expect(await call({ op: "vault_list", args: {} })).toEqual({ ok: false, text: "Acta's vault is not available" });
+    expect((await call({ op: "vault_list", args: { query: "a".repeat(500) } })).text).toContain("at most 200");
     expect((await look()).ok).toBe(true);
   });
 

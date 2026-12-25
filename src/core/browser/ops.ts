@@ -1,11 +1,12 @@
 /**
- * The nine operations (ADR 0010, "Tools") against a `Host`, which the app
+ * The ten operations (ADR 0010, "Tools") against a `Host`, which the app
  * implements over a page of its own, and tests over a made-up one. What a reply
  * says is built here, within `BUDGET`, and fenced where it came from a page.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Args, done, failed, type Key, type Op, type Reply, type Request } from "./args.ts";
 import type { Events, Notice } from "./events.ts";
+import { type Filler, fill, screenshotRefusal } from "./fill.ts";
 import { check, clip, isSecretField, originOf, type Policy } from "./policy.ts";
 import {
   type AxTree,
@@ -39,7 +40,7 @@ export type HandoffEnd = "done" | "stopped" | "timeout";
  * `target`: a ref with its role and name (`e19 button "Greet"`), or an origin.
  */
 export interface Activity {
-  kind: "opened" | "reloaded" | "back" | "forward" | "clicked" | "typed" | "screenshot" | "waiting";
+  kind: "opened" | "reloaded" | "back" | "forward" | "clicked" | "typed" | "filled" | "screenshot" | "waiting";
   target?: string;
 }
 
@@ -96,18 +97,27 @@ export function budgetOf({ op, args }: Request): number {
       return BUDGET.ack + NOTICE_ROOM;
     case "screenshot":
       return BUDGET.caption + NOTICE_ROOM;
+    case "fill_credential":
+      return BUDGET.error + NOTICE_ROOM;
   }
 }
 
 /** The line that a reply ends with, as an error. */
-class Refused extends Error {}
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+export class Refused extends Error {}
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-const OPS: { [K in Op]: (host: Host, args: Args<K>) => Promise<Reply> } = {
+type PageOp = Exclude<Op, "fill_credential">;
+const OPS: { [K in PageOp]: (host: Host, args: Args<K>) => Promise<Reply> } = {
   ...{ open, snapshot, read, click, type, screenshot, console: readConsole, network, handoff },
 };
 
-export async function run(host: Host, { op, args }: Request): Promise<Reply> {
+/** `filler`: the vault, for the session that asks. */
+export async function run(host: Host, request: Request, filler?: Filler): Promise<Reply> {
+  const reply = await answer(host, request, filler);
+  return { ...reply, text: host.events.masks.hide(reply.text) };
+}
+
+async function answer(host: Host, { op, args }: Request, filler?: Filler): Promise<Reply> {
   if (host.stopped) return failed(STOPPED);
   try {
     await host.ensure();
@@ -117,7 +127,9 @@ export async function run(host: Host, { op, args }: Request): Promise<Reply> {
   let reply: Reply;
   try {
     if (host.stopped) return failed(STOPPED);
-    reply = await (OPS[op] as (host: Host, args: unknown) => Promise<Reply>)(host, args);
+    if (op === "fill_credential") {
+      reply = filler ? await fill(host, filler, args) : failed("Acta's vault is not available");
+    } else reply = await (OPS[op] as (host: Host, args: unknown) => Promise<Reply>)(host, args);
   } catch (error) {
     reply = failed(
       error instanceof Refused ? error.message : clip(`${op} failed: ${oneLine(messageOf(error))}`, BUDGET.error),
@@ -160,7 +172,7 @@ export function noticesLine(notices: readonly Notice[]): string | null {
 const goneLine = (ref: string) => `${clip(ref, 20)} is not on the page anymore; take a new snapshot`;
 
 /** The node a ref names. */
-function nodeOf(ref: string): number {
+export function nodeOf(ref: string): number {
   const id = Number(/^e([1-9]\d{0,14})$/.exec(ref.trim())?.[1]);
   if (!id) throw new Refused(`bad ref ${oneLine(ref, 20)}: use an e<n> ref from snapshot`);
   return id;
@@ -176,7 +188,11 @@ async function onNode<T>(host: Host, ref: string, method: string, params: object
   }
 }
 
-const readTree = (host: Host, params: object = {}) => host.cdp<AxTree>("Accessibility.getFullAXTree", params);
+/** What the page says, without the values of the vault's. */
+const told = async <T>(host: Host, method: string, params: object = {}): Promise<T> =>
+  host.events.masks.hideIn(await host.cdp<T>(method, params));
+
+export const readTree = (host: Host) => told<AxTree>(host, "Accessibility.getFullAXTree");
 
 function inTree(tree: AxTree, ref: string | undefined): number | null {
   if (ref === undefined) return null;
@@ -203,7 +219,7 @@ async function boxOf(host: Host, ref: string): Promise<Box | null> {
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
 }
 
-interface DomNode {
+export interface DomNode {
   nodeName?: string;
   attributes?: string[];
   backendNodeId?: number;
@@ -228,11 +244,11 @@ async function within(host: Host, id: number): Promise<Set<number>> {
 }
 
 /** `e19 button "Greet"` */
-async function labelled(host: Host, ref: string): Promise<string> {
+export async function labelled(host: Host, ref: string): Promise<string> {
   const id = nodeOf(ref);
   try {
     const params = { backendNodeId: id, fetchRelatives: false };
-    const label = describe(await host.cdp<AxTree>("Accessibility.getPartialAXTree", params), id);
+    const label = describe(await told<AxTree>(host, "Accessibility.getPartialAXTree", params), id);
     return label ? `${ref} ${label}` : ref;
   } catch {
     return ref;
@@ -245,7 +261,7 @@ interface History {
   currentIndex: number;
   entries: { id: number; url: string; title: string }[];
 }
-const historyOf = (host: Host) => host.cdp<History>("Page.getNavigationHistory");
+const historyOf = (host: Host) => told<History>(host, "Page.getNavigationHistory");
 
 /** The address and the title, fenced. From the history: no script runs in the page for it. */
 async function location(host: Host): Promise<string> {
@@ -464,7 +480,7 @@ async function press(host: Host, key: Key): Promise<void> {
 }
 
 /** Whatever the page makes of Ctrl+A, the browser itself selects all. */
-async function empty(host: Host): Promise<void> {
+export async function empty(host: Host): Promise<void> {
   const at = { key: "a", code: "KeyA", modifiers: 2, windowsVirtualKeyCode: 65 };
   await host.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...at, commands: ["selectAll"] });
   await host.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...at });
@@ -474,7 +490,7 @@ async function empty(host: Host): Promise<void> {
 const isSecret = ({ node }: { node: DomNode }) => isSecretField(node.nodeName ?? "", node.attributes ?? []);
 
 /** What has the keyboard in the page's own document, or null when nothing there has, or it cannot be read. */
-async function focusedNode(host: Host): Promise<number | null> {
+export async function focusedNode(host: Host): Promise<number | null> {
   const tree = await readTree(host).catch(() => null);
   const node = tree?.nodes.findLast((n) => hasFlag(n, "focused") && roleOf(n) !== "RootWebArea");
   return !node || roleOf(node).toLowerCase() === "iframe" ? null : (node.backendDOMNodeId ?? null);
@@ -487,7 +503,7 @@ async function type(host: Host, { ref: given, text = "", clear = false, key }: A
   if (!text && !clear && !key) return failed("nothing to do: give text, clear or key");
   if (isSecret(await onNode<{ node: DomNode }>(host, ref, "DOM.describeNode"))) {
     return failed(
-      `refused: ${ref} is a password, one-time code or card field. Call handoff so the user fills it in the browser.`,
+      `refused: ${ref} is a password, one-time code or card field. Use fill_credential with an entry of vault_list, or call handoff so the user fills it.`,
     );
   }
   host.highlight(node);
@@ -522,6 +538,8 @@ async function type(host: Host, { ref: given, text = "", clear = false, key }: A
 async function screenshot(host: Host, { ref: given, width = 1024 }: Args<"screenshot">): Promise<Reply> {
   const ref = given === undefined ? undefined : clip(given.trim(), 20);
   await host.cdp("Overlay.hideHighlight").catch(() => {});
+  const refusal = await screenshotRefusal(host);
+  if (refusal) return failed(refusal);
   let part: Part | null = null;
   if (ref !== undefined) {
     const box = await boxOf(host, ref);

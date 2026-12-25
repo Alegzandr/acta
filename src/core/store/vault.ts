@@ -39,12 +39,14 @@ import {
   type VaultAccess,
   type VaultAction,
   type VaultActivity,
+  type VaultActivityLine,
   type VaultEntry,
   type VaultField,
   type VaultInfo,
   type VaultKind,
 } from "../vault/model.ts";
 import { normaliseSites } from "../vault/site.ts";
+import { tableOf } from "./owners.ts";
 import { checkLevel, width } from "./people.ts";
 import { STAMP_COLS } from "./rows.ts";
 import { required, type Store } from "./store.ts";
@@ -493,14 +495,24 @@ export function addActivity(store: Store, id: number, line: NewVaultActivity): s
 }
 
 /** Newest first. */
-export function activity(store: Store, id: number, page?: PageRequest): Page<VaultActivity> {
+export function activity(store: Store, id: number, page?: PageRequest): Page<VaultActivityLine> {
   const { offset, limit } = clampPage(page);
+  const lines = store.all<VaultActivity>(
+    `SELECT uuid, at, actor, action, outcome, session, page, instance, target
+     FROM vault_activity WHERE entry_id = ? ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`,
+    ...[id, limit, offset],
+  );
+  const pages = [...new Set(lines.flatMap(({ page }) => page ?? []))];
+  const among = `uuid IN (${pages.map(() => "?").join(", ")}) AND deleted_at IS NULL`;
+  const records = store.all<NonNullable<VaultActivityLine["record"]> & { uuid: string }>(
+    (["project", "epic", "topic"] as const)
+      .map((level) => `SELECT '${level}' AS kind, id, title, uuid FROM ${tableOf(level)} WHERE ${among}`)
+      .join(" UNION ALL "),
+    ...[...pages, ...pages, ...pages],
+  );
+  const byUuid = new Map(records.map(({ uuid, ...record }) => [uuid, record]));
   return {
-    items: store.all(
-      `SELECT uuid, at, actor, action, outcome, session, page, instance, target
-       FROM vault_activity WHERE entry_id = ? ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`,
-      ...[id, limit, offset],
-    ),
+    items: lines.map((line) => ({ ...line, record: byUuid.get(line.page ?? "") ?? null })),
     total: store.value<number>("SELECT count(*) FROM vault_activity WHERE entry_id = ?", id) as number,
     offset,
   };

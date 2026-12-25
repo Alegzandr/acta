@@ -164,6 +164,8 @@ export type TabItem = {
   closable?: boolean;
   /** Claude Code wrote there since it was last seen. */
   unread?: boolean;
+  /** Something waits there for the reader. */
+  asks?: { icon: LucideIcon; label: string };
 };
 
 type TabStripProps = {
@@ -208,6 +210,12 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
             {tab.status && <StatusGlyph status={tab.status} />}
             {tab.icon && <Icon of={tab.icon} />}
             <span className="a-truncate">{tab.title}</span>
+            {tab.asks && (
+              <span className="a-tab-asks" {...tip(tab.asks.label)}>
+                <Icon of={tab.asks.icon} />
+                <span className="a-visually-hidden">{tab.asks.label}</span>
+              </span>
+            )}
             {tab.unread && <UnreadDot label={t("tree.unread")} />}
             {onClose && tab.closable !== false && (
               <button

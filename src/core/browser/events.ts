@@ -3,6 +3,7 @@
  * requests, and what the policy blocked. The app feeds it the DevTools events
  * and its own, the operations read it and empty it.
  */
+import { appMasks } from "../vault/masks.ts";
 import { clip } from "./policy.ts";
 import { oneLine } from "./render.ts";
 
@@ -12,6 +13,8 @@ const KEPT = 300;
 export const NOTICES_MAX = 50;
 /** A `data:` URL can be megabytes. */
 const URL_KEPT = 2_048;
+/** Where the vault's values are looked for, before the cut that is kept. */
+const READ_MAX = 64 * 1024;
 /** How often a wait looks whether the user pressed Stop. */
 const STOP_CHECK_MS = 100;
 
@@ -82,6 +85,10 @@ export class Events {
   navigations = 0;
   stops = 0;
   mainFrame: string | null = null;
+  /** The fields of the document in it that hold a value of the vault's. */
+  readonly filled = { document: "", nodes: new Set<number>() };
+  /** The values of the vault's that no reply may hold. */
+  readonly masks = appMasks;
   #console: ConsoleMessage[] = [];
   #dropped = 0;
   #requests = new Map<string, NetworkRequest>();
@@ -112,7 +119,7 @@ export class Events {
       if (!requestId) return;
       this.#requests.set(requestId, {
         method: request?.method ?? "GET",
-        url: (request?.url ?? "").slice(0, URL_KEPT),
+        url: this.masks.hide((request?.url ?? "").slice(0, READ_MAX)).slice(0, URL_KEPT),
         kind: type ?? "Other",
         ...{ status: null, size: null, failed: null, done: false },
       });
@@ -142,6 +149,7 @@ export class Events {
   reset(): void {
     this.loads = this.navigations = this.stops = this.#dropped = 0;
     this.mainFrame = null;
+    this.filled.nodes.clear();
     this.#console = [];
     this.#requests.clear();
     this.#notices = [];
@@ -198,7 +206,7 @@ export class Events {
   }
 
   #log(severity: ConsoleMessage["severity"], kind: string, text: string): void {
-    this.#console.push({ severity, kind, text: oneLine(text, 160) });
+    this.#console.push({ severity, kind, text: oneLine(this.masks.hide(text.slice(0, READ_MAX)), 160) });
     if (this.#console.length > KEPT) {
       this.#console.shift();
       this.#dropped++;

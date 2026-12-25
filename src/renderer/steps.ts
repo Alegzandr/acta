@@ -22,6 +22,7 @@ import type { TaskText } from "../core/store/ticks.ts";
 import type { TranscriptPatch } from "../core/store/transcripts.ts";
 import { type Tick, tickedLine } from "../core/tasks.ts";
 import type { Expect, Step } from "../core/undo.ts";
+import type { VaultAccess } from "../core/vault/model.ts";
 import type { Change } from "./undo.ts";
 
 /** Both ways are steps of the store. */
@@ -310,6 +311,15 @@ export function vaultChange(projectId: number | null, id: number, from: string, 
   const side = (state: string) => ({
     is: [so("vault.stateOf", { id }, state)],
     back: [run("vault.putBack", { id, state })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+/** Its values, its sites and the rest are left as they are: an undo gives back the access alone. */
+export function accessChange(projectId: number | null, id: number, from: VaultAccess, to: VaultAccess): DataChange {
+  const side = (access: VaultAccess) => ({
+    is: [so("vault.entry", { id }, { access })],
+    back: [run("vault.setAccess", { id, access })],
   });
   return between(projectId, side(from), side(to));
 }

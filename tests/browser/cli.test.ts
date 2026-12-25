@@ -1,14 +1,17 @@
 /** `acta mcp browser` against the app's side of the connection, over a real socket or pipe. */
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { BROWSER_TOOLS, BrowserServer, INSTRUCTIONS, isOfSession } from "../../src/cli/browser.ts";
+import { isOfSession } from "../../src/cli/app-link.ts";
+import { BROWSER_TOOLS, BrowserServer, INSTRUCTIONS } from "../../src/cli/browser.ts";
 import type { Cli } from "../../src/cli/cli.ts";
 import { answer, type ToolResult } from "../../src/cli/mcp.ts";
+import { INSTRUCTIONS as VAULT_INSTRUCTIONS, VAULT_TOOLS, VaultServer } from "../../src/cli/vault.ts";
 import { NO_PAGE, Server } from "../../src/core/browser/server.ts";
 import { endpoint, KEY_LABEL } from "../../src/core/browser/wire.ts";
 import { APP_KEY } from "../../src/core/paths.ts";
 import * as records from "../../src/core/store/records.ts";
 import type { Store } from "../../src/core/store/store.ts";
+import type { Broker } from "../../src/core/vault/broker.ts";
 import { listen } from "../../src/main/web/pipe.ts";
 import { openStore, tempDir } from "../helpers.ts";
 import { FakePages } from "./fake.ts";
@@ -31,12 +34,12 @@ afterEach(async () => {
 });
 
 /** The app, with browsers that are made up. */
-async function openApp(pages = new FakePages()) {
+async function openApp(pages = new FakePages(), broker: Broker | null = null) {
   const { address, key } = store.openBeside((dir, k) => {
     const secret = k.derive(KEY_LABEL);
     return { address: endpoint(dir, secret), key: secret };
   });
-  const app = await listen(new Server(pages, key), address);
+  const app = await listen(new Server(pages, key, { broker }), address);
   closing.push(app.close);
   return app;
 }
@@ -54,12 +57,12 @@ function session(startMs?: number) {
   };
 }
 
-test("the tools are the nine operations, in few words", () => {
+test("the tools are the ten operations, in few words", () => {
   expect(BROWSER_TOOLS.map(({ name }) => name)).toEqual([
-    ...["snapshot", "open", "read", "click", "type", "screenshot", "console", "network", "handoff"],
+    ...["snapshot", "open", "read", "click", "type", "screenshot", "console", "network", "fill_credential", "handoff"],
   ]);
   // Read by the model in every session.
-  expect(JSON.stringify(BROWSER_TOOLS).length).toBeLessThanOrEqual(4_600);
+  expect(JSON.stringify(BROWSER_TOOLS).length).toBeLessThanOrEqual(4_800);
   expect(INSTRUCTIONS.length).toBeLessThan(400);
 });
 
@@ -129,4 +132,32 @@ test("the app inherits nothing of the session that starts it", () => {
   for (const name of ["PATH", "LOCALAPPDATA", "CLAUDE_CONFIG_DIR", "ACTA_DEV_KEY_FILE"]) {
     expect(isOfSession(name), name).toBe(false);
   }
+});
+
+test("the vault's server asks the app, says whose session it is, and lets go of it", async () => {
+  expect(JSON.stringify(VAULT_TOOLS).length).toBeLessThanOrEqual(2_500);
+  expect(VAULT_INSTRUCTIONS.length).toBeLessThan(400);
+  const seen: string[] = [];
+  const broker: Broker = {
+    shared({ agent, session, page: of }) {
+      seen.push(`${agent} ${session} ${of}`);
+      return [];
+    },
+    fill: async () => ({ refused: "denied" }),
+    audit() {},
+    attach: (_, session) => void seen.push(`attached ${session}`),
+    detach: () => void seen.push("detached"),
+  };
+  await openApp(new FakePages(), broker);
+  vi.stubEnv("CLAUDE_CODE_SESSION_ID", "0b9d6a3e-0000-4000-8000-000000000001");
+  const server = new VaultServer({ version: "0.0.0", store: () => store } as Cli);
+  const params = { name: "vault_list", arguments: {} };
+  const reply = (await answer(server, { id: 1, method: "tools/call", params })) as { result: ToolResult };
+  expect(JSON.stringify(reply.result.content)).toContain("no entry is shared here");
+  expect(seen).toEqual([
+    "attached 0b9d6a3e-0000-4000-8000-000000000001",
+    `claude 0b9d6a3e-0000-4000-8000-000000000001 ${page}`,
+  ]);
+  await server.ended();
+  await vi.waitFor(() => expect(seen.at(-1)).toBe("detached"));
 });

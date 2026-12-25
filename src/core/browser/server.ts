@@ -10,6 +10,8 @@ import type { Duplex } from "node:stream";
 import { ABOUT, type Provider } from "../../shared/providers.ts";
 import type { Driver } from "../../shared/web.ts";
 import { ActaError } from "../error.ts";
+import { isVaultOp, readVaultRequest, type VaultRequest } from "../vault/args.ts";
+import { type Broker, type Caller, vaultList } from "../vault/broker.ts";
 import { failed, type Reply, type Request, readRequest } from "./args.ts";
 import { type Host, run } from "./ops.ts";
 import { BadLine, Closed, Conn, greetClient, type Hello, REQUEST_MAX } from "./wire.ts";
@@ -50,6 +52,14 @@ export function browsersLine(list: readonly BrowserOf[], me: string): string {
   return `browsers: ${[...mine, ...others].join(", ") || "none"}`;
 }
 
+/** The agent's own id of its session, as each request says it. */
+const sessionIn = (value: unknown) => (typeof value === "string" && /^[\w.:-]{1,100}$/.test(value) ? value : null);
+const isVaultRequest = (request: Request | VaultRequest): request is VaultRequest => isVaultOp(request.op);
+
+async function answerVault(broker: Broker, caller: Caller, { args }: VaultRequest): Promise<Reply> {
+  return vaultList(broker.shared(caller), caller.agent, args);
+}
+
 interface Lease {
   holder: number;
   page: string;
@@ -63,14 +73,16 @@ export class Server {
   readonly #pages: Pages;
   readonly #key: Buffer;
   readonly #idle: number;
+  readonly #broker: Broker | null;
   readonly #leases = new Map<string, Lease>();
   readonly #conns = new Set<Conn>();
   #next = 1;
 
-  constructor(pages: Pages, key: Buffer, idle = IDLE_MS) {
+  constructor(pages: Pages, key: Buffer, { idle = IDLE_MS, broker = null as Broker | null } = {}) {
     this.#pages = pages;
     this.#key = key;
     this.#idle = idle;
+    this.#broker = broker;
   }
 
   close(): void {
@@ -82,29 +94,37 @@ export class Server {
     const conn = new Conn(stream, REQUEST_MAX);
     this.#conns.add(conn);
     const id = this.#next++;
+    const open = new AbortController();
     // At once, whatever a call is still waiting for.
     conn.onClosed(() => {
+      open.abort(new Error("the session ended"));
       for (const { holder, page, n, busy } of this.#leases.values()) {
         if (holder === id && busy) this.#pages.host(page, n)?.abandon();
       }
       this.#release(id);
+      this.#broker?.detach(id);
     });
     try {
       const hello = await greetClient(conn, this.#key);
-      for (;;) conn.send(await this.#answer(id, hello, conn));
+      for (;;) conn.send(await this.#answer(id, hello, conn, open.signal));
     } catch (error) {
       if (!(error instanceof Closed)) throw error;
     } finally {
       this.#conns.delete(conn);
       conn.close();
+      open.abort(new Error("the session ended"));
       this.#release(id);
+      this.#broker?.detach(id);
     }
   }
 
-  async #answer(id: number, hello: Hello, conn: Conn): Promise<Reply> {
-    let request: Request;
+  async #answer(id: number, hello: Hello, conn: Conn, signal: AbortSignal): Promise<Reply> {
+    let request: Request | VaultRequest;
+    let session: string | null;
     try {
-      request = readRequest(await conn.receive());
+      const message = await conn.receive();
+      session = sessionIn(message.by);
+      request = isVaultOp(message.op) ? readVaultRequest(message) : readRequest(message);
     } catch (error) {
       if (error instanceof BadLine) return failed(NOT_AN_OPERATION);
       if (error instanceof ActaError) return failed(error.message);
@@ -113,6 +133,11 @@ export class Server {
     // Its terminal, or without one this very connection.
     const me = hello.launch === null ? `connection:${id}` : `launch:${hello.launch}`;
     const page = this.#pageOf(hello);
+    const caller: Caller = { agent: hello.agent, session, page, launch: hello.launch, signal };
+    if (session) this.#broker?.attach(id, session);
+    if (isVaultRequest(request)) {
+      return this.#broker ? answerVault(this.#broker, caller, request) : failed("Acta's vault is not available");
+    }
     if (page === null) return failed(said(NO_PAGE, hello.agent));
     let n: number;
     try {
@@ -126,7 +151,7 @@ export class Server {
     if (!lease) return failed(said(IN_USE, hello.agent));
     this.#pages.busy(page, n, true);
     try {
-      const reply = await run(host, request);
+      const reply = await run(host, request, this.#broker ? { broker: this.#broker, caller, browser: n } : undefined);
       return { ...reply, text: `${browsersLine(this.#pages.browsers(page), me)}\n${reply.text}` };
     } finally {
       lease.usedAt = performance.now();

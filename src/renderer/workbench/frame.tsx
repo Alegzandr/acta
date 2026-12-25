@@ -1,6 +1,7 @@
 /** What every group of tabs has: its strip, and around a view its actions and its menu. */
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, KeyRound } from "lucide-react";
 import { type ReactNode, use, useEffect } from "react";
+import { named } from "../../shared/i18n/index.ts";
 import {
   canSplitActive,
   canSplitOff,
@@ -20,6 +21,7 @@ import { iconOf } from "../commands/icons.ts";
 import { VIEW_NAMES } from "../commands/registry.ts";
 import { useApp } from "../context.ts";
 import { IconButton, Sheet, type TabItem, TabStrip } from "../design/index.ts";
+import { isShownOn, vaultAsks } from "../vault/requests.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { useWebMark } from "../web/store.ts";
 import { bench, closeOthers, closeTab, moveToGroup, pageViewOf, show, split, splitOffView } from "./bench.ts";
@@ -90,12 +92,15 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
   });
   const titleOf = useRouteTitles(routes);
   const mark = useWebMark();
+  const waiting = vaultAsks.use().asks.filter(({ late }) => !late);
   const lastPage = pageTabs(layout).length === 1;
   const tabs = group.tabs.map((tab, i): TabItem => {
     const unread = i !== group.active && viewOf(tab) === "agent_browser" && mark;
     const view = viewOf(tab);
     if (view) return { id: tab, title: t(VIEW_NAMES[view]), icon: VIEW_ICONS[view], unread };
-    return { id: tab, ...titleOf(routes[i] ?? null), closable: !lastPage };
+    const ask = waiting.find((one) => isShownOn(one, routes[i] ?? null));
+    const asked = ask && { icon: KeyRound, label: t("vault.status.asking", named(ask.agent)) };
+    return { id: tab, ...titleOf(routes[i] ?? null), closable: !lastPage, asks: asked };
   });
   const pageEntries = (tab: Tab): MenuAction[] => {
     const view = isPageTab(tab) ? pageViewOf(tab) : null;

@@ -1,5 +1,7 @@
 /** What the main process tells the page of the vault: never a key, and a value only when it is revealed. */
-import type { SecretField } from "../core/vault/model.ts";
+import type { FillField } from "../core/vault/broker.ts";
+import type { SecretField, VaultUse } from "../core/vault/model.ts";
+import type { Provider } from "./providers.ts";
 
 export interface VaultState {
   unlocked: boolean;
@@ -14,6 +16,59 @@ export interface VaultState {
   /** What an import left to do: set up the vault it brought, or open the entries it brought. */
   imported: "adopted" | "waiting" | null;
 }
+
+/** What an agent asks to do with an entry, as the person reads it. Never a value. */
+export type VaultWish = {
+  use: "sign_in";
+  site: string;
+  browser: number;
+  /** All that one answer covers. */
+  fields: FillField[];
+  /** This one field, once: its session cannot be told from another. */
+  once: boolean;
+};
+
+/** Which session it is, as far as Acta knows. */
+export interface VaultAsker {
+  agent: Provider;
+  /** Its page. Null when there is none in Acta. */
+  page: string | null;
+  /** Its number there, "Claude 2". */
+  instance: number | null;
+}
+
+/** An agent waits for the person to answer. */
+export interface VaultAsk extends VaultAsker {
+  id: number;
+  entry: number;
+  title: string;
+  wish: VaultWish;
+  /** "Allow for this session" is offered. */
+  forSession: boolean;
+  /** When the agent stops waiting. */
+  until: number;
+  /** Nobody answered in time: it was told no. */
+  late: boolean;
+}
+
+/** What a session may do without asking again. */
+export interface VaultAllowance extends VaultAsker {
+  id: number;
+  entry: number;
+  use: VaultUse;
+}
+
+export interface VaultAsks {
+  /** The oldest first. */
+  asks: VaultAsk[];
+  allowed: VaultAllowance[];
+}
+
+export const VAULT_ANSWERS = ["allow", "allow_session", "deny"] as const;
+export type VaultAnswer = (typeof VAULT_ANSWERS)[number];
+
+/** The first press of a bar that just came is not an answer to it. */
+export const ANSWER_GUARD_MS = 600;
 
 /** Why Windows Hello did not sign. */
 export type HelloRefusal = "cancelled" | "no_key" | "failed";
