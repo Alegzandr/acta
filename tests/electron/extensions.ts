@@ -210,6 +210,23 @@ async function main(): Promise<void> {
       return there && !there.isLoading() ? there : undefined;
     }, "the popup");
   };
+  /** In the popup, opened when it is not. */
+  const inPopup = async (view: ExtendedView, script: string) => {
+    for (let tries = 0; ; tries++) {
+      const there = await openPopup(view);
+      const gone = new Promise<never>((_, reject) => there.once("destroyed", () => reject(new Error("closed"))));
+      gone.catch(() => {});
+      try {
+        return await Promise.race([run(there, script), gone]);
+      } catch (error) {
+        if (!there.isDestroyed() || tries === 5) throw error;
+      }
+    }
+  };
+  const closePopup = async () => {
+    pageOf("popup")?.close();
+    await until(() => !pageOf("popup"), "the popup's end");
+  };
 
   const first = profile("first");
   const one = await first.browser(`${site}/main.aspx`);
@@ -218,7 +235,7 @@ async function main(): Promise<void> {
   await until(() => one.now().buttons[0]?.badge === "D365", "the badge");
   assert.equal(one.now().buttons[0]?.title, "Level for tests");
   assert.equal(one.now().panel, null);
-  let popup = await openPopup(one.view);
+  const popup = await openPopup(one.view);
   const active = "chrome.tabs.query({ active: true, currentWindow: true })";
   const tab = await run(popup, `${active}.then(([tab]) => tab)`);
   assert.equal(tab.id, one.view.id);
@@ -240,8 +257,8 @@ async function main(): Promise<void> {
   assert.deepEqual(questions, ["Record? x"]);
   ok("a page of an extension asks for a text");
 
-  assert.equal(await run(popup, `chrome.runtime.sendMessage("who")`), "no tab");
-  assert.equal(await run(popup, `chrome.runtime.sendMessage("as")`), "done");
+  assert.equal(await inPopup(one.view, `chrome.runtime.sendMessage("who")`), "no tab");
+  assert.equal(await inPopup(one.view, `chrome.runtime.sendMessage("as")`), "done");
   await run(one.view.contents, `fetch("/api/data").then((r) => r.text())`);
   assert.equal(asked.find(({ url }) => url === "/api/data")?.as, "Alexandre");
   ok("a header is added to the requests of the tab");
@@ -255,13 +272,9 @@ async function main(): Promise<void> {
   );
   one.view.load(`${site}/main.aspx?again`);
   await until(() => one.view.contents.getTitle().includes("content") && !one.view.loading, "the page again");
-  popup = await openPopup(one.view);
   ok("the sites that the browser never opens stay closed");
 
-  const memory = async () => {
-    popup = await openPopup(one.view);
-    return run(popup, "chrome.storage.session.get()").catch(() => ({}));
-  };
+  const memory = () => inPopup(one.view, "chrome.storage.session.get()");
   assert.match(await until(async () => (await memory()).refused, "the refusal"), /user gesture/);
   assert.equal(await until(async () => (await memory()).installed, "installed"), "install");
   await until(() => opened.includes("first https://welcome.example/"), "its welcome page");
@@ -283,28 +296,24 @@ async function main(): Promise<void> {
   const refused = `chrome.runtime?.id ?? "no extension"`;
   assert.equal(await run(one.view.contents, refused), "no extension");
 
-  await run(popup, `chrome.storage.local.set({ theme: "dark" })`);
-  const setting = (contents: WebContents) => run(contents, `chrome.storage.local.get().then(({ theme }) => theme)`);
+  await inPopup(one.view, `chrome.storage.local.set({ theme: "dark" })`);
+  const setting = (view: ExtendedView) => inPopup(view, `chrome.storage.local.get().then(({ theme }) => theme)`);
   await until(() => book.kept(id).settings?.local.theme === "dark", "the setting in Acta");
-  await run(popup, `chrome.storage.local.set({ "https://contoso.example/": "Alexandre" })`);
-  popup.close();
-  await until(() => !pageOf("popup"), "the popup's end");
+  await inPopup(one.view, `chrome.storage.local.set({ "https://contoso.example/": "Alexandre" })`);
+  await closePopup();
   const second = profile("second");
   const two = await second.browser(`${site}/main.aspx?second`);
-  const other = await openPopup(two.view);
-  await until(async () => (await setting(other)) === "dark", "the setting in the new profile");
+  await until(async () => (await setting(two.view)) === "dark", "the setting in the new profile");
   // What is about a site is this profile's own, here and there.
   const ofSite = `chrome.storage.local.get().then((all) => all["https://contoso.example/"])`;
-  assert.equal(await run(other, ofSite), undefined);
+  assert.equal(await inPopup(two.view, ofSite), undefined);
   // Once it has settled, what is chosen there goes back.
   await sleep(3_500);
-  await run(other, `chrome.storage.local.set({ theme: "light" })`);
-  other.close();
-  await until(() => !pageOf("popup"), "the second popup's end");
+  await inPopup(two.view, `chrome.storage.local.set({ theme: "light" })`);
+  await closePopup();
   await sleep(500);
-  const again = await openPopup(one.view);
-  await until(async () => (await setting(again)) === "light", "the setting back in the first");
-  assert.equal(await run(again, ofSite), "Alexandre");
+  await until(async () => (await setting(one.view)) === "light", "the setting back in the first");
+  assert.equal(await inPopup(one.view, ofSite), "Alexandre");
   assert.ok(!opened.includes("second https://welcome.example/"));
   ok("settings are the same in every profile, and a new one shows no welcome page");
 
@@ -319,13 +328,10 @@ async function main(): Promise<void> {
   assert.ok(shares <= 20 && shares === now, `shared ${shares} times`);
   const n = book.kept(id).settings?.local.n;
   assert.ok(n === 19 || n === 29, `${n} is the last of neither`);
-  again.close();
-  await until(() => !pageOf("popup"), "the popup's end again");
+  await closePopup();
   for (const { view } of [one, two]) {
-    const there = await openPopup(view);
-    assert.equal(await run(there, "chrome.storage.local.get().then(({ n }) => n)"), n);
-    there.close();
-    await until(() => !pageOf("popup"), "its end");
+    assert.equal(await inPopup(view, "chrome.storage.local.get().then(({ n }) => n)"), n);
+    await closePopup();
   }
   ok("quick changes are shared once each, and do not come back");
 
