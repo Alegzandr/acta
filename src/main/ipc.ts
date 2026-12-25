@@ -68,6 +68,8 @@ export interface Context {
   fresh: boolean;
   /** Quits, then starts Acta again. */
   restart(): void;
+  /** A new version is on the disk. */
+  updateReady(): boolean;
   /** Goes on with a new store, or looks for the database again; the page opens again. */
   reopen(store?: Store | "empty", notice?: Notice): Running | null;
   showLog(): void;
@@ -252,6 +254,13 @@ export function handleIpc(context: Context): Running | null {
       : NO_SUCH_CALL,
   );
 
+  handle("update.ready", () => context.updateReady());
+  handle("update.restart", () => {
+    if (!asked() || !context.updateReady()) return null;
+    const installing = ready?.installing ?? null;
+    if (!installing) context.restart();
+    return installing;
+  });
   handle("showLog", () => asked() && context.showLog());
   const exchange = new ExchangeDesk({
     ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
@@ -307,6 +316,7 @@ export function handleIpc(context: Context): Running | null {
   const files = new FileDesk({
     window,
     store,
+    language: () => preferences.value.language,
     root: openDir,
     copiesChanged: (copies) => send("files.copies", copies),
     event: (event) => send("files.event", event),

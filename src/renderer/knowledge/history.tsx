@@ -3,12 +3,14 @@ import { History } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type KbEntry, type KbRevisionSummary, shortId } from "../../core/model.ts";
 import { clockTime, compactTime, dateText } from "../../shared/i18n/time.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { AuthorMark, Button, Code, DiffLine, Item, Notice, Segmented, tip } from "../design/index.ts";
 import { authorInline, authorName } from "../format.ts";
 import { useRowKeys } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
+import { usePane } from "../pane.ts";
 import type { KbActions } from "./actions.ts";
 import { changeText, lineDiff, restorable, sessionText, sessionTopic } from "./model.ts";
 
@@ -33,6 +35,15 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
   useRowKeys();
   const imports = useQuery("imports.ofRevisions", { id: entry.id }).data ?? {};
   const at = history.find(({ rev }) => rev === chosen);
+  const pane = usePane();
+  const restore =
+    at && at.rev !== entry.rev && restorable(at)
+      ? () => {
+          void actions.restore(entry, at.rev, day(at.createdAt));
+          onClose();
+        }
+      : null;
+  useCommands(restore ? { "kb.restore": { run: restore } } : {}, pane.scope);
   const day = (time: number) => t("time.datetime", { date: dateText(language, new Date(time)), time: clockTime(time) });
   /** Which session of Claude Code wrote it, and where. */
   const whose = ({ author, session, branch }: KbRevisionSummary) => {
@@ -67,16 +78,8 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
           <Notice
             icon={History}
             actions={
-              at.rev !== entry.rev &&
-              restorable(at) && (
-                <Button
-                  variant="ghost"
-                  compact
-                  onClick={() => {
-                    void actions.restore(entry, at.rev, day(at.createdAt));
-                    onClose();
-                  }}
-                >
+              restore && (
+                <Button variant="ghost" compact onClick={restore}>
                   {t("history.restore")}
                 </Button>
               )

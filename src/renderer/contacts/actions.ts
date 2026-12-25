@@ -4,6 +4,7 @@ import type { ContactPatch } from "../../core/store/people.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
+import { passRowOn } from "../list-keys.ts";
 import { contactChange, contactMove, created, deleted, keptApart, merged } from "../steps.ts";
 import { pushUndo, undoThis } from "../undo.ts";
 
@@ -66,6 +67,7 @@ export function keepBoth(app: AppContext, a: number, b: number): void {
 
 export async function removeContact(app: AppContext, id: number): Promise<boolean> {
   const record = { kind: "contact" as const, id };
+  passRowOn();
   const result = await act(app, "trash.delete", record, {
     change: () => deleted(null, record),
     done: () => app.t("contact.deleted"),

@@ -16,7 +16,10 @@ export function ShortcutsPage() {
   const { t, info } = useApp();
   const keyName = useKeyNames();
   const [query, setQuery] = useState("");
-  const all = useMemo(() => shortcutGroups(t, info.platform === "darwin", isDrawn), [t, info.platform]);
+  const all = useMemo(
+    () => shortcutGroups(t, { mac: info.platform === "darwin", linux: info.platform === "linux" }, isDrawn),
+    [t, info.platform],
+  );
   const shown = matching(all, query);
   return (
     <Page head={<PageHead title={t("cmd.shortcuts")} />}>

@@ -7,7 +7,8 @@ import type {
   ReactNode,
   TextareaHTMLAttributes,
 } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFadeOut } from "../leaving";
 import { useStrings } from "../strings";
 
 /** Every icon of the app: Lucide, 16, or 18 in the sidebar. */
@@ -353,10 +354,14 @@ export function TooltipLayer(): ReactNode {
     };
   }, []);
 
-  if (!shown) return null;
-  const { text, keys, ...place } = shown;
+  return shown && <Tooltip {...shown} />;
+}
+
+function Tooltip({ text, keys, ...place }: Tip) {
+  const box = useRef<HTMLDivElement>(null);
+  useFadeOut(box, "a-tooltip");
   return (
-    <div className="a-tooltip" role="tooltip" style={place}>
+    <div ref={box} className="a-tooltip" role="tooltip" style={place}>
       <span>{text}</span>
       {keys && <span>{keys}</span>}
     </div>

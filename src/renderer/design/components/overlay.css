@@ -8,7 +8,8 @@
   animation: a-fade-in var(--motion-in);
 }
 
-.a-menu {
+.a-menu,
+.a-menu-gone {
   position: fixed;
   z-index: 50;
   min-width: 200px;
@@ -30,6 +31,7 @@
   outline: 0;
 }
 .a-menu-item:focus,
+.a-menu-item[data-lit],
 .a-menu-item[aria-expanded="true"] {
   background: var(--fill-selected);
 }
