@@ -70,6 +70,16 @@ Un projet, un epic ou un sujet peut avoir une échéance. Appuyez sur `D`, ou ut
 
 Les échéances proches ou dépassées se voient dans l’arborescence et dans le tableau du projet.
 
+## Ma semaine
+
+« Ma semaine », en bas de la barre latérale, réunit tous vos projets en une seule liste :
+
+- ce qui est en retard ;
+- ce qui arrive dans les 7 jours ;
+- les autres réponses que vous attendez.
+
+Les projets, les epics et les sujets y sont à leur échéance, les questions à la date de réponse attendue. Cliquez sur une ligne pour l’ouvrir, ou sur une question pour la modifier. Un clic droit donne le reste : changer le statut ou la date, marquer une question comme répondue.
+
 ## À rapporter à
 
 Quand vous devez rendre compte à quelqu’un d’un sujet ou d’un epic, indiquez la personne avec Page › Définir « À rapporter à »…, ou appuyez sur `R`. Une fois le travail terminé, la page vous rappelle que ce n’est pas encore rapporté. Quand c’est fait, utilisez Page › Marquer comme rapporté.

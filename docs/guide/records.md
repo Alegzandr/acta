@@ -70,6 +70,16 @@ A project, an epic or a topic can have a due date. Press `D`, or use Page › Se
 
 Close and overdue dates show in the tree and in the project's table.
 
+## My week
+
+"My week", at the bottom of the sidebar, puts all your projects in one list:
+
+- what is late;
+- what is due in the next 7 days;
+- the other answers you are waiting for.
+
+Projects, epics and topics are there by their due date, questions by the date you expect an answer. Click a row to open it, or a question to edit it. Right-click for the rest: change the status or the date, mark a question answered.
+
 ## Report to
 
 When you must tell someone about a topic or an epic, set the person with Page › Set Report to…, or press `R`. Once the work is done, the page reminds you that it is not reported yet. Use Page › Mark reported when it is.
