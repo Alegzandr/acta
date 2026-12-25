@@ -122,7 +122,11 @@ function Form({ entry, actions, quiet, left, onType, onLate, onDone, onClose }: 
             }}
           />
         }
-        facts={<Fact>{t("doc.editing")}</Fact>}
+        facts={
+          <Fact>
+            <span className="a-quiet">{t("doc.editing")}</span>
+          </Fact>
+        }
         actions={
           <>
             {voice.button}
