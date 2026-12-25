@@ -86,16 +86,21 @@ interface ProjectRow extends Omit<ProjectSummary, "progress"> {
   total: number;
 }
 
+/** Progress by `column`, all counted in one pass over the topics: one count for each project or epic reads them all again. */
+const progressBy = (column: "project_id" | "epic_id") =>
+  `(SELECT ${column} AS id, sum(status = 'done') AS done, sum(status <> 'dropped') AS total
+    FROM topics WHERE deleted_at IS NULL GROUP BY ${column})`;
+
 /** Every live project, in order, with its counts. */
 export function projects(store: Store): ProjectSummary[] {
   return store
     .all<ProjectRow>(
       `SELECT p.id, p.title, p.position, p.updated_at AS updatedAt, p.due_on AS dueOn,
-         (SELECT count(*) FROM topics t WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.status = 'done') AS done,
-         (SELECT count(*) FROM topics t WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.status <> 'dropped') AS total,
+         coalesce(c.done, 0) AS done, coalesce(c.total, 0) AS total,
          (SELECT count(*) FROM notes n WHERE n.project_id = p.id AND n.deleted_at IS NULL AND n.filed_at IS NULL) AS inbox,
          (SELECT count(*) FROM kb_entries k WHERE k.project_id = p.id AND k.deleted_at IS NULL AND k.state = 'live') AS knowledge
-       FROM projects p WHERE p.deleted_at IS NULL ORDER BY p.position, p.id`,
+       FROM projects p LEFT JOIN ${progressBy("project_id")} c ON c.id = p.id
+       WHERE p.deleted_at IS NULL ORDER BY p.position, p.id`,
     )
     .map(({ done, total, ...rest }) => ({ ...rest, progress: { done, total } }));
 }
@@ -174,10 +179,10 @@ export function epics(store: Store, projectId?: number): ProjectEpic[] {
   return store
     .all<SummaryRow & { projectId: number }>(
       `SELECT e.id, e.project_id AS projectId, e.title, e.position, e.updated_at AS updatedAt, e.due_on AS dueOn,
-         (SELECT count(*) FROM topics t WHERE t.epic_id = e.id AND t.deleted_at IS NULL AND t.status = 'done') AS done,
-         (SELECT count(*) FROM topics t WHERE t.epic_id = e.id AND t.deleted_at IS NULL AND t.status <> 'dropped') AS total,
+         coalesce(c.done, 0) AS done, coalesce(c.total, 0) AS total,
          ${reportContactCols("e")}, e.reported_at AS reportedAt
-       FROM epics e WHERE e.deleted_at IS NULL ${projectId === undefined ? "" : "AND e.project_id = ?"}
+       FROM epics e LEFT JOIN ${progressBy("epic_id")} c ON c.id = e.id
+       WHERE e.deleted_at IS NULL ${projectId === undefined ? "" : "AND e.project_id = ?"}
        ORDER BY e.position, e.id`,
       ...(projectId === undefined ? [] : [projectId]),
     )

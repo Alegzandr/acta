@@ -30,6 +30,8 @@ interface Source {
   inProject?: string;
   live?: string;
   join?: string;
+  /** The column that can hold a long document. */
+  long?: string;
   /** Has a topic whose status and epic can be filtered: `t`. */
   topical?: boolean;
 }
@@ -58,7 +60,14 @@ const SOURCES: Record<SearchKind, Source> = {
     topical: true,
   },
   note: { fts: "notes_fts", table: "notes", title: null, topicId: "x.filed_topic_id" },
-  kb: { fts: "kb_fts", table: "kb_entries", title: TITLE, topicId: "x.topic_id", live: "AND x.state = 'live'" },
+  kb: {
+    fts: "kb_fts",
+    table: "kb_entries",
+    title: TITLE,
+    topicId: "x.topic_id",
+    live: "AND x.state = 'live'",
+    long: "body",
+  },
   question: { fts: "questions_fts", table: "questions", title: { fts: "text", col: "x.text" }, topicId: "x.topic_id" },
   contact: {
     fts: "contacts_fts",
@@ -73,8 +82,9 @@ const SOURCES: Record<SearchKind, Source> = {
     table: "attachments",
     title: { fts: "name", col: "x.name" },
     topicId: "coalesce(x.topic_id, (SELECT e.topic_id FROM entries e WHERE e.id = x.entry_id))",
+    long: "body",
   },
-  transcript: { fts: "transcripts_fts", table: "transcripts", title: TITLE, topicId: "x.topic_id" },
+  transcript: { fts: "transcripts_fts", table: "transcripts", title: TITLE, topicId: "x.topic_id", long: "text" },
 };
 const KINDS = Object.keys(SOURCES) as SearchKind[];
 
@@ -220,7 +230,11 @@ export function search(store: Store, query: SearchQuery, page?: PageRequest): Se
 
 /** Made for the page only: one for every match costs far more than the search. */
 function snippet(store: Store, kind: SearchKind, id: number, fts: string): string {
-  const { fts: index } = SOURCES[kind];
+  const { fts: index, long } = SOURCES[kind];
+  const text = long
+    ? store.value<string>(`SELECT ${long} FROM ${index} WHERE rowid = ? AND ${isLong(long)}`, id)
+    : undefined;
+  if (text) return excerpt(text, fts);
   return (
     store.value<string>(
       `SELECT snippet(${index}, -1, ?, ?, '…', 12) FROM ${index} WHERE ${index} MATCH ? AND rowid = ?`,
@@ -230,4 +244,31 @@ function snippet(store: Store, kind: SearchKind, id: number, fts: string): strin
       id,
     ) ?? ""
   );
+}
+
+/** FTS5 scores every place of a text for its snippet: a tenth of a second for a long document. */
+export const isLong = (column: string) => `length(${column}) > 50000`;
+
+/** What is before and after the first match of an excerpt, in characters. */
+const BEFORE = 50;
+const AFTER = 90;
+const ACCENTED: Record<string, string> = {
+  ...{ a: "àáâãäå", c: "ç", e: "èéêë", i: "ìíîï", n: "ñ", o: "òóôõö", u: "ùúûü", y: "ýÿ" },
+};
+
+/** What `snippet` of FTS5 gives, around the first match and not the best one: for a long text. */
+export function excerpt(text: string, fts: string): string {
+  const roots = [...fts.matchAll(/"([^"]+)"/g)].map(([, word = ""]) =>
+    [...fold(word)]
+      .map((c) => (ACCENTED[c] ? `[${c}${ACCENTED[c]}]` : /[\p{L}\p{N}]/u.test(c) ? c : "[^\\p{L}\\p{N}]"))
+      .join(""),
+  );
+  const word = new RegExp(`(?<![\\p{L}\\p{N}])(?:${roots.join("|")})[\\p{L}\\p{N}]*`, "giu");
+  const at = Math.max(0, text.search(word));
+  const space = text.lastIndexOf(" ", at - BEFORE);
+  const from = at <= BEFORE ? 0 : space > at - 2 * BEFORE ? space + 1 : at;
+  const cut = text.indexOf(" ", at + AFTER);
+  const to = cut < 0 || cut > at + 2 * AFTER ? Math.min(text.length, at + AFTER) : cut;
+  const marked = text.slice(from, to).replace(word, (found) => SNIPPET_OPEN + found + SNIPPET_CLOSE);
+  return `${from > 0 ? "…" : ""}${marked}${to < text.length ? "…" : ""}`;
 }

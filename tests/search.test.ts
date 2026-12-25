@@ -4,7 +4,7 @@ import { addNote } from "../src/core/store/notes.ts";
 import * as people from "../src/core/store/people.ts";
 import { answer, ask } from "../src/core/store/questions.ts";
 import * as records from "../src/core/store/records.ts";
-import { ftsQuery, type SearchQuery, SNIPPET_CLOSE, SNIPPET_OPEN, search } from "../src/core/store/search.ts";
+import { excerpt, ftsQuery, type SearchQuery, SNIPPET_CLOSE, SNIPPET_OPEN, search } from "../src/core/store/search.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { entries, log } from "../src/core/store/timeline.ts";
 import { insertAttachment, insertKb, insertTranscript, levels, openStore, refusal, trash } from "./helpers.ts";
@@ -109,6 +109,25 @@ it("a match in the title comes first, and the snippet marks the word", () => {
     [topic, false],
   ]);
   expect(items[1]?.snippet).toContain(`${SNIPPET_OPEN}heron${SNIPPET_CLOSE}`);
+});
+
+it("a long document is quoted around its first match", () => {
+  const store = openStore();
+  const { project } = levels(store);
+  const filler = "lorem ipsum ".repeat(5_000);
+  insertKb(store, { project_id: project, body: `${filler}le Héron, posé là ${filler}` });
+  const [hit] = search(store, { text: "heron" }).items;
+  expect(hit?.snippet).toMatch(/^….*…$/);
+  expect(hit?.snippet).toContain(`le ${SNIPPET_OPEN}Héron${SNIPPET_CLOSE}, posé`);
+  expect(hit?.snippet.length).toBeLessThan(300);
+
+  const quoted = (text: string, typed: string) => excerpt(text, ftsQuery(typed) as string);
+  expect(quoted("One heron", "heron")).toBe(`One ${SNIPPET_OPEN}heron${SNIPPET_CLOSE}`);
+  // Inside a word is no match, and a text without one is quoted from its start.
+  expect(quoted("aheron", "heron")).toBe("aheron");
+  // A text without a space, and what a pattern would read.
+  expect(quoted("x".repeat(60_000), "xx").length).toBeLessThan(60_010);
+  expect(quoted("a (b", "(b")).toContain(SNIPPET_OPEN);
 });
 
 it("says when there may be more than it counted", () => {
