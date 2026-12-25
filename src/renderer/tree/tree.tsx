@@ -17,7 +17,14 @@ import { due, today } from "../format.ts";
 import { useMark } from "../marks.ts";
 import { usePlaces } from "../places.ts";
 import { remove, rename, reorderTo } from "../record/actions.ts";
-import { epicActions, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "../record/facts.tsx";
+import {
+  epicActions,
+  type RecordFacts,
+  recordCommands,
+  statusActions,
+  topicClosed,
+  useRecordPickers,
+} from "../record/facts.tsx";
 import { useRecordMenu } from "../record/record-menu.ts";
 import { TitleEdit } from "../record/text-edit.tsx";
 import { SessionGlyph } from "../session-glyph.tsx";
@@ -169,6 +176,7 @@ export function Tree() {
       };
     };
     return {
+      ...recordCommands(app, record),
       "record.open_new_tab": { run: () => openRow(row, { newTab: true }) },
       "record.rename": { run: () => setNaming(key) },
       "record.due": { run: () => pick({ kind: "due", at: rectOf(key), record }) },

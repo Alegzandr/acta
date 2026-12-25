@@ -24,8 +24,11 @@ export type CommandHandlers = Record<string, CommandHandler | undefined>;
  */
 type Inside = RefObject<HTMLElement | null> | ((focus: Element) => HTMLElement | null);
 
+/** Those of a list are for the row that holds the focus: as a function, they are told which. */
+type Handlers = CommandHandlers | ((row: HTMLElement) => CommandHandlers);
+
 interface Scope {
-  handlers: CommandHandlers;
+  handlers: Handlers;
   inside: Inside | undefined;
   tab: PageTab | null;
 }
@@ -36,7 +39,7 @@ const scopes: Held[] = [];
 export const TabContext = createContext<PageTab | null>(null);
 
 /** While mounted. With `inside`, only while the focus is in it. */
-export function useCommands(handlers: CommandHandlers, inside?: Inside): void {
+export function useCommands(handlers: Handlers, inside?: Inside): void {
   const tab = use(TabContext);
   const scope = useRef<Scope>({ handlers, inside, tab });
   scope.current = { handlers, inside, tab };
@@ -57,8 +60,8 @@ export const choice = <T extends string | number>(
     values.map((value) => [`${name}.${value}`, { checked: value === current, run: () => choose(value) }]),
   );
 
-/** The scopes that answer now, the closest to `focus` first. */
-function answering(focus: Element | null, shown: PageTab | undefined): Held[] {
+/** What answers now, the closest to `focus` first. */
+function answering(focus: Element | null, shown: PageTab | undefined): CommandHandlers[] {
   const around = (element: Element | null | undefined) => {
     let depth = 0;
     for (let at = element?.parentElement; at; at = at.parentElement) depth++;
@@ -68,15 +71,18 @@ function answering(focus: Element | null, shown: PageTab | undefined): Held[] {
   const inside = scopes
     .map((held) => ({ held, box: boxOf(held.current) }))
     .filter(({ box }) => focus !== null && box?.contains(focus))
-    .map(({ held, box }) => ({ held, depth: around(box) }))
+    .map(({ held, box }) => ({ handlers: held.current.handlers, box, depth: around(box) }))
     .toSorted((a, b) => b.depth - a.depth)
-    .map(({ held }) => held);
+    .map(({ handlers, box }) => (typeof handlers !== "function" ? handlers : box ? handlers(box) : {}));
   // The last mounted first: what a page opened over itself.
-  const others = scopes.filter(({ current }) => !current.inside).toReversed();
+  const others = scopes.flatMap(({ current: { handlers, inside, tab } }) =>
+    inside || typeof handlers === "function" ? [] : [{ handlers, tab }],
+  );
+  const last = others.toReversed();
   return [
     ...inside,
-    ...others.filter(({ current }) => current.tab !== null && current.tab === shown),
-    ...others.filter(({ current }) => current.tab === null),
+    ...last.filter(({ tab }) => tab !== null && tab === shown).map(({ handlers }) => handlers),
+    ...last.filter(({ tab }) => tab === null).map(({ handlers }) => handlers),
   ];
 }
 
@@ -94,8 +100,8 @@ export interface Answer {
 /** What every command would do for the element that has, or had, the focus. */
 export function commandsAt(focus: Element | null): Map<string, CommandHandler> {
   const found = new Map<string, CommandHandler>();
-  for (const { current } of answering(focus, shownTab())) {
-    for (const [id, handler] of Object.entries(current.handlers)) {
+  for (const handlers of answering(focus, shownTab())) {
+    for (const [id, handler] of Object.entries(handlers)) {
       if (handler && !found.has(id)) found.set(id, handler);
     }
   }
@@ -144,10 +150,10 @@ export function listenToKeys({ mac, linux, passes }: KeyOptions): () => void {
       const named = map.get(chord)?.filter(({ fields }) => !(typing && fields)) ?? [];
       if (named.length === 0) continue;
       if (isBare(chord) && (typing || target?.closest("[data-keys=own]"))) return;
-      const scope = answering(target, shownTab()).find(({ current }) =>
-        named.some(({ id }) => current.handlers[id] !== undefined && !current.handlers[id]?.keyless),
+      const handlers = answering(target, shownTab()).find((one) =>
+        named.some(({ id }) => one[id] !== undefined && !one[id]?.keyless),
       );
-      const found = named.map(({ id }) => scope?.current.handlers[id]).filter((one) => one && !one.keyless);
+      const found = named.map(({ id }) => handlers?.[id]).filter((one) => one && !one.keyless);
       // Of two commands with this key, the one that can be done.
       const handler = found.find((one) => !one?.disabled) ?? found[0];
       if (!handler) continue;

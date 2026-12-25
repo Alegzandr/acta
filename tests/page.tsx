@@ -61,6 +61,7 @@ export async function world() {
   };
   vi.resetModules();
   const restarted: string[] = [];
+  const copied: string[] = [];
   Object.assign(window, {
     acta: silent({
       call,
@@ -68,6 +69,7 @@ export async function world() {
         changed.add(listener);
         return () => changed.delete(listener);
       },
+      copyText: async (text: string) => void copied.push(text),
       vault: async () => ({ error: { code: "invalid", message: "" } }),
       agents: silent({ setups: async () => ({}) }),
       sessions: silent({
@@ -129,7 +131,7 @@ export async function world() {
     });
     await settle();
   };
-  return { store, app, toasts, calls, held, failing, restarted, draw, settle, agent };
+  return { store, app, toasts, calls, held, failing, restarted, copied, draw, settle, agent };
 }
 
 export async function type(field: Element | null, text: string): Promise<void> {

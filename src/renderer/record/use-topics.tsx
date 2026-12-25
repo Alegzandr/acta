@@ -1,7 +1,6 @@
 /** The table of topics of a project or an epic: what it lists, and what is done to a row. */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { ProjectTree, TopicSummary } from "../../core/model.ts";
-import { type Status, shortId } from "../../core/model.ts";
+import type { ProjectTree, Status, TopicSummary } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
@@ -11,9 +10,18 @@ import { today, topicRow } from "../format.ts";
 import { toggled } from "../group-folds.ts";
 import { focusedRow } from "../list-keys.ts";
 import { usePlaces } from "../places.ts";
+import { NO_RECORD } from "../tree/model.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { createTopic, remove, rename, reorder } from "./actions.ts";
-import { epicActions, ownerOfTopic, type RecordFacts, statusActions, topicClosed, useRecordPickers } from "./facts.tsx";
+import {
+  epicActions,
+  ownerOfTopic,
+  type RecordFacts,
+  recordCommands,
+  statusActions,
+  topicClosed,
+  useRecordPickers,
+} from "./facts.tsx";
 import { useUnfold } from "./folds.tsx";
 import { useRecordMenu } from "./record-menu.ts";
 import { TitleEdit } from "./text-edit.tsx";
@@ -126,7 +134,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
         status: statusActions(app, topic),
         due: () => act.due(rowAt(topic.id)),
         report: () => act.report(rowAt(topic.id)),
-        copyId: act.copyId,
+        copyId: () => act.commands["record.copy_id"]?.run(),
         rename: act.rename,
         epics: epicActions(app, places, topic),
         remove: act.remove,
@@ -136,32 +144,33 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const rowAt = (id: number) =>
     table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`) ?? (table.current as HTMLElement);
 
-  // With the focus on a row, the keys are for it.
-  const onRow = (run: (topic: TopicSummary, row: HTMLElement) => void) => ({
-    run: () => {
-      const focused = row()?.dataset.focus;
-      const topic = topics.find(({ id }) => `topic:${id}` === focused);
-      if (topic) run(topic, rowAt(topic.id));
-    },
-  });
-  const move = (by: -1 | 1) =>
-    onRow(
-      (topic) => void reorder(app, { owner: ownerOfTopic(topic.id), projectId }, by).then(() => focusRow(topic.id)),
-    );
   const grouped = shown.every(({ id }) => id !== "all");
-  const handlers: CommandHandlers = {
-    "record.open_new_tab": onRow(({ id }) => go({ page: "topic", id }, { newTab: true })),
-    "record.rename": onRow((topic) => acts(topic).rename()),
-    "record.status": onRow((topic, row) => openMenu(row, t("tree.set_status"), statusActions(app, topic))),
-    "record.due": onRow((topic, row) => acts(topic).due(row)),
-    "record.report": onRow((topic, row) => acts(topic).report(row)),
-    "record.move": onRow((topic, row) => openMenu(row, t("tree.move_epic"), epicActions(app, places, topic))),
-    "record.delete": onRow((topic) => acts(topic).remove()),
-    // Sorted or filtered by date, the rows are not in the order one arranges.
-    "record.reorder_up": { ...move(-1), disabled: !grouped },
-    "record.reorder_down": { ...move(1), disabled: !grouped },
+  const handlersOf = (topic: TopicSummary): CommandHandlers => {
+    const act = acts(topic);
+    const at = () => rowAt(topic.id);
+    const move = (by: -1 | 1) => ({
+      run: () => void reorder(app, act.record, by).then(() => focusRow(topic.id)),
+      // Sorted or filtered by date, the rows are not in the order one arranges.
+      disabled: !grouped,
+    });
+    return {
+      ...act.commands,
+      "record.open_new_tab": { run: () => go({ page: "topic", id: topic.id }, { newTab: true }) },
+      "record.rename": { run: act.rename },
+      "record.status": { run: () => openMenu(at(), t("tree.set_status"), statusActions(app, topic)) },
+      "record.due": { run: () => act.due(at()) },
+      "record.report": { run: () => act.report(at()) },
+      "record.move": { run: () => openMenu(at(), t("tree.move_epic"), epicActions(app, places, topic)) },
+      "record.delete": { run: act.remove },
+      "record.reorder_up": move(-1),
+      "record.reorder_down": move(1),
+    };
   };
-  useCommands(handlers, row);
+  // With the focus on a row, the commands are for it, never for the page.
+  useCommands((at) => {
+    const topic = topics.find(({ id }) => `topic:${id}` === at.dataset.focus);
+    return topic ? handlersOf(topic) : NO_RECORD;
+  }, row);
 
   const add = () => {
     unfold("topics");
@@ -270,9 +279,7 @@ function rowActs(
     due: (row: HTMLElement) => pick({ kind: "due", at: at(row), record }),
     report: (row: HTMLElement) => pick({ kind: "report", at: at(row), record }),
     remove: () => remove(app, { owner, projectId }, () => {}),
-    copyId: () => {
-      void window.acta.copyText(shortId("topic", id));
-      app.toast(app.t("common.copied"));
-    },
+    record,
+    commands: recordCommands(app, record),
   };
 }

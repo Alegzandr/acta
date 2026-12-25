@@ -12,6 +12,7 @@ import {
   ownerId,
   type ProjectSummary,
   type ProjectTree,
+  STATUSES,
   type TopicSummary,
 } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
@@ -304,8 +305,13 @@ export const NO_RECORD: CommandHandlers = {
   ...NOT_THE_PAGE,
   "record.open_new_tab": nothing,
   "record.due": nothing,
+  "record.due_clear": nothing,
   "record.report": nothing,
+  "record.report_clear": nothing,
+  "record.reported": nothing,
+  "record.copy_id": nothing,
   "record.status": nothing,
+  ...Object.fromEntries(STATUSES.map((status) => [`record.status.${status}`, nothing])),
   "record.reorder_up": nothing,
   "record.reorder_down": nothing,
 };

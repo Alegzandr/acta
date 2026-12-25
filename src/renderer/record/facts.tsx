@@ -64,6 +64,42 @@ export const epicActions = (
   ),
 ];
 
+/** What is done to a record at once, by its page, its row in a table or in the tree: all of them, so that none is for another record. */
+export function recordCommands(app: AppContext, record: RecordFacts): CommandHandlers {
+  const { owner, projectId, status, dueOn, report } = record;
+  const { level, id } = owner;
+  const person = report?.to;
+  return {
+    "record.due_clear": { run: () => setDue(app, record, dueOn, null), disabled: !dueOn },
+    "record.copy_id": {
+      run() {
+        void window.acta.copyText(shortId(level, id));
+        app.toast(app.t("common.copied"));
+      },
+    },
+    ...(report &&
+      level !== "project" && {
+        "record.report_clear": {
+          run: () => setReportTo(app, projectId, { kind: level, id }, report, null),
+          disabled: !person,
+        },
+        "record.reported": {
+          args: { done: Number(report.at !== null) },
+          run: () => person && setReported(app, projectId, { kind: level, id }, person.id, report.at === null),
+          disabled: !person,
+          checked: report.at !== null,
+        },
+      }),
+    ...(status !== null &&
+      Object.fromEntries(
+        STATUSES.map((one) => [
+          `record.status.${one}`,
+          { run: () => setStatus(app, { id, projectId, status }, one), checked: one === status },
+        ]),
+      )),
+  };
+}
+
 type Picking = { kind: "due" | "report"; at: Anchor; record: RecordFacts };
 
 /** The two pickers of a record, over a page or a row: what draws them, and what opens each. */
@@ -236,15 +272,11 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     </div>
   );
 
-  const copyId = () => {
-    void window.acta.copyText(shortId(level, id));
-    app.toast(t("common.copied"));
-  };
+  const own = recordCommands(app, record);
   const commands: CommandHandlers = {
+    ...own,
     "record.rename": { run: onRename },
     "record.due": { run: () => pickAt("due", anchor("due")) },
-    "record.due_clear": { run: () => setDue(app, record, dueOn, null), disabled: !dueOn },
-    "record.copy_id": { run: copyId },
     ...(level !== "project" && { "transcript.add": { run: () => openAddTranscript(owner) } }),
     "folder.show_all": { run: () => setFolders({}) },
     "folder.set": { run: () => void newFolder(), disabled: !none },
@@ -266,25 +298,9 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     ...(report &&
       level !== "project" && {
         "record.report": { run: () => pickAt("report", anchor("report")) },
-        "record.report_clear": {
-          run: () => setReportTo(app, projectId, { kind: level, id }, report, null),
-          disabled: !person,
-        },
-        "record.reported": {
-          args: { done: Number(report.at !== null) },
-          run: () => person && setReported(app, projectId, { kind: level, id }, person.id, report.at === null),
-          disabled: !person,
-          checked: report.at !== null,
-        },
       }),
     ...(topic && {
       "record.status": { run: () => statusMenu(anchor("status")) },
-      ...Object.fromEntries(
-        STATUSES.map((one) => [
-          `record.status.${one}`,
-          { run: () => setStatus(app, topic, one), checked: one === status },
-        ]),
-      ),
       "record.move": { run: () => moveMenu(anchor("status")) },
     }),
   };
@@ -294,7 +310,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     openMenu(at, t("common.more"), [
       item("record.due", { run: () => pickAt("due", anchor("due")), ...(!dueOn && { label: t("prop.add_due") }) }),
       ...(report && !person ? [item("record.report", { run: () => pickAt("report", anchor("report")) })] : []),
-      ...(level === "project" ? [] : [item("record.copy_id", { run: copyId })]),
+      ...(level === "project" ? [] : [item("record.copy_id", { run: () => own["record.copy_id"]?.run() })]),
       ...(level === "project"
         ? []
         : ["line" as const, item("transcript.add", { run: () => openAddTranscript(owner) })]),
