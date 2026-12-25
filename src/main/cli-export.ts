@@ -68,7 +68,14 @@ function finish({ bin }: Layout, copied: string[]): void {
     const marker = path.join(bin, MARKER);
     fs.rmSync(marker, { force: true });
     for (const name of copied) replaceFile(path.join(bin, name));
-    if (windows) editUserPath(bin, true);
+    if (windows) {
+      try {
+        editUserPath(bin, true);
+      } catch (error) {
+        // PowerShell may be blocked: `acta` is then only found by its full path.
+        log(`cli: PATH not edited (${errorKind(error)})`);
+      }
+    }
     // Last: without it the next start does all of this again.
     fs.writeFileSync(marker, app.getVersion());
     log("cli: exported");

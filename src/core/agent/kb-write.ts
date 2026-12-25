@@ -11,9 +11,10 @@ import type { KbSource } from "../store/kb-links.ts";
 import { log } from "../store/kb-log.ts";
 import { MAX_SUPERSEDES, RETIRE_REASON_MAX, retire, supersede, verify } from "../store/kb-states.ts";
 import { sameOwner } from "../store/owners.ts";
+import { place } from "../store/people.ts";
 import { topic } from "../store/records.ts";
 import { entryBySeq } from "../store/timeline.ts";
-import { type Agent, entryRef, idOf, ifThere, projectOf, scopeArg, word } from "./agent.ts";
+import { type Agent, checkOwner, checkProject, entryRef, idOf, ifThere, projectOf, scopeArg, word } from "./agent.ts";
 import type { Args } from "./args.ts";
 import { GIT_LIMIT, gitFacts } from "./git-flags.ts";
 import { kbArg, kbKind, sectionArg } from "./knowledge.ts";
@@ -223,6 +224,9 @@ async function editEntry(agent: Agent, e: KbEntry, op: string | undefined, args:
   const { author } = session;
   const { id } = e;
   if (isBranch(args)) throw invalid("level=branch is for a new memory");
+  if (args.kind !== undefined && kbKind(args.kind) !== e.kind) {
+    throw invalid(`${name(id)} is a ${e.kind}, which an edit cannot change: drop kind, or write a new entry`);
+  }
   const { rev: expectedRev, title, summary } = args;
   const edit = editArg(op, args);
   if (edit && expectedRev === undefined) {
@@ -345,16 +349,22 @@ async function refsArg(agent: Agent, text: string): Promise<KbSource[]> {
   return sources;
 }
 
-function recordRef({ store }: Agent, text: string): RecordRef | null {
+/** A record of the session's project. */
+function recordRef(agent: Agent, text: string): RecordRef | null {
+  const { store } = agent;
   const ref = entryRef(text);
   if (ref) {
+    checkOwner(agent, { level: "topic", id: ref.topicId });
     const found = ifThere(() => entryBySeq(store, ref.topicId, ref.seq));
     if (!found) throw invalid(`no entry ${shortId("topic", ref.topicId)}#${ref.seq}`);
     return { kind: "entry", id: found.id };
   }
   for (const kind of SOURCE_KINDS) {
     const id = idOf(kind, text);
-    if (id !== null) return { kind, id };
+    if (id === null) continue;
+    const { projectId } = kind === "kb" ? entry(store, id) : place(store, { kind, id });
+    checkProject(agent, projectId, shortId(kind, id));
+    return { kind, id };
   }
   return null;
 }

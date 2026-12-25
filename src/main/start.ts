@@ -138,9 +138,10 @@ function restart({ check = false } = {}): void {
 }
 
 /** There is no page to say it. */
-export function sayNoStart(why: "openfail.body" | "openfail.read_only"): void {
+export function sayNoStart(why: "failed" | "read_only"): void {
   const t = translator(preferences.value.language, preferences.value.providers);
-  dialog.showErrorBox(t("openfail.title"), t(why, { folder: dir }));
+  if (why === "read_only") dialog.showErrorBox(t("openfail.title"), t("openfail.read_only", { folder: dir }));
+  else dialog.showErrorBox(t("start_failed.title"), t("start_failed.text", { file: logFile(currentOs, base) }));
 }
 
 /** Said once: the lists that show nothing do not say why. */
@@ -419,7 +420,8 @@ async function afterStart(store: Store | null): Promise<void> {
     if (fs.existsSync(DEV_CLI)) updatePlugin(DEV_CLI);
     return;
   }
-  await exportCliInBackground();
+  // The CLI of an earlier start may still be there: the rest does not wait for a better one.
+  await exportCliInBackground().catch((error) => log(`cli: not exported (${errorKind(error)})`));
   updatePlugin(exportedCli());
   const { APPIMAGE } = process.env;
   const started = APPIMAGE ?? process.execPath;

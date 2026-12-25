@@ -25,7 +25,8 @@ let now: number;
 let allowed: boolean;
 let opens: "blocked" | "no_device" | "wait" | null;
 let open: (() => void) | null;
-let started: EngineFailure | null;
+let started: EngineFailure | null | "rejected";
+let deaf: boolean;
 let microphones: (Listener & { closed: "finished" | "discarded" | null; last: Float32Array | null })[];
 let phrases: { take: number; answer(heard: Heard): void }[];
 let ended: number[];
@@ -39,6 +40,7 @@ beforeEach(() => {
   opens = null;
   open = null;
   started = null;
+  deaf = false;
   microphones = [];
   phrases = [];
   ended = [];
@@ -47,8 +49,12 @@ beforeEach(() => {
   dictation = new Dictation({
     engine: {
       allowed: async () => allowed,
-      begin: async () => started,
-      phrase: (take) => new Promise((answer) => phrases.push({ take, answer })),
+      begin: async () => {
+        if (started === "rejected") throw new Error("gone");
+        return started;
+      },
+      phrase: (take) =>
+        deaf ? Promise.reject(new Error("gone")) : new Promise((answer) => phrases.push({ take, answer })),
       end: (take) => void ended.push(take),
     },
     open: async (_device, listener) => {
@@ -266,4 +272,19 @@ test("an editor that goes away leaves nothing behind but its last words", async 
   await answer(0, say("late"));
   expect(one.text).toBe("late");
   expect(dictation.views.get().size).toBe(0);
+});
+
+test("a call that is not answered ends the take as an engine that is gone, and lets the text be saved", async () => {
+  started = "rejected";
+  await listen();
+  expect(at()).toMatchObject({ phase: "idle", line: "engine" });
+  started = null;
+  const microphone = await listen();
+  microphone.phrase(sound());
+  deaf = true;
+  microphone.last = sound();
+  expect(await dictation.finish(one)).toBe(false);
+  expect(at()).toMatchObject({ phase: "idle", line: "engine" });
+  expect(microphone.last.every((sample) => sample === 0)).toBe(true);
+  expect(await dictation.finish(one)).toBe(true);
 });

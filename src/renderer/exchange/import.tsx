@@ -32,11 +32,13 @@ export function Import({ name, refused, onClose }: Props) {
   const { t, preferences } = useApp();
   const [opened, setOpened] = useState<OpenedBackup | null>(null);
   const [failed, setFailed] = useState(refused);
+  /** Read again for another project, or written: it goes to its end. */
+  const [busy, setBusy] = useState(false);
   // The main process holds the file, and the key of its vault, until then.
   useEffect(() => () => void window.acta.exchange.closeImport(), []);
   const title = t("import.title", { file: name });
   return (
-    <Dialog label={title} onClose={onClose}>
+    <Dialog label={title} onClose={() => !busy && onClose()}>
       {failed ? (
         <DialogForm
           title={title}
@@ -44,7 +46,7 @@ export function Import({ name, refused, onClose }: Props) {
           actions={<Cancel onClick={onClose} label={t("common.close")} />}
         />
       ) : opened ? (
-        <Confirming title={title} opened={opened} onClose={onClose} />
+        <Confirming {...{ title, opened, busy, setBusy, onClose }} />
       ) : (
         <Passphrase title={title} onOpened={setOpened} onFailed={setFailed} onClose={onClose} />
       )}
@@ -104,14 +106,20 @@ function Passphrase({ title, onOpened, onFailed, onClose }: PassphraseProps) {
   );
 }
 
-function Confirming({ title, opened, onClose }: { title: string; opened: OpenedBackup; onClose: () => void }) {
+interface ConfirmingProps {
+  title: string;
+  opened: OpenedBackup;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  onClose: () => void;
+}
+
+function Confirming({ title, opened, busy, setBusy, onClose }: ConfirmingProps) {
   const { t, toast, preferences } = useApp();
   const vault = useVault();
   const { places } = opened;
   const [into, setInto] = useState<ImportInto | null>(places?.suggested ?? null);
   const [preview, setPreview] = useState<Preview>(opened);
-  /** Read again for another project, or written. */
-  const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(false);
   const [menu, openMenu] = useMenu();
   const { report, changes } = preview;
@@ -155,7 +163,7 @@ function Confirming({ title, opened, onClose }: { title: string; opened: OpenedB
       onSubmit={() => void run()}
       actions={
         <>
-          <Button onClick={onClose} data-autofocus>
+          <Button onClick={onClose} disabled={busy} data-autofocus>
             {t("common.cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={busy}>

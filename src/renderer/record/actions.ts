@@ -1,5 +1,6 @@
 /** What a person does to a project, an epic or a topic, each with what undoes it. */
 import type { IsoDate } from "../../core/date.ts";
+import type { WireError } from "../../core/error.ts";
 import type { Entry, EntryKind, Owner, Report, Status, Topic } from "../../core/model.ts";
 import { act, liftText } from "../act.ts";
 import type { AppContext } from "../context.ts";
@@ -32,15 +33,20 @@ export async function rename(
   { owner, projectId }: OwnerIn,
   from: string,
   title: string,
+  /** Its field went away: with a record deleted meanwhile, there is nothing to say. */
+  gone = false,
 ): Promise<boolean> {
-  const change = () => titleChange(projectId, owner, from, title);
+  const said = {
+    change: () => titleChange(projectId, owner, from, title),
+    failed: ({ code }: WireError) => (gone && code === "not_found" ? null : app.t("error.save")),
+  };
   const args = { id: owner.id, patch: { title } };
   const written =
     owner.level === "topic"
-      ? await act(app, "records.updateTopic", args, { change })
+      ? await act(app, "records.updateTopic", args, said)
       : owner.level === "epic"
-        ? await act(app, "records.updateEpic", args, { change })
-        : await act(app, "records.updateProject", args, { change });
+        ? await act(app, "records.updateEpic", args, said)
+        : await act(app, "records.updateProject", args, said);
   return "ok" in written;
 }
 
@@ -166,17 +172,12 @@ export async function createTopic(
   return "ok" in result ? result.ok : null;
 }
 
-/** One place up or down among its siblings. */
-export async function reorder(app: AppContext, { owner, projectId }: OwnerIn, by: -1 | 1): Promise<void> {
-  const at = await call("records.orderIndex", { kind: owner.level, id: owner.id });
-  if ("ok" in at) await reorderTo(app, { owner, projectId }, at.ok + by);
-}
-
 /** To a place among its siblings, counted without it. */
 export async function reorderTo(app: AppContext, { owner, projectId }: OwnerIn, index: number): Promise<void> {
   const record = { kind: owner.level, id: owner.id };
   const at = await call("records.orderIndex", record);
-  if (!("ok" in at) || index < 0) return;
+  if (!("ok" in at)) return app.toast(app.t("error.save"), "error");
+  if (index < 0) return;
   const result = await act(app, "records.reorder", { record, index });
   // At the end of the list, it stays where it is.
   const now = "ok" in result ? await call("records.orderIndex", record) : at;

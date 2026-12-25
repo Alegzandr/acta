@@ -59,9 +59,9 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
   if (draft.initial === undefined) return null;
   const text = typed ?? draft.initial;
 
-  const close = () => {
+  const close = (saved?: string) => {
     over.current = true;
-    draft.done();
+    draft.done(saved);
     // A row or a pencil near it would take the next key for something else.
     returnFocus(box.current, long ? undefined : [`[data-field=${field}]`, ".a-head-actions button"]);
     onClose();
@@ -71,7 +71,7 @@ export function FieldEdit({ contact, field, label, placeholder, quiet, onClose }
     if (field === "name" && !text.trim()) return setError(t("contact.name_required"));
     if (text.trim() === stored.trim()) return close();
     over.current = true;
-    if (await saveField(app, contact, field, text)) close();
+    if (await saveField(app, contact, field, text)) close(text);
     else over.current = false;
   };
   const leave = () => {

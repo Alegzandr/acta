@@ -17,9 +17,6 @@ export const MAX_CHARS = 1_000_000;
 const MERGE_CHARS = 2_000;
 const MAX_SPEAKERS = 50;
 
-/** What the import dialog accepts. */
-export const TRANSCRIPT_EXTENSIONS = ["vtt", "srt", "txt", "md", "docx"] as const;
-
 export interface ParsedTranscript {
   text: string;
   lines: number;

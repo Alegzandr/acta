@@ -58,6 +58,16 @@ describe("the files an editor adds", () => {
     expect(undos.map(({ undo }) => (undo as { calls: unknown[] }).calls.length)).toEqual([2, 1]);
   });
 
+  it("leave nothing said once their note is saved, unless they were added to a record at rest", async () => {
+    tray.add([sized("large.bin", FILE_BYTES_MAX - 1), sized("huge.bin", FILE_BYTES_MAX + 1)]);
+    expect(tray.shown).toMatchObject({ refusals: [{ why: "too_large" }], notice: true });
+    await tray.commit(NOTE, { atRest: true });
+    expect(tray.shown).toMatchObject({ files: [], refusals: [{ why: "too_large" }] });
+    // Also when no file was left to follow.
+    await tray.commit(NOTE);
+    expect(tray.shown).toEqual({ files: [], refusals: [], notice: false });
+  });
+
   it("do not hold the save back while they are stored", async () => {
     let release = () => {};
     hold = new Promise((done) => {

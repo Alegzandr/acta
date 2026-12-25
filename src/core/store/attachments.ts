@@ -18,6 +18,7 @@ import { newUuid } from "../time.ts";
 import { blobId, hashOf, putBlob, readBlob } from "./blobs.ts";
 import { STAMP_COLS } from "./rows.ts";
 import type { SqlValue, Store } from "./store.ts";
+import { batch } from "./trash-rows.ts";
 
 const MAX_FILES_PER_OWNER = 20;
 const MAX_THUMBNAIL_BYTES = 512 * 1024;
@@ -65,22 +66,37 @@ function move(store: Store, ids: readonly number[], to: AttachOwner, fromNote: n
   }
 }
 
-const liveIds = (store: Store, column: "note_id" | "moved_from_note_id", noteId: number) =>
+const idsOf = (store: Store, where: string, noteId: number) =>
   store
-    .all<{ id: number }>(
-      `SELECT id FROM attachments WHERE ${column} = ? AND deleted_at IS NULL ORDER BY position, id`,
-      noteId,
-    )
+    .all<{ id: number }>(`SELECT id FROM attachments x WHERE ${where} ORDER BY position, id`, noteId)
     .map((row) => row.id);
 
 /** Filing: the files of each note go to `to`, which remembers the note. Only inside a `write`. */
 export function carryFromNotes(store: Store, notes: readonly number[], to: AttachOwner, author: Author): void {
-  for (const note of notes) move(store, liveIds(store, "note_id", note), to, note, author);
+  for (const note of notes) move(store, idsOf(store, "note_id = ? AND deleted_at IS NULL", note), to, note, author);
 }
 
-/** The undo of a filing: what came from `note` goes back to it. Only inside a `write`. */
+/** SQL: file `x` went to the trash with what holds it, not on its own. */
+const WENT_WITH_HOLDER = [
+  ["entries", "entry_id"],
+  ["topics", "topic_id"],
+  ["epics", "epic_id"],
+]
+  .map(([table, column]) => `${batch("x")} = (SELECT ${batch("o")} FROM ${table} o WHERE o.id = x.${column})`)
+  .join(" OR ");
+
+/**
+ * The undo of a filing: what came from `note` goes back to it, also out of the
+ * trash when it went there with what it was filed in. Only inside a `write`.
+ */
 export function returnToNote(store: Store, note: number, author: Author): void {
-  move(store, liveIds(store, "moved_from_note_id", note), { kind: "note", id: note }, null, author);
+  const ids = idsOf(store, `moved_from_note_id = ? AND (deleted_at IS NULL OR ${WENT_WITH_HOLDER})`, note);
+  store.run(
+    `UPDATE attachments SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL
+     WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(ids),
+  );
+  move(store, ids, { kind: "note", id: note }, null, author);
 }
 
 /** Moves files to the end of another owner's strip. */

@@ -48,8 +48,8 @@ export function TextEdit(props: Props) {
     place: () => editor.current?.dictate(draft.late) ?? null,
     focus: () => editor.current?.focus(),
   });
-  const close = () => {
-    draft.done();
+  const close = (text?: string) => {
+    draft.done(text);
     returnFocus(box.current);
     onClose();
   };
@@ -58,9 +58,9 @@ export function TextEdit(props: Props) {
     tray.discard();
     close();
   };
-  const saved = () => {
+  const saved = (text?: string) => {
     if (filesTo) void tray.commit(filesTo);
-    close();
+    close(text);
   };
   const save = async () => {
     if (!(await voice.finish())) return;
@@ -72,7 +72,7 @@ export function TextEdit(props: Props) {
     saving.current = true;
     const written = await onSave(text, base);
     saving.current = false;
-    if (written) saved();
+    if (written) saved(text);
   };
 
   if (draft.initial === undefined) {
@@ -173,30 +173,45 @@ interface TitleProps {
   needed: string;
   max?: number;
   placeholder?: string;
-  /** Whether it was written: if not, the field stays. */
-  onSave(title: string): Promise<boolean>;
+  /** Whether it was written: if not, the field stays. `gone`: the field went away, maybe with its record. */
+  onSave(title: string, gone: boolean): Promise<boolean>;
   /** `leaving`: the focus went elsewhere by itself. */
   onClose(leaving: boolean): void;
 }
 
-/** A name typed in its place. Enter and leaving the field keep it, Esc does not. */
+/** A name typed in its place. Enter and leaving the field keep it, or the page, or Acta; Esc does not. */
 export function TitleEdit({ label, value, needed, max, placeholder, onSave, onClose }: TitleProps) {
   const { toast } = useApp();
   const [title, setTitle] = useState(value);
+  // Not touched, it does not undo what an agent named it meanwhile.
+  const [opened] = useState(value);
   const over = useRef(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     field.current?.focus();
     field.current?.select();
   }, []);
-  const end = async (keep: boolean, leaving: boolean) => {
+  const end = async (keep: boolean, leaving: boolean, gone = false) => {
     if (over.current) return;
     const text = title.trim();
     if (keep && !text && !leaving) return toast(needed, "error");
     over.current = true;
-    if (keep && text && text !== value && !(await onSave(text))) over.current = false;
+    if (keep && text && text !== opened && text !== value && !(await onSave(text, gone))) over.current = false;
     else onClose(leaving);
   };
+  // A tab changed or closed by its key takes the field away without a blur, and so does the end of Acta.
+  const go = useRef(() => {});
+  go.current = () => {
+    if (title.trim() && title.trim() !== opened) void end(true, true, true);
+  };
+  useEffect(() => {
+    const leaving = () => go.current();
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      window.removeEventListener("beforeunload", leaving);
+      leaving();
+    };
+  }, []);
   return (
     <input
       ref={field}

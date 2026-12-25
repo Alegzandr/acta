@@ -24,7 +24,7 @@ import {
 import { VIEW_NAMES } from "../commands/registry.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { call, useQuery } from "../data.ts";
+import { useQuery } from "../data.ts";
 import {
   Button,
   Checkbox,
@@ -37,6 +37,7 @@ import {
   TabStrip,
   tip,
 } from "../design/index.ts";
+import { activate } from "../folders/actions.ts";
 import { SessionGlyph } from "../session-glyph.tsx";
 import {
   comeWithFocus,
@@ -229,7 +230,8 @@ function FreeContext() {
 
 /** Whose session it is, the folder it runs in, and what changed since. */
 function Context({ page, instance, onRestart }: PageSessionProps & { page: string }) {
-  const { t } = useApp();
+  const app = useApp();
+  const { t } = app;
   const { live } = useSessions();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const folders = useFolders(page);
@@ -295,7 +297,8 @@ function Context({ page, instance, onRestart }: PageSessionProps & { page: strin
           anchor={menu}
           onPick={(id) => {
             setMenu(null);
-            void call("folders.setActive", { owner, folderId: Number(id) });
+            const picked = folders.find(({ folder }) => folder.id === Number(id));
+            if (picked && !picked.active) void activate(app, picked.folder.projectId, owner, picked.folder.id);
           }}
           onClose={() => setMenu(null)}
         />
@@ -461,7 +464,8 @@ function useProjectOf(page: PageId): PageId {
 
 /** The active folder is not on this computer: show where it is now, or start in another one of the page. */
 function MissingFolder({ instance: { key, page, provider }, path }: { instance: Instance; path: string }) {
-  const { t } = useApp();
+  const app = useApp();
+  const { t } = app;
   const title = useTitles();
   const owner = parsePage(page);
   const others = useFolders(page ?? "")?.filter(({ active }) => !active) ?? [];
@@ -482,7 +486,7 @@ function MissingFolder({ instance: { key, page, provider }, path }: { instance: 
               key={folder.id}
               {...tip(folder.path)}
               onClick={async () => {
-                await call("folders.setActive", { owner, folderId: folder.id });
+                if (!(await activate(app, folder.projectId, owner, folder.id))) return;
                 await goOn(key, window.acta.sessions.restart(key));
               }}
             >

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
+import { pushConfig } from "../../src/core/git/actions.ts";
 import {
   isPermitted,
   judge,
@@ -15,8 +16,24 @@ import type { GitInfo } from "../../src/core/git/info.ts";
 import { parseShell } from "../../src/core/git/shell.ts";
 import type { CommitMode } from "../../src/core/model.ts";
 import { tempDir } from "../helpers.ts";
+import { TestRepo } from "./repo.ts";
 
-const { NO_VERIFY, FORCED, EXACT_PUSH, DETACHED, UNKNOWN, CONFIG, DIRECT, ENV, MOVES, DIR, FAIL, READS } = REASONS;
+const {
+  NO_VERIFY,
+  FORCED,
+  EXACT_PUSH,
+  REDIRECTED,
+  PUSH_UNKNOWN,
+  DETACHED,
+  UNKNOWN,
+  CONFIG,
+  DIRECT,
+  ENV,
+  MOVES,
+  DIR,
+  FAIL,
+  READS,
+} = REASONS;
 const ON_MAIN = REASONS.onDefault("main");
 const MANUAL = REASONS.manual("manual");
 const OUTSIDE = REASONS.outside("auto");
@@ -40,7 +57,8 @@ const folder = (name: string, mode: CommitMode, onDefault = false, info: GitInfo
 });
 
 async function reason(command: string, session: Partial<Session> & Pick<Session, "place">): Promise<string | null> {
-  const verdict = await judge(command, { cwd: at("/w/acta"), start: at("/w/acta"), alias: () => null, ...session });
+  const usual = { cwd: at("/w/acta"), start: at("/w/acta"), alias: () => null, pushConfig: async () => [] };
+  const verdict = await judge(command, { ...usual, ...session });
   return verdict?.decision === "deny" ? verdict.reason : null;
 }
 
@@ -96,6 +114,41 @@ const TABLE: [string, CommitMode, boolean, string | null, string | null][] = [
 
 test.each(TABLE)("%s, %s, on default %s, on %s", async (command, mode, onDefault, branch, want) => {
   expect(await check(command, mode, onDefault, git(branch))).toBe(want);
+});
+
+test("a push that the repository's config sends to other branches is refused", async () => {
+  const r = new TestRepo();
+  const push = (mode: CommitMode, command = "git push", dir = r.dir) =>
+    reason(command, { ...{ cwd: dir, start: dir }, place: () => folder("acta", mode), pushConfig });
+  const set = (key: string, value: string) => r.git("config", key, value);
+  set("push.default", "simple");
+  set("remote.origin.mirror", "false");
+  set("remote.origin.pushurl", "https://example.com/acta.git");
+  expect(await push("push")).toBeNull();
+  for (const [key, value] of [
+    ["push.default", "matching"],
+    ["remote.origin.push", "refs/heads/t:refs/heads/main"],
+  ] as const) {
+    set(key, value);
+    expect(await push("push"), key).toBe(REDIRECTED);
+    // There the user is asked.
+    expect(await push("commit"), key).toBeNull();
+    r.git("config", "--unset", key);
+  }
+  // Also from a file that the config includes.
+  fs.writeFileSync(path.join(r.tmp, "more"), "[push]\n\tdefault = matching\n");
+  set("include.path", path.join(r.tmp, "more"));
+  expect(await push("push")).toBe(REDIRECTED);
+  r.git("config", "--unset", "include.path");
+  set("remote.origin.mirror", "true");
+  expect(await push("push")).toBe(FORCED);
+  expect(await push("commit", "git push origin t")).toBe(FORCED);
+  expect(await push("manual")).toBeNull();
+  // What cannot be read is not taken for nothing.
+  fs.appendFileSync(path.join(r.dir, ".git", "config"), "[broken\n");
+  expect(await push("push")).toBe(PUSH_UNKNOWN);
+  expect(await push("push", "git commit -m x")).toBeNull();
+  expect(await push("push", "git remote add --mirror=push all ../all && git push")).toBe(MOVES);
 });
 
 /** Ways to hide a commit or a push from a plain reading. */
@@ -489,7 +542,13 @@ test("branches that cannot be known, and the upstream", async () => {
 
 test("what a settings file grants beyond the page's choice is asked, unless it is denied", async () => {
   const place = (): Place => ({ ...(folder("acta", "push") as object), permitted: "commit", granted: "push" }) as Place;
-  const session: Session = { cwd: at("/w/acta"), start: at("/w/acta"), place, alias: () => null };
+  const session: Session = {
+    cwd: at("/w/acta"),
+    start: at("/w/acta"),
+    pushConfig: async () => [],
+    place,
+    alias: () => null,
+  };
   expect(await judge("git push", session)).toEqual({ decision: "ask", reason: REASONS.asks("acta", true) });
   expect(await judge("git commit -m x", session)).toBeNull();
   expect(await judge("git push -f", session)).toEqual({ decision: "deny", reason: FORCED });
@@ -526,7 +585,10 @@ test("only the plainest commands go without a question, and fewer where cmd.exe 
   const may = (command: string, windows: boolean, mode: CommitMode = "commit") =>
     isPermitted(
       command,
-      { cwd: at("/w/acta"), start: at("/w/acta"), alias: () => null, place: () => folder("acta", mode) },
+      {
+        ...{ cwd: at("/w/acta"), start: at("/w/acta"), alias: () => null },
+        ...{ place: () => folder("acta", mode), pushConfig: async () => [] },
+      },
       windows,
     );
   for (const command of ['git add src/a.ts && git commit -m "Fix the import"', "git commit -am done", "git add -A"]) {

@@ -6,12 +6,13 @@
  * app calls it: there is no MCP tool and no agent command for it.
  */
 import { invalid } from "../error.ts";
-import { type RecordKind, type RecordRef, refId, type TrashCounts, type TrashRef } from "../model.ts";
+import { type RecordKind, type RecordRef, refId, shortId, type TrashCounts, type TrashRef } from "../model.ts";
 import { newUuid } from "../time.ts";
 import { type Swept, sweepBlobs } from "./blobs.ts";
 import { refreshLinkIndex } from "./folders.ts";
 import { dropWaitingMarks, forgetPurged } from "./imports-purge.ts";
 import { liveBeforePurge, replacedBy } from "./kb-states.ts";
+import { forgetOpenFiles } from "./open-files.ts";
 import { followMerges } from "./people.ts";
 import type { Store } from "./store.ts";
 import { dropStale } from "./trash-dates.ts";
@@ -32,6 +33,7 @@ import {
   undoneCounts,
   undoneWith,
 } from "./trash-rows.ts";
+import { dropUnusedForeignKeys } from "./vault.ts";
 
 /** Rows deleted for good by kind, those under the chosen ones included; kinds with none are left out. */
 export type Counts = Partial<Record<RecordKind, number>>;
@@ -246,7 +248,8 @@ const LOCAL: Record<string, (id: number) => string[]> = {
   topics: (id) => [`pagecommit.t${id}.*`, ...page(`T-${id}`)],
   folders: (id) => [`pagecommit.*.${id}`],
   entries: (id) => item("entry", id),
-  questions: (id) => [...item("question", id), ...item("answer", id)],
+  // `about` and `alone`: the note being written that answers it.
+  questions: (id) => ["question", "asked", "answer", "about", "alone"].flatMap((kind) => item(kind, id)),
   notes: (id) => item("note", id),
   contacts: (id) => [`draft.C-${id}.*`],
   kb_entries: (id) => [`draft.K-${id}.*`],
@@ -306,6 +309,7 @@ function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<Pur
     if (has(rows, target)) store.run(`DELETE FROM ${table} WHERE ${condition} IN ${IDS}`, idList(rows, target));
   }
   forgetLocal(store, rows);
+  dropNamed(store, rows);
   markImports(store, chosen, rows);
   forgetPurged(store, rows);
   const counts: Counts = {};
@@ -317,8 +321,34 @@ function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<Pur
       idList(rows, table),
     ).changes;
   }
+  if (has(rows, "vault_entries")) dropUnusedForeignKeys(store);
   dropWaitingMarks(store);
   return { counts, skipped };
+}
+
+/** Local values and open copies that hold the id of what went: another record will have it. */
+function dropNamed(store: Store, rows: Rows): void {
+  const pages: string[] = [];
+  for (const [table, kind] of [
+    ["projects", "project"],
+    ["epics", "epic"],
+    ["topics", "topic"],
+  ] as const) {
+    pages.push(...[...(rows.get(table) ?? [])].map((id) => shortId(kind, id)));
+  }
+  if (pages.length > 0) {
+    // The focus of a session or a worktree (`agent/session.ts`): `T-42`, and for a session its time.
+    store.run(
+      `DELETE FROM meta WHERE (key GLOB 'local.focus.session.*' OR key GLOB 'local.focus.worktree.*')
+         AND substr(value, 1, instr(value || ' ', ' ') - 1) IN ${IDS}`,
+      JSON.stringify(pages),
+    );
+  }
+  forgetOpenFiles(store, rows.get("folders") ?? new Set(), new Set(pages));
+  // The row stays, with no attachment: the next start still has to find the copy on the disk.
+  if (has(rows, "attachments")) {
+    store.run(`UPDATE open_copies SET attachment_id = 0 WHERE attachment_id IN ${IDS}`, idList(rows, "attachments"));
+  }
 }
 
 /** Chains that go through a purged row go on without it. */

@@ -113,6 +113,23 @@ test("the app is started when it is closed, or the user is asked for it", async 
   expect((await waiting).text).toMatch(/^browsers: 1/);
 });
 
+test("a call cancelled while the app starts never runs", async () => {
+  store.setLocalValue(APP_KEY, path.join(tempDir(), "gone"));
+  const pages = new FakePages();
+  const server = new BrowserServer({ version: "0.0.0", store: () => store } as Cli);
+  closing.push(() => server.ended());
+  const params = { name: "console", arguments: {} };
+  const cancel = new AbortController();
+  const cancelled = answer(server, { id: 1, method: "tools/call", params }, cancel.signal);
+  setTimeout(() => cancel.abort(), 100);
+  setTimeout(() => openApp(pages), 120);
+  expect(JSON.stringify(await cancelled)).toContain("cancelled");
+  expect(pages.seen).toEqual([]);
+  // The next one does.
+  expect(JSON.stringify(await answer(server, { id: 2, method: "tools/call", params }))).toContain("browsers: 1");
+  expect(pages.seen).not.toEqual([]);
+});
+
 test("an app that closes is said once, then reached again", async () => {
   const first = await openApp();
   const call = session();

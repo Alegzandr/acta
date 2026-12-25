@@ -61,7 +61,9 @@ function Picker({ label, scope, placeholder, rows, message, create, onPick }: Pi
   const shown = Array.isArray(rows)
     ? arrange(choices(rows, query), "choices", limit, query).map(({ of, matches }) => ({ ...of, matches }))
     : (found?.rows ?? []);
-  const nothing = shown.length === 0 && typed !== "" && (Array.isArray(rows) || found?.query === query);
+  /** Until its rows come, those of the text before are shown. */
+  const current = Array.isArray(rows) || found?.query === query;
+  const nothing = shown.length === 0 && typed !== "" && current;
   const made = create && typed !== "" ? [{ id: CREATE, title: create.label(typed), icon: Plus }] : [];
   const all = [...shown, ...made];
   const close = () => picking.set(null);
@@ -86,6 +88,7 @@ function Picker({ label, scope, placeholder, rows, message, create, onPick }: Pi
       }}
       onEnd={() => shown.length === limit && setLimit(limit + ROWS)}
       onPick={(id, event) => {
+        if (!current) return;
         // The focus is back where it was before anything is done with the choice.
         flushSync(close);
         if (id === CREATE) create?.run(typed);

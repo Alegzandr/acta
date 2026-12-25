@@ -22,7 +22,7 @@ import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { Button, Icon, IconButton, TextField } from "../design/components/controls";
 import { Menu, type MenuEntry } from "../design/components/overlay";
-import { type Early, type EditorHandle, type EditorProps, editorFocused, editorGone } from "../editor.tsx";
+import type { Early, EditorHandle, EditorProps } from "../editor.tsx";
 import { type Anchor, Popover } from "../markdown/popover.tsx";
 import { filesNamed } from "../markdown/render.ts";
 import { type Files, NamedFiles, useLinks } from "../markdown.tsx";
@@ -222,7 +222,6 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
   const runs = useRef(run);
   runs.current = run;
   useImperativeHandle(props.ref, () => handle, [handle]);
-  useEffect(() => () => editorGone(handle), [handle]);
   useEffect(() => {
     if (!editor || !early.current) return;
     editor.insert(early.current);
@@ -290,7 +289,6 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
         className="ed a-prose"
         data-role={props.role}
         style={{ "--min-lines": props.minLines ?? 1 } as CSSProperties}
-        onFocus={() => editorFocused(handle)}
         onClick={(event) => {
           const copy = event.target instanceof Element && event.target.closest(".md-copy");
           if (copy || ((event.ctrlKey || event.metaKey) && inDrawn(event.target))) links.activate(event);

@@ -170,6 +170,17 @@ function app(dir = tempDir()) {
   };
 }
 
+test("a database that is busy at the start does not keep the sessions from being there", () => {
+  const a = app();
+  a.store.setLocalValue("launch.old", "{}");
+  const busy = vi.spyOn(a.store, "setLocalValue").mockImplementation(() => {
+    throw Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+  });
+  expect(() => a.restartApp()).not.toThrow();
+  busy.mockRestore();
+  a.sessions.dispose();
+});
+
 test("a session of a page, from the folder question to its end", { timeout: 30_000 }, async () => {
   const a = app();
   const { onProject } = levels(a.store);
@@ -208,6 +219,25 @@ test("a session of a page, from the folder question to its end", { timeout: 30_0
   a.sessions.resize(key, { cols: 100, rows: 20 });
   a.sessions.close(key);
   expect(a.sessions.state.instances).toEqual([]);
+  a.sessions.dispose();
+});
+
+test("a session started again leaves no row of what it ran before", { timeout: 30_000 }, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  addFolder(a.store, { owner: onProject, path: tempDir() }, "human");
+  const key = a.sessions.start("T-1", null) as string;
+  const { launch = null } = await a.running(key);
+  const presence = a.store.openBeside((dir, k) => new Presence(dir, k));
+  const row = { projectId: onProject.id, focus: "T-1", worksOn: "T-1", launch, instance: 1 };
+  presence.register({ id: "0a0a0a0a-1111-4222-8333-444444444444", ...row }, Date.now());
+  await until(() => a.sessions.state.live.length === 1);
+  a.sessions.restart(key, null);
+  expect(a.sessions.state.live).toEqual([]);
+  expect(presence.live(Date.now())).toEqual([]);
+  presence.close();
+  await a.running(key);
+  a.sessions.close(key);
   a.sessions.dispose();
 });
 

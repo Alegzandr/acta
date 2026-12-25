@@ -143,7 +143,7 @@ function View({ transcript }: { transcript: Transcript }) {
                   value={title}
                   needed={t("error.save")}
                   max={TITLE_MAX}
-                  onSave={(next) => rename(app, transcript, next)}
+                  onSave={(next, gone) => rename(app, transcript, next, gone)}
                   onClose={() => setRenaming(false)}
                 />
               ) : (

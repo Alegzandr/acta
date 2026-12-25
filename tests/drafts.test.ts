@@ -65,6 +65,33 @@ describe("the drafts of open editors", () => {
     expect(saved()).toBe("closed window");
   });
 
+  it("go when a save ends after the editor did, but not what was typed since", async () => {
+    const { open, saved, rescued } = setup();
+    const first = await open();
+    first.type("saved");
+    first.close();
+    expect(saved()).toBe("saved");
+    first.done("saved");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved()).toBeNull();
+
+    // Typed on after Save, then closed.
+    const second = await open();
+    second.type("saved, and more");
+    second.close();
+    second.done("saved");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved()).toBe("saved, and more");
+
+    // The page opened again meanwhile, and more was typed there.
+    const third = await open();
+    third.type("newer");
+    second.done();
+    await vi.advanceTimersByTimeAsync(1000);
+    third.close();
+    expect([saved(), rescued]).toEqual(["newer", []]);
+  });
+
   it("go when the text is back to what is stored", async () => {
     const { open, saved } = setup({ "T-1.state": "half" });
     (await open()).type(null);
@@ -242,6 +269,26 @@ describe("the stored drafts", () => {
     expect(draftToNote(store, { projectId: project, text: "  " }, "human")).toBe(false);
   });
 
+  it("of whom a question is asked go with those of its words, and are never a note", () => {
+    const { store, project, topic, onTopic } = pages();
+    const [here, closed, gone] = ["Here?", "Closed?", "Gone?"].map((text) =>
+      ask(store, { owner: onTopic, text }, "human"),
+    ) as [number, number, number];
+    answer(store, { id: closed, answer: "Friday" }, "human");
+    trash(store, "questions", gone);
+    const place = `T-${topic}`;
+    const asked = JSON.stringify({ askedTo: { id: null, name: "Alexandre" } });
+    for (const id of [here, closed, gone]) setDraft(store, { key: `${place}.asked_${id}`, value: asked, base: "" });
+    // No note was made: nothing on screen changed.
+    expect(settleDrafts(store, { place, projectId: project }, "human")).toBe(false);
+    expect(drafts(store, place)).toEqual({ [`asked_${here}`]: asked });
+    setDraft(store, { key: `${place}.asked_${closed}`, value: asked });
+    setDraft(store, { key: `${place}.question_${closed}`, value: "Closed at last?" });
+    expect(settleDrafts(store, { place, projectId: project }, "human")).toBe(1);
+    expect(drafts(store, place)).toEqual({ [`asked_${here}`]: asked });
+    expect(inbox(store, project, { limit: 9 }).items.map(({ text }) => text)).toEqual(["Closed at last?"]);
+  });
+
   it("keep the version they were typed over", () => {
     const { store } = pages();
     setDraft(store, { key: "T-1.state", value: "mine", base: "before" });
@@ -261,9 +308,12 @@ describe("the stored drafts", () => {
     const id = ask(store, { owner: onTopic, text: "When?" }, "human");
     const settle = (place: string) => settleDrafts(store, { place, projectId: project }, "human");
     setDraft(store, { key: `T-${topic}.question_${id}`, value: "When exactly?", base: "When?" });
+    setDraft(store, { key: `T-${topic}.asked_${id}`, value: "{}" });
     const before = question(store, id);
     moveQuestion(store, { id, to: onProject }, "human");
     expect(drafts(store, `T-${topic}`)).toEqual({});
+    expect(draft(store, `P-${project}.asked_${id}`)?.text).toBe("{}");
+    setDraft(store, { key: `P-${project}.asked_${id}`, value: null });
     expect(draft(store, `P-${project}.question_${id}`)).toEqual({ text: "When exactly?", base: "When?" });
     expect(settle(`P-${project}`)).toBe(false);
     putQuestion(store, before, "human");
@@ -277,12 +327,19 @@ describe("the stored drafts", () => {
   });
 
   it("go with what is purged, and wait for no record that takes its id", () => {
-    const { store, topic } = pages();
+    const { store, topic, onTopic } = pages();
     const { id } = log(store, { topicId: topic, kind: "discussion", text: "a" }, "human");
     const key = `T-${topic}.entry_${id}`;
     setDraft(store, { key, value: "more", base: "a" });
     trash(store, "entries", id);
-    purge(store, [{ kind: "entry", id }]);
+    const question = ask(store, { owner: onTopic, text: "When?" }, "human");
+    setDraft(store, { key: `T-${topic}.asked_${question}`, value: "{}", base: "" });
+    setDraft(store, { key: `capture.about_${question}`, value: "Friday" });
+    trash(store, "questions", question);
+    purge(store, [
+      { kind: "entry", id },
+      { kind: "question", id: question },
+    ]);
     expect(store.localValues("draft.").size).toBe(0);
     expect(refusal(() => setDraft(store, { key: "T-99.state", value: "late" }))).toMatch(/^not_found/);
     expect(refusal(() => setDraft(store, { key: "T-1.state", value: 3 as never }))).toMatch(/^invalid/);

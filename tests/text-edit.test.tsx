@@ -6,6 +6,19 @@ import type { AppContext } from "../src/renderer/context.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 import { parsePreferences } from "../src/shared/preferences.ts";
 
+/** Lets the editor load: until then, a plain field stands in. */
+const loading = vi.hoisted(() => {
+  let done = () => {};
+  const until = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  return { until, done };
+});
+vi.mock("../src/renderer/editor/editor.tsx", async (original) => {
+  await loading.until;
+  return original();
+});
+
 const calls: { name: string; args: unknown }[] = [];
 let answer: (draft: unknown) => void = () => {};
 
@@ -62,6 +75,7 @@ it("what is typed before the draft is read and the editor loaded goes on from th
   await act(async () => answer({ text: "Left here", base: "" }));
   // The draft is there, the editor still loads.
   act(() => type("e"));
+  loading.done();
   await act(async () => void (await import("../src/renderer/editor/editor.tsx")));
   await vi.waitFor(() => expect(host.querySelector(".cm-content")?.textContent).toBe("Left here more"));
   await vi.waitFor(() => {

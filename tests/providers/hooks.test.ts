@@ -1,9 +1,11 @@
 /** What the hooks of Codex and Gemini say, and the session that each of their calls is in. */
 import { expect, test } from "vitest";
-import { sessionOf } from "../../src/cli/server.ts";
+import { AgentServer, sessionOf } from "../../src/cli/server.ts";
+import { launchFromEnv } from "../../src/core/agent/session.ts";
 import type { CommitMode } from "../../src/core/model.ts";
 import { Presence } from "../../src/core/presence.ts";
 import { allFolders, setCommitSettings } from "../../src/core/store/folders.ts";
+import { createTopic } from "../../src/core/store/records.ts";
 import { Desk, quietDesk } from "../agent/desk.ts";
 import { tempDir } from "../helpers.ts";
 
@@ -84,6 +86,22 @@ test("Gemini is told yes, no, or nothing before a command and a tool", async () 
     hook("gemini", "acta-tool", { workspacePaths: [dir], toolCall: { name: "call_mcp_tool", args: { ServerName } } });
   expect(await tool("acta_acta")).toEqual({ decision: "auto_approve" });
   for (const name of ["another", "acta_vaults"]) expect(await tool(name)).toEqual({});
+});
+
+test("a new thread of Codex in the same process is a session of its own", async () => {
+  const { desk, dir, presence } = await linked();
+  const { store } = desk;
+  createTopic(store, { projectId: 1, title: "Embed" }, "human");
+  const server = new AgentServer(desk.cli, launchFromEnv({}, dir, "codex"));
+  const call = async (name: string, args: object, threadId: string) => server.call(name, { ...args }, { threadId });
+  await call("hook", { event: "prompt", session: "c1" }, "c1");
+  await call("brief", {}, "c1");
+  await call("hook", { event: "prompt", session: "c2" }, "c2");
+  await call("brief", { id: "T-1", focus: true }, "c2");
+  expect([...store.localValues("focus.session.").keys()]).toEqual(["c2"]);
+  expect(presence.live(Date.now()).map(({ id }) => id)).toEqual(["c2"]);
+  await server.ended();
+  presence.close();
 });
 
 test("both are silent in a folder that is not linked", async () => {

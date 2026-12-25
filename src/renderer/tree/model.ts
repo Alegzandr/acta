@@ -12,6 +12,7 @@ import {
   ownerId,
   type ProjectSummary,
   type ProjectTree,
+  STATUSES,
   type TopicSummary,
 } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
@@ -304,8 +305,13 @@ export const NO_RECORD: CommandHandlers = {
   ...NOT_THE_PAGE,
   "record.open_new_tab": nothing,
   "record.due": nothing,
+  "record.due_clear": nothing,
   "record.report": nothing,
+  "record.report_clear": nothing,
+  "record.reported": nothing,
+  "record.copy_id": nothing,
   "record.status": nothing,
+  ...Object.fromEntries(STATUSES.map((status) => [`record.status.${status}`, nothing])),
   "record.reorder_up": nothing,
   "record.reorder_down": nothing,
 };
@@ -343,7 +349,13 @@ export function siblings(trees: ProjectTree[], { level, id }: Owner): number[] {
   return [];
 }
 
-/** Its new place when it passes its neighbour among the rows shown. Null at either end. */
+/** The new place, among `stored`, of one that passes its neighbour among those shown. Null at either end. */
+export function placeBeside(stored: number[], shown: number[], id: number, by: -1 | 1): number | null {
+  const next = shown[shown.indexOf(id) + by];
+  return next === undefined ? null : stored.indexOf(next);
+}
+
+/** The same for a row of the tree. */
 export function neighbourPlace(trees: ProjectTree[], rows: TreeRow[], owner: Owner, by: -1 | 1): number | null {
   const stored = siblings(trees, owner);
   const own = new Set(stored);
@@ -351,8 +363,7 @@ export function neighbourPlace(trees: ProjectTree[], rows: TreeRow[], owner: Own
     const one = ownerOf(row);
     return one?.level === owner.level && own.has(one.id) ? [one.id] : [];
   });
-  const next = shown[shown.indexOf(owner.id) + by];
-  return next === undefined ? null : stored.indexOf(next);
+  return placeBeside(stored, shown, owner.id, by);
 }
 
 // ---- dragging ----

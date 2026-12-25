@@ -49,18 +49,23 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
   const [value, setValue] = useState(first);
   const [error, setError] = useState<string | null>(null);
   const over = useRef(false);
-  const save = async (leaving: boolean) => {
-    if (over.current) return;
-    const by = leaving ? "leaving" : "enter";
-    if (value === first || (another && !value.trim())) {
-      over.current = true;
-      return onClose(by);
+  const saving = useRef(false);
+  /** How it was last asked to be saved: the field may be left while Enter still saves. */
+  const by = useRef<"enter" | "leaving">("enter");
+  const save = async (how: "enter" | "leaving") => {
+    by.current = how;
+    if (over.current || saving.current) return;
+    if (value !== first && !(another && !value.trim())) {
+      saving.current = true;
+      const wrong = await onSave(value);
+      saving.current = false;
+      // Given up meanwhile.
+      if (over.current) return;
+      if (wrong) return setError(wrong);
+      if (another && by.current === "enter") return setValue("");
     }
-    const wrong = await onSave(value);
-    if (wrong) return setError(wrong);
-    if (another && !leaving) return setValue("");
     over.current = true;
-    onClose(by);
+    onClose(by.current);
   };
   return (
     <>
@@ -76,9 +81,9 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
           setError(null);
           setValue(e.target.value);
         }}
-        onBlur={() => void save(true)}
+        onBlur={() => void save("leaving")}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) void save(false);
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) void save("enter");
           else if (e.key === "Escape") {
             e.stopPropagation();
             over.current = true;
@@ -120,9 +125,19 @@ export function SecretEditor(props: SecretEditorProps) {
   const [lines, setLines] = useState(long);
   const [shown, setShown] = useState(readable);
   const [error, setError] = useState<string | null>(null);
+  /** Where the caret goes in the field of several lines that a paste opened. */
+  const caret = useRef<number | null>(null);
+  const start = useCallback((field: HTMLTextAreaElement | null) => {
+    focus(field);
+    if (field && caret.current !== null) field.setSelectionRange(caret.current, caret.current);
+  }, []);
+  const saving = useRef(false);
   const save = async () => {
+    if (saving.current) return;
     if (value === kept) return onClose();
+    saving.current = true;
     const wrong = await onSave(value);
+    saving.current = false;
     if (wrong) setError(wrong);
     else onClose();
   };
@@ -143,7 +158,7 @@ export function SecretEditor(props: SecretEditorProps) {
     <>
       {lines ? (
         <textarea
-          ref={focus}
+          ref={start}
           className="a-words-input"
           rows={5}
           spellCheck={false}
@@ -168,8 +183,12 @@ export function SecretEditor(props: SecretEditorProps) {
             const pasted = e.clipboardData.getData("text/plain");
             if (!/[\r\n]./s.test(pasted)) return;
             e.preventDefault();
+            const { selectionStart, selectionEnd } = e.currentTarget;
+            const before = value.slice(0, selectionStart ?? value.length) + pasted;
+            // The field counts each end of line as one character.
+            caret.current = before.replace(/\r\n/g, "\n").length;
             setLines(true);
-            change(value + pasted);
+            change(before + value.slice(selectionEnd ?? value.length));
           }}
         />
       )}
@@ -315,6 +334,12 @@ export function FieldDialog({ entry, renamed, secret: first, unlocked, onSave, o
   const [value, setValue] = useState("");
   const [secret, setSecret] = useState(first);
   const [error, setError] = useState<string | null>(null);
+  // A lock takes with it the secret being typed.
+  const was = useRef(unlocked);
+  useEffect(() => {
+    if (was.current && !unlocked && secret) setValue("");
+    was.current = unlocked;
+  }, [unlocked, secret]);
   const variable = entry.kind === "env";
   const problem = name.trim() ? fieldNameProblem(entry, name, renamed?.uuid) : null;
   const title = renamed

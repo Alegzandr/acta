@@ -395,7 +395,7 @@ export function TrayDrop({ tray, atRest, children }: DropProps) {
         e.preventDefault();
         e.stopPropagation();
         tray.add([...e.dataTransfer.files].map((source) => ({ name: source.name, source })));
-        if (atRest) void tray.commit(atRest);
+        if (atRest) void tray.commit(atRest, { atRest: true });
       }}
     >
       {children}

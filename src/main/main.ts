@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, Menu } from "electron";
+import { app, dialog, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
@@ -72,11 +72,14 @@ function canWrite(): boolean {
   }
 }
 
-async function giveUp(why: "openfail.body" | "openfail.read_only"): Promise<void> {
+async function giveUp(why: "failed" | "read_only"): Promise<void> {
   try {
     await app.whenReady();
     const { sayNoStart } = await import("./start.ts");
     sayNoStart(why);
+  } catch (error) {
+    // The words are in the file that could not be read.
+    dialog.showErrorBox("Acta", errorKind(error));
   } finally {
     app.exit(1);
   }
@@ -86,12 +89,12 @@ app.on("window-all-closed", () => app.quit());
 if (app.requestSingleInstanceLock()) {
   launch().catch((error) => {
     log(`start failed (${errorKind(error)})`);
-    return giveUp("openfail.body");
+    return giveUp("failed");
   });
 } else if (canWrite()) {
   // Another Acta runs, which has come forward.
   app.quit();
 } else {
   log("start failed (the data folder is read-only)");
-  void giveUp("openfail.read_only");
+  void giveUp("read_only");
 }

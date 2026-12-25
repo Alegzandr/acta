@@ -6,6 +6,9 @@ const plain = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").to
 /** The same, with curly apostrophes made straight. */
 export const fold = (text: string) => plain(text).replace(/[\u2018\u2019]/g, "'");
 
+/** Some editors on Windows mark a file's start; `JSON.parse` refuses it. */
+export const withoutBom = (text: string) => text.replace(/^\ufeff/, "");
+
 export const collapse = (text: string) => text.trim().split(/\s+/).join(" ");
 
 /**

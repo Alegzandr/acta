@@ -261,22 +261,48 @@ type DialogProps = {
   children: ReactNode;
 };
 
+/** The dialogs that are open, the one on top last. */
+const dialogs: HTMLDialogElement[] = [];
+
 /** Mount it to open it: `data-autofocus` marks where the focus starts, in each of its steps. The focus goes back where it was on unmount. */
 export function Dialog({ size = "default", label, light, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const ask = useRef(onClose);
+  ask.current = onClose;
   useEffect(() => {
     const dialog = ref.current;
+    if (!dialog) return;
     const before = document.activeElement;
-    dialog?.showModal();
-    // Without a mark, the browser takes the first control.
-    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    const show = () => {
+      dialog.showModal();
+      // Without a mark, the browser takes the first control.
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    };
+    show();
+    dialogs.push(dialog);
+    // Chromium closes a dialog by itself when a page refuses Esc again without another gesture between:
+    // it never gets the key. Heard on the document, as a button disabled meanwhile leaves the focus to the page.
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || dialogs.at(-1) !== dialog) return;
+      e.preventDefault();
+      ask.current();
+    };
+    // Closed all the same, by an Esc that a field kept to itself.
+    const again = () => {
+      if (!dialog.open) show();
+    };
+    document.addEventListener("keydown", onKey);
+    dialog.addEventListener("close", again);
     return () => {
-      dialog?.close();
+      document.removeEventListener("keydown", onKey);
+      dialog.removeEventListener("close", again);
+      dialogs.splice(dialogs.indexOf(dialog), 1);
+      dialog.close();
       if (before instanceof HTMLElement) before.focus();
     };
   }, []);
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc closes, through the dialog's own cancel event
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Esc closes, heard on the document
     <dialog
       ref={ref}
       className="a-dialog a-overlay"
