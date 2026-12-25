@@ -1,0 +1,10 @@
+.s-glyph {
+  display: grid;
+  color: var(--text-subtle);
+}
+.s-glyph[data-state="working"] {
+  color: var(--accent-text);
+}
+.s-glyph[data-state="waiting"] {
+  color: var(--warning);
+}

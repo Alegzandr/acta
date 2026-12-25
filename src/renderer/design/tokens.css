@@ -1,0 +1,231 @@
+/*
+ * Acta design tokens: the table of DESIGN.md, and the few Acta adds. The only
+ * file that holds a colour, a size or a duration.
+ *
+ * Themes: `data-theme="dark" | "light"` on <html>, always set by the app
+ * (System is resolved before the first paint). Text size: `data-text-size`
+ * = "small" | "large" on <html>, absent for the default.
+ *
+ * `node src/renderer/design/check-contrast.ts` measures the pairs that must
+ * stay readable, from the values below.
+ */
+:root {
+  /* Space. Nothing else is a gap, a padding or a margin. */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  /* Radii: a checkbox; rows, badges and tags; buttons, inputs and cards; what floats. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  /* Fixed heights. Rows are virtualised by the app: they never grow. */
+  --height-titlebar: 40px;
+  --height-tabbar: 40px;
+  --height-status: 26px;
+  --height-control: 36px;
+  /* Square buttons and marks inside a bar, a card header or a row. */
+  --height-control-compact: 28px;
+  --height-row: 28px;
+  --height-row-tree: 36px;
+  --height-row-table: 48px;
+  --height-row-table-compact: 40px;
+  --height-row-palette: 40px;
+
+  /* A page, centred, and the column beside its main one. */
+  --width-page: 1280px;
+  --width-side: 320px;
+
+  /* The gap between two panes, and the handle that resizes them. */
+  --gutter: 8px;
+
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono NL", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
+
+  /* Type: size / line. */
+  --type-title: 600 20px / 28px var(--font-sans);
+  --type-heading: 600 15px / 22px var(--font-sans);
+  --type-ui: 400 13px / 20px var(--font-sans);
+  --type-ui-medium: 500 13px / 20px var(--font-sans);
+  --type-ui-strong: 600 13px / 20px var(--font-sans);
+  --type-small: 400 12px / 16px var(--font-sans);
+  --type-label: 500 12px / 16px var(--font-sans);
+  --type-badge: 500 11px / 16px var(--font-sans);
+  --type-figure: 700 24px / 32px var(--font-sans);
+  --type-code: 400 12.5px / 20px var(--font-mono);
+  --type-code-small: 400 11.5px / 16px var(--font-mono);
+
+  /* What people and Claude Code write: the body of the page, and the only text
+     the Text size setting moves. */
+  --reading-size: 13px;
+  --reading-line: 20px;
+  /* Running prose never runs wider than this, in em of its own size. */
+  --measure: 46em;
+
+  /* Motion: colour and opacity only. */
+  --motion-in: 120ms ease-out;
+  --motion-out: 60ms ease-out;
+  --motion-fade: 1600ms ease-out;
+
+  --focus-ring: var(--accent-text);
+  --caption-close-hover: #c42b1c;
+}
+
+:root[data-text-size="small"] {
+  --reading-size: 12px;
+  --reading-line: 18px;
+}
+
+:root[data-text-size="large"] {
+  --reading-size: 15px;
+  --reading-line: 24px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* The one accent: the two large colours of the app's icon, the ink of its plate
+     in light and the ivory of its planet in dark. */
+  --accent: #1f2224;
+  --accent-text: #1f2224;
+  --accent-hover: #3a3f43;
+  --accent-soft: #eeebe2;
+  --on-accent: #ffffff;
+
+  --canvas: #f7f8fa;
+  --surface: #ffffff;
+  --surface-muted: #f3f4f6;
+  --border: #e6e8ec;
+  --border-strong: #d3d7de;
+
+  --text: #14161a;
+  --text-muted: #5e6470;
+  --text-subtle: #646b77;
+  --text-disabled: #a4aab5;
+
+  /* States of a row or a control, over any surface. */
+  --fill-hover: rgb(20 22 26 / 5%);
+  --fill-selected: rgb(20 22 26 / 8%);
+  --fill-pressed: rgb(20 22 26 / 11%);
+
+  --success: #147543;
+  --success-soft: #e7f6ee;
+  --danger: #c8322b;
+  --danger-soft: #fdecea;
+  --on-danger: #ffffff;
+  --warning: #b04510;
+  --warning-soft: #fdeee6;
+
+  --selection: rgb(200 188 158 / 45%);
+  --scrim: rgb(20 22 26 / 28%);
+  --shadow-pop: 0 8px 24px rgb(20 22 26 / 10%);
+
+  --code-bg: #f3f4f6;
+  --code-fg: #242825;
+  --code-keyword: #d00a50;
+  --code-string: #6f6614;
+  --code-constant: #7a36f2;
+  --code-function: #4f6f0f;
+  --code-type: #0d6e81;
+  --code-parameter: #9a5300;
+  --code-comment: #6b6857;
+  --code-line-number: #696b66;
+
+  --diff-added: rgb(23 128 74 / 10%);
+  --diff-removed: rgb(200 50 43 / 8%);
+
+  --terminal-bg: var(--surface);
+  --terminal-fg: #14161a;
+  --terminal-black: #14161a;
+  --terminal-red: var(--danger);
+  --terminal-green: var(--success);
+  --terminal-yellow: #7a5a00;
+  --terminal-blue: #2b5d90;
+  --terminal-magenta: #824a85;
+  --terminal-cyan: #1f6f5c;
+  --terminal-white: #5e6470;
+  --terminal-bright-black: #5e6470;
+  --terminal-bright-red: #963127;
+  --terminal-bright-green: #3d5a19;
+  --terminal-bright-yellow: #714a04;
+  --terminal-bright-blue: #234c77;
+  --terminal-bright-magenta: #6d3c70;
+  --terminal-bright-cyan: #185c4c;
+  --terminal-bright-white: #3f444e;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --accent: #eee7d6;
+  --accent-text: #eee7d6;
+  --accent-hover: #fbf6ea;
+  --accent-soft: rgb(238 231 214 / 13%);
+  --on-accent: #1a1c1e;
+
+  --canvas: #0e0f12;
+  --surface: #16181d;
+  --surface-muted: #1d2026;
+  --border: #272a31;
+  --border-strong: #353942;
+
+  --text: #eceef1;
+  --text-muted: #a0a6b1;
+  --text-subtle: #878d99;
+  --text-disabled: #5a606b;
+
+  --fill-hover: rgb(236 238 241 / 5%);
+  --fill-selected: rgb(236 238 241 / 9%);
+  --fill-pressed: rgb(236 238 241 / 12%);
+
+  --success: #56b985;
+  --success-soft: rgb(23 128 74 / 18%);
+  --danger: #ee7d75;
+  --danger-soft: rgb(200 50 43 / 18%);
+  --on-danger: #250806;
+  --warning: #f0935f;
+  --warning-soft: rgb(190 80 20 / 20%);
+
+  --selection: rgb(238 231 214 / 24%);
+  --scrim: rgb(0 0 0 / 50%);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 50%);
+
+  --code-bg: #1d2026;
+  --code-fg: #f8f8f2;
+  --code-keyword: #f92672;
+  --code-string: #e6db74;
+  --code-constant: #ae81ff;
+  --code-function: #a6e22e;
+  --code-type: #66d9ef;
+  --code-parameter: #fd971f;
+  --code-comment: #8b8772;
+  --code-line-number: #90908a;
+
+  --diff-added: rgb(86 185 133 / 12%);
+  --diff-removed: rgb(238 125 117 / 12%);
+
+  --terminal-bg: var(--surface);
+  --terminal-fg: #dcdfe4;
+  --terminal-black: #353942;
+  --terminal-red: var(--danger);
+  --terminal-green: var(--success);
+  --terminal-yellow: #dcc060;
+  --terminal-blue: #82abd3;
+  --terminal-magenta: #c19bc1;
+  --terminal-cyan: #6cc3aa;
+  --terminal-white: #a0a6b1;
+  --terminal-bright-black: #878d99;
+  --terminal-bright-red: #f0a197;
+  --terminal-bright-green: #b8cf8b;
+  --terminal-bright-yellow: #e9c177;
+  --terminal-bright-blue: #a1c2e2;
+  --terminal-bright-magenta: #d4b5d6;
+  --terminal-bright-cyan: #97d6c3;
+  --terminal-bright-white: #f5f6f8;
+}

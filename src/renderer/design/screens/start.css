@@ -1,0 +1,102 @@
+/* --- First run: one column, one button --- */
+.a-first {
+  flex: 1;
+  overflow: hidden auto;
+  padding: clamp(var(--s6), 16vh, 160px) var(--s5) var(--s6);
+}
+.a-first-column {
+  max-width: 480px;
+  margin: 0 auto;
+}
+.a-first:has(.a-first-missing) {
+  padding-top: clamp(var(--s6), 8vh, 80px);
+}
+.a-first-column:has(.a-first-missing) {
+  max-width: 640px;
+}
+.a-first-missing {
+  margin-top: var(--s6);
+  padding: var(--s2) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.a-first-missing > h2 {
+  margin-top: var(--s2);
+  font: var(--type-heading);
+}
+.a-first-missing > p {
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-first-text {
+  margin-top: var(--s3);
+  color: var(--text-muted);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+}
+.a-first-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s5);
+}
+.a-first-actions > :nth-child(3) {
+  margin-left: auto;
+}
+.a-first-then {
+  margin-top: var(--s7);
+  color: var(--text-subtle);
+  font: var(--type-label);
+}
+.a-first ol {
+  margin-top: var(--s1);
+  counter-reset: step;
+}
+.a-first li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  height: 36px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  counter-increment: step;
+}
+.a-first li::before {
+  content: counter(step);
+  min-width: 1ch;
+  color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.a-first li .a-kbd {
+  margin-left: auto;
+}
+
+.a-first-file {
+  margin-top: var(--s4);
+  color: var(--text-muted);
+}
+.a-first-file code {
+  display: block;
+  margin-top: var(--s1);
+  color: var(--text);
+  font: var(--type-code);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.a-first-note {
+  margin-top: var(--s6);
+  color: var(--text-muted);
+}
+.a-first-note + .a-first-actions {
+  margin-top: var(--s3);
+}
+
+/* --- Getting started, on a project with no topic yet --- */
+.a-step-done {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s1) var(--s2);
+  color: var(--text-subtle);
+}

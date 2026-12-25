@@ -1,0 +1,66 @@
+/* Dictation: the microphone's state beside its button, and what is said under an editor. */
+.a-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text-muted);
+  font: var(--type-small);
+  white-space: nowrap;
+}
+.a-voice-said:empty {
+  display: none;
+}
+.a-voice-time {
+  color: var(--text-subtle);
+}
+.a-voice-level {
+  display: inline-block;
+  width: 32px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--fill-selected);
+}
+.a-voice-level > span {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+}
+.a-voice-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin-top: var(--s1);
+}
+.a-dialog .a-voice-line {
+  padding: 0 var(--s4) var(--s2);
+}
+.a-voice-model {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.a-voice-offer strong {
+  display: block;
+  font: var(--type-ui-strong);
+}
+.a-voice-progress .a-progress {
+  display: flex;
+}
+.a-voice-progress .a-progress-track {
+  flex: 1;
+}
+.a-setting + .a-voice-microphone,
+.a-voice-microphone + .a-setting {
+  border-top: 1px solid var(--border);
+}
+/* A way out of the offer, under what matters. */
+.a-voice-more {
+  align-self: flex-start;
+  color: var(--text-muted);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}

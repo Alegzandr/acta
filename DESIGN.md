@@ -1,75 +1,126 @@
-# Acta design system
+# Acta design
 
-Single source of truth for every pixel and every key press: this index plus the parts in `docs/design/`. UI code conforms to them; if a screen needs something that is not there, change the design docs first, in the same change, and say why.
+Calm, dense, readable. UI recedes, data stands out. When unsure: go plainer.
 
-Identity: **a workbench for long work.** A tree on the left, a page in the middle, tool windows at the side, one palette that reaches everything. Neutral, quiet surfaces in dark and in light, one verdigris accent, one sans for everything a person reads and one mono for the machine. The content belongs to the user and to Claude Code; the chrome recedes behind it.
+The user's own design system, given on 2026-12-24 as the base of the Electron app. Every place where Acta departs from the original is listed in "Adjusted for Acta", with its reason. What each screen does is in [docs/design/](docs/design/gpui.md), its journeys and page layouts in [electron.md](docs/design/electron.md). The code is `src/renderer/design/`.
 
-Units are logical pixels (GPUI `px`). `Mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
+## Core rules
+1. Neutrals everywhere, ONE accent. Accent only on: primary action, active item, key figure.
+2. 1px borders or whitespace to separate. No shadows except popovers/modals.
+3. Small text, sharp hierarchy: 13px body, 12px muted labels, large bold figures.
 
-## Direction
+## Tokens
+No hardcoded color, size, radius or spacing in components.
 
-Decided by the user on 2026-11-20. Acta takes its structure from three tools its users already live in, Obsidian, Notion and the JetBrains IDEs, and is none of them: what is borrowed is structure and behaviour, never branding, icons or palettes. Everything in the design docs follows from this section; where a later section and this one disagree, this one wins and the later one is a defect.
+Values live in `src/renderer/design/tokens.css` and are measured by `node src/renderer/design/check-contrast.ts`.
 
-| From | Acta takes | Acta leaves, and why |
+| Token | Light | Dark | Used for |
+|---|---|---|---|
+| `--accent` | `#1f2224` | `#eee7d6` | The one accent: the ink of the icon's plate in light, the ivory of its planet in dark |
+| `--accent-text` | `#1f2224` | `#eee7d6` | The accent as text, a thin line or the focus ring |
+| `--accent-hover` | `#3a3f43` | `#fbf6ea` | Primary button under the pointer |
+| `--accent-soft` | `#eeebe2` | `rgb(238 231 214 / 13%)` | Active item, chosen row, accent badge |
+| `--on-accent` | `#ffffff` | `#1a1c1e` | Text on the accent |
+| `--canvas` | `#f7f8fa` | `#0e0f12` | Behind the cards |
+| `--surface` | `#ffffff` | `#16181d` | Cards, tree, bars, popovers |
+| `--surface-muted` | `#f3f4f6` | `#1d2026` | Table head, row hover, tracks |
+| `--border` | `#e6e8ec` | `#272a31` | Every separation |
+| `--border-strong` | `#d3d7de` | `#353942` | Inputs, secondary buttons |
+| `--text` | `#14161a` | `#eceef1` | Titles, content |
+| `--text-muted` | `#5e6470` | `#a0a6b1` | Labels, tree rows, icons |
+| `--text-subtle` | `#646b77` | `#878d99` | Meta, help, placeholders |
+| `--success` | `#147543` | `#56b985` | Text |
+| `--success-soft` | `#e7f6ee` | `rgb(23 128 74 / 18%)` | Badge |
+| `--danger` | `#c8322b` | `#ee7d75` | Text, late dates |
+| `--danger-soft` | `#fdecea` | `rgb(200 50 43 / 18%)` | Badge |
+| `--warning` | `#b04510` | `#f0935f` | Text |
+| `--warning-soft` | `#fdeee6` | `rgb(190 80 20 / 20%)` | Badge |
+| `--shadow-pop` | `0 8px 24px rgb(20 22 26 / 10%)` | `0 8px 24px rgb(0 0 0 / 50%)` | Popovers and dialogs only |
+
+Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, and the code, diff and terminal colours.
+
+Accent: one saturated color. Never two. Dark theme: lighten if on-accent contrast < 4.5:1.
+
+## Type
+Inter, single family. Numbers: `tabular-nums`.
+
+- Page title: 20/28, 600
+- Section/card title: 15/22, 600
+- Body, table cells: 13/20, 400
+- What people and Claude Code write (state, timeline, notes, documents): body too, never wider than 46em. The Text size setting moves it, 12 to 15px, and nothing else.
+- Code, hashes, terminal: JetBrains Mono, 12.5/20
+- Label (KPI, field, column head): 12/16, 500, `--text-muted`
+- KPI figure: 24/32, 700, `--text` or `--accent`
+- Meta, help: 12/16, 400, `--text-subtle`
+
+Max size 20px outside KPI figures. No italics but the ones a person or Claude Code wrote. No uppercase (optional exception: KPI labels, 11px, tracking .04em).
+
+## Layout
+- Shell: sidebar 220px from top to bottom + content. Page bg `--canvas`, title bar and status line included; content in `--surface` cards with `--border`. The status line is there only while it has something to say.
+- Content: padding 32px, max-width 1280px and centred, 16px between cards, 24px between sections ([electron.md](docs/design/electron.md)).
+- Page order, fixed: title, facts, KPIs (max 4), then the table, whose card header is its toolbar. What is around it is one card at the right, 320px, its sections separated by a line.
+- One primary action per screen, top right or toolbar end.
+- Sidebar: `--surface`, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 13px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
+- The app's menus are behind one button of the title bar; macOS draws its own.
+- Tool windows (terminal, chat, files, commits) are cards too, 8px apart, and the gap is the resize handle.
+
+## Components
+- KPI card: muted label, bold figure below, 16px padding. Optional delta badge right of figure. No icon, no colored bg.
+- Table: head 12px/500 muted, 36px high. Rows 48px (40px for a group's head), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, filters right. A column no row fills is not drawn.
+- Button: 36px high, `--radius`, 13px/500, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal. An icon alone in a bar, a card header or a row: 28px.
+- Input: 36px high, `--border-strong`, `--radius`, 12px label above. Focus: accent border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
+- Filters: row of quiet selects (label + chevron) under search. A few fixed views: segmented control. Active filter: removable tag.
+- Badge: 20px high, `--radius-sm`, 11px/500, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.
+- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: icon in a 24px muted square, 13px/500 title, 12px muted description when the title is not enough, its shortcut at the right. A menu of values has a check and no icons.
+- Charts: accent + two grays (#4B4F58, #B4B8C0). No rainbow, faint or no grid, direct value labels, square-dot legend on top.
+- Unread: a dot in `--text`, never the accent.
+- Statuses: Draft, Planned, Dropped neutral, Active accent, Blocked warning, Done success. In the tree, where a word does not fit, the shape of the glyph says it, uncoloured.
+- Icons: Lucide only, 1.5px stroke, 16px, 18px in the sidebar, `--text-muted`.
+
+## States
+Every screen handles all four:
+- Loading: content-shaped skeletons, no full-page spinner. They show after 200 ms: data is local, and most answers come before.
+- Empty: one sentence on what to do + primary action.
+- Error: plain language, no technical code, retry button.
+- Success: toast bottom right, 4s.
+
+Transitions: 120-150ms ease-out, color and opacity only.
+
+## Content
+- Short domain labels. Button = verb. Page title = noun of what is shown.
+- Format numbers, currency and dates in the UI locale.
+- Realistic demo data, never lorem ipsum.
+
+## Never
+- Gradients, glassmorphism, glow, card shadows.
+- Second accent, or accent as decoration.
+- Cards inside cards.
+- Radius > 12px; mixing pill and square buttons.
+- Centered text in tables or forms.
+- Colored icons, illustrations, emoji.
+- Hero sections, oversized titles, marketing subtitles.
+- Any value outside tokens.
+
+## Pre-ship check
+- One primary action per screen.
+- Accent only where allowed.
+- All spacing multiples of 4px.
+- Numeric columns right-aligned, `tabular-nums`.
+- Four states implemented.
+- Text contrast >= 4.5:1, visible keyboard focus.
+- Readable at 1280px.
+
+## Adjusted for Acta
+
+Kept to what the original leaves open, what its own checks ask for and what Acta has that it does not speak of. Anything else follows it to the letter: the user said on 2026-12-25 that the first version, which departed on sizes and layout, did not feel like this file.
+
+| In the original | Here | Why |
 |---|---|---|
-| **Obsidian** | The tree sidebar with collapsible nodes. Chrome that recedes behind content the user owns. Markdown as the format people and the agent write, rendered at rest and raw while editing. A properties block at the top of a page. Tabs. The quick switcher. A neutral grey dark theme. | Backlinks: links between records are not in the model yet (11). An outline pane of its own: "Go to heading" in the palette is the outline, the same one the agent sees; a wide document page lists its headings in a region of its own (4.2.2), which is a part of the page, not a pane. Graph, canvas, ribbon, plugins, community themes: nothing in Acta's data asks for them. |
-| **Notion** | A page has a title, typed properties and a body. The breadcrumb in a top bar. Controls revealed on hover. A slash menu in editors. Collections of records as quiet tables with filter and sort. A near-white light theme and unshowy type. | Its page arrangement, withdrawn by the user on 2026-12-15 (amendment below): one narrow centred column with wide empty margins, every part stacked in it as a small block. Blocks as the storage model: text stays Markdown, which Claude Code writes natively (ADR 0007). Boards: six statuses do not fit a page column, and `S` already changes a status in one key. User-defined properties, page icons, covers, emoji, comments: each makes the agent's writes less predictable or adds decoration. |
-| **JetBrains IDEs (new UI)** | Tool windows in areas around the page, each with a header, a toggle shortcut and a remembered size. The terminal as a tool window. Search everywhere: one palette with scopes. A slim status bar. Compact density. Unambiguous focus and selection. A top bar that stays out of the way. | Icon stripes: a few views do not pay for 80px of permanent chrome, so their toggles live in the titlebar. Action toolbar, gutter icons, hover popups, double-Shift: an IDE's density of affordances is wrong for a record that is mostly read. |
-
-**Amendment, decided by the user on 2026-11-21: the workbench is rearrangeable, as in VS Code.** Every area around the page can be shown, hidden and resized, every view (the tree, the inbox, knowledge, the terminal, the chat, the agent browser) can be dragged to another area or into the page area as a tab, and the page area can be split into up to three groups. This replaces two earlier refusals: split panes (left out of Obsidian above, because a second page column did not fit at common widths; it is now allowed, and folds back to one group when it does not fit) and "one tool window per dock". The user added the condition that makes it acceptable: **nothing moved or closed is ever hard to put back**: every view keeps a visible toggle, every layout change is undoable, and Reset layout is one click away. The model, the defaults and the recovery rules are in 4.8 ([workbench.md](docs/design/workbench.md)); the default arrangement is the workbench described here, unchanged.
-
-**Amendment, decided by the user on 2026-12-15: pages use their width and their height.** In the user's words: "Taking Notion as the example for the arrangement of elements and text: I'm not a fan at all. We copied it too much, so we end up with tiny blocks everywhere. I want the feeling that the space is well used, usefully and intelligibly, but that we have really, really exploited it." Shown the project page at 1920 (a 520 column in the middle, about 540 empty on each side, the topic table below the fold), the user added: "exactly what I don't want: all this space, and having to scroll everything, when we could have smarter arrangements", and sketched the page cut into a grid of regions filling the window. What this withdraws: the single content column centred at the Reading width (440 to 680), the margins that grew with the window, and the page that scrolls as one long run. What replaces it (4.2.2): a page that has room is **fitted** to its page group, its sections laid out as **regions** in columns and rows that fill the width and the height; the page does not scroll, and each region scrolls on its own; the main content of each page (the topic table of a project, the timeline of a topic) gets the largest region. Below 960 of width or 600 of height a page is **stacked**, one scrolling column, as before. Line length stays readable: running prose wraps at the **measure**, 34 em of its text size, about 75 characters (3.3; decided by the user on 2026-12-16, replacing 40 em), inside its region: where a region is wider than the measure, the rest of its width stays empty beside the prose, the one place where reading wins over using the space (accepted by the user on 2026-12-16). The Reading width setting is removed (3.3). **Why this is not a dashboard of cards**, which stays refused: a region is a place on the page, not an object on it. Regions have no surface, outline, radius, shadow or background; they meet edge to edge and are separated by the same 1px `border.subtle` line the workbench draws between its areas, as panes of one window are; each holds one section of the record with its usual header and rows, never a figure or tile made for the grid; a region exists only while its section has something to show, so a sparse record is a few large regions, never a grid of empty boxes. What still holds from the Notion row and everywhere else: the title, the typed properties and the body; Markdown, never blocks; quiet tables; no boxes inside boxes.
-
-**Amendment, decided by the user on 2026-12-16: Acta has a menu bar, as the catalogue of its commands.** File, Edit, View, Go, Page, Tools, Help: the native system menu bar on macOS, drawn in the titlebar on Windows and Linux, always visible there and folded into one button when the window is narrow. One command registry feeds the menu bar, the palette, the context menus, the tooltips and the shortcuts page, so they cannot drift. Icons stay only for the few toggles used many times an hour: the titlebar keeps six controls (back, forward, search, left sidebar, terminal, chat). This lifts "Menu bar" from what the JetBrains row leaves; the action toolbar, gutter icons, hover popups and double-Shift stay refused. The spec, its decisions and what is left to build are in 4.10 ([menus.md](docs/design/menus.md)), which wins over 4.3, 4.8.5 and 4.8.11 where they disagree.
-
-The synthesis is one object, a workbench, not three apps side by side: one tree (projects, epics, topics, with each project's inbox and knowledge), pages fitted to the window as regions (a topic is its current state, its timeline and its properties side by side, each scrolling on its own; a knowledge entry is a Markdown document beside its contents and history), tool windows for the terminal and the chat panel, tabs only when more than one page is open, one palette, one status bar.
-
-Requirements that hold whatever the look: two complete themes, dark and light, both first-class, with a System / Light / Dark setting (2); the interface in English (default) and French, selectable and persisted, with user and agent content never translated (10); every element on screen backed by real data from the model (11).
-
-Refused outright: serif or editorial display type, parchment or paper textures, illustrations and engravings, Roman numerals, burgundy, gradients, glass effects, dashboards made of cards. A "Project Ledger" direction (parchment, serif headings, engravings) was briefed and withdrawn by the user on 2026-11-20; do not revive it.
-
-## 1. Principles
-
-1. **The record is the interface.** Topic title, current state and timeline are the product; chrome exists to reach them. If a pixel is neither content nor a control the user will use this week, remove it. A surface with nothing on it is correct, not unfinished.
-2. **One accent, spent on "here" and "go".** Verdigris marks only: keyboard focus, the current selection marker, the primary action, links, the Active status and unread changes. Never decoration, never a second accent. If two accent things compete on one screen, one of them is wrong.
-3. **Hierarchy comes from type and space, then tone, then lines.** Reach for size/weight/spacing first, a surface step second, a 1px border third. Shadows only on things that float above the window. Boxes inside boxes are a defect.
-4. **Keyboard first, pointer complete.** Every action has a key path through the command palette at minimum; every key path has a visible pointer equivalent. A feature without a palette command is not shipped.
-5. **Instant means the next frame.** Selection, hover, focus, navigation and typing never animate and never wait on disk. Motion is reserved for things that appear from nowhere (overlays, toasts, remote changes) and exists to explain, not to please.
-6. **The agent writes; the human is never moved.** Changes made by Claude Code appear live but never take focus, never scroll the viewport, never overwrite a field being edited. The reader's place is sacred.
-7. **Undo over asking.** Anything reversible happens immediately with an undo. A dialog is an admission that we could not make the action reversible.
-8. **The human writes notes; everything else is set or corrected.** Prose is typed in one place, a note; every other field is a setting (a name, a date, a person) or an editor on text that already exists. Claude Code turns notes into the record (components-records.md 5, Who writes what).
-
-**Never:** a blank editor for prose anywhere but a note (components-records.md 5, Who writes what) or a vault entry's secret note (a value the person keeps sealed, which Claude Code never reads, so it is not prose for the record; components-vault.md 5); a person as free text (every field that names someone is a contact, components-contacts.md 5); gradients; glow (a blurred coloured light) or coloured shadows, the one exception being the flat 3px `accent.subtle` focus halo of a boxed text input or editor (no blur, no offset; components.md 5, Text input; decided by the user on 2026-12-16); blur; a status or due-date word set in colour (the colour sits on the glyph beside it, color.md 2.3; decided by the user on 2026-12-16); emoji anywhere (UI, sample data, empty states); illustrations or mascots; all-caps labels; coloured left-stripe borders on cards (a Markdown quote's neutral 2px `border.default` rule belongs to the text, not to a card: decided by the user on 2026-12-16, components-editor.md 5); pill-shaped buttons; more than two font weights; a spinner before 400 ms; skeleton shimmer; badges with counts above 99; toasts for things the user can already see changed; modal dialogs for reversible actions; a robot or sparkle icon for Claude Code; pure black `#000` as a surface, text or border colour (it exists only as the translucent `scrim` and `shadow.overlay`), pure white `#FFF` as text or as a dark-theme colour; a second typeface for display; textures; centred body text; tooltips as the only way to learn what a control does when a label fits; a page whose content sits in a narrow column between empty margins, or that scrolls as a whole while it could be fitted to the window (4.2.2).
-
-## Parts
-
-Load only the part a task needs. Section numbers are global: "4.7" or "DESIGN 4.7" means section 4.7 in whichever part holds it.
-
-| Part | Sections | Holds |
-|---|---|---|
-| [color.md](docs/design/color.md) | 2 | Themes, the colour token table (2.1), measured contrast (2.2), topic statuses (2.3), terminal palette (2.4). |
-| [typography.md](docs/design/typography.md) | 3 | Families (3.1), the type scale and roles (3.2), long-form text and documents (3.3). |
-| [layout.md](docs/design/layout.md) | 4 | Spacing, heights, radii, icons (4.1); app shell (4.2), the page grid: fitted and stacked layouts, regions, each page's arrangement, keyboard and scroll per region, bars, readers (4.2.2), the Projects tree: structure, signals, reveal, long trees, empty states (4.2.1), titlebar and its six controls (4.3), tabs (4.4), tool windows (4.5), tools belong to the page they were started from, several per page, Claude Code (no project) (4.5.1), status bar (4.6), `preferences.json` (4.7), zoom and screen sharing (4.9). |
-| [workbench.md](docs/design/workbench.md) | 4.8 | Workbench layout: areas, views, area header and view tabs, showing and hiding, resizing, moving views by drag and drop and by command, page groups, web views during drags, narrow windows, recovering the layout, persistence, defaults and Reset layout. |
-| [menus.md](docs/design/menus.md) | 4.10 | Approved by the user 2026-12-16, built the same day (what is left is in PLAN.md): the menu bar and the command registry. Inventory of every command surface (titlebar, menus, keys, palette) with duplicates, orphans and inconsistencies; one registry feeding menu bar, palette, context menus, tooltips and the shortcuts page; the titlebar on Windows and Linux (what stays, what leaves, narrow windows); every menu item with its key and when it is off; macOS native menus; context menus; keyboard model and accessibility; naming rules; wireframes at 1440 and 1920; the decisions. |
-| [components.md](docs/design/components.md) | 5 | States and focus ring; button, inputs, editors, list row, tree row (kinds, states, drag, sticky project row), status indicator, segmented control, slash menu, notice, checkbox, palette, menus, menu bar, tooltip, toast, dialog, empty state, page states, scrollbar, resize handle, kbd, update indicator. |
-| [components-records.md](docs/design/components-records.md) | 5 | Timeline entry, current-state panel, note card, properties block, due row and due date picker, topic table, Overview section and filter chip, section fold (which page sections fold, the toggle, Collapse all, memory). |
-| [components-questions.md](docs/design/components-questions.md) | 5 | Questions and Report to: naming, the Questions section and question row, composer, answering and the decision offer, Report to (row, popover, notes, filing), the Questions page, signals elsewhere. (The free-text person value and the person page were replaced by contacts.) |
-| [components-contacts.md](docs/design/components-contacts.md) | 5 | Contacts and your profile: the rule "a person is always a contact" and its audit, the contact record, levels (all projects, project, epic) and moving between them, the contact picker, the Contacts page, the contact page, merging, deleting, the Profile in Settings, what Claude Code sees. |
-| [components-vault.md](docs/design/components-vault.md) | 5 | The vault (ADR 0018 and its amendment): platform marks (Windows Hello and a recovery key on Windows, a master password on macOS and Linux), what the person must understand and where each fact is said, naming, stages, where it shows, levels, the Vault page (table region and reader), the seven kinds (Login, API key, Server, Database, Environment variables, Certificate or file, Secret note: templates, Kind menu, names for Claude Code, creating, `.env` paste and import, files and certificates, expiry, changing kind, Claude Code access by kind), the entry page's regions (properties, sealed secrets with Reveal, Copy and the generator, Claude Code access, activity), creating the vault, unlocking (Windows Hello, the recovery key, the master password, re-enrolment), locking, the status item, the approval bar as a docked bar and the badge, Settings > Vault, backups and the vault, import from other managers, errors, keys, page state. |
-| [components-attachments.md](docs/design/components-attachments.md) | 5 | Files on notes, entries and descriptions (ADR 0012): the attachment strip, adding by paste, drop and button, refusals, the viewer, Save as and Open in another app, where files show elsewhere. |
-| [components-transcripts.md](docs/design/components-transcripts.md) | 5 | Meeting transcripts (ADR 0016): the "Add a transcript" dialog (paste or import), the transcript page with its processed state and outputs, the Transcripts section of topics and epics, people as contacts. |
-| [components-voice.md](docs/design/components-voice.md) | 5 | Dictation (ADR 0014): where the microphone is, the button and its states, taking dictation, errors, first use, Settings > Voice, keys. |
-| [components-knowledge.md](docs/design/components-knowledge.md) | 5 | Knowledge section, knowledge base page, document reading view and editor, history; memory quality (ADR 0015): reasons to check, the to-check mark, Mark as still true, notices, superseded and retired, merge, provenance and sources. |
-| [components-editor.md](docs/design/components-editor.md) | 5 | Markdown rendering and the editor: audit of the code, the rendering contract (CommonMark + GFM, every element, code highlighting and its pending syntax colours, long lines and wide tables, heading anchors, safe links, images only from attachments, HTML shown as text, footnotes, task toggling), the live-preview editor (where used, active block, keys, selection bubble, link popover, paste, undo, round-trip guarantee, Source view, IME, large texts), wireframes; keys in catalogue 10.4.21. |
-| [components-folders.md](docs/design/components-folders.md) | 5 | Working folders: rows, the switcher, inheritance, the active folder, git state, commit modes, not found and repair, picker, paths, terminal launch. |
-| [components-repo.md](docs/design/components-repo.md) | 5 | Files and commits (read-only): the Files view (tree, git marks, ignored files, filter by name), the file viewer tab (text, Markdown, images, find), the Commits view (graph, refs, details, filters, paging), diffs, Mention in Claude Code, the git reading contract, the diff tokens; wireframes 8.40 to 8.44. |
-| [components-app.md](docs/design/components-app.md) | 5 | Chat panel, onboarding and the Guide (the in-app user documentation), settings page with Settings > Network (ADR 0019), shortcuts page, export, handover, import (into a project, what changes), imports by Claude Code (the import notice, the Imports page, Undo import and its confirmation, undone imports in the trash, provenance on records, Fill from this folder; ADR 0020), trash, snapshot restore, key-loss recovery, updater window. |
-| [interaction.md](docs/design/interaction.md) | 6 | Keyboard map (6.1), focus (6.2), motion and latency budgets (6.3), writes, undo and confirmation (6.4), changes from other processes (6.5). |
-| [screens.md](docs/design/screens.md) | 8 | Wireframes: topic page (8.1), inbox (8.2), palette (8.3), terminal (8.4), first run (8.5), knowledge (8.6, 8.7, 8.10), import preview (8.8), key loss (8.9), working folders (8.11), settings (8.12), chat (8.13), epic (8.14), tab bar (8.15), updater (8.16), workbench with the right sidebar (8.17), dragging a view (8.18), split page area and views moved (8.19), project page with its Overview (8.20), questions and Report to on a topic (8.21), questions page (8.22), person page (8.23), quick capture with Report to (8.24), the contact page (8.23, was the person page), the Contacts page (8.28), the contact picker (8.29), Settings > Profile (8.30), a note with files and the viewer (8.25), Ready for Claude Code (8.26), dictation (8.27), knowledge to check (8.31), a memory with provenance and a notice (8.32), history with state changes (8.33), a topic at 150% with sections folded (8.34), Settings > Appearance with Zoom (8.35), tools following the page (8.36), fitted pages at 1440 and 1920: topic, epic, project, inbox, knowledge base, contacts (8.37), the vault at the fitted widths: page and reader, entry, unlocking, creation, approval bar, settings and backup lines (8.50 to 8.55), a certificate entry and an environment variables entry (8.56, 8.57), the menu bar (8.58, drawn in menus.md 4.10.11). |
-| [copy.md](docs/design/copy.md) | 7, 10.1 to 10.3 | Voice; languages, French conventions, dates, times and numbers, due dates and typed dates (10.2.1), layout under longer text. |
-| [catalogue.md](docs/design/catalogue.md) | 10.4 to 10.4.27 | Every UI string by key, English and French. Code and tests read 10.4; 10.4.1 to 10.4.6, 10.4.10 to 10.4.12, 10.4.22, 10.4.23 and 10.4.26 (handing topics over) note how keys moved into it; 10.4.7 to 10.4.9, 10.4.13 to 10.4.17, 10.4.20, 10.4.21, 10.4.24 (the vault), 10.4.25 (the page grid: a new key and the Reading width keys to remove), 10.4.27 (the menu bar) and 10.4.28 (the backlog specs of 2026-12-16 and imports by Claude Code) hold keys pending implementation. |
-| [data.md](docs/design/data.md) | 11 | What model data every element shows; data model requests. |
-| [checklist.md](docs/design/checklist.md) | 9 | Review checklist: run against every screen before UI work is called done or merged. |
-
-Section 1 (principles) and the Direction are in this file. The token table (2.1), the contrast table (2.2) and the catalogue (10.4) are parsed by tests in `crates/acta-app` (`theme.rs`, `i18n/mod.rs`): keep their headings and table shapes.
+| Accent `#2F54D9` | Ink in light, ivory in dark, the two large colours of the icon | "The only value that changes per app". The user asked on 2026-12-25 for the logo's colour. The verdigris of its moon and the gold of its ring were tried first, and the user did not want them. A link in running text is underlined, as colour alone no longer tells it. |
+| `--warning` amber | Orange | The user finds gold ugly, and amber is close to it. |
+| `--text-subtle` `#9299A5`, `#6B717C` in dark | `#646b77` and `#878d99` | The original pair measures under 4.5:1, which its own check asks for. |
+| State colours, one set | Slightly darker in light, lighter in dark | Same reason: they are text on a soft background of their hue. |
+| Inter alone | Inter, and one mono for code and the terminal | Code needs aligned columns. |
+| Profile and logout at the bottom of the sidebar | Contacts, vault, trash and settings | Acta has no account. |
+| Table scrolls horizontally below 1280 | Its least useful columns go first | The page stands beside a terminal: the title and the due date stay in sight without scrolling sideways. |
+| Not said | Rows of a tree nest by 12px, a split page keeps its list and its reader on one card | Acta has projects, epics and topics, and lists that are read in place. |

@@ -9,3 +9,7 @@ __pycache__/
 .venv-icon/
 /assets/voice/*.bin
 /assets/voice/*.part
+node_modules/
+*.tsbuildinfo
+/.cache/
+/next/

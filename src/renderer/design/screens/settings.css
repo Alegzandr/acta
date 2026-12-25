@@ -1,0 +1,156 @@
+/* Settings: every section on one page, its name at the left of its rows. */
+.a-settings-nav {
+  display: none;
+}
+@container page (width >= 960px) and (height >= 560px) {
+  .a-settings {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .a-settings-nav {
+    display: flex;
+    gap: var(--s1);
+  }
+}
+.a-settings-nav button {
+  height: var(--height-control);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.a-settings-nav button:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.a-settings-nav button[aria-current] {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.a-settings-list {
+  container: settings / inline-size;
+}
+.a-settings-section {
+  flex: none;
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.a-settings-about {
+  margin-bottom: var(--s2);
+}
+.a-settings-about h2 {
+  font: var(--type-heading);
+}
+.a-settings-about p,
+.a-setting-hint {
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+@container settings (width >= 760px) {
+  .a-settings-section {
+    display: grid;
+    grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr);
+    column-gap: var(--s6);
+  }
+  .a-settings-about {
+    padding-top: var(--s2);
+  }
+}
+.a-setting {
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  min-height: 48px;
+  padding: var(--s2) 0;
+}
+.a-setting + .a-setting {
+  border-top: 1px solid var(--border);
+}
+.a-setting > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.a-setting-control {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text-muted);
+}
+.a-setting-control .a-field {
+  width: 240px;
+}
+.a-setting-field {
+  width: 240px;
+}
+.a-setting-lead {
+  display: flex;
+  gap: var(--s3);
+}
+/* What was found and what to do about it go under the words before they squeeze them. */
+.a-setting:has(> .a-setting-lead) {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+}
+.a-setting > .a-setting-lead {
+  flex: 1 1 260px;
+}
+.a-setting-lead + .a-setting-control {
+  margin-left: auto;
+}
+.a-setting-lead > svg {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+.a-setting-lead[data-state="done"] > svg {
+  color: var(--success);
+}
+.a-setting-lead[data-state="missing"] > svg {
+  color: var(--warning);
+}
+.a-setting:has(> .a-setting-below) {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+}
+.a-setting-below {
+  flex: 0 0 100%;
+  max-width: 72ch;
+  color: var(--text-muted);
+  font: var(--type-ui);
+}
+/* In line with the words, not with the mark. */
+.a-setting-lead[data-state] ~ .a-setting-below {
+  padding-left: calc(16px + var(--s3));
+}
+.a-setting-below > p + p {
+  margin-top: var(--s2);
+}
+/* A path or a variable, whole: it is there to be read and copied. */
+.a-path {
+  font: var(--type-code-small);
+  overflow-wrap: anywhere;
+}
+.a-setting-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+}
+/* A command, or what one printed. */
+.a-code-box {
+  max-height: 200px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font: var(--type-code-small);
+  white-space: pre-wrap;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.a-setting-below > .a-code-box {
+  margin: var(--s2) 0;
+}

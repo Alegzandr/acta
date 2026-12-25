@@ -8,9 +8,9 @@ Tous vos éléments sont dans une seule base de données chiffrée : projets, n
 
 | Système | Dossier |
 |---|---|
-| Windows | `%LOCALAPPDATA%\ActaData` |
-| macOS | `~/Library/Application Support/Acta/data` |
-| Linux | `~/.local/share/acta/data` |
+| Windows | `%LOCALAPPDATA%\ActaStore` |
+| macOS | `~/Library/Application Support/Acta/store` |
+| Linux | `~/.local/share/acta/store` |
 
 L’endroit où se trouve la clé de la base de données dépend du système :
 
@@ -26,7 +26,7 @@ Dans tous les cas, cela ne protège pas vos données d’un programme lancé sou
 
 - Vos réglages, la disposition, la liste des onglets ouverts et les pourcentages d’utilisation de votre forfait Claude. Ils ne contiennent ni titre ni texte.
 - `linked-folders` : des empreintes de vos dossiers de travail, pour qu’une session Claude Code sache aussitôt si Acta connaît son dossier. Les chemins eux-mêmes n’y sont pas.
-- Les cookies et les données de site du chat et du navigateur de l’agent, gérés par la vue web de Windows.
+- Les cookies et les données de site du chat et du navigateur de l’agent, dans le dossier des données, comme dans tout navigateur.
 - Un fichier joint, tant que vous l’avez ouvert dans une autre application. Voir [quand la copie est supprimée](notes.md#travailler-avec-les-fichiers-joints).
 - Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.

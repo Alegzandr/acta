@@ -1,0 +1,243 @@
+/* The editor: the type and the spaces are those of `.a-prose` around it, so
+   that a block takes the same room read and written. */
+.ed {
+  min-width: 0;
+}
+/* Wide numbers and boxes hang in the margin, which must not cut them. */
+.ed .cm-editor {
+  margin-inline: calc(-1 * var(--s4));
+  max-height: 60vh;
+  outline: 0;
+  background: none;
+}
+.ed .cm-scroller {
+  overflow: auto;
+  font: inherit;
+  line-height: inherit;
+}
+.ed .cm-content {
+  min-height: calc(var(--min-lines) * 1lh);
+  padding: 0 var(--s4);
+  caret-color: var(--accent);
+}
+.ed .cm-line {
+  max-width: var(--measure);
+  padding: 0;
+}
+.ed[data-role="document"] .cm-editor {
+  max-height: none;
+}
+.ed[data-role="document"] .cm-scroller {
+  overflow: visible;
+}
+.ed-loading {
+  position: relative;
+  min-height: 1lh;
+}
+.ed-early {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  resize: none;
+}
+.ed .cm-placeholder {
+  color: var(--text-subtle);
+}
+.ed .cm-cursor {
+  margin-left: -1px;
+  border-left: 2px solid var(--accent-text);
+}
+.ed .cm-selectionBackground,
+.ed .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: var(--selection);
+}
+
+/* A drawn block */
+.ed .ed-block {
+  --gap: inherit;
+  --item-gap: inherit;
+  padding-top: var(--above, 0);
+  padding-left: calc(var(--level) * 1.4em);
+  font-size: inherit;
+  line-height: inherit;
+}
+.ed .cm-content [data-gap="item"] {
+  --above: var(--item-gap);
+}
+.ed .cm-content [data-gap="block"] {
+  --above: var(--gap);
+}
+.ed .cm-content [data-gap="after-heading"] {
+  --above: var(--s2);
+}
+.ed .cm-content :is([data-gap="heading"], [data-gap="title"]) {
+  --above: var(--s5);
+}
+.ed[data-role="document"] .cm-content [data-gap="title"] {
+  --above: var(--s6);
+}
+.ed .ed-block :is([data-link], [data-path]) {
+  cursor: text;
+}
+.ed .ed-block .md-check {
+  cursor: pointer;
+}
+
+/* The source of a block */
+.ed .cm-line.ed-source {
+  position: relative;
+  padding-top: var(--above, 0);
+  padding-left: calc(var(--level) * 1.4em);
+}
+.ed .cm-line.ed-blank {
+  height: 0;
+  overflow: hidden;
+  line-height: 0;
+}
+.ed .cm-line.ed-heading {
+  max-width: calc(var(--measure) / 1.15);
+  font-weight: 600;
+  font-size: calc(1em + 1px);
+  line-height: 1.4;
+}
+.ed[data-role="document"] .cm-line.ed-h1 {
+  font-size: calc(1em + 6px);
+}
+.ed[data-role="document"] .cm-line.ed-h2 {
+  font-size: calc(1em + 3px);
+}
+.ed .cm-line.ed-quote {
+  color: var(--text-muted);
+}
+.ed .cm-line.ed-mono {
+  max-width: none;
+  font: var(--type-code);
+}
+.ed .cm-line.ed-literal {
+  padding-right: var(--s4);
+  padding-left: calc(var(--level) * 1.4em + var(--s4));
+  color: var(--code-fg);
+}
+.ed .cm-line.ed-literal::before {
+  position: absolute;
+  z-index: -3;
+  inset: var(--above, 0) 0 0 calc(var(--level) * 1.4em);
+  background: var(--code-bg);
+  content: "";
+}
+.ed .cm-line.ed-literal.ed-first {
+  padding-top: calc(var(--above, 0px) + var(--s3));
+}
+.ed .cm-line.ed-literal.ed-first::before {
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.ed .cm-line.ed-literal.ed-last {
+  padding-bottom: var(--s3);
+}
+.ed .cm-line.ed-literal.ed-last::before {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+.ed .cm-line.ed-literal.ed-first.ed-last::before {
+  border-radius: var(--radius);
+}
+
+.ed-syntax,
+.ed-marker {
+  color: var(--text-subtle);
+}
+.ed .cm-line :is(.ed-syntax, .ed-marker) * {
+  color: inherit;
+}
+.ed-marker {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: -1.4em;
+  white-space: pre;
+}
+.ed-strong {
+  font-weight: 600;
+}
+.ed-emphasis {
+  font-style: italic;
+}
+.ed-delete {
+  text-decoration: line-through;
+}
+.ed-link {
+  color: var(--accent-text);
+}
+.ed .cm-line:not(.ed-mono) .ed-code {
+  padding: 1px 0;
+  border-radius: var(--radius-sm);
+  background: var(--fill-selected);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+.ed-literal [data-k="keyword"] {
+  color: var(--code-keyword);
+}
+.ed-literal [data-k="string"] {
+  color: var(--code-string);
+}
+.ed-literal [data-k="constant"] {
+  color: var(--code-constant);
+}
+.ed-literal [data-k="function"] {
+  color: var(--code-function);
+}
+.ed-literal [data-k="type"] {
+  color: var(--code-type);
+}
+.ed-literal [data-k="parameter"] {
+  color: var(--code-parameter);
+}
+.ed-literal [data-k="comment"] {
+  color: var(--code-comment);
+}
+
+/* What floats over it */
+.ed-bubble {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  padding: var(--s1);
+  border-radius: var(--radius);
+}
+.ed-bubble-line {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--s1);
+  background: var(--border-strong);
+}
+.ed-bubble-turn {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: var(--height-control-compact);
+  padding: 0 var(--s1);
+}
+.ed-link-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.ed-link-address {
+  display: flex;
+  gap: var(--s1);
+}
+.ed-link-address > .a-field {
+  flex: 1;
+  min-width: 0;
+}
+.ed-link-invalid {
+  color: var(--danger);
+  font: var(--type-small);
+}
+.ed-notice {
+  margin-top: var(--s2);
+  color: var(--text-muted);
+  font: var(--type-small);
+}

@@ -1,0 +1,28 @@
+/* Where a web page shows: nothing of Acta's may float over it. */
+.x-slot {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  padding: var(--s3) var(--s4);
+  outline: none;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.x-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.x-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.x-line {
+  background: var(--surface-muted);
+  padding: var(--s3) var(--s4);
+  color: var(--text-muted);
+  font: var(--type-small);
+}

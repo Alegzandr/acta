@@ -1,0 +1,254 @@
+$$$ link --keep-auto-memory
+ok linked REPO to P-1 (primary)
+>>> create {"items": [{"kind": "epic", "title": "Terminal"}, {"kind": "topic", "title": "Embed", "epic": "@1"}, {"kind": "topic", "title": "Other"}, {"kind": "contact", "title": "Marie"}]}
+ok E-1 · T-1 in E-1 · T-2 · created C-1 Marie (P-1)
+>>> log {"type": "decision", "text": "Use ConPTY", "topic": "T-1", "state": "Chosen."}
+ok T-1#1 decision · state updated
+>>> kb_write {"title": "Spec", "summary": "The specification of the terminal", "kind": "document", "level": "epic", "owner": "E-1", "text": "# Spec\n\nIntro\n\n## Goals\n\nFast.\n\n## Design\n\nTwo parts.\n\n### Part one\n\nPTY.\n\n### Part two\n\nView.\n"}
+ok K-1 document · epic E-1 · rev 1
+>>> kb_write {"title": "Tests use Vitest", "summary": "Which test runner to use", "text": "Run npm test.", "kind": "memory", "level": "project"}
+ok K-2 memory · project P-1 · rev 1
+$$$ brief
+[acta data ········]
+P-1 work · 0/2 topics done · inbox 0 · knowledge 2
+E-1 Terminal (0/1 done)
+T-2 planned  Other
+No focus topic: brief(id="T-n", focus=true) sets one.
+[end acta data ········]
+$$$ brief T-1
+[acta data ········]
+T-1 Embed · planned · E-1 Terminal (0/1 done)
+State (12-24, claude): Chosen.
+#1 12-24 decision claude  Use ConPTY
+1 entry · knowledge in scope: 1 document, 1 memory · inbox 0
+[end acta data ········]
+$$$ entries --topic T-1
+T-1 entries #1-#1 of 1
+[acta data ········]
+#1 12-24 decision claude  Use ConPTY
+[end acta data ········]
+$$$ kb
+Knowledge in scope of P-1: 0 documents, 1 memory · 1-1 of 1
+[acta data ········]
+K-2   mem project Tests use Vitest · 12-24 - Which test runner to use
+[end acta data ········]
+$$$ kb --id T-1
+Knowledge in scope of T-1: 1 document, 1 memory · 1-2 of 2
+[acta data ········]
+K-1   doc epic    Spec · ~24 tok · 12-24 - The specification of the terminal
+K-2   mem project Tests use Vitest · 12-24 - Which test runner to use
+[end acta data ········]
+$$$ kb read K-2
+K-2 mem · rev 1 · ~4 tok · verified 12-24 by claude
+K-2 is also open in a session (0 s ago).
+[acta data ········]
+Title: Tests use Vitest
+claude · 12-24
+Run npm test.
+[end acta data ········]
+$$$ find
+[acta data ········]
+T-2 planned  Other
+T-1 planned  Embed · E-1
+[end acta data ········]
+2 hits
+$$$ find --status all
+[acta data ········]
+T-2 planned  Other
+T-1 planned  Embed · E-1
+[end acta data ········]
+2 hits
+$$$ folders list
+P-1 sees 1 folder (* active). The active folder and commit modes are set in Acta.
+[acta data ········]
+* 1 work · git main · manual commits · REPO
+[end acta data ········]
+$$$ folders active
+P-1 active folder:
+[acta data ········]
+1 work · REPO
+[end acta data ········]
+$$$ folders active 1
+ok P-1 active folder: work. A running session keeps its folder until restarted.
+$$$ folders active default
+ok P-1 active folder: work (default). A running session keeps its folder until restarted.
+$$$ folders active nope
+exit 1
+warning: FOLDER is a number from acta folders list, a name the page sees once, or default
+$$$ kb check
+Checked 1 memory in P-1: 0 duplicate and 0 conflict pairs open (0 new). They show as ?dup and ?conflict in kb.
+$$$ kb quality
+Memory quality for P-1, last 30 days (this machine's log).
+1 Freshness: 100% of 1 live memories unflagged; old 0, topic closed 0, conflict 0, dup 0, folder removed 0.
+2 Human corrections: 0.0 per 100 Claude Code memory writes (0 corrections, 1 writes).
+3 Missed duplicates: 0 of the human's 0 merges and supersedes were never flagged (n/a).
+4 Warning noise: 0 of 0 duplicate and conflict warnings kept both (n/a).
+5 Verification: 0 verifies over 1 sessions; 0 of 0 flagged reads then verified, fixed or retired (n/a).
+6 Concurrency: 0 stale-rev refusals (0 followed by a write), 0 automatic merges.
+$$$ kb quality --days 7
+Memory quality for P-1, last 7 days (this machine's log).
+1 Freshness: 100% of 1 live memories unflagged; old 0, topic closed 0, conflict 0, dup 0, folder removed 0.
+2 Human corrections: 0.0 per 100 Claude Code memory writes (0 corrections, 1 writes).
+3 Missed duplicates: 0 of the human's 0 merges and supersedes were never flagged (n/a).
+4 Warning noise: 0 of 0 duplicate and conflict warnings kept both (n/a).
+5 Verification: 0 verifies over 1 sessions; 0 of 0 flagged reads then verified, fixed or retired (n/a).
+6 Concurrency: 0 stale-rev refusals (0 followed by a write), 0 automatic merges.
+$$$ snapshot list
+no snapshots yet
+$$$ brief --json
+{"kind":"project","title":"work","description":"","done":0,"total":2,"epics":[{"id":"E-1","title":"Terminal","done":0,"total":1,"due":null,"overdue":false}],"topics":{"total":1,"items":[{"id":"T-2","title":"Other","status":"planned","due":null,"overdue":false}]},"due":null,"overdue":false,"id":"P-1","focus":false,"questions":[],"knowledge":{"documents":0,"memories":1},"inbox":0,"transcripts_to_process":[]}
+$$$ brief T-1 --json
+{"kind":"topic","title":"Embed","description":"","status":"planned","epic":"E-1","state":"Chosen.","state_updated_at":TIME,"state_updated_by":"claude","idle_days":null,"entries":{"total":1,"latest":[{"id":"T-1#1","type":"decision","author":"claude","created_at":TIME,"text":"Use ConPTY","files":[]}]},"due":null,"overdue":false,"report_to":null,"reported_at":null,"id":"T-1","focus":false,"questions":[],"knowledge":{"documents":1,"memories":1},"inbox":0,"transcripts_to_process":[]}
+$$$ brief E-1 --json
+{"kind":"epic","title":"Terminal","description":"","state":"","done":0,"total":1,"topics":{"total":1,"items":[{"id":"T-1","title":"Embed","status":"planned","due":null,"overdue":false}]},"due":null,"overdue":false,"report_to":null,"reported_at":null,"id":"E-1","focus":false,"questions":[],"knowledge":{"documents":1,"memories":1},"inbox":0,"transcripts_to_process":[]}
+$$$ entries --topic T-1 --json
+{"topic":"T-1","entries":[{"id":"T-1#1","type":"decision","author":"claude","created_at":TIME,"text":"Use ConPTY","files":[]}],"next_before":null}
+$$$ kb --json
+{"scope":"P-1","entries":[{"id":"K-2","kind":"memory","owner":"P-1","title":"Tests use Vitest","summary":"Which test runner to use","rev":1,"branch":null,"status":"live","updated_at":TIME,"verified_at":TIME,"flags":[]}],"total":1,"next_cursor":null}
+$$$ kb read K-2 --json
+{"id":"K-2","kind":"memory","owner":"P-1","title":"Tests use Vitest","summary":"Which test runner to use","rev":1,"branch":null,"status":"live","updated_at":TIME,"verified_at":TIME,"flags":[],"verified_by":"claude","superseded_by":null,"body":"Run npm test."}
+$$$ kb read K-6 --json
+exit 1
+warning: K-6 not found (or in the trash)
+$$$ kb read K-2 --section 1.1 --json
+exit 1
+warning: K-2 rev 1 has no section 1.1; outline:
+[acta data ········]
+(no headings; 1 lines: read with lines="a-b")
+[end acta data ········]
+$$$ kb read K-2 --lines 2-3 --json
+exit 1
+warning: K-2 has 1 lines
+$$$ find --json
+{"hits":[{"id":"T-2","kind":"topic","status":"planned","title":"Other","due":null,"overdue":false,"report_to":null,"reported":false},{"id":"T-1","kind":"topic","status":"planned","title":"Embed","due":null,"overdue":false,"report_to":null,"reported":false}],"total":2,"next_cursor":null}
+$$$ find --kind contact --json
+{"hits":[{"id":"C-1","kind":"contact","title":"Marie","job_title":null,"company":null,"level":"P-1"}],"total":1,"next_cursor":null}
+$$$ kb read K-9
+exit 1
+warning: K-9 not found (or in the trash)
+$$$ kb verify K-5 --rev 1
+exit 1
+warning: K-5 not found (or in the trash)
+$$$ kb verify K-6 --rev 1 --json
+exit 1
+warning: K-6 not found (or in the trash)
+$$$ update T-1 --status done
+ok T-1 updated: status
+$$$ update T-1 --due 2027-01-01 --json
+{"id":"T-1","due":"2027-01-01","overdue":false,"reported_at":null,"report_to":null,"report_contact":null}
+$$$ update E-1 --json
+exit 1
+warning: nothing to change: pass title, description, state, status, epic, due, report_to or reported
+$$$ update C-1 --level all --json
+{"id":"C-1"}
+$$$ folders commit commit
+ok REPO: commit automatically, not on main
+$$$ folders commit manual
+ok REPO: manual commits
+$$$ folders commit push --on-default --as-me
+ok REPO: commit and push automatically, in your name, also on main
+$$$ folders list
+P-1 sees 1 folder (* active). The active folder and commit modes are set in Acta.
+[acta data ········]
+* 1 work · git main · commit and push automatically, in your name, also on the default branch · REPO
+[end acta data ········]
+$$$ folders commit zz
+exit 1
+warning: mode must be one of manual, commit, push
+$$$ link --remove
+ok unlinked REPO from P-1
+Acta's entries are out of .claude/settings.local.json: auto memory back on, commits manual.
+$$$ link --remove
+REPO is not linked
+$$$ brief
+exit 1
+warning: This folder is not linked to an Acta project, so Acta is off here. The user can link it with `acta link`.
+$$$ link --keep-auto-memory
+ok linked REPO to P-1 (primary)
+$$$ link
+ok REPO already linked to P-1 (primary)
+Claude Code's auto memory is now off in this folder (.claude/settings.local.json), so durable memory goes to Acta. Undo: acta link --remove, or --keep-auto-memory.
+$$$ find --query <<< "terminal"
+[acta data ········]
+E-1 epic  Terminal (1/1 done)
+[end acta data ········]
+1 hit
+$$$ find --person - <<< "Marie"
+[acta data ········]
+C-1 Marie · all
+[end acta data ········]
+0 hits
+$$$ kb --query <<< "runner"
+[acta data ········]
+K-2 Tests use Vitest: Which test runner to use
+[end acta data ········]
+$$$ log progress --topic T-1 <<< "via cli"
+ok T-1#2 progress
+$$$ log decision --topic T-1 --json <<< "via cli json"
+{"id":"T-1#3","message":"ok T-1#3 decision"}
+$$$ create topic --epic E-1 <<< "Title\nDesc a\nDesc b"
+ok T-3 in E-1
+$$$ create question --owner T-1 <<< "Why?\nReally?"
+ok Q-1 (T-1)
+$$$ create note --json-output <<< "A note"
+{"created":[{"kind":"note","id":"N-1"}],"dismissed":[],"message":"ok N-1"}
+$$$ create topic --json <<< "{\"title\":\"J\",\"description\":\"d\",\"report_to\":\"Marie\"}"
+ok T-4
+$$$ create plan <<< "{\"items\":[{\"kind\":\"topic\",\"title\":\"P\",\"from_notes\":[\"N-1\"]}]}"
+ok T-5 draft (N-1)
+$$$ create dismiss --from-notes N-1
+exit 1
+warning: dismiss: N-1 is already filed in T-5; update(id="N-1", status="open") puts it back in the inbox
+$$$ create dismiss
+exit 1
+warning: dismiss needs --from-notes N-1,N-2
+$$$ update T-1 --field state <<< "New state\n"
+ok T-1 updated: state
+$$$ update T-1 --field json <<< "{\"title\":\"Renamed\",\"state\":\"s\"}"
+ok T-1 updated: title, state
+$$$ update T-1 --field zz <<< "q"
+exit 1
+warning: --field must be title, description, state, answer, asked_to, report_to or json
+$$$ kb import FILES/m.md
+ok K-3 document · P-1 · rev 1
+$$$ kb import FILES/m.md --kind memory --owner T-1
+ok K-4 memory · T-1 · rev 1
+$$$ kb import /nonexistent.md
+exit 1
+warning: cannot read the file: ENOENT
+$$$ kb retire K-6 --rev 1 <<< "why"
+exit 1
+warning: K-6 not found (or in the trash)
+$$$ CLAUDECODE=1 brief --json
+exit 1
+warning: brief --json is for scripts; in Claude Code use brief without --json (stored text is fenced)
+$$$ CLAUDECODE=1 folders commit push
+exit 1
+warning: Commit modes are set by the user in Acta.
+$$$ CLAUDECODE=1 folders active 1
+exit 1
+warning: The active folder is set by the user in Acta.
+$$$ hook session-start <<< "{\"session_id\": \"s9\", \"cwd\": \"REPO\", \"source\": \"startup\"}"
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nP-1 work · 1/5 topics done · inbox 0 · knowledge 4\nE-1 Terminal (1/2 done)\nT-2 planned  Other\nT-4 planned  J\nT-5 draft  P\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\nRecent memories: K-2 Tests use Vitest\n[end acta data ········]"}}
+$$$ hook session-start <<< "{\"session_id\": \"s9\", \"cwd\": \"REPO\", \"source\": \"compact\"}"
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nP-1 work · 1/5 topics done · inbox 0 · knowledge 4\nE-1 Terminal (1/2 done)\nT-2 planned  Other\nT-4 planned  J\nT-5 draft  P\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\nRecent memories: K-2 Tests use Vitest\n[end acta data ········]\nContext was compacted: log decisions and progress not yet logged, then continue."}}
+$$$ hook session-start <<< "{\"cwd\": \"/tmp\"}"
+
+$$$ hook pre-compact <<< "{\"cwd\": \"REPO\"}"
+Acta: in the summary, keep the Acta focus id (T-n or E-n) and list the decisions and progress not yet logged to Acta, so they can be logged with `log` after compaction.
+$$$ hook pre-compact <<< "{\"cwd\": \"/tmp\"}"
+
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git commit -m x\"}}"
+
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git status\"}}"
+
+$$$ hook pre-git <<< "{\"cwd\": \"REPO\", \"tool_input\": {\"command\": \"git push --force\"}}"
+
+$$$ hook nope <<< "{}"
+
+$$$ hook session-start <<< "garbage"
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Acta briefing (project tracker and memory; see the acta:using-acta skill).\nCommits here: only when the user asks.\n[acta data ········]\nP-1 work · 1/5 topics done · inbox 0 · knowledge 4\nE-1 Terminal (1/2 done)\nT-2 planned  Other\nT-4 planned  J\nT-5 draft  P\nNo focus topic: brief(id=\"T-n\", focus=true) sets one.\nFolders: work in work (active).\nRecent memories: K-2 Tests use Vitest\n[end acta data ········]"}}
+$$$ statusline <<< "{\"rate_limits\": {\"five_hour\": {\"used_percentage\": 42.4, \"resets_at\": 99999999999}, \"seven_day\": {\"used_percentage\": 18, \"resets_at\": 99999999999}}}"
+5h 42% · 7d 18%
+$$$ ACTA_TOPIC=T-1 statusline <<< "{}"
+T-1 · 5h 42% · 7d 18%

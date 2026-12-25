@@ -69,15 +69,13 @@ La barre d’état peut montrer quelle part de votre forfait Claude est utilisé
 
 ## Le chat
 
-Sous Windows, `Mod+Shift+H` ouvre claude.ai dans un panneau, à côté de votre travail. Vous vous connectez avec votre propre compte. Acta ne lit jamais la page.
+`Mod+Shift+H` ouvre claude.ai dans un panneau, à côté de votre travail. Vous vous connectez avec votre propre compte. Acta ne lit jamais la page.
 
 Connectez-vous de préférence par e-mail : la connexion Google ou Apple peut y être refusée. Pour vous déconnecter, utilisez Outils › Se déconnecter et effacer les données du chat….
 
-Sous macOS et Linux, le même raccourci ouvre claude.ai dans votre navigateur.
-
 ## Le navigateur de l’agent
 
-Sous Windows, Claude Code peut ouvrir des pages web dans Acta : votre site local, ou un site auquel vous vous êtes connecté à cet endroit. Affichez-le avec Affichage › Navigateur de l’agent.
+Claude Code peut ouvrir des pages web dans Acta : votre site local, ou un site auquel vous vous êtes connecté à cet endroit. Affichez-le avec Affichage › Navigateur de l’agent.
 
 - Vous voyez chaque action au moment où elle a lieu, et vous pouvez cliquer et taper vous-même dans la page.
 - **Arrêter Claude Code** l’arrête aussitôt. Il doit alors vous demander avant de continuer.

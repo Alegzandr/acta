@@ -1,3 +1,4 @@
 * text=auto eol=lf
 # Backups are encrypted bytes: never converted.
 *.acta-backup binary
+*.db binary

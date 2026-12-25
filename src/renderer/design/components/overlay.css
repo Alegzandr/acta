@@ -1,0 +1,301 @@
+/* What floats: menus, palette, dialogs, toasts. An outline, one shadow,
+   opacity in and out, nothing that moves or blurs. */
+.a-overlay {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  animation: a-fade-in var(--motion-in);
+}
+
+.a-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 200px;
+  max-width: 360px;
+  max-height: calc(100vh - 16px);
+  padding: var(--s1);
+  border-radius: var(--radius-lg);
+  overflow-y: auto;
+}
+.a-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  min-height: var(--height-control);
+  padding: var(--s1) var(--s2);
+  border-radius: var(--radius-sm);
+  font: var(--type-ui-medium);
+  outline: 0;
+}
+.a-menu-item:focus,
+.a-menu-item[aria-expanded="true"] {
+  background: var(--fill-selected);
+}
+.a-menu-item:active {
+  background: var(--fill-pressed);
+}
+.a-menu-item[aria-disabled="true"] {
+  color: var(--text-disabled);
+}
+.a-menu-item[data-tone="danger"] {
+  color: var(--danger);
+}
+.a-menu-lead {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  flex: none;
+}
+.a-menu-lead[data-empty] {
+  background: none;
+}
+.a-menu-item[data-tone="danger"] .a-menu-lead,
+.a-menu-item[aria-disabled="true"] .a-menu-lead {
+  color: inherit;
+}
+.a-menu-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.a-menu-detail {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.a-menu-keys {
+  margin-left: var(--s5);
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-menu-item:focus .a-menu-keys {
+  color: var(--text-muted);
+}
+.a-menu-item[aria-disabled="true"] .a-menu-keys {
+  color: var(--text-disabled);
+}
+.a-menu-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 24px;
+  padding: 0 var(--s2);
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-menu-line {
+  height: 1px;
+  margin: var(--s1) var(--s2);
+  background: var(--border);
+}
+
+/* Dialogs use the platform's own <dialog>: it traps the focus, answers Esc
+   and puts the rest of the window out of reach. */
+.a-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(480px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  border-radius: var(--radius-lg);
+  overflow: hidden auto;
+}
+.a-dialog[data-size="wide"] {
+  width: min(720px, calc(100vw - 48px));
+}
+/* The palette and quick capture hang from the command field. */
+.a-dialog[data-size="palette"] {
+  margin: 48px auto auto;
+  width: min(640px, calc(100vw - 48px));
+  max-height: min(520px, calc(100vh - 96px));
+  overflow: hidden;
+}
+.a-dialog[data-size="palette"][open] {
+  display: flex;
+  flex-direction: column;
+}
+.a-dialog::backdrop {
+  background: var(--scrim);
+}
+.a-dialog[data-size="palette"]::backdrop {
+  background: transparent;
+}
+.a-dialog[open]:not([data-size="palette"]) {
+  display: flex;
+  overflow: hidden;
+}
+.a-dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.a-dialog-title {
+  padding: var(--s5) var(--s5) var(--s2);
+  font: var(--type-heading);
+  overflow-wrap: anywhere;
+  flex: none;
+}
+.a-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-height: 0;
+  /* Room for the ring of a focused field, which overflow would cut. */
+  padding: var(--s1) var(--s5);
+  overflow: hidden auto;
+}
+.a-dialog-body > * {
+  flex: none;
+}
+.a-dialog-text {
+  color: var(--text-muted);
+}
+.a-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s4) var(--s5) var(--s5);
+  flex: none;
+}
+.a-dialog-aside {
+  display: flex;
+  gap: var(--s2);
+  margin-right: auto;
+}
+
+/* --- Palette --- */
+.a-palette-input {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  height: 48px;
+  padding: 0 var(--s4);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-subtle);
+  flex: none;
+}
+.a-palette-input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  color: var(--text);
+  font-size: var(--reading-size);
+  caret-color: var(--accent);
+  outline: 0;
+}
+.a-palette-input input::placeholder {
+  color: var(--text-subtle);
+}
+.a-palette-scope {
+  display: inline-flex;
+  align-items: center;
+  height: var(--height-control-compact);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.a-palette-list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s1) var(--s2) var(--s2);
+  overflow-y: auto;
+}
+.a-palette-group {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--s2);
+  color: var(--text-subtle);
+  font: var(--type-label);
+}
+.a-palette-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  height: var(--height-row-palette);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+}
+.a-palette-row:hover {
+  background: var(--fill-hover);
+}
+.a-palette-row[aria-selected="true"] {
+  background: var(--fill-selected);
+}
+.a-palette-lead {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text-muted);
+  flex: none;
+}
+.a-palette-title {
+  flex: 0 1 auto;
+}
+.a-palette-title mark {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+.a-palette-path {
+  flex: 1;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-palette-row[aria-selected="true"] .a-palette-path,
+.a-palette-row[aria-selected="true"] .a-kbd,
+.a-palette-row:hover .a-palette-path {
+  color: var(--text-muted);
+}
+.a-palette-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  height: 32px;
+  padding: 0 var(--s4);
+  border-top: 1px solid var(--border);
+  color: var(--text-subtle);
+  font: var(--type-small);
+  flex: none;
+}
+.a-palette-foot:empty {
+  display: none;
+}
+.a-palette-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+/* --- Toasts --- */
+.a-toasts {
+  position: fixed;
+  /* Beside a web page, which would cover them. */
+  right: calc(var(--web-right, 0px) + var(--s4));
+  bottom: calc(var(--height-status) + var(--s4));
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.a-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 48px;
+  max-width: 400px;
+  padding: var(--s1) var(--s2) var(--s1) var(--s4);
+  border-radius: var(--radius);
+}
+.a-toast[data-tone="danger"] > svg {
+  color: var(--danger);
+}

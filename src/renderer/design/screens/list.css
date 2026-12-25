@@ -1,0 +1,351 @@
+/* A list and what is chosen in it, side by side: inbox, knowledge, questions,
+   contacts, trash and vault are all this one page, learned once. */
+.a-list-side,
+.a-detail {
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.a-list-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s4) var(--s4) var(--s2);
+  flex: none;
+}
+.a-list-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+.a-list-line > .a-region-end {
+  min-height: var(--height-control-compact);
+}
+.a-list-scroll {
+  padding: 0 var(--s4) var(--s4);
+}
+.a-list-scroll:focus-visible {
+  outline: 0;
+}
+.a-list-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 32px;
+  background: var(--surface);
+  color: var(--text-subtle);
+  font: var(--type-label);
+}
+.a-list-group:not(:first-child) {
+  margin-top: var(--s2);
+}
+.a-list-group > span + span {
+  font: var(--type-small);
+}
+.a-detail {
+  display: none;
+}
+.a-list[data-reading] > .a-list-side {
+  display: none;
+}
+.a-list[data-reading] > .a-detail {
+  display: block;
+}
+.a-list-back {
+  padding: var(--s2) var(--s2) 0;
+}
+
+@container page (width >= 960px) and (height >= 560px) {
+  .a-list {
+    grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
+    gap: 0;
+  }
+  /* One card, a line between the list and what is chosen. */
+  .a-list-side {
+    border-radius: var(--radius) 0 0 var(--radius);
+  }
+  .a-list-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+  .a-list[data-reading] > .a-list-side {
+    display: flex;
+  }
+  .a-list-back {
+    display: none;
+  }
+  .a-detail {
+    display: block;
+    border-left: 0;
+    border-radius: 0 var(--radius) var(--radius) 0;
+    container: detail / inline-size;
+    overflow: hidden auto;
+  }
+}
+/* --- Reader: one entry, in a detail pane or as a page of its own --- */
+.a-reader {
+  padding: var(--s5) var(--s5) var(--s6);
+}
+.a-reader-page .a-reader {
+  width: min(var(--width-page), 100% - 2 * var(--s6));
+  margin: var(--s4) auto var(--s6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.a-reader-page {
+  flex: 1;
+  container: detail / inline-size;
+  overflow: hidden auto;
+}
+.a-reader-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+.a-reader-head .a-title {
+  white-space: normal;
+}
+.a-reader-summary {
+  grid-column: 1 / -1;
+  max-width: var(--measure);
+  margin-top: var(--s1);
+  color: var(--text-muted);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+}
+.a-reader-body {
+  display: grid;
+  gap: var(--s6);
+}
+.a-outline {
+  display: none;
+}
+/* The outline comes when there is room beside the measure for it. */
+@container detail (width >= 860px) {
+  .a-reader-body:has(.a-outline) {
+    grid-template-columns: minmax(0, 720px) 208px;
+  }
+  .a-outline {
+    display: block;
+    position: sticky;
+    top: var(--s4);
+    align-self: start;
+  }
+}
+.a-outline-title {
+  height: 28px;
+  color: var(--text-subtle);
+  font: var(--type-label);
+}
+.a-outline button {
+  display: block;
+  width: calc(100% + var(--s2));
+  margin-left: calc(-1 * var(--s2));
+  padding: var(--s1) var(--s2);
+  padding-left: calc(var(--s2) + var(--depth, 0) * 12px);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+.a-outline button:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.a-outline button[aria-current] {
+  color: var(--text);
+  background: var(--fill-selected);
+}
+
+/* --- Filing a note: where it goes is a list beside it, not a dialog --- */
+.a-note-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 32px;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-note-meta > :last-child {
+  display: flex;
+  margin-left: auto;
+}
+.a-note {
+  margin: var(--s1) 0 var(--s5);
+}
+.a-note-files {
+  margin-bottom: var(--s5);
+}
+.a-note-files:empty {
+  display: none;
+}
+.a-file {
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+.a-file .a-items {
+  margin-top: var(--s2);
+}
+
+/* --- The composer: a note being written, in the inbox and in capture --- */
+.a-composer {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.a-composer:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--focus-ring),
+    0 0 0 3px var(--accent-soft);
+}
+.a-dialog .a-composer,
+.a-dialog .a-composer:focus-within {
+  background: none;
+  box-shadow: none;
+}
+.a-composer textarea {
+  field-sizing: content;
+  min-height: 72px;
+  max-height: 40vh;
+  padding: var(--s3) var(--s4) var(--s1);
+  resize: none;
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+  caret-color: var(--accent);
+  outline: 0;
+}
+.a-composer .ed {
+  padding: var(--s3) var(--s4) var(--s1);
+}
+.a-dialog .a-composer textarea {
+  min-height: 144px;
+}
+.a-composer textarea::placeholder {
+  color: var(--text-subtle);
+}
+.a-composer-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s2);
+}
+.a-composer-foot > :last-child {
+  margin-left: auto;
+}
+
+/* --- Fields of a detail: contacts, vault, provenance --- */
+.a-fields {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: var(--s4);
+}
+.a-field-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 36px;
+  border-bottom: 1px solid var(--border);
+}
+.a-field-row > :first-child {
+  color: var(--text-subtle);
+}
+.a-field-value {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+.a-field-value > .a-truncate {
+  flex: 1;
+}
+/* A value that opens on a click has room for its hover and its focus. */
+.a-field-value > .a-truncate:has(> .a-field-edit) {
+  margin-left: calc(-1 * var(--s2));
+}
+.a-field-value[data-mono] {
+  font: var(--type-code);
+}
+/* A row keeps its height when its value turns into a field. */
+.a-field-value[data-open] {
+  align-items: flex-start;
+  padding: 1px 0 2px;
+}
+.a-field-value:has(> .a-field-open > :nth-child(2)) {
+  padding-bottom: var(--s1);
+}
+.a-field-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  flex: 1;
+  min-width: 0;
+}
+.a-field-open > .a-field {
+  height: 32px;
+}
+/* A value of the row that a press edits in place. */
+.a-field-edit {
+  max-width: 100%;
+  margin-left: calc(-1 * var(--s2));
+  padding: var(--s1) var(--s2);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.a-field-edit:hover {
+  background: var(--fill-hover);
+}
+.a-field-edit[data-empty] {
+  color: var(--text-subtle);
+}
+/* In a row the slot moves out instead, or it would cut the focus ring. */
+.a-field-value > .a-truncate > .a-field-edit {
+  margin-left: 0;
+}
+.a-field-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.a-field-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.a-field-line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The entry is the card: its sections are not boxed again, and line up. */
+.a-reader .a-region {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.a-reader .a-fields {
+  grid-template-columns: 136px minmax(0, 1fr);
+}
+/* The icon of a button that adds a row stands level with the rows. */
+.a-field-open > span > .a-button,
+.a-field-line > span:first-child > .a-button:first-child {
+  margin-left: calc(-1 * var(--s2));
+}
+
+/* When it was written and by whom, under all the rest. */
+.a-reader-meta {
+  margin-top: var(--s5);
+  color: var(--text-subtle);
+  font: var(--type-small);
+}

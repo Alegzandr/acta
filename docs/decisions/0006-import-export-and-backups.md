@@ -95,3 +95,6 @@ Built as specified on 2026-12-16 (components-app.md 5, Import). No change to the
 - **Local pointers** (every import): the active folder, a knowledge entry's context folder (with its branch), successor and creating topic, and a contact's epic are replaced only by a value that resolves here. One exception: an entry the file says is no longer superseded loses its successor.
 - **What changes** (`store/import_changes.rs`): computed inside the dry run by comparing the records before and after the merge, so the list is what the import writes.
 - **The topics shown are the topics that go**: `Handover::topics` is exact. A whole epic brings its own records, never a topic the dialog did not show.
+
+## Amendment (2026-12-24): a reset that could not be done is given up
+A database still in use at the start after "Reset Acta" is tried for five seconds, then the request is deleted: the toast says that Acta could not reset and to reset again, so a later start must not erase what was written since. Reset Acta and "Restore from snapshot..." are refused while an install runs, before anything is written, as quitting then asks and may be cancelled.

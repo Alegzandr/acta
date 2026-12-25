@@ -161,3 +161,11 @@ Revised the same day (user: "what an IT services company (ESN) meets, and not to
 - Sealed values are capped at 64 KiB, 256 KiB for a file.
 - Stage placement: the kinds and their editors ship with stage 1b (the vault views); their agent uses follow stages 3 (HTTP) and 4 (run).
 - Settled with the kinds spec (2026-12-15): stage 1a stored an API key as kind `api_token` with its value under the field name `password`; since a field's name is in its associated data, 1b does not re-seal but reads through a fixed alias map (`api_token` is API key, its `password` is addressed and shown as `secret`). Expiry watch means within 30 days or already expired; the Overview keeps at most five attention lines (the inbox line gives way when all six apply). The human may "Save as..." a stored file (a VPN profile, a kubeconfig) through the system dialog, an explicit act like Save as for attachments (ADR 0012, 7), under the same "keep it off this computer" line when it holds a key; Claude Code never can.
+
+## Amendment (2026-12-24): the vault in TypeScript (ADR 0021)
+Same formats: a vault, a backup or a saved recovery key of 0.7.0 opens, and the Windows Hello key keeps its name.
+
+- **Where secrets are.** The vault's key and the values live in the main process, in Buffers that are wiped after use. The page is sent a value only when the person reveals it, for 15 s at most, and what it sends (a password typed, a new value) becomes a Buffer on arrival. Copy, `.env` paste and unlock by Windows Hello never pass a value through the page: a `.env` preview holds names and lengths.
+- **What this cannot do that Rust did.** JavaScript strings cannot be wiped: a revealed value, a typed password and the 24 words stay in memory until the collector takes them. The key's pages are not locked in memory, so they can reach the page file or a hibernation file. Linux tells no one that the session was locked, so there the vault locks by time, sleep and quit only.
+- **Windows calls.** `koffi` (MIT, 1.6 MB, Windows packages only) calls the clipboard and `KeyCredentialManager`. A PowerShell helper was the alternative: refused under constrained language mode, slow, and secrets would cross to another process.
+- **Idle** counts from the last use of the vault (reveal, copy, a change, an entry opened), not from the last key typed in Acta.

@@ -1,0 +1,107 @@
+/* Topic, epic and project pages: one page that scrolls, the matter at the left,
+   what is around it in one card at the right. Narrow, that card goes under. */
+.a-topic-main {
+  gap: var(--s4);
+}
+/* Sections that belong together share one card, a line between them. */
+.a-brief,
+.a-topic-side,
+.a-project-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  flex: none;
+  align-self: start;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: clip;
+}
+:is(.a-brief, .a-topic-side, .a-project-side) .a-region {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  /* The first one's is cut by the card's own edge. */
+  box-shadow: 0 -1px 0 var(--border);
+}
+:is(.a-brief, .a-topic-side, .a-project-side) .a-region-header {
+  position: static;
+  background: none;
+}
+.a-topic-asks,
+.a-topic-shelf,
+.a-project-side > .a-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+@container page (width >= 960px) {
+  .a-topic,
+  .a-project {
+    grid-template-columns: minmax(0, 1fr) var(--width-side);
+  }
+}
+/* It stays while the page goes by, and scrolls by itself when it is the longer.
+   Not over a tall panel, where it would only be a scroll inside a scroll. */
+@container page (width >= 960px) and (height >= 560px) {
+  .a-topic-side,
+  .a-project-side {
+    position: sticky;
+    top: var(--s4);
+    max-height: calc(100cqh - 2 * var(--s4));
+    overflow: hidden auto;
+  }
+}
+/* The table comes first at every width: figures, then what they count. */
+.a-project-side {
+  order: 1;
+}
+
+/* --- Questions on a page and on theirs --- */
+.a-question-answer {
+  margin: 0 0 var(--s2) var(--s5);
+}
+.a-question-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s2);
+}
+.a-question-text {
+  field-sizing: content;
+  width: 100%;
+  max-width: var(--measure);
+  resize: none;
+  outline: 0;
+  box-shadow: 0 1px 0 var(--focus-ring);
+}
+.a-question-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 116px);
+  gap: var(--s3);
+  max-width: 480px;
+}
+.a-question-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  max-width: 480px;
+}
+.a-link-quiet {
+  border-radius: var(--radius-xs);
+}
+/* A quiet line that opens the rest: "3 closed", "4 more in the topics". */
+.a-fold-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--height-control-compact);
+  color: var(--text-subtle);
+  font: var(--type-small);
+  text-align: left;
+}
+.a-fold-row:hover,
+.a-link-quiet:hover {
+  color: var(--text);
+}

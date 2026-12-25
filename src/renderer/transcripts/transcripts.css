@@ -1,0 +1,38 @@
+/* What the transcripts add to the components of the design. */
+.r-block:not(:first-child) > .a-line[data-turn]:first-child {
+  padding-top: var(--s2);
+}
+.r-people {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow: hidden auto;
+}
+.r-people > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.r-person {
+  padding-left: var(--s2);
+}
+.r-people .a-button {
+  min-width: 0;
+}
+.r-speakers {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.r-speakers [data-unknown] {
+  color: var(--text-subtle);
+}
+.r-speakers button {
+  color: var(--accent-text);
+  font: inherit;
+  text-decoration: underline;
+}
+.r-over,
+.r-facts {
+  display: contents;
+}

@@ -1,0 +1,390 @@
+import fs from "node:fs";
+import path from "node:path";
+import {
+  app,
+  type BrowserWindow,
+  clipboard,
+  dialog,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  nativeTheme,
+  shell,
+} from "electron";
+import { api, isApiName, isCommand } from "../core/api.ts";
+import type { Setup } from "../core/claude/setup.ts";
+import { DB_FILE, type OpenConfig } from "../core/db.ts";
+import { toWire, type WireError } from "../core/error.ts";
+import { TOOLS } from "../core/prereqs/tools.ts";
+import { allFolders, folder } from "../core/store/folders.ts";
+import type { Store } from "../core/store/store.ts";
+import { openInVsCode } from "../core/vscode.ts";
+import type { Lost, Notice } from "../shared/exchange.ts";
+import { translate } from "../shared/i18n/index.ts";
+import type { AppInfo, Result } from "../shared/ipc.ts";
+import { classifyLink } from "../shared/links.ts";
+import { isEdit } from "../shared/menus.ts";
+import { forgetRecords, type Preferences } from "../shared/preferences.ts";
+import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
+import { ClaudeSetup } from "./claude-setup.ts";
+import { ExchangeDesk, handleExchange } from "./exchange.ts";
+import { FileDesk, handleFiles } from "./files.ts";
+import { SettingsKeeper } from "./folders.ts";
+import { errorKind, log } from "./log.ts";
+import { parseMenus, setMenus } from "./menus.ts";
+import type { Network } from "./network.ts";
+import { openFile, showFile } from "./open-file.ts";
+import type { PreferencesFile } from "./preferences.ts";
+import { APP_ORIGIN } from "./protocol.ts";
+import { ReadyDesk } from "./ready.ts";
+import { SessionManager } from "./sessions.ts";
+import { startVault } from "./vault/index.ts";
+import type { VaultSession } from "./vault/session.ts";
+import { handleVoice, VoiceDesk } from "./voice/index.ts";
+import { startWeb, type Web } from "./web/index.ts";
+import type { WindowZoom } from "./zoom.ts";
+
+/** How often another process's commits are looked for, window visible. */
+const POLL_MS = 100;
+const POLL_HIDDEN_MS = 2_000;
+/** What needs the user asks for it within this time of a key or a click. */
+const ASKED_MS = 3_000;
+/** In the database: the name of a device can be a person's. */
+const MICROPHONE = "voice.microphone";
+
+export interface Context {
+  window: BrowserWindow;
+  zoom: WindowZoom;
+  preferences: PreferencesFile;
+  store: Store | null;
+  network: Network;
+  openError: WireError | null;
+  config: OpenConfig;
+  lost: Lost | null;
+  /** Said once. */
+  notice: Notice | null;
+  /** The records are new ones: what the preferences keep of the others is forgotten. */
+  fresh: boolean;
+  /** Quits, then starts Acta again. */
+  restart(): void;
+  /** Goes on with a new store, or looks for the database again; the page opens again. */
+  reopen(store?: Store | "empty", notice?: Notice): Running | null;
+  showLog(): void;
+  /** Acta's setup in Claude Code; null where this Acta may not do it. */
+  claudeSetup(): Setup | null;
+  /** Where copies opened in another app are, in the data folder. */
+  openDir: string;
+  /** The models of dictation, whisper.cpp, and the native modules of a packaged app. */
+  voice: { dir: string; library: string; nativeDir: string | null };
+  /** The first launch of this version, on a computer that had an older one. */
+  updated: boolean;
+}
+
+const NO_SUCH_CALL: Result<never> = {
+  error: { code: "internal", message: "internal error (no such call)", data: {} },
+};
+
+/** What Acta ends as it quits. */
+export interface Running {
+  sessions: SessionManager;
+  settings: SettingsKeeper;
+  vault: VaultSession | null;
+  web: Web;
+  files: FileDesk;
+  voice: VoiceDesk;
+  claude: ClaudeSetup;
+  ready: ReadyDesk;
+  /** The app itself wrote data, or found linked folders again. */
+  changed(what?: { folders?: boolean }): void;
+}
+
+/** Null without a database. Called again once there is one. */
+export function handleIpc(context: Context): Running | null {
+  const {
+    window,
+    zoom,
+    preferences,
+    store,
+    network,
+    openError,
+    claudeSetup,
+    openDir,
+    updated,
+    voice: voiceAt,
+  } = context;
+  let { notice, fresh } = context;
+  /** The reset signed out of the chat too, which then starts as new. */
+  const signedOut = fresh && store !== null && !fs.existsSync(path.join(store.dir, "webview"));
+  const send = (channel: string, ...args: unknown[]) => {
+    if (!window.isDestroyed()) window.webContents.send(channel, ...args);
+  };
+  let settings: SettingsKeeper | null = null;
+  let ready: ReadyDesk | null = null;
+  const dataChanged: Running["changed"] = (what) => {
+    followNetwork();
+    send("changed");
+    settings?.check(what);
+  };
+  /** Only the page's own top frame may ask. */
+  const trusted = (event: IpcMainInvokeEvent | IpcMainEvent) =>
+    event.senderFrame !== null &&
+    event.senderFrame === window.webContents.mainFrame &&
+    event.senderFrame.url.startsWith(`${APP_ORIGIN}/`);
+  const handle = <T>(channel: string, action: (...args: unknown[]) => T) => {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!trusted(event)) throw new Error("refused");
+      return action(...args);
+    });
+  };
+
+  /** For what has no answer. */
+  const on = (channel: string, action: (...args: unknown[]) => void) =>
+    ipcMain.on(channel, (event, ...args) => {
+      if (trusted(event)) action(...args);
+    });
+
+  handle("info", (): AppInfo => {
+    // Here, after the page before this one wrote its own as it closed.
+    if (fresh) preferences.update(forgetRecords(preferences.value));
+    if (fresh && signedOut) preferences.update({ chatStarted: false, chatHelpRead: false });
+    fresh = false;
+    const said = notice;
+    notice = null;
+    return {
+      version: app.getVersion(),
+      updated,
+      platform: process.platform,
+      preferences: preferences.value,
+      ...{ openError, lost: context.lost, notice: said },
+    };
+  });
+
+  handle("call", async (name, args): Promise<Result<unknown>> => {
+    if (!isApiName(name) || !store) return NO_SUCH_CALL;
+    try {
+      const ok = await (api[name] as (store: Store, args: unknown) => unknown)(store, args);
+      // False: the command had nothing to write.
+      if (isCommand(name) && ok !== false) dataChanged();
+      return { ok };
+    } catch (error) {
+      const wire = toWire(error);
+      if (wire.code === "internal") log(`${name}: ${errorKind(error)}`);
+      return { error: wire };
+    }
+  });
+
+  handle("zoom", () => zoom.state);
+  handle("preferences", (patch) => {
+    const { zoom: before } = preferences.value;
+    const next = preferences.update(patch as Partial<Preferences>);
+    nativeTheme.themeSource = next.theme;
+    send("preferences", next);
+    if (next.zoom !== before) zoom.chosen();
+    if ((patch as Partial<Preferences>).vaultLock) vault?.session.touch();
+    return next;
+  });
+
+  // Only on the user's own key or click, never on the page's.
+  let usedAt = 0;
+  window.webContents.on("input-event", (_event, { type }) => {
+    if (type === "rawKeyDown" || type === "keyDown" || type === "mouseDown" || type === "mouseUp") usedAt = Date.now();
+  });
+  const asked = () => Date.now() - usedAt < ASKED_MS;
+
+  handle("openLink", async (url) => {
+    const target = classifyLink(typeof url === "string" ? url : "");
+    if (asked() && (target.kind === "web" || target.kind === "mail")) await shell.openExternal(target.url);
+  });
+  handle("copyText", async (text) => {
+    if (typeof text === "string") await clipboard.writeText(text);
+  });
+  handle("paste", (plain) => {
+    if (!asked()) return;
+    if (plain === true) window.webContents.pasteAndMatchStyle();
+    else window.webContents.paste();
+  });
+
+  handle("edit", (action) => {
+    if (isEdit(action)) window.webContents[action]();
+  });
+  if (process.platform === "darwin") {
+    handle("menus", (menus) =>
+      setMenus(parseMenus(menus), preferences.value.language, (id) => {
+        usedAt = Date.now();
+        send("menu", id);
+      }),
+    );
+  }
+
+  const vault =
+    store &&
+    startVault({ window, store, preferences, send, onWrite: dataChanged, onLock: () => network.forgetSignIn() });
+  function followNetwork(): void {
+    if (!store) return;
+    try {
+      network.follow(store, (entry) => vault?.session.passwordFor(entry) ?? null);
+    } catch (error) {
+      // What was written stays written, and Acta starts.
+      log(`network: setting not followed (${errorKind(error)})`);
+    }
+  }
+  followNetwork();
+  handle("vault", async (name, args): Promise<Result<unknown>> => {
+    if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
+    const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
+    try {
+      return { ok: await action(args) };
+    } catch (error) {
+      const wire = toWire(error);
+      if (wire.code === "internal") log(`vault ${name}: ${errorKind(error)}`);
+      return { error: wire };
+    }
+  });
+
+  handle("showLog", () => asked() && context.showLog());
+  const exchange = new ExchangeDesk({
+    ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
+    dataChanged,
+    restart: context.restart,
+    installing: () => ready?.installing ?? null,
+    keepSettings: (on) => settings?.pause(!on),
+    reopen: (next, said) => context.reopen(next, said)?.vault ?? null,
+  });
+  handleExchange(exchange, () => void (store ?? context.reopen()), handle, asked);
+
+  if (!store) return null;
+  handle("network.route", () => network.route());
+  handle("network.test", () => network.test((place, answer) => send("network.answer", place, answer)));
+  handle("showDatabase", () => asked() && shell.showItemInFolder(path.join(store.dir, DB_FILE)));
+  handle("openFile", (id, file) => asked() && openFile(store, id, file));
+  handle("showFile", (id, file) => asked() && showFile(store, id, file));
+  const pickFolder = async () => {
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: translate(preferences.value.language, "folders.picker"),
+      properties: ["openDirectory", "createDirectory"],
+    });
+    return filePaths[0] ?? null;
+  };
+  handle("pickFolder", () => (asked() ? pickFolder() : null));
+  handle("openInVsCode", (id) => asked() && openInVsCode(folder(store, id as number).path));
+  watch(window, store, () => {
+    vault?.session.checkVault();
+    dataChanged();
+  });
+  const sessions = new SessionManager({
+    store,
+    preferences,
+    changed: (state) => send("sessions", state),
+    dataChanged,
+    data: (key, run, text) => send("sessions.data", key, run, text),
+    chooseFolder: pickFolder,
+    visible: () => isShown(window),
+    environment: () => network.terminalEnv(),
+    waiting: () => {
+      if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+    },
+  });
+  handleSessions(sessions, handle, on);
+  const web = startWeb(
+    {
+      ...{ window, zoom, store, preferences, send, asked },
+      pageOfLaunch: (token) => sessions.state.instances.find((i) => i.token === token)?.page ?? null,
+    },
+    handle,
+    on,
+  );
+  const files = new FileDesk({
+    window,
+    store,
+    root: openDir,
+    copiesChanged: (copies) => send("files.copies", copies),
+    event: (event) => send("files.event", event),
+    dataChanged: dataChanged,
+  });
+  handleFiles(files, handle, asked);
+  const voice = new VoiceDesk({
+    ...voiceAt,
+    preferences,
+    fetch: (url, options) => network.fetch(url, options),
+    changed: (state) => send("voice.state", state),
+    microphone: {
+      get: () => store.localValue(MICROPHONE),
+      set: (id) => store.setLocalValue(MICROPHONE, id),
+    },
+    ...(!app.isPackaged && { dev: { model: process.env.ACTA_VOICE_MODEL, url: process.env.ACTA_VOICE_URL } }),
+  });
+  window.webContents.on("did-navigate", () => voice.leave());
+  handleVoice(voice, voiceAt.dir, handle, on, asked);
+  const claude = new ClaudeSetup({ store, setup: claudeSetup, changed: (state) => send("claude.setup", state) });
+  handle("claude.setup", () => claude.state);
+  handle("claude.check", () => claude.check());
+  handle(
+    "claude.install",
+    (project) => asked() && claude.install(Number.isSafeInteger(project) ? Number(project) : null),
+  );
+  handle("claude.remove", () => asked() && claude.remove());
+  ready = new ReadyDesk(
+    {
+      folders: () => allFolders(store).map(({ path }) => path),
+      changed: (state) => send("ready", state),
+      session: (once) => sessions.start(null, null, once),
+    },
+    !app.isPackaged,
+  );
+  handle("ready.state", () => ready.state);
+  handle("ready.check", (soon) => (soon === true ? ready.checkSoon() : ready.check()));
+  handle("ready.install", (tool, command) => {
+    const known = TOOLS.find((one) => one === tool);
+    return asked() && known && typeof command === "string" ? ready.install(known, command) : null;
+  });
+  handle("ready.signIn", () => (asked() ? ready.signIn() : null));
+  window.on("focus", () => claude.focused());
+  settings = new SettingsKeeper(store, () => sessions.checkRules());
+  return { sessions, settings, vault: vault?.session ?? null, web, files, voice, claude, ready, changed: dataChanged };
+}
+
+export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;
+
+/** What the page sends is checked here: a wrong argument is dropped. */
+export function handleSessions(sessions: SessionManager, handle: Register, on: Register): void {
+  const text = (value: unknown, max = 1_000): value is string => typeof value === "string" && value.length <= max;
+  const page = (value: unknown): value is PageId => value === null || parsePage(value) !== null;
+  const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+  const size = (value: unknown): value is Size => {
+    const { cols, rows } = (value ?? {}) as Partial<Size>;
+    return count(cols) && count(rows) && cols >= 2 && rows >= 1 && cols <= 1_000 && rows <= 1_000;
+  };
+  /** A first message is one of Acta's own commands, on one line. */
+  const prompt = (value: unknown) => (text(value) && /^\/acta:\P{Cc}*$/u.test(value) ? value : null);
+
+  handle("sessions.state", () => sessions.state);
+  handle("sessions.start", (at, first) => (page(at) ? sessions.start(at, prompt(first)) : null));
+  handle("sessions.restart", (key, first) => text(key) && sessions.restart(key, prompt(first)));
+  handle("sessions.end", (key) => text(key) && sessions.end(key));
+  handle("sessions.close", (key) => text(key) && sessions.close(key));
+  handle("sessions.chooseFolder", (key, save) => text(key) && sessions.chooseFolder(key, save === true));
+  handle("sessions.locate", (key) => text(key) && sessions.locate(key));
+  handle("sessions.dismissSkipped", () => sessions.dismissSkipped());
+  on("sessions.open", (key, run, at) => text(key) && count(run) && size(at) && sessions.open(key, run, at));
+  on("sessions.resize", (key, at) => text(key) && size(at) && sessions.resize(key, at));
+  on("sessions.input", (key, typed) => text(key) && text(typed, Number.MAX_SAFE_INTEGER) && sessions.input(key, typed));
+  on("sessions.drawn", (key, run, n) => text(key) && count(run) && count(n) && sessions.drawn(key, run, n));
+}
+
+const isShown = (window: BrowserWindow) => !window.isDestroyed() && window.isVisible() && !window.isMinimized();
+
+/** Tells the page when another process (an agent, the CLI) committed. */
+function watch(window: BrowserWindow, store: Store, changed: () => void): void {
+  let last = store.dataVersion();
+  const tick = () => {
+    if (window.isDestroyed()) return;
+    const now = store.dataVersion();
+    if (now !== last) {
+      last = now;
+      changed();
+    }
+    setTimeout(tick, isShown(window) ? POLL_MS : POLL_HIDDEN_MS);
+  };
+  tick();
+}

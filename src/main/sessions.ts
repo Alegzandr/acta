@@ -1,0 +1,533 @@
+/**
+ * The Claude Code sessions of Acta's terminal (docs/design/layout.md 4.5.1).
+ * Each belongs to the page it was started from; navigation never stops,
+ * restarts or moves one. A session is resolved here, and its process starts
+ * when the page says how large its view is.
+ */
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  type ClaudeLaunch,
+  claudeConfigDir,
+  claudeLaunch,
+  type Focus,
+  isUuid,
+  keepConversation,
+  type LaunchSpec,
+  pageConversation,
+  plainLaunch,
+  planFolders,
+} from "../core/claude/launch.ts";
+import { pluginDir } from "../core/claude/plugin.ts";
+import { freshPath, resolveClaude } from "../core/claude/program.ts";
+import { beginSession, endAllSessions, endSession, rulesState } from "../core/claude/session-rules.ts";
+import { readUsage, type Usage } from "../core/claude/usage.ts";
+import { type Owner, shortId } from "../core/model.ts";
+import { Presence } from "../core/presence.ts";
+import { addFolder, setFolderPath, visibleFolders } from "../core/store/folders.ts";
+import { epic, topic } from "../core/store/records.ts";
+import type { Store } from "../core/store/store.ts";
+import {
+  type Instance,
+  type InstanceState,
+  isRunning,
+  keptPages,
+  newlyWaiting,
+  nextNumber,
+  ofLaunch,
+  type PageId,
+  parsePage,
+  type Sessions,
+  type Size,
+} from "../shared/sessions.ts";
+import { errorKind, log } from "./log.ts";
+import type { PreferencesFile } from "./preferences.ts";
+import { Pty } from "./pty.ts";
+
+const POLL_MS = 500;
+const POLL_HIDDEN_MS = 2_000;
+/** The window waits meanwhile, and the next look tries again. */
+const OPEN_MS = 100;
+const USAGE_MS = 5_000;
+/** Sessions expire without a write. */
+const EXPIRE_MS = 15_000;
+/** Sessions started again that lived this long did not bring Acta down. */
+const SETTLED_MS = 15_000;
+
+export interface SessionsHost {
+  store: Store;
+  preferences: PreferencesFile;
+  changed(sessions: Sessions): void;
+  /** Something was written to the store. */
+  dataChanged(): void;
+  data(key: string, run: number, text: string): void;
+  chooseFolder(): Promise<string | null>;
+  visible(): boolean;
+  /** What a session needs to reach the internet, where the person's own environment does not say. */
+  environment(): Promise<Record<string, string>>;
+  /** A session of Acta's began to wait for the user. */
+  waiting(): void;
+}
+
+/** One command in a session of no project: its name, how it starts, and what follows its end. */
+export interface Once {
+  title: string;
+  launch(searchPath: string): Promise<LaunchSpec | null>;
+  ended(): void;
+}
+
+/** What only this process knows of an instance. */
+interface Entry {
+  shown: Instance;
+  spec: LaunchSpec | null;
+  searchPath: string;
+  pty: Pty | null;
+  conversation: string | null;
+  /** The launch its commit rules are recorded under. */
+  ruled: string | null;
+  /** It holds its page's last conversation; the page's other sessions record nothing. */
+  first: boolean;
+  /** Kept while a folder is asked for, so the session still starts on it. */
+  prompt: string | null;
+  once: Once | null;
+}
+
+export class SessionManager {
+  readonly #host: SessionsHost;
+  readonly #entries = new Map<string, Entry>();
+  /** Folders chosen without saving them, by project, until Acta quits. */
+  readonly #unsaved = new Map<number, string>();
+  #live: Sessions["live"] = [];
+  #usage: Usage | null = null;
+  #skipped = false;
+  #presence: Presence | null = null;
+  #timer: NodeJS.Timeout | null = null;
+  #quitting = false;
+  /** Of every start, so what a closed session still says never reaches the next one. */
+  #runs = 0;
+  #settled: NodeJS.Timeout | undefined;
+
+  constructor(host: SessionsHost) {
+    this.#host = host;
+    const { sessions, resuming } = host.preferences.value;
+    this.#skipped = resuming && sessions.length > 0;
+    if (resuming) host.preferences.update({ resuming: false, sessions: [] });
+    else for (const page of sessions) this.#add(page, 1, { phase: "kept" });
+    if (host.store.writable) endAllSessions(host.store);
+    this.#watch();
+  }
+
+  get state(): Sessions {
+    return {
+      instances: [...this.#entries.values()].map(({ shown }) => shown),
+      live: this.#live,
+      usage: this.#usage,
+      skipped: this.#skipped,
+    };
+  }
+
+  /** At quit: the list of what ran survives, so it starts again next time. */
+  dispose(): void {
+    this.#quitting = true;
+    if (this.#timer) clearTimeout(this.#timer);
+    clearTimeout(this.#settled);
+    for (const entry of this.#entries.values()) {
+      entry.pty?.kill();
+      this.#endRules(entry);
+    }
+    this.#host.preferences.update({ resuming: false });
+    this.#endPresence();
+    this.#presence?.close();
+  }
+
+  // ---- what the page asks for ----
+
+  /** A new session on `page`; null at the limit. */
+  start(page: PageId, prompt: string | null, once: Once | null = null): string | null {
+    const used = [...this.#entries.values()].filter(({ shown }) => shown.page === page).map(({ shown }) => shown.n);
+    const n = nextNumber(used);
+    if (n === null) return null;
+    const entry = this.#add(page, n, { phase: "starting" });
+    entry.once = once;
+    if (once) entry.shown = { ...entry.shown, title: once.title };
+    void this.#launch(entry, prompt);
+    return entry.shown.key;
+  }
+
+  /** Ends the session and starts it again, with its page's folders as they are now. */
+  restart(key: string, prompt: string | null): void {
+    const entry = this.#entries.get(key);
+    if (entry) void this.#launch(entry, prompt ?? entry.prompt);
+  }
+
+  /** The view is ready: its process starts, at the size it will be drawn. */
+  open(key: string, run: number, size: Size): void {
+    const entry = this.#entries.get(key);
+    if (!entry?.spec || entry.shown.run !== run || entry.shown.state.phase !== "ready") return;
+    try {
+      const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
+      entry.pty = new Pty(entry.spec, entry.searchPath, size, {
+        data: (text) => {
+          if (current()) this.#host.data(key, run, text);
+        },
+        exit: (code) => {
+          if (!current()) return;
+          this.#endRules(entry);
+          this.#set(entry, { rules: null, state: { phase: "ended", code } });
+        },
+      });
+      this.#set(entry, { state: { phase: "running" } });
+    } catch (error) {
+      log(`sessions: not started (${errorKind(error)})`);
+      this.#set(entry, { state: { phase: "failed" } });
+    }
+  }
+
+  input(key: string, text: string): void {
+    this.#entries.get(key)?.pty?.write(text);
+  }
+
+  resize(key: string, size: Size): void {
+    this.#entries.get(key)?.pty?.resize(size);
+  }
+
+  drawn(key: string, run: number, length: number): void {
+    const entry = this.#entries.get(key);
+    if (entry?.shown.run === run) entry.pty?.drawn(length);
+  }
+
+  /** The process ends; its last screen stays. */
+  end(key: string): void {
+    this.#entries.get(key)?.pty?.kill();
+  }
+
+  close(key: string): void {
+    const entry = this.#entries.get(key);
+    if (!entry) return;
+    this.#entries.delete(key);
+    entry.pty?.kill();
+    this.#endRules(entry);
+    this.#publish();
+    entry.once?.ended();
+  }
+
+  /** Folders, commit modes or pages changed: which sessions still have the rules they started with. */
+  checkRules(): void {
+    let changed = false;
+    for (const entry of this.#entries.values()) {
+      if (!entry.ruled) continue;
+      const rules = rulesState(this.#host.store, entry.ruled);
+      if (rules === entry.shown.rules) continue;
+      entry.shown = { ...entry.shown, rules };
+      changed = true;
+    }
+    if (changed) this.#publish();
+  }
+
+  dismissSkipped(): void {
+    this.#skipped = false;
+    this.#publish();
+  }
+
+  /** "Where should Claude Code start?": saved as the project's folder, or used until Acta quits. */
+  chooseFolder(key: string, save: boolean): Promise<void> {
+    return this.#pickFolder(key, (dir, owner) => {
+      const { projectId } = this.#focus(owner);
+      if (save) addFolder(this.#host.store, { owner: { level: "project", id: projectId }, path: dir }, "human");
+      else this.#unsaved.set(projectId, dir);
+    });
+  }
+
+  /** The active folder was not found: the user shows where it is now. */
+  locate(key: string): Promise<void> {
+    return this.#pickFolder(key, (dir, owner) => {
+      const active = visibleFolders(this.#host.store, owner).find((seen) => seen.active);
+      if (active) setFolderPath(this.#host.store, { id: active.folder.id, path: dir }, "human");
+      else this.#unsaved.set(this.#focus(owner).projectId, dir);
+    });
+  }
+
+  async #pickFolder(key: string, use: (dir: string, owner: Owner) => void): Promise<void> {
+    const entry = this.#entries.get(key);
+    const owner = entry && parsePage(entry.shown.page);
+    const dir = owner && (await this.#host.chooseFolder());
+    if (!dir || this.#entries.get(key) !== entry) return;
+    try {
+      use(dir, owner);
+    } catch (error) {
+      // Refused, such as a folder already on the page: the question stays.
+      log(`sessions: folder not taken (${errorKind(error)})`);
+      return;
+    }
+    this.#host.dataChanged();
+    this.restart(key, null);
+  }
+
+  // ---- launches ----
+
+  #add(page: PageId, n: number, state: InstanceState): Entry {
+    const key = `${page ?? "free"}#${n}`;
+    const shown: Instance = {
+      key,
+      page,
+      n,
+      title: null,
+      run: 0,
+      cwd: null,
+      leftOut: [],
+      rules: null,
+      token: null,
+      state,
+    };
+    const entry: Entry = {
+      shown,
+      spec: null,
+      searchPath: "",
+      pty: null,
+      conversation: null,
+      ruled: null,
+      first: false,
+      prompt: null,
+      once: null,
+    };
+    this.#entries.set(key, entry);
+    return entry;
+  }
+
+  async #launch(entry: Entry, prompt: string | null): Promise<void> {
+    const { key, page } = entry.shown;
+    const kept = entry.shown.state.phase === "kept";
+    const run = ++this.#runs;
+    if (kept) this.#guardRestart();
+    // The page's first session holds its last conversation; the others start their own.
+    entry.first = ![...this.#entries.values()].some((e) => e !== entry && e.first && e.shown.page === page);
+    entry.pty?.kill();
+    this.#endRules(entry);
+    Object.assign(entry, { pty: null, spec: null, prompt: null });
+    this.#set(entry, { run, cwd: null, leftOut: [], rules: null, token: null, state: { phase: "starting" } });
+    const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
+    try {
+      const [searchPath, environment] = await Promise.all([freshPath(), this.#host.environment()]);
+      const resolved =
+        page === null
+          ? await this.#resolvePlain(entry, searchPath)
+          : await this.#resolve(entry, { prompt, kept, searchPath, current });
+      if (!resolved || !current()) return;
+      if ("phase" in resolved) {
+        if (resolved.phase === "ask") entry.prompt = prompt;
+        this.#set(entry, { state: resolved });
+        return;
+      }
+      const { leftOut, rules, token } = resolved;
+      const spec = { ...resolved.spec, env: { ...environment, ...resolved.spec.env } };
+      Object.assign(entry, { spec, searchPath });
+      this.#set(entry, { cwd: spec.cwd, leftOut, rules, token, state: { phase: "ready" } });
+    } catch (error) {
+      if (!current()) return;
+      log(`sessions: not resolved (${errorKind(error)})`);
+      // A page kept from last time may be gone.
+      if (errorKind(error) === "not_found") this.close(key);
+      else this.#set(entry, { state: { phase: "failed" } });
+    }
+  }
+
+  async #resolvePlain({ once }: Entry, searchPath: string): Promise<Resolved> {
+    const program = once ? null : await resolveClaude(searchPath);
+    const spec = once ? await once.launch(searchPath) : program && plainLaunch(program);
+    return spec ? { spec, leftOut: [], rules: null, token: null } : { phase: "not_found" };
+  }
+
+  /** Null once another start of the session replaced this one. */
+  async #resolve(
+    entry: Entry,
+    {
+      prompt,
+      kept,
+      searchPath,
+      current,
+    }: { prompt: string | null; kept: boolean; searchPath: string; current(): boolean },
+  ): Promise<Resolved | null> {
+    const { store, preferences } = this.#host;
+    const { page, n } = entry.shown;
+    const owner = parsePage(page);
+    if (!owner || !page) return { phase: "failed" };
+    const { focus, projectId } = this.#focus(owner);
+    const seen = visibleFolders(store, owner).map(({ folder, origin, active }) => ({
+      path: folder.path,
+      own: origin.level === owner.level,
+      active,
+    }));
+    // Once the page has folders, the one used without saving it no longer counts.
+    const unsaved = seen.length === 0 ? this.#unsaved.get(projectId) : undefined;
+    if (unsaved) seen.push({ path: unsaved, own: true, active: true });
+    const active = seen.find((folder) => folder.active);
+    if (!active) return { phase: "ask" };
+    const plan = await planFolders(seen);
+    if (plan.cwd === null) return { phase: "missing", path: active.path };
+    const program = await resolveClaude(searchPath);
+    if (!program) return { phase: "not_found" };
+
+    const conversation = entry.first
+      ? await pageConversation(store, page, plan.cwd, {
+          alwaysNew: preferences.value.newConversations && !kept,
+          configDir: claudeConfigDir(),
+        })
+      : { id: randomUUID(), resume: false };
+    if (!current()) return null;
+    entry.conversation = conversation.id;
+    const token = randomUUID();
+    // A folder used without saving it has no rules: commits are asked, as anywhere.
+    const settings = unsaved ? null : this.#beginRules(entry, owner, active.path, token);
+    const plugin = pluginDir(store.dir);
+    const launch: ClaudeLaunch | null = claudeLaunch(program, plan.cwd, {
+      focus,
+      addDirs: plan.addDirs,
+      pluginDir: fs.existsSync(path.join(plugin, ".claude-plugin", "plugin.json")) ? plugin : null,
+      settings,
+      conversation,
+      token,
+      instance: n,
+      prompt,
+    });
+    if (!launch) return { phase: "not_found" };
+    const leftOut = [...plan.notFound, ...launch.leftOut];
+    if (unsaved) return { spec: launch.spec, leftOut, rules: null, token };
+    if (launch.settingsLeftOut) this.#endRules(entry);
+    if (!entry.ruled) log("sessions: the page's commit rules were not passed");
+    return { spec: launch.spec, leftOut, rules: entry.ruled ? "applied" : "off", token };
+  }
+
+  /** The settings file to pass. Without one the session still starts, and the guard asks for every commit. */
+  #beginRules(entry: Entry, page: Owner, folder: string, token: string): string | null {
+    try {
+      const file = beginSession(this.#host.store, { token, page, folder });
+      entry.ruled = token;
+      return file;
+    } catch (error) {
+      log(`sessions: commit rules not written (${errorKind(error)})`);
+      return null;
+    }
+  }
+
+  #endRules(entry: Entry): void {
+    if (!entry.ruled) return;
+    try {
+      endSession(this.#host.store, entry.ruled);
+    } catch (error) {
+      log(`sessions: a launch record stays (${errorKind(error)})`);
+    }
+    entry.ruled = null;
+  }
+
+  #focus({ level, id }: Owner): { focus: Focus; projectId: number } {
+    const { store } = this.#host;
+    const project = (projectId: number) => ({ project: shortId("project", projectId) });
+    if (level === "project") return { focus: project(id), projectId: id };
+    if (level === "epic") {
+      const { projectId } = epic(store, id);
+      return { focus: { ...project(projectId), epic: shortId("epic", id) }, projectId };
+    }
+    const { projectId, epicId } = topic(store, id);
+    const above = epicId === null ? {} : { epic: shortId("epic", epicId) };
+    return { focus: { ...project(projectId), ...above, topic: shortId("topic", id) }, projectId };
+  }
+
+  /** On disk, with the list, before a session starts again: a crash in between is seen next time. */
+  #guardRestart(): void {
+    const { preferences } = this.#host;
+    if (!preferences.value.resuming) {
+      preferences.update({ resuming: true });
+      preferences.flush();
+    }
+    clearTimeout(this.#settled);
+    this.#settled = setTimeout(() => preferences.update({ resuming: false }), SETTLED_MS);
+    this.#settled.unref();
+  }
+
+  // ---- state ----
+
+  #set(entry: Entry, patch: Partial<Instance>): void {
+    entry.shown = { ...entry.shown, ...patch };
+    this.#publish();
+    const { phase } = patch.state ?? {};
+    if (phase === "ended" || phase === "failed" || phase === "not_found") entry.once?.ended();
+  }
+
+  #publish(): void {
+    if (this.#quitting) return;
+    const { preferences } = this.#host;
+    const pages = keptPages(this.state.instances);
+    if (pages.join() !== preferences.value.sessions.join()) preferences.update({ sessions: pages });
+    this.#host.changed(this.state);
+  }
+
+  // ---- presence ----
+
+  /** Ended with their terminal, whose hooks may have no time to say so. */
+  #endPresence(): void {
+    try {
+      for (const { shown } of this.#entries.values()) {
+        const session = isRunning(shown) ? ofLaunch(this.#live, shown.token) : undefined;
+        if (session) this.#presence?.setState(session.id, "ended", null, Date.now());
+      }
+    } catch (error) {
+      log(`sessions: presence not ended (${errorKind(error)})`);
+    }
+  }
+
+  #watch(): void {
+    let version = -1;
+    let readAt = 0;
+    let usageAt = 0;
+    const tick = () => {
+      if (Date.now() - usageAt >= USAGE_MS) {
+        usageAt = Date.now();
+        this.#readUsage();
+      }
+      try {
+        const now = Date.now();
+        if (!this.#presence) {
+          this.#presence = this.#host.store.openBeside((dir, key) => new Presence(dir, key, OPEN_MS));
+          this.#presence.prune(now);
+        }
+        const next = this.#presence.dataVersion();
+        if (next !== version || now - readAt >= EXPIRE_MS) {
+          version = next;
+          readAt = now;
+          this.#read(this.#presence.live(now));
+        }
+      } catch (error) {
+        // Busy, or a file that is being replaced: the next look tells.
+        if (version !== -2) log(`sessions: presence not read (${errorKind(error)})`);
+        version = -2;
+      }
+      this.#timer = setTimeout(tick, this.#host.visible() ? POLL_MS : POLL_HIDDEN_MS);
+    };
+    this.#timer = setTimeout(tick, POLL_MS);
+  }
+
+  #readUsage(): void {
+    const usage = readUsage(this.#host.store.dir);
+    if (JSON.stringify(usage) === JSON.stringify(this.#usage)) return;
+    this.#usage = usage;
+    this.#publish();
+  }
+
+  #read(live: Sessions["live"]): void {
+    if (JSON.stringify(live) === JSON.stringify(this.#live)) return;
+    const waiting = newlyWaiting(this.#live, live);
+    this.#live = live;
+    if (waiting.length > 0 && this.#host.preferences.value.flashWaiting) this.#host.waiting();
+    for (const entry of this.#entries.values()) {
+      // `/clear` gives a session a new id: its page resumes that one.
+      const id = isRunning(entry.shown) ? ofLaunch(live, entry.shown.token)?.id : undefined;
+      if (!id || id === entry.conversation || !isUuid(id)) continue;
+      entry.conversation = id;
+      if (entry.first && entry.shown.page) keepConversation(this.#host.store, entry.shown.page, id);
+    }
+    this.#publish();
+  }
+}
+
+type Resolved = { spec: LaunchSpec; leftOut: string[]; rules: Instance["rules"]; token: string | null } | InstanceState;

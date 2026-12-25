@@ -1,0 +1,87 @@
+/* A logbook: the hour, who, what. Progress by Claude Code is the ordinary
+   case and carries no label at all; what is said out loud is what differs. */
+.a-day {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  height: 32px;
+  color: var(--text-subtle);
+  font: var(--type-label);
+}
+.a-day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.a-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 20px minmax(0, 1fr);
+  column-gap: var(--s3);
+  padding: var(--s2) 0 var(--s4);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+.a-entry[data-arrived] {
+  animation: a-arrived var(--motion-fade);
+}
+.a-entry-content {
+  margin-left: var(--s1);
+}
+.a-entry-time {
+  position: relative;
+  color: var(--text-subtle);
+  font: var(--type-small);
+  line-height: 24px;
+  text-align: right;
+}
+/* Written since the reader was last here: the one unread mark, before the hour. */
+.a-entry-time .a-unread {
+  position: absolute;
+  left: -4px;
+  top: 4px;
+}
+.a-entry > .a-author,
+.a-entry-glyph {
+  margin-top: 2px;
+}
+.a-entry-glyph {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--text-subtle);
+}
+.a-entry-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 24px;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-entry-label strong {
+  color: var(--text);
+  font: var(--type-label);
+}
+.a-entry-actions {
+  position: absolute;
+  top: var(--s1);
+  right: 0;
+  opacity: 0;
+}
+.a-entry:hover .a-entry-actions,
+.a-entry:focus-visible .a-entry-actions,
+.a-entry:focus-within .a-entry-actions {
+  opacity: 1;
+}
+
+.a-entry[data-kind="event"] {
+  padding: var(--s1) 0 var(--s2);
+  contain-intrinsic-size: auto 32px;
+}
+.a-entry[data-kind="event"] .a-entry-label {
+  margin-left: var(--s1);
+}

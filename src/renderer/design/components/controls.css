@@ -1,0 +1,365 @@
+/* Buttons, fields, chips, segmented control, kbd, tooltip. */
+.a-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--height-control);
+  padding: 0 var(--s3);
+  border-radius: var(--radius);
+  font: var(--type-ui-medium);
+  white-space: nowrap;
+  flex: none;
+}
+
+.a-button[data-variant="primary"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.a-button[data-variant="primary"]:hover {
+  background: var(--accent-hover);
+}
+.a-button[data-variant="primary"]:active {
+  background: var(--accent-hover);
+  opacity: 0.9;
+}
+.a-button[data-variant="primary"]:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+
+.a-button[data-variant="secondary"] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.a-button[data-variant="ghost"] {
+  color: var(--text-muted);
+}
+.a-button[data-variant="danger"] {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+.a-button[data-variant="danger"]:hover {
+  opacity: 0.9;
+}
+
+.a-button[data-variant="secondary"]:hover,
+.a-button[data-variant="ghost"]:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.a-button[data-variant="secondary"]:active,
+.a-button[data-variant="ghost"]:active {
+  background: var(--fill-pressed);
+}
+
+.a-button:is(:disabled, [aria-disabled="true"]) {
+  background: none;
+  color: var(--text-disabled);
+  box-shadow: none;
+}
+.a-button:disabled {
+  pointer-events: none;
+}
+.a-button:is([data-variant="primary"], [data-variant="danger"]):is(:disabled, [aria-disabled="true"]) {
+  background: var(--fill-selected);
+}
+.a-button[data-variant="secondary"]:is(:disabled, [aria-disabled="true"]) {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+/* In a bar, a header or a row. */
+.a-button[data-compact] {
+  padding: 0 var(--s2);
+}
+
+.a-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: var(--height-control);
+  height: var(--height-control);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  flex: none;
+}
+.a-icon-button[data-compact] {
+  border-radius: var(--radius-sm);
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
+}
+.a-icon-button:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.a-icon-button:active {
+  background: var(--fill-pressed);
+}
+.a-icon-button[aria-pressed="true"] {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+.a-icon-button:disabled,
+.a-icon-button[aria-disabled="true"] {
+  color: var(--text-disabled);
+  pointer-events: none;
+}
+
+.a-kbd {
+  display: inline-flex;
+  gap: var(--s1);
+  color: var(--text-subtle);
+  font: var(--type-small);
+  white-space: nowrap;
+}
+.a-kbd kbd {
+  min-width: 18px;
+  padding: 0 var(--s1);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  font: var(--type-small);
+  line-height: 18px;
+  text-align: center;
+}
+
+/* A quiet value that opens something: a filter, a fact, a picker. */
+.a-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  height: var(--height-control);
+  padding: 0 var(--s2);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
+}
+.a-chip:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.a-chip:active {
+  background: var(--fill-pressed);
+}
+.a-chip[data-set] {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+.a-chip-group {
+  display: inline-flex;
+  align-items: center;
+}
+.a-chip-group .a-chip[data-set] {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.a-chip-clear {
+  display: grid;
+  place-items: center;
+  width: var(--height-control-compact);
+  height: var(--height-control);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--fill-selected);
+  color: var(--text-muted);
+}
+.a-chip-clear:hover {
+  color: var(--text);
+  background: var(--fill-pressed);
+}
+
+/* One track; the chosen segment is raised out of it. */
+.a-segmented {
+  display: inline-flex;
+  max-width: 100%;
+  padding: var(--s1);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.a-segment {
+  height: var(--height-control-compact);
+  padding: 0 var(--s3);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: var(--type-label);
+  white-space: nowrap;
+}
+.a-segment:hover {
+  color: var(--text);
+}
+.a-segment[aria-checked="true"] {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  color: var(--text);
+}
+.a-segment-count {
+  margin-left: var(--s1);
+  color: var(--text-subtle);
+}
+.a-segment[aria-checked="true"] .a-segment-count {
+  color: var(--text-muted);
+}
+
+.a-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--height-control);
+  padding: 0 var(--s2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-subtle);
+  min-width: 0;
+}
+.a-field:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--focus-ring),
+    0 0 0 3px var(--accent-soft);
+}
+.a-field[data-long] {
+  height: auto;
+  padding: var(--s1) var(--s2);
+}
+.a-field textarea {
+  field-sizing: content;
+  flex: 1;
+  min-width: 0;
+  max-height: 40vh;
+  resize: none;
+  color: var(--text);
+}
+.a-field[data-invalid] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.a-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  color: var(--text);
+  caret-color: var(--accent);
+}
+.a-field input:focus-visible {
+  outline: 0;
+}
+.a-field input::placeholder {
+  color: var(--text-subtle);
+}
+
+.a-field > .a-icon-button {
+  margin-right: -4px;
+}
+.a-select {
+  color: var(--text);
+  text-align: left;
+}
+.a-select:hover {
+  background: var(--surface-muted);
+}
+.a-select > span {
+  flex: 1;
+}
+.a-select > svg {
+  color: var(--text-muted);
+}
+.a-labelled {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.a-labelled > span:first-child {
+  color: var(--text-muted);
+  font: var(--type-label);
+}
+.a-field-note {
+  display: flex;
+  gap: var(--s1);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.a-field-note > svg {
+  margin-top: 1px;
+  flex: none;
+}
+.a-field-note[data-tone="danger"] {
+  color: var(--danger);
+}
+.a-field-note[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.a-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s1) 0;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.a-checkmark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px var(--text-disabled);
+  background: var(--surface);
+  flex: none;
+}
+.a-checkmark[data-on] {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+.a-checkbox:hover .a-checkmark:not([data-on]) {
+  box-shadow: inset 0 0 0 1px var(--text-subtle);
+}
+
+.a-switch {
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  flex: none;
+}
+.a-switch::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--text-subtle);
+}
+.a-switch[aria-checked="true"] {
+  background: var(--accent);
+  box-shadow: none;
+}
+.a-switch[aria-checked="true"]::before {
+  margin-left: 14px;
+  background: var(--on-accent);
+}
+.a-switch:focus-visible {
+  outline-offset: 2px;
+}
+
+.a-tooltip {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  gap: var(--s2);
+  max-width: 320px;
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--type-small);
+  box-shadow: var(--shadow-pop);
+  white-space: pre-line;
+  pointer-events: none;
+  animation: a-fade-in var(--motion-in);
+}
+.a-tooltip > :nth-child(2) {
+  color: var(--text-subtle);
+}

@@ -1,0 +1,100 @@
+/* The small signs that carry state: status, author, unread, due, progress. */
+.a-status {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+/* The shape says the status, so in a list of topics it needs no colour. */
+.a-status {
+  color: var(--text-muted);
+}
+.a-status[data-status="draft"],
+.a-status[data-status="dropped"],
+.a-status[data-status="done"] {
+  color: var(--text-subtle);
+}
+
+/* A word that carries a state: soft background, text of the same hue. */
+.a-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font: var(--type-badge);
+  white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
+}
+.a-badge[data-tone="accent"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.a-badge[data-tone="success"] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.a-badge[data-tone="warning"] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.a-badge[data-tone="danger"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.a-author {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  font: var(--type-label);
+}
+.a-author[data-author="human"] {
+  border-radius: 10px;
+  background: var(--fill-selected);
+  color: var(--text-muted);
+}
+.a-author[data-author="claude"] {
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text-muted);
+}
+
+.a-unread {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 5px;
+  border-radius: 3px;
+  background: var(--text);
+  flex: none;
+}
+
+.a-progress {
+  display: inline-flex;
+  vertical-align: top;
+  align-items: center;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+.a-progress-track {
+  display: inline-block;
+  width: 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill-selected);
+  overflow: hidden;
+}
+.a-progress-bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}

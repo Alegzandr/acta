@@ -8,9 +8,9 @@ All your records are in one encrypted database: projects, notes, attached files,
 
 | System | Folder |
 |---|---|
-| Windows | `%LOCALAPPDATA%\ActaData` |
-| macOS | `~/Library/Application Support/Acta/data` |
-| Linux | `~/.local/share/acta/data` |
+| Windows | `%LOCALAPPDATA%\ActaStore` |
+| macOS | `~/Library/Application Support/Acta/store` |
+| Linux | `~/.local/share/acta/store` |
 
 Where the key of the database is depends on the system:
 
@@ -26,7 +26,7 @@ In no case does this protect your data from a program that runs under your own a
 
 - Your settings, the layout, the list of open tabs and the usage percentages of your Claude plan. They hold no title and no text.
 - `linked-folders`: fingerprints of your working folders, so that a Claude Code session knows at once whether Acta knows its folder. The paths themselves are not in it.
-- The cookies and site data of the chat and of the agent browser, which Windows' web view manages.
+- The cookies and site data of the chat and of the agent browser, in the data folder, as any browser keeps them.
 - An attached file, while you have it open in another app. See [when the copy is deleted](notes.md#work-with-attached-files).
 - Files you save yourself, with "Save as file…" for example.
 - The log. It holds technical messages, not your text.

@@ -1,0 +1,163 @@
+/* The table of records. It measures its own width and drops columns itself. */
+.a-table {
+  container: table / inline-size;
+  margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4));
+}
+.a-table-row {
+  position: relative;
+  display: flex;
+  gap: var(--s3);
+  align-items: center;
+  height: var(--height-row-table);
+  padding: 0 var(--s4);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+}
+/* The topic being named, in the place its row will take. */
+.a-table-new {
+  display: flex;
+  align-items: center;
+  height: var(--height-row-table);
+  margin: 0 calc(-1 * var(--s4));
+  padding: 0 var(--s4);
+  border-top: 1px solid var(--border);
+  background: var(--accent-soft);
+}
+.a-table-new > .a-title-edit {
+  box-shadow: none;
+}
+/* Every width is fixed but the two texts', so rows line up without a grid. */
+.a-table-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 88px;
+  min-width: 0;
+}
+.a-table-cell[data-column="title"],
+.a-table-cell[data-column="state"] {
+  flex: 1 1 0;
+  justify-content: flex-start;
+}
+.a-table-cell[data-column="status"] {
+  flex-basis: 80px;
+  justify-content: flex-start;
+}
+.a-table-cell[data-column="entries"],
+.a-table-cell[data-column="questions"] {
+  flex-basis: 64px;
+}
+/* "Overdue by 12 days", whole. */
+.a-table-cell[data-column="due"] {
+  flex-basis: 128px;
+}
+.a-table-cell[data-column="person"] {
+  flex-basis: 96px;
+  justify-content: flex-start;
+  padding-left: var(--s3);
+}
+@container table (width < 1160px) {
+  .a-table-cell[data-column="entries"] {
+    display: none;
+  }
+}
+@container table (width < 1000px) {
+  .a-table-cell[data-column="state"] {
+    display: none;
+  }
+}
+@container table (width < 640px) {
+  .a-table-cell[data-column="person"] {
+    display: none;
+  }
+}
+@container table (width < 520px) {
+  .a-table-cell[data-column="questions"] {
+    display: none;
+  }
+}
+@container table (width < 440px) {
+  .a-table-cell[data-column="updated"] {
+    display: none;
+  }
+}
+.a-table-row[role="button"]:hover {
+  background: var(--surface-muted);
+}
+.a-table-row[role="button"]:active {
+  background: var(--fill-pressed);
+}
+.a-table-row[role="button"] .a-table-cell[data-column="title"] {
+  gap: var(--s1);
+  color: var(--text);
+}
+/* Its menu, for the pointer: over the last column, which is only a date. */
+.a-table-more {
+  position: absolute;
+  right: var(--s2);
+  display: grid;
+  place-items: center;
+  width: var(--height-control-compact);
+  height: var(--height-control-compact);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  opacity: 0;
+}
+.a-table-more:hover {
+  background: var(--fill-pressed);
+  color: var(--text);
+}
+.a-table-row:hover .a-table-more {
+  opacity: 1;
+}
+.a-table-row:has(.a-table-more):hover .a-table-cell[data-column="updated"] {
+  opacity: 0;
+}
+.a-table-row[data-closed] .a-table-cell[data-column="title"] {
+  color: var(--text-subtle);
+}
+.a-table-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  border-radius: var(--radius-sm);
+}
+.a-table-sort:hover,
+.a-table-sort[data-sorted] {
+  color: var(--text);
+}
+.a-table-row[data-head] {
+  position: sticky;
+  top: 48px;
+  z-index: 1;
+  height: 36px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font: var(--type-label);
+}
+.a-table-group {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  height: var(--height-row-table-compact);
+  padding: 0 var(--s4);
+  border-top: 1px solid var(--border);
+  font: var(--type-ui-medium);
+}
+.a-table-group .a-progress {
+  justify-content: space-between;
+  min-width: 192px;
+}
+.a-table-group:hover {
+  background: var(--surface-muted);
+}
+.a-table-group > :last-child {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-table-group:hover > :last-child {
+  color: var(--text-muted);
+}

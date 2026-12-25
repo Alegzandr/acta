@@ -1,0 +1,69 @@
+/** The vault, wired to the window, the clipboard, Windows Hello and the computer's sleep. */
+import { app, type BrowserWindow, powerMonitor } from "electron";
+import type { Store } from "../../core/store/store.ts";
+import { translator } from "../../shared/i18n/index.ts";
+import { lockAfterMs } from "../../shared/vault.ts";
+import type { PreferencesFile } from "../preferences.ts";
+import { vaultActions } from "./actions.ts";
+import { secretClipboard } from "./clipboard.ts";
+import { fakeHello, type Hello, windowsHello } from "./hello.ts";
+import { VaultSession } from "./session.ts";
+
+/** Null where a master password unlocks the vault. The real one loads at its first use. */
+function hello(): Hello | null {
+  const { ACTA_DEV_HELLO, ACTA_DEV_HELLO_DEVICE } = process.env;
+  if (!app.isPackaged && ACTA_DEV_HELLO) return fakeHello(ACTA_DEV_HELLO, ACTA_DEV_HELLO_DEVICE ?? "dev");
+  if (process.platform !== "win32") return null;
+  let real: Hello | null = null;
+  const get = () => {
+    real ??= windowsHello();
+    return real;
+  };
+  return {
+    supported: async () => get().supported(),
+    enrol: async (uuid) => get().enrol(uuid),
+    sign: async (uuid) => get().sign(uuid),
+    forget: async (uuid) => get().forget(uuid),
+  };
+}
+
+/** The vault went with a reset: its Windows Hello key too. Without it, it is of no use and stays. */
+export const forgetHello = (vaultUuid: string): Promise<void> =>
+  Promise.resolve(hello()?.forget(vaultUuid)).catch(() => {});
+
+export function startVault(parts: {
+  window: BrowserWindow;
+  store: Store;
+  preferences: PreferencesFile;
+  send: (channel: string, ...args: unknown[]) => void;
+  onWrite: () => void;
+  onLock: () => void;
+}) {
+  const { window, store, preferences, send, onWrite, onLock } = parts;
+  const session = new VaultSession({
+    store,
+    clipboard: secretClipboard(),
+    hello: hello(),
+    lockAfterMs: () => lockAfterMs(preferences.value.vaultLock),
+    onState(state) {
+      send("vault", state);
+      if (!state.unlocked) onLock();
+    },
+    onWrite,
+  });
+  const lock = () => session.lock();
+  powerMonitor.on("suspend", lock);
+  // The computer may have slept without saying so first.
+  powerMonitor.on("resume", lock);
+  powerMonitor.on("lock-screen", lock);
+  powerMonitor.on("shutdown", lock);
+  const actions = vaultActions({
+    session,
+    store,
+    window,
+    preferences: () => preferences.value,
+    t: () => translator(preferences.value.language),
+    onWrite,
+  });
+  return { session, actions };
+}

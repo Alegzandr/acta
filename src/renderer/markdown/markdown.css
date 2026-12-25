@@ -1,0 +1,175 @@
+/* What rendered Markdown needs beside the design's `.a-prose`. Colours, sizes
+   and spaces are the design's tokens. */
+
+/* Inside a place the design already set in prose, it takes that place's type. */
+.a-prose > .md {
+  --gap: inherit;
+  --item-gap: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+.md-plain {
+  white-space: pre-wrap;
+}
+.md :is(strong, b) {
+  font-weight: 600;
+}
+
+/* Code: the bar shows over the block, on hover or while it has the focus. */
+.md-code {
+  position: relative;
+  width: fit-content;
+  min-width: min(100%, 36em);
+  max-width: 100%;
+}
+.md-code-bar {
+  position: absolute;
+  top: var(--s1);
+  right: var(--s1);
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1);
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--text-muted);
+  font: var(--type-small);
+  user-select: none;
+  opacity: 0;
+}
+.md-code:is(:hover, :focus-within, :has([data-copied])) > .md-code-bar {
+  opacity: 1;
+}
+.md-code-label {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.md-copy {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+}
+.md-copy:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+
+/* Lists */
+.md [data-loose] > li + li,
+.md li > * + :is(p, blockquote, table, .md-code, .md-alert) {
+  margin-top: var(--gap);
+}
+.md li > .md-code,
+.md li > ul + *,
+.md li > ol + * {
+  margin-top: var(--gap);
+}
+.md .md-task {
+  position: relative;
+  list-style: none;
+}
+.md-check {
+  position: absolute;
+  left: -1.4em;
+  top: calc((1lh - 14px) / 2);
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+}
+.md-check[aria-checked="true"] {
+  border-color: var(--accent-text);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Quotes and alerts */
+.md :is(blockquote, .md-alert, .md-notes li) > * + * {
+  margin-top: var(--gap);
+}
+.md-alert {
+  --tone: var(--text-muted);
+  max-width: var(--measure);
+  padding-left: 14px;
+  border-left: 2px solid var(--tone);
+}
+.md .md-alert > .md-alert-title + * {
+  margin-top: var(--s1);
+}
+.md-alert-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--tone);
+  font-weight: 600;
+}
+.md-alert:is([data-alert="tip"], [data-alert="important"]) {
+  --tone: var(--accent-text);
+}
+.md-alert[data-alert="warning"] {
+  --tone: var(--warning);
+}
+.md-alert[data-alert="caution"] {
+  --tone: var(--danger);
+}
+
+/* Links and what stands for them */
+.md :is([data-link], [data-path]) {
+  cursor: pointer;
+}
+.md a:not([data-link], [data-path]) {
+  text-decoration: none;
+}
+.md a:not([data-link], [data-path]):hover {
+  color: inherit;
+}
+.md code[data-path]:hover {
+  color: var(--accent-text);
+}
+.md .md-image {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.md-image svg {
+  flex: none;
+}
+.md-note {
+  padding: 0 1px;
+  color: var(--accent-text);
+  font: var(--type-small);
+  font-variant-numeric: tabular-nums;
+  vertical-align: 4px;
+}
+.md-notes {
+  padding-top: var(--gap);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: calc(1em - 1px);
+}
+
+.md-popover {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s3);
+  border-radius: var(--radius-lg);
+  font: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+.md-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}

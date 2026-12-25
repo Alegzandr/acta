@@ -1,0 +1,521 @@
+/* A page: a head, then a body whose columns fill the sheet. The page measures
+   itself (container queries): the same markup is fitted in one, two or three
+   columns, or stacked in a single scroll, with no script involved. */
+.a-page {
+  container: page / size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.a-page-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden auto;
+}
+/* One measure for every page, in the middle of the room there is. */
+.a-page-frame > :not(.a-state) {
+  width: 100%;
+  max-width: calc(var(--width-page) + 2 * var(--s6));
+  margin-inline: auto;
+}
+
+/* --- Head --- */
+.a-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s5);
+  padding: var(--s4) var(--s6) var(--s5);
+  flex: none;
+}
+.a-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  grid-column: 1 / -1;
+  min-width: 0;
+  height: 20px;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-crumbs button {
+  border-radius: var(--radius-sm);
+}
+.a-crumbs button:hover {
+  color: var(--text);
+}
+.a-crumbs-id {
+  font: var(--type-code-small);
+}
+.a-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  order: 2;
+  margin-left: auto;
+  min-height: 20px;
+  padding: 0 var(--s2);
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+/* With no fact before it, it is the line under the title. */
+.a-head-meta:first-child {
+  margin-left: 0;
+}
+.a-title {
+  font: var(--type-title);
+  user-select: text;
+}
+.a-head > .a-title {
+  line-height: 36px;
+}
+.a-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 36px;
+}
+/* Beside a terminal: the button stays by the title while both fit on one line,
+   and what the page is set to has the whole width under them. */
+@container page (width < 560px) {
+  .a-region-end {
+    margin-block: var(--s2);
+  }
+  .a-head {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .a-head > .a-crumbs {
+    flex: 0 0 100%;
+  }
+  .a-head > .a-facts {
+    flex: 0 0 calc(100% + 2 * var(--s2));
+  }
+  .a-head > .a-title {
+    flex: 1 1 auto;
+  }
+  .a-head > .a-head-actions {
+    margin-left: auto;
+  }
+}
+/* What a page is set to, on one line, instead of a column of labels. */
+.a-facts-line {
+  display: contents;
+}
+.a-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s3);
+  grid-column: 1 / -1;
+  margin: var(--s1) calc(-1 * var(--s2)) 0;
+  color: var(--text-muted);
+}
+.a-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--height-control-compact);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+  max-width: 320px;
+  min-width: 0;
+  color: var(--text);
+}
+button.a-fact:hover {
+  background: var(--fill-hover);
+}
+button.a-fact:active {
+  background: var(--fill-pressed);
+}
+.a-fact-label,
+.a-fact-note {
+  color: var(--text-subtle);
+}
+.a-fact > svg {
+  color: var(--text-muted);
+}
+/* Unset facts can be added: drawn at the end of the line, empty at rest
+   unless they are all there is. */
+.a-fact[data-add] {
+  order: 1;
+  color: var(--text-subtle);
+  opacity: 0;
+}
+/* They wrap onto a line of their own: empty, it would be a hole. */
+@container page (width < 560px) {
+  .a-fact[data-add] {
+    opacity: 1;
+  }
+}
+.a-fact[data-add]:hover {
+  color: var(--text);
+}
+.a-reader .a-fact[data-add],
+.a-facts:hover .a-fact[data-add],
+.a-facts:focus-within .a-fact[data-add],
+.a-facts:not(:has(.a-fact:not([data-add]))) .a-fact[data-add] {
+  opacity: 1;
+}
+
+/* --- Regions --- */
+.a-columns {
+  display: grid;
+  gap: var(--s4);
+  padding: 0 var(--s6) var(--s6);
+}
+.a-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+}
+/* A page of one column. */
+.a-page-frame > .a-column {
+  padding: 0 var(--s6) var(--s6);
+}
+/* A section of a page is a card. Nothing inside it is boxed again. */
+.a-region {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-width: 0;
+  padding: 0 var(--s4) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.a-region > .a-segmented {
+  align-self: flex-start;
+}
+.a-region-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  /* What does not fit beside the title goes under it. */
+  flex-wrap: wrap;
+  min-height: 48px;
+  flex: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface);
+}
+.a-region-title {
+  padding: 13px 0;
+  font: var(--type-heading);
+  color: var(--text);
+}
+/* The chevron hangs in the padding: at rest, a page has none. */
+.a-region-fold {
+  position: relative;
+  border-radius: var(--radius-sm);
+}
+.a-region-chevron {
+  position: absolute;
+  top: 3px;
+  left: -16px;
+  color: var(--text-subtle);
+  opacity: 0;
+}
+.a-region-header:hover .a-region-chevron,
+.a-region-fold:focus-visible .a-region-chevron,
+.a-region-fold[aria-expanded="false"] .a-region-chevron {
+  opacity: 1;
+}
+.a-region:has([aria-expanded="false"].a-region-fold) {
+  padding-bottom: 0;
+}
+.a-region-end {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-left: auto;
+  color: var(--text-subtle);
+  font: var(--type-small);
+  min-width: 0;
+}
+.a-region-more {
+  margin-top: var(--s2);
+  color: var(--text-subtle);
+}
+
+/* A list and what is chosen in it scroll apart, in a page that does not. A
+   record's page is one text: it scrolls whole. */
+@container page (width >= 960px) and (height >= 560px) {
+  .a-page-frame:not(:has(> :is(.a-topic, .a-project))) {
+    overflow: hidden;
+  }
+  .a-columns:not(.a-topic, .a-project) {
+    flex: 1;
+    min-height: 0;
+  }
+  .a-column {
+    min-width: 0;
+    min-height: 0;
+  }
+  .a-columns:not(.a-topic, .a-project) > .a-column[data-scroll] {
+    overflow: hidden auto;
+  }
+}
+
+/* --- Rows of a region: questions, knowledge, files, attention --- */
+.a-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--s2));
+}
+.a-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: var(--s2);
+  padding: var(--s2);
+  border-radius: var(--radius-sm);
+  width: 100%;
+}
+.a-item[data-plain] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.a-item:hover {
+  background: var(--fill-hover);
+}
+.a-item:active {
+  background: var(--fill-pressed);
+}
+.a-item[aria-current] {
+  background: var(--accent-soft);
+}
+.a-item-lead {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  color: var(--text-muted);
+}
+.a-item-body {
+  min-width: 0;
+}
+.a-item-text {
+  color: var(--text);
+}
+.a-item-text[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.a-item-detail {
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-item-end {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.a-item:hover .a-item-detail,
+.a-item[aria-current] .a-item-detail,
+.a-item:hover .a-item-end,
+.a-item[aria-current] .a-item-end {
+  color: var(--text-muted);
+}
+/* Drawn over the row's end, never pushing it. */
+.a-item-actions {
+  position: absolute;
+  top: var(--s1);
+  right: var(--s1);
+  display: flex;
+  opacity: 0;
+}
+.a-item:hover .a-item-actions,
+.a-item:focus-within .a-item-actions {
+  opacity: 1;
+}
+.a-item:has(.a-item-actions):hover .a-item-end {
+  visibility: hidden;
+}
+
+/* --- Empty, loading, error: top left of their place, one line, one action --- */
+.a-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  padding: var(--s5);
+  max-width: 480px;
+  text-wrap: pretty;
+  color: var(--text-muted);
+}
+/* A page with nothing on it yet says so in a card, where its content will be. */
+.a-page-frame > .a-state {
+  width: calc(100% - 2 * var(--s6));
+  max-width: var(--width-page);
+  margin-inline: auto;
+  padding: var(--s6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.a-page-frame > .a-state > p {
+  max-width: 480px;
+}
+.a-state-title {
+  color: var(--text);
+  font: var(--type-heading);
+}
+.a-state .a-button {
+  margin-top: var(--s2);
+}
+.a-region > .a-state {
+  padding: var(--s2) 0;
+}
+.a-quiet {
+  color: var(--text-subtle);
+}
+
+/* The shape of what is coming. Late, so that a quick answer shows nothing. */
+.a-skeleton {
+  animation: a-fade-in var(--motion-in) 200ms backwards;
+}
+.a-skeleton > .a-columns {
+  gap: var(--s5);
+}
+.a-bone {
+  display: block;
+  height: 320px;
+  border-radius: var(--radius);
+  background: var(--fill-hover);
+}
+.a-bone[data-line] {
+  width: 240px;
+  height: 20px;
+  margin: var(--s2) 0;
+}
+.a-bone[data-card="small"] {
+  height: 88px;
+}
+
+/* --- Notice --- */
+.a-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  color: var(--text);
+}
+.a-notice[data-tone="warning"] {
+  background: var(--warning-soft);
+}
+.a-notice[data-tone="danger"] {
+  background: var(--danger-soft);
+}
+.a-notice > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+/* In a narrow column its buttons go under the text, which keeps its width. */
+.a-notice-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.a-notice-actions {
+  display: flex;
+  gap: var(--s1);
+  margin: -2px 0 -2px auto;
+}
+.a-reader > .a-notice {
+  margin-bottom: var(--s4);
+}
+
+.a-page-notice {
+  flex: none;
+  padding: 0 var(--s6) var(--s4);
+}
+
+/* --- Figures: at most four, the first thing read on a project --- */
+.a-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s4);
+  padding: 0 var(--s6) var(--s5);
+  flex: none;
+}
+.a-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: var(--type-label);
+}
+button.a-figure:hover {
+  background: var(--surface-muted);
+}
+.a-figure[aria-pressed="true"] {
+  border-color: var(--accent-text);
+}
+.a-figure-value {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--text);
+  font: var(--type-figure);
+}
+.a-figure-value[data-none] {
+  color: var(--text-subtle);
+}
+.a-figure[aria-pressed="true"] .a-figure-value {
+  color: var(--accent-text);
+}
+.a-figure-of {
+  color: var(--text-subtle);
+  font: var(--type-ui);
+}
+@container page (width < 640px) {
+  .a-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container page (height < 560px) {
+  .a-figures {
+    display: none;
+  }
+}
+
+/* --- A name or a text being typed in its place --- */
+.a-title-edit {
+  width: 100%;
+  font: inherit;
+  letter-spacing: inherit;
+  outline: 0;
+  box-shadow: 0 1px 0 var(--focus-ring);
+}
+.a-text-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+/* Under the 640 px where the padding is worth more than the air. */
+@container page (width < 640px) {
+  .a-head {
+    padding-inline: var(--s4);
+  }
+  .a-columns,
+  .a-figures,
+  .a-page-notice,
+  .a-page-frame > .a-column {
+    padding-inline: var(--s4);
+  }
+}
