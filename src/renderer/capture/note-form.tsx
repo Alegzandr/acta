@@ -28,6 +28,8 @@ interface Props {
   tools?: ReactNode;
   minLines?: number;
   onSaved?(): void;
+  /** At each change of the text. */
+  onTyped?(): void;
   /** Esc. The text stays as a draft. */
   onLeave?(): void;
   /** What was typed before the form was there. */
@@ -60,6 +62,7 @@ function Fields({
   tools,
   minLines,
   onSaved,
+  onTyped,
   onLeave,
   early: given,
 }: Props) {
@@ -137,6 +140,7 @@ function Fields({
                   const text = editor.current?.value() ?? "";
                   setEmpty(!text.trim());
                   draft.typed(text);
+                  onTyped?.();
                 }}
                 onSave={() => void save()}
                 {...(onLeave && { onCancel: onLeave })}

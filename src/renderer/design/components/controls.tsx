@@ -82,6 +82,7 @@ type FilterProps = {
 
 /** "Kind" at rest, "Kind: Memories" and its own clear once set. */
 export function Filter({ label, value, clearLabel, onOpen, onClear }: FilterProps) {
+  const t = useStrings();
   return (
     <span className="a-chip-group">
       <button
@@ -92,7 +93,7 @@ export function Filter({ label, value, clearLabel, onOpen, onClear }: FilterProp
         onClick={(e) => onOpen(e.currentTarget)}
         onKeyDown={(e) => value && e.key === "Backspace" && onClear()}
       >
-        {value ? `${label}: ${value}` : label}
+        {value ? t("common.pair", { label, value }) : label}
         <Icon of={ChevronDown} />
       </button>
       {value && (
@@ -263,12 +264,13 @@ export function CheckMark({ checked }: { checked: boolean | "mixed" }) {
 
 /** A value picked from a menu the caller opens. */
 export function Select({ label, value, onOpen }: { label: string; value: string; onOpen: (at: HTMLElement) => void }) {
+  const t = useStrings();
   return (
     <button
       type="button"
       className="a-field a-select"
       aria-haspopup="menu"
-      aria-label={`${label}: ${value}`}
+      aria-label={t("common.pair", { label, value })}
       onClick={(e) => onOpen(e.currentTarget)}
     >
       <span className="a-truncate">{value}</span>

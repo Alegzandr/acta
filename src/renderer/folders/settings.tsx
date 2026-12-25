@@ -59,7 +59,7 @@ export function FolderSettings({ folder, git, userName, file, onClose }: Props) 
         <IconButton
           icon={automaticIcon({ git })}
           compact
-          label={`${t("folders.icon.auto")}: ${t("folders.icon.auto_hint")}`}
+          label={t("common.pair", { label: t("folders.icon.auto"), value: t("folders.icon.auto_hint") })}
           pressed={folder.icon === ""}
           onClick={() => setIcon(app, folder, "")}
         />

@@ -98,9 +98,11 @@ export function projectOf(route: Route | null, places: Places): number | null {
 }
 
 const last = store<number | null>(null);
-/** A page whose route does not say its project tells it, once its record is there. */
-export function usePageProject(projectId: number): void {
-  useEffect(() => last.set(projectId), [projectId]);
+/** A page whose route does not say its project tells it, once its record is there; null when it has none. */
+export function usePageProject(projectId: number | null): void {
+  useEffect(() => {
+    if (projectId !== null) last.set(projectId);
+  }, [projectId]);
 }
 
 /** The page's project, else that of the last page that had one, else the only one there is. */

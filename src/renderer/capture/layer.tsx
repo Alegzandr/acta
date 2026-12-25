@@ -3,7 +3,7 @@ import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Dialog } from "../design/index.ts";
 import { type Early, EarlyField } from "../editor.tsx";
-import { useActiveProject, usePlaces } from "../places.ts";
+import { type Places, useActiveProject, usePlaces } from "../places.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { NoteForm } from "./note-form.tsx";
 import { type Capture, capture, closeCapture } from "./open.ts";
@@ -26,11 +26,11 @@ function CaptureDialog({ open, active }: { open: Capture; active: number }) {
   const early = useRef("");
   const [target, setTarget] = useState<Target | null>(null);
   // Where it was opened: what is shown under it may change.
-  const start = useRef({ open, active });
+  const start = useRef({ open, active, places: usePlaces() });
   useEffect(() => {
     let gone = false;
     const from = start.current;
-    void targetOf(from.open, from.active).then((found) => {
+    void targetOf(from.open, from.active, from.places).then((found) => {
       if (!gone) setTarget(found);
     });
     return () => {
@@ -57,6 +57,8 @@ interface Target {
 }
 
 const NOTE = "capture";
+/** The project the note left open is for: it may be opened again from the page of another client. */
+const PROJECT = "project";
 /** The note that answers a question has a draft of its own. */
 const ABOUT = /^about_(\d+)$/;
 const about = (questionId: number) => `${NOTE}.about_${questionId}`;
@@ -64,14 +66,18 @@ const about = (questionId: number) => `${NOTE}.about_${questionId}`;
 const alone = (questionId: number) => `${NOTE}.alone_${questionId}`;
 
 /** The question just answered, else the note left open, else the answer left open. */
-async function targetOf({ answers }: Capture, active: number): Promise<Target> {
+async function targetOf({ answers }: Capture, active: number, places: Places): Promise<Target> {
   if (answers) {
     void call("drafts.set", { key: alone(answers.questionId), value: null });
     return { ...answers, linked: true };
   }
   const note = { projectId: active, questionId: null, linked: false };
   const left = await call("drafts.of", { place: NOTE });
-  if (!("ok" in left) || left.ok[""]?.trim()) return note;
+  if (!("ok" in left)) return note;
+  if (left.ok[""]?.trim()) {
+    const own = Number(left.ok[PROJECT]);
+    return places.tree(own) ? { ...note, projectId: own } : note;
+  }
   // One closed without a word is not taken up again.
   const field = Object.keys(left.ok).find((one) => ABOUT.test(one) && left.ok[one]?.trim());
   if (!field) return note;
@@ -90,6 +96,13 @@ function CaptureForm({ projectId, questionId, linked, early }: Target & { early:
   const markAlone = (value: string | null) => {
     if (questionId !== null) void call("drafts.set", { key: alone(questionId), value });
   };
+  /** The draft of an answer is that of its question, whose project it has. */
+  const kept = useRef<number | null>(null);
+  const keepProject = (id: number | null) => {
+    if (questionId !== null || kept.current === id) return;
+    kept.current = id;
+    void call("drafts.set", { key: `${NOTE}.${PROJECT}`, value: id === null ? null : String(id) });
+  };
   return (
     <>
       <NoteForm
@@ -105,8 +118,11 @@ function CaptureForm({ projectId, questionId, linked, early }: Target & { early:
         }}
         onSaved={() => {
           markAlone(null);
+          kept.current = project;
+          keepProject(null);
           closeCapture();
         }}
+        onTyped={() => keepProject(project)}
         onLeave={closeCapture}
         tools={
           <button
@@ -120,7 +136,10 @@ function CaptureForm({ projectId, questionId, linked, early }: Target & { early:
                 places.trees.map((tree) => ({
                   label: tree.project.title,
                   checked: tree.project.id === project,
-                  run: () => setProject(tree.project.id),
+                  run: () => {
+                    setProject(tree.project.id);
+                    keepProject(tree.project.id);
+                  },
                 })),
               )
             }

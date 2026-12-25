@@ -16,6 +16,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `common.retry` | Retry | Réessayer |
 | `common.try_again` | Try again | Réessayer |
 | `common.edit` | Edit | Modifier |
+| `common.pair` | {label}: {value} | {label} : {value} |
 | `common.delete` | Delete | Supprimer |
 | `common.restore` | Restore | Restaurer |
 | `common.dismiss` | Dismiss | Ignorer |
@@ -131,7 +132,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `overview.attention` | Needs attention | À traiter |
 | `overview.blocked` | {n} blocked topic · {n} blocked topics | {n} sujet bloqué · {n} sujets bloqués |
 | `overview.overdue` | {n} overdue topic · {n} overdue topics | {n} sujet en retard · {n} sujets en retard |
-| `overview.idle` | {n} active topic idle for 7 days · {n} active topics idle for 7 days | {n} sujet en cours inactif depuis 7 jours · {n} sujets en cours inactifs depuis 7 jours |
+| `overview.idle` | {n} active topic idle for 7 days or more · {n} active topics idle for 7 days or more | {n} sujet en cours inactif depuis 7 jours ou plus · {n} sujets en cours inactifs depuis 7 jours ou plus |
 | `overview.inbox` | {n} note in the inbox for {days} days · {n} notes in the inbox, oldest {days} days | {n} note dans la boîte de réception depuis {days} jours · {n} notes dans la boîte de réception, la plus ancienne depuis {days} jours |
 | `overview.week` | Last 7 days | 7 derniers jours |
 | `overview.week.done` | {n} topic done · {n} topics done | {n} sujet terminé · {n} sujets terminés |
@@ -1283,7 +1284,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `trash.restored_n` | {n} item restored. · {n} items restored. | {n} élément restauré. · {n} éléments restaurés. |
 | `trash.confirm_title` | Delete {n} item permanently? · Delete {n} items permanently? | Supprimer définitivement {n} élément ? · Supprimer définitivement {n} éléments ? |
 | `trash.confirm_empty_title` | Empty the trash? | Vider la corbeille ? |
-| `trash.confirm_body` | They are removed from Acta's database now and cannot be restored. Snapshots made before now still hold them until they are replaced. | Ils sont retirés dès maintenant de la base de données d'Acta et ne pourront pas être restaurés. Les sauvegardes déjà faites les gardent jusqu'à leur remplacement. |
+| `trash.confirm_body` | They are removed from Acta's database now and cannot be restored. Snapshots made before now still hold them until they are replaced. | Ils sont retirés dès maintenant de la base de données d'Acta et ne pourront pas être restaurés. Les instantanés déjà pris les gardent jusqu'à leur remplacement. |
 | `trash.confirm_project` | {n} project with {content} · {n} projects with {content} | {n} projet avec {content} · {n} projets avec {content} |
 | `trash.confirm_delete` | Delete permanently | Supprimer définitivement |
 | `trash.delete_failed` | Could not delete. The database is busy; try again. | Suppression impossible. La base de données est occupée ; réessayez. |
@@ -2048,7 +2049,7 @@ From the clarity review of 2026-11-22 ([reviews/2026-11-22-clarity.md](reviews/2
 | `inbox.empty` | Inbox is empty. Captured notes wait here until they are filed. | La boîte de réception est vide. Les notes saisies attendent ici d'être classées. |
 | `inbox.filed_empty` | No filed notes yet. | Aucune note classée pour l'instant. |
 | `kb.empty` | No documents or memories yet. | Aucun document ni mémoire pour l'instant. |
-| `overview.idle` | {n} active topic idle for 7 days · {n} active topics idle for 7 days | {n} sujet en cours inactif depuis 7 jours · {n} sujets en cours inactifs depuis 7 jours |
+| `overview.idle` | {n} active topic idle for 7 days or more · {n} active topics idle for 7 days or more | {n} sujet en cours inactif depuis 7 jours ou plus · {n} sujets en cours inactifs depuis 7 jours ou plus |
 | `overview.inbox` | {n} note in the inbox for {days} days · {n} notes in the inbox, oldest {days} days | {n} note dans la boîte de réception depuis {days} jours · {n} notes dans la boîte de réception, la plus ancienne depuis {days} jours |
 | `overview.week.none` | Nothing done, decided or opened this week. Last activity {when}. | Rien de terminé, décidé ni ouvert cette semaine. Dernière activité {when}. |
 | `statusbar.no_folder` | Claude Code: no folder | Claude Code : aucun dossier |

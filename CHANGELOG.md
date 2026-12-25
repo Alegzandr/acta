@@ -220,6 +220,13 @@ GitHub release.
 - An import lists the questions, contacts, transcripts and files it brings, and a whole
   project imported after a handover of it brings its links.
 - The terminal's button hides it again, and its sidebar with it, as its key does.
+- With several clients: a note left open stays for the project it was written for,
+  wherever you open it again, and a note started from a contact is for the project of that
+  contact. Before, both could go to another client.
+- A "+" beside "Projects" adds a project, and "project" typed in the search finds "New
+  project…" before the commands that move the view.
+- "Restore" on a page deleted with its project says what to restore first, instead of "Could
+  not save".
 
 ## 0.7.0 (2026-12-16)
 

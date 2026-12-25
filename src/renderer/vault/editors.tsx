@@ -272,7 +272,7 @@ export function Generator({ onUse, onClose }: { onUse: (password: string) => voi
             }
           />
         </div>
-        <Labelled label={`${sizeLabel}: ${size}`}>
+        <Labelled label={t("common.pair", { label: sizeLabel, value: size })}>
           <input
             type="range"
             className="a-range"

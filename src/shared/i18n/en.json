@@ -5,6 +5,7 @@
   "common.retry": "Retry",
   "common.try_again": "Try again",
   "common.edit": "Edit",
+  "common.pair": "{label}: {value}",
   "common.delete": "Delete",
   "common.restore": "Restore",
   "common.dismiss": "Dismiss",
@@ -196,8 +197,8 @@
     "other": "{n} overdue topics"
   },
   "overview.idle": {
-    "one": "{n} active topic idle for 7 days",
-    "other": "{n} active topics idle for 7 days"
+    "one": "{n} active topic idle for 7 days or more",
+    "other": "{n} active topics idle for 7 days or more"
   },
   "overview.inbox": {
     "one": "{n} note in the inbox for {days} days",

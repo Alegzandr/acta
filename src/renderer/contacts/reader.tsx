@@ -275,7 +275,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
                 <IconButton
                   icon={Pencil}
                   compact
-                  label={`${t("common.edit")}: ${address}`}
+                  label={t("common.pair", { label: t("common.edit"), value: address })}
                   onClick={() => edit("addressNote")}
                 />
               )

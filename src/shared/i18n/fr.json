@@ -5,6 +5,7 @@
   "common.retry": "Réessayer",
   "common.try_again": "Réessayer",
   "common.edit": "Modifier",
+  "common.pair": "{label} : {value}",
   "common.delete": "Supprimer",
   "common.restore": "Restaurer",
   "common.dismiss": "Ignorer",
@@ -196,8 +197,8 @@
     "other": "{n} sujets en retard"
   },
   "overview.idle": {
-    "one": "{n} sujet en cours inactif depuis 7 jours",
-    "other": "{n} sujets en cours inactifs depuis 7 jours"
+    "one": "{n} sujet en cours inactif depuis 7 jours ou plus",
+    "other": "{n} sujets en cours inactifs depuis 7 jours ou plus"
   },
   "overview.inbox": {
     "one": "{n} note dans la boîte de réception depuis {days} jours",
@@ -1890,7 +1891,7 @@
     "other": "Supprimer définitivement {n} éléments ?"
   },
   "trash.confirm_empty_title": "Vider la corbeille ?",
-  "trash.confirm_body": "Ils sont retirés dès maintenant de la base de données d’Acta et ne pourront pas être restaurés. Les sauvegardes déjà faites les gardent jusqu’à leur remplacement.",
+  "trash.confirm_body": "Ils sont retirés dès maintenant de la base de données d’Acta et ne pourront pas être restaurés. Les instantanés déjà pris les gardent jusqu’à leur remplacement.",
   "trash.confirm_project": {
     "one": "{n} projet avec {content}",
     "other": "{n} projets avec {content}"
