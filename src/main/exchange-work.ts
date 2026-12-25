@@ -19,6 +19,9 @@ import { type BackupKey, openBackupKey } from "../core/vault/backup.ts";
 import type { OpenedBackup, Preview, SavedFile } from "../shared/exchange.ts";
 import { errorKind } from "./log.ts";
 
+/** Kept in the database across a restart, then said once. */
+export const NOTICE_KEY = "notice";
+
 export interface Saving {
   what: { projectId: number | null } | { handover: Handover };
   target: string;
@@ -133,7 +136,13 @@ export class LocalWork implements ExchangeWork {
 
   async merge(into: ImportInto | null): Promise<Merged> {
     const file = this.#read();
-    const report = importFile(this.#data(), file, { snapshot: false, into: into ?? undefined });
+    const store = this.#data();
+    const report = store.write(() => {
+      const merged = importFile(store, file, { snapshot: false, into: into ?? undefined });
+      // The next start says that a recovery failed, unless it is there whole.
+      if (this.#alone) store.setLocalValue(NOTICE_KEY, null);
+      return merged;
+    });
     const hadAutomatic = this.#alone && file.folders.some(({ commit_mode }) => commit_mode !== "manual");
     return { report, hadAutomatic, vault: file.vault };
   }
