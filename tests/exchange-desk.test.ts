@@ -103,6 +103,42 @@ async function backedUp(): Promise<{ store: Store; file: string }> {
   return { store, file };
 }
 
+describe("a document for a client", () => {
+  const doc = { title: "Garden", author: "Alexandre", language: "en", blocks: [] };
+  let asked = true;
+  const handlers = new Map<string, (what: unknown) => Promise<Result<{ name: string } | null>>>();
+  beforeEach(() =>
+    handleExchange(
+      desk(null),
+      () => {},
+      (channel, run) => void handlers.set(channel, run as never),
+      () => asked,
+    ),
+  );
+  const send = (what: object) => handlers.get("exchange.clientDoc")?.({ doc, format: "docx", name: "Garden", ...what });
+
+  it("is written where asked, over the one before", async () => {
+    expect(await send({})).toEqual({ ok: null });
+    chosen.save = path.join(dir, "garden.docx");
+    fs.writeFileSync(chosen.save, "before");
+    expect(await send({})).toEqual({ ok: { name: "garden.docx" } });
+    expect(fs.readFileSync(chosen.save).subarray(0, 2).toString()).toBe("PK");
+    expect(fs.readdirSync(dir)).toEqual(["garden.docx"]);
+    chosen.save = path.join(dir, "no such folder", "garden.docx");
+    expect(await send({})).toMatchObject({ error: { code: "disk" } });
+  });
+
+  it("is refused when it is not one", async () => {
+    chosen.save = path.join(dir, "garden.docx");
+    for (const what of [{ doc: { ...doc, blocks: [{ kind: "script" }] } }, { format: "exe" }, { name: 1 }]) {
+      expect(await send(what)).toMatchObject({ error: { code: "invalid" } });
+    }
+    asked = false;
+    expect(await send({})).toMatchObject({ error: { code: "invalid" } });
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+});
+
 describe("a backup", () => {
   it("is nothing without a place, and says so when the place refuses it", async () => {
     const store = openStore(dir, keys);

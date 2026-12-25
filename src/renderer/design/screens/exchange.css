@@ -93,6 +93,50 @@
   color: var(--text-subtle);
 }
 
+/* --- Export for the client: what goes, and the sheet it makes --- */
+.a-dialog-body > .a-client-doc {
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) 5fr;
+  gap: var(--s5);
+  flex: 1;
+  min-height: 0;
+}
+.a-client-doc-picks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+  min-height: 0;
+}
+.a-client-doc-picks > .a-picks {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+}
+.a-client-doc-picks .a-pick {
+  content-visibility: auto;
+  contain-intrinsic-height: var(--height-row);
+}
+.a-paper {
+  padding: var(--s6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+  overflow: hidden auto;
+}
+@media (max-width: 860px) {
+  .a-dialog-body > .a-client-doc {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+  }
+  .a-client-doc-picks > .a-picks {
+    flex: none;
+    max-height: 280px;
+  }
+}
+
 /* --- Update window, 360 by 132 --- */
 .a-update {
   display: flex;

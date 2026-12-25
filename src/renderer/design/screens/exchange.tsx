@@ -1,6 +1,6 @@
 import { Layers } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { CheckMark, Icon } from "../components/controls";
 import { isClosed, type Status, StatusGlyph } from "../components/marks";
 import { useStrings } from "../strings";
@@ -57,8 +57,9 @@ export function ImportChanges({ changes, elsewhere }: { changes: ImportChange[];
 export type PickRow = {
   id: string;
   title: string;
-  /** Absent for an epic, whose box stands for its topics. */
+  /** Absent for an epic, whose box stands for its topics, and for what is no topic. */
   status?: Status;
+  /** One step in, under the row whose box stands for it. */
   inEpic?: boolean;
   checked: boolean | "mixed";
 };
@@ -115,7 +116,7 @@ export function PickTree({
           aria-level={row.inEpic ? 2 : 1}
           aria-checked={row.checked}
           data-cursor={i === cursor || undefined}
-          data-epic={row.status ? undefined : ""}
+          data-epic={row.status || row.inEpic ? undefined : ""}
           data-closed={(row.status && isClosed(row.status)) || undefined}
           onClick={() => {
             setCursor(i);
@@ -128,6 +129,39 @@ export function PickTree({
         </div>
       ))}
     </div>
+  );
+}
+
+/** What goes, at the left, and the sheet it makes. */
+export function DocDraft({ picks, children }: { picks: ReactNode; children: ReactNode }) {
+  return (
+    <div className="a-client-doc">
+      <div className="a-client-doc-picks">{picks}</div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A sheet of paper, white in both themes. `html` is Acta's own, every text in
+ * it escaped; its styles stay on the sheet, and its links lead nowhere from here.
+ */
+export function Paper({ label, html, css }: { label: string; html: string; css: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!host.current) return;
+    const sheet = host.current.shadowRoot ?? host.current.attachShadow({ mode: "open" });
+    const { body } = new DOMParser().parseFromString(html, "text/html");
+    for (const link of body.querySelectorAll("a")) link.removeAttribute("href");
+    const style = document.createElement("style");
+    style.textContent = css;
+    sheet.replaceChildren(style, ...body.childNodes);
+  }, [html, css]);
+  return (
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls with the keys
+    <section className="a-paper" aria-label={label} tabIndex={0}>
+      <div ref={host} />
+    </section>
   );
 }
 

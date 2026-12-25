@@ -3,6 +3,7 @@ import type { WireError } from "../core/error.ts";
 import type { Handover } from "../core/exchange/handover.ts";
 import type { ImportInto, ImportPlaces, ImportReport } from "../core/exchange/place.ts";
 import type { ResetOptions } from "../core/reset.ts";
+import type { ClientDoc, DocFormat } from "./client-doc.ts";
 import type { Result } from "./ipc.ts";
 
 export interface SavedFile {
@@ -58,6 +59,8 @@ export interface ExchangeBridge {
   /** Asks where, then writes the backup. Null when the user gave up. */
   backup(what: { projectId: number | null; files: boolean; passphrase: string }): Promise<Result<SavedFile | null>>;
   handover(what: Handover & { passphrase: string }): Promise<Result<SavedFile | null>>;
+  /** Asks where, then writes the client's document, readable by anyone. `name`: the one proposed, without its extension. */
+  clientDoc(what: { doc: ClientDoc; format: DocFormat; name: string }): Promise<Result<{ name: string } | null>>;
   /** The file written last, in the system's file manager. */
   showSaved(): Promise<void>;
   /** Asks for a file. Null when the user gave up; `refused` when an import could not read it. */

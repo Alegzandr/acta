@@ -181,6 +181,10 @@ GitHub release.
   master password or its recovery key.
 - What you asked of a locked vault (reveal, copy, set a password) is done as soon as you
   unlock it.
+- "Export for the client…", in the File menu and in the menu of a project, writes a Word or
+  PDF document that anyone can read: the state of the topics, decisions, open questions and
+  what is left to do, for the whole project or the last 7 days. You see the sheet and choose
+  what goes in; the vault, notes and files never do.
 
 ## 0.7.0 (2026-12-16)
 

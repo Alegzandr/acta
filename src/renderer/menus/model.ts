@@ -45,7 +45,7 @@ const INSTEAD: Record<string, string> = { dictate: "dictate.stop" };
 const FILE: Item[] = [
   ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "kb.from_file", "line"],
   ...["capture", "transcript.add", "file.attach", "line"],
-  ...["data.export", "data.import", "data.handover", "data.snapshot", "line"],
+  ...["data.export", "data.import", "data.handover", "data.client", "data.snapshot", "line"],
   ...["tab.close", "tab.close_others", "tab.reopen"],
 ];
 const EDIT: Item[] = [

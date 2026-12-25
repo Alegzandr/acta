@@ -32,16 +32,20 @@ export function useNewPassphrase() {
 }
 
 /** Writes the file once a place was chosen. Given up or refused, the dialog stays with what was typed. */
-export function useSaving(tooLarge: Key, onSaved: () => void) {
+export function useSaving<Saved extends { name: string } = SavedFile>(
+  tooLarge: Key,
+  onSaved: () => void,
+  failed: Key = "error.save",
+) {
   const { t, toast, preferences } = useApp();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const save = async (writing: Promise<Result<SavedFile | null>>, done: (saved: SavedFile) => string) => {
+  const save = async (writing: Promise<Result<Saved | null>>, done: (saved: Saved) => string) => {
     setBusy(true);
     setError(null);
     const result = await writing;
     setBusy(false);
-    if ("error" in result) return setError(saveRefusal(t, preferences.language, result.error, tooLarge));
+    if ("error" in result) return setError(saveRefusal(t, preferences.language, result.error, { tooLarge, failed }));
     if (!result.ok) return;
     onSaved();
     toast(done(result.ok), { label: t("export.show"), run: () => void window.acta.exchange.showSaved() });

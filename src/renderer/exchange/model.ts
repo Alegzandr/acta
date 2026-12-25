@@ -32,9 +32,14 @@ export function passphraseNote(t: Translate, value: string, repeat: string) {
 export const passphraseReady = (value: string, repeat: string) => strength(value) !== "too_short" && value === repeat;
 
 /** Why a file was not written. */
-export function saveRefusal(t: Translate, language: Language, error: WireError, tooLarge: Key): string {
+export function saveRefusal(
+  t: Translate,
+  language: Language,
+  error: WireError,
+  { tooLarge, failed }: Record<"tooLarge" | "failed", Key>,
+): string {
   const { size, limit } = error.data;
-  if (error.code !== "too_large") return t("error.save");
+  if (error.code !== "too_large") return t(failed);
   return t(tooLarge, { size: sizeText(language, Number(size)), limit: sizeText(language, Number(limit)) });
 }
 
