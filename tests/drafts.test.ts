@@ -331,6 +331,7 @@ describe("the stored drafts", () => {
     trash(store, "entries", id);
     const question = ask(store, { owner: onTopic, text: "When?" }, "human");
     setDraft(store, { key: `T-${topic}.asked_${question}`, value: "{}", base: "" });
+    setDraft(store, { key: `capture.about_${question}`, value: "Friday" });
     trash(store, "questions", question);
     purge(store, [
       { kind: "entry", id },
