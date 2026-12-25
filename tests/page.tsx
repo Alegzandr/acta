@@ -72,6 +72,8 @@ export async function world() {
   /** The vault as the main process tells it, and what it answers; an error for the rest. */
   const vaultState = { unlocked: false, windowsHello: false } as VaultState;
   const vaultAnswers: Record<string, (args: never) => unknown> = { state: () => ({ ok: vaultState }) };
+  /** Its calls for backups and imports. */
+  const exchange: Record<string, (args: never) => unknown> = {};
   const vaultListeners = new Set<(state: VaultState) => void>();
   const setVault = (patch: Partial<VaultState>) =>
     act(async () => {
@@ -89,6 +91,7 @@ export async function world() {
       vault: async (name: string, args: never) =>
         (await vaultAnswers[name]?.(args)) ?? { error: { code: "invalid", message: "" } },
       onVault: (listener: (state: VaultState) => void) => void vaultListeners.add(listener),
+      exchange: silent(exchange),
       agents: silent({ setups: async () => ({}) }),
       zoom: async () => ({ applied: 100, limit: 200 }),
       web: silent({ state: async () => ({ instances: [], unreachable: null }) }),
@@ -151,7 +154,22 @@ export async function world() {
     });
     await settle();
   };
-  return { store, app, toasts, calls, held, failing, restarted, copied, vaultAnswers, setVault, draw, settle, agent };
+  return {
+    store,
+    app,
+    toasts,
+    calls,
+    held,
+    failing,
+    restarted,
+    copied,
+    vaultAnswers,
+    setVault,
+    exchange,
+    draw,
+    settle,
+    agent,
+  };
 }
 
 export async function type(field: Element | null, text: string): Promise<void> {
