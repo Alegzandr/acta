@@ -19,7 +19,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Electron rewrite
-- [ ] The merge of an import, and the snapshot before an import by Claude Code is undone, still run in the main process
+- [ ] The reading of a backup (1 s), the preview and the merge of an import (5 s for 5,000 topics), and the snapshot before an import by Claude Code is undone, still run in the main process
 
 ## Release
 - [ ] 0.8.0 is the first Electron release: after parity and the user's review of the pull request, CI green on macOS too

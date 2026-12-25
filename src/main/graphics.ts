@@ -2,7 +2,7 @@ import fs from "node:fs";
 import type { Os } from "../core/paths.ts";
 
 /** 8 GB machines report a little less than 8 GiB, or a little more. */
-const LOW_MEMORY_BYTES = 9 * 1024 ** 3;
+export const isSmall = (memoryBytes: number): boolean => memoryBytes < 9 * 1024 ** 3;
 
 /** What a graphics driver puts in `/dev`: Linux's own, NVIDIA's, and the one of Windows under WSL. */
 const DEVICES = /^(renderD\d+|nvidiactl|dxg)$/;
@@ -27,5 +27,5 @@ function hasCard(dev: string): boolean {
  */
 export function drawsOnCpu(os: Os, memoryBytes: number, dev = "/dev"): boolean {
   if (os === "macos") return false;
-  return memoryBytes < LOW_MEMORY_BYTES || (os === "linux" && !hasCard(dev));
+  return isSmall(memoryBytes) || (os === "linux" && !hasCard(dev));
 }
