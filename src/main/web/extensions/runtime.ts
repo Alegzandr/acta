@@ -206,12 +206,12 @@ export class ExtensionRuntime {
       const { id: given } = await session.extensions.loadExtension(folder(extension));
       if (given !== id) throw new Error("another id");
       this.failed.delete(id);
-      if (before !== version) book.keep(id, { ran: { ...book.kept(id).ran, [profile]: version } });
+      if (before !== version && !leaves) book.keep(id, { ran: { ...book.kept(id).ran, [profile]: version } });
     } catch (error) {
       // Its own words name a path.
       log(`web: an extension did not start (${errorKind(error)})`);
       this.#loaded.delete(id);
-      this.failed.add(id);
+      if (!leaves) this.failed.add(id);
     }
   }
 
@@ -306,7 +306,7 @@ export class ExtensionRuntime {
 
   buttons(tab: Tab): ExtensionButton[] {
     return [...this.#loaded.values()]
-      .filter(({ extension }) => extension.hasButton)
+      .filter(({ extension, leaves }) => extension.hasButton && !leaves)
       .map(({ extension, button }) => {
         const said = { ...button.get(0), ...button.get(tab.id) };
         return {
@@ -321,7 +321,7 @@ export class ExtensionRuntime {
   /** The user pressed its button. */
   press(tab: Tab, id: string): void {
     const loaded = this.#loaded.get(id);
-    if (!loaded) return;
+    if (!loaded || loaded.leaves) return;
     this.activate(tab);
     this.acted(id);
     const said: Json = { ...loaded.button.get(0), ...loaded.button.get(tab.id) };

@@ -372,7 +372,7 @@ export function installApis(bridge: ExtensionBridge): void {
       const differs = ([key, value]: [string, unknown]) => JSON.stringify(now[key]) !== JSON.stringify(value);
       await put(
         area,
-        Object.fromEntries(Object.entries(kept[area]).filter(differs)),
+        Object.fromEntries(Object.entries(settingsOf(kept[area])).filter(differs)),
         Object.keys(now).filter((key) => !(key in kept[area] || isOfSite(key))),
       );
     }

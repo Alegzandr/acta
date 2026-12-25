@@ -41,7 +41,10 @@ function tellSize(): void {
     // Its scroll bar, once it is higher than a popup may be.
     const bar = innerWidth - root.clientWidth;
     // What is wider than the page counts too, even where the page hides it.
-    const width = Math.max(offsetWidth + (left || 0) + (right || 0), root.scrollWidth) + bar;
+    // The body, in a page without a doctype.
+    const page = document.scrollingElement ?? root;
+    const beyond = page.scrollWidth > page.clientWidth ? page.scrollWidth : 0;
+    const width = Math.max(offsetWidth + (left || 0) + (right || 0), beyond) + bar;
     const height = offsetHeight + (top || 0) + (bottom || 0);
     const size = [Math.ceil(width), Math.ceil(height)];
     if (String(size) === sent) return;

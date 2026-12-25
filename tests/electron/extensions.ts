@@ -226,6 +226,14 @@ async function main(): Promise<void> {
   assert.equal(await run(popup, `chrome.tabs.sendMessage(${tab.id}, "Hi")`), "Hi heard by /main.aspx");
   const scripted = `chrome.scripting.executeScript({ target: { tabId: ${tab.id} }, func: () => document.title })`;
   assert.equal(await run(popup, `${scripted}.then(([{ result }]) => result)`), "Alexandre + content");
+  const wide = () => run(popup, "innerWidth");
+  await until(async () => (await wide()) === 300, "the popup as wide as its body");
+  await run(
+    popup,
+    `{ const b = document.createElement("div"); b.style.width = "640px"; b.textContent = "Wide";
+    document.body.append(b); document.body.style.height = "150px"; }`,
+  );
+  await until(async () => (await wide()) === 640, "the popup as wide as what it holds");
   ok("the popup knows its tab, talks to it and runs a script in it");
 
   assert.equal(await run(popup, `prompt("Record?", "x")`), "a GUID");
