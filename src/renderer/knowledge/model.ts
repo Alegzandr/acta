@@ -12,7 +12,7 @@ import type {
   ProjectTree,
   Status,
 } from "../../core/model.ts";
-import { ownerId, shortId } from "../../core/model.ts";
+import { importId, ownerId, shortId } from "../../core/model.ts";
 import type { KbFound } from "../../core/store/kb-page.ts";
 import { fold } from "../../core/text.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
@@ -276,7 +276,13 @@ export function sessionTopic(
 export const sessionText = (t: Translate, topic: string | null) =>
   topic === null ? t("kb.session.any") : t("kb.session.on", { topic });
 
-export function changeText(t: Translate, { change, section }: KbRevisionSummary, kind: KbKind): string {
+export function changeText(
+  t: Translate,
+  { change, section }: KbRevisionSummary,
+  kind: KbKind,
+  /** The import that wrote it, while it is known here. */
+  from?: number,
+): string {
   const named = section ?? "";
   switch (change) {
     case "replaced_section":
@@ -294,6 +300,8 @@ export function changeText(t: Translate, { change, section }: KbRevisionSummary,
       return named ? t(`history.retired_reason.${kind}`, { reason: named }) : t(`history.retired.${kind}`);
     case "made_live":
       return t(`history.made_live.${kind}`);
+    case "import":
+      return from === undefined ? t("history.import_gone") : t("history.import", { id: importId(from) });
     case "merged":
       return t("history.merged", { id: named });
     default:

@@ -231,7 +231,7 @@ function liveUnder(store: Store, roots: readonly RecordRef[]): Rows {
   return rows;
 }
 
-function blockedBy(store: Store, { id, projectId, undoneAt }: Import): UndoBlocked | null {
+export function blockedBy(store: Store, { id, projectId, undoneAt }: Import): UndoBlocked | null {
   if (undoneAt !== null) return { why: "undone" };
   if (isTrashed(store, { kind: "project", id: projectId }) !== false) return { why: "projectInTrash", projectId };
   const newest = store.value<number>(

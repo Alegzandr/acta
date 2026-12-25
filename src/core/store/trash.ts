@@ -37,6 +37,7 @@ import {
   cascade,
   isTrashed,
   KINDS,
+  labelOf,
   namedOutside,
   parentOf,
   type Root,
@@ -220,12 +221,6 @@ function restoreOne(store: Store, record: TrashRef, author: Author, done: Restor
   done.restored.push(record);
   return null;
 }
-
-const labelOf = (store: Store, record: RecordRef) =>
-  store.value<string>(
-    `SELECT ${KINDS[record.kind].label} FROM ${KINDS[record.kind].table} x WHERE id = ?`,
-    record.id,
-  ) ?? null;
 
 /** What was deleted on its own, and undone imports, newest first. */
 export function trash(store: Store, page?: PageRequest, now = Date.now()): Page<TrashItem> {

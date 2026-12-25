@@ -29,6 +29,7 @@ import {
   drawn,
   dueMark,
   type Folds,
+  hasNewImport,
   isUnread,
   layRows,
   NO_RECORD,
@@ -328,6 +329,7 @@ export function Tree() {
     const to = routeOf(row);
     const session = ownerOf(row) && here(live, pageOf(to));
     if (session) return <SessionGlyph {...session} />;
+    if (hasNewImport(row, unread)) return <UnreadDot label={t("tree.import_unread")} />;
     if (isUnread(row, places.tree(row.projectId), unread)) return <UnreadDot label={t("tree.unread")} />;
     const late = dueMark(row, now);
     if (late && "record" in row) {

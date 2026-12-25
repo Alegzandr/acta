@@ -1,21 +1,6 @@
 /** The trash: what was deleted, by day, to bring back or to delete for good. The human's only. */
-import {
-  CircleDot,
-  CircleQuestionMark,
-  FileText,
-  Folder,
-  FolderOpen,
-  KeyRound,
-  Layers,
-  type LucideIcon,
-  MessageSquare,
-  MessagesSquare,
-  Paperclip,
-  StickyNote,
-  UserRound,
-} from "lucide-react";
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
-import { type RecordKind, type RecordRef, refId, type TrashItem } from "../../core/model.ts";
+import { refId, type TrashItem, type TrashRef } from "../../core/model.ts";
 import type { PurgePreview } from "../../core/store/purge.ts";
 import type { TrashDetail } from "../../core/store/trash-details.ts";
 import { dayTitle } from "../../shared/i18n/time.ts";
@@ -40,8 +25,11 @@ import {
   tip,
 } from "../design/index.ts";
 import { authorInline } from "../format.ts";
+import { countsText, restoredImportText } from "../imports/model.ts";
+import { openImport, wantedInTrash } from "../imports/state.ts";
 import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
+import { RECORD_ICONS } from "../record/icons.ts";
 import { restoredMany } from "../steps.ts";
 import {
   confirmLines,
@@ -50,30 +38,18 @@ import {
   deletable,
   firstLine,
   heldBack,
+  importHolds,
+  isRecord,
   leavesText,
   restoredText,
   selectable,
+  titleOf,
 } from "../trash/model.ts";
 import { click, extendTo, NOTHING, retain, step, toggle } from "../trash/selection.ts";
 import { Loaded } from "./loaded.tsx";
 
 /** Rows asked for together, and drawn before "Show all". */
 const PAGE = 200;
-
-const ICONS: Record<RecordKind, LucideIcon> = {
-  project: Folder,
-  epic: Layers,
-  topic: CircleDot,
-  entry: MessageSquare,
-  note: StickyNote,
-  kb: FileText,
-  folder: FolderOpen,
-  question: CircleQuestionMark,
-  contact: UserRound,
-  attachment: Paperclip,
-  transcript: MessagesSquare,
-  vaultEntry: KeyRound,
-};
 
 export function TrashPage() {
   const [pages, setPages] = useState(1);
@@ -92,7 +68,8 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   const { language } = preferences;
   const places = usePlaces();
   const pane = usePane();
-  const details = useQuery("trash.details", { records: items.map(({ record }) => record) }).data ?? NO_DETAILS;
+  const details =
+    useQuery("trash.details", { records: items.map(({ record }) => record).filter(isRecord) }).data ?? NO_DETAILS;
   const [held, setHeld] = useState(NOTHING);
   const [asked, setAsked] = useState<{ goes: PurgePreview; all: boolean } | null>(null);
 
@@ -103,7 +80,8 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   const why = (item: TrashItem) =>
     heldBack(t, item, { items, chosen: [...chosen, refId(item.record)], detail: details[refId(item.record)] });
   const canRestore = chosenItems.some((item) => why(item) === null);
-  const canDelete = chosenItems.some(deletable);
+  const holds = importHolds(t, chosenItems, chosen);
+  const canDelete = holds === null && chosenItems.some(deletable);
   const canEmpty = total > items.length || items.some(deletable);
   const only = chosenItems.length === 1 ? chosenItems[0] : undefined;
 
@@ -112,13 +90,27 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
     const records = chosenItems.map(({ record }) => record);
     const result = await act(
       app,
-      "trash.restoreMany",
+      "trash.restoreRows",
       { records },
       {
-        change: ({ restored }) => (restored.length > 0 ? restoredMany(restored) : null),
+        // An import comes back whole, and goes again only by its own undo.
+        change: ({ restored }) =>
+          restored.length > 0 && restored.every(isRecord) ? restoredMany(restored.filter(isRecord)) : null,
         done: (all) => restoredText(t, all, records) || null,
       },
     );
+    if ("ok" in result) {
+      for (const { record, why: refused } of result.ok.refused) {
+        const item = refused === "rebound" && chosenItems.find((one) => refId(one.record) === refId(record));
+        const text = item && why(item);
+        if (text) app.toast(text);
+      }
+      for (const back of result.ok.imports) {
+        const text = restoredImportText(t, back, (id) => places.get({ level: "project", id })?.title);
+        const show = { label: t("imports.show"), run: () => openImport(app, back.importId) };
+        if (text) app.toast(text, show);
+      }
+    }
     const lifted = "ok" in result ? await liftText(app, result.ok.lifts) : null;
     if (lifted) app.toast(lifted.done);
   };
@@ -130,7 +122,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
     if ("error" in goes) app.toast(t("trash.delete_failed"), "error");
     else if (goes.ok.chosen.length > 0) setAsked({ goes: goes.ok, all });
   };
-  const purge = (records: RecordRef[]) => {
+  const purge = (records: TrashRef[]) => {
     setAsked(null);
     // The rows go: that is what says it is done.
     void act(app, "trash.purge", { records }, { failed: () => t("trash.delete_failed") });
@@ -142,6 +134,21 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
     "trash.empty": { run: () => void ask(true), disabled: !canEmpty },
     "trash.select_all": { run: () => setHeld({ ...selection, chosen: rows }), disabled: rows.length === 0 },
   });
+
+  // From an undone import: its row, once the list has it.
+  const wanted = wantedInTrash.use();
+  useEffect(() => {
+    if (wanted === null) return;
+    if (rows.includes(wanted)) {
+      setHeld(click(wanted));
+      setTimeout(() => {
+        const row = pane.find<HTMLElement>(`[data-focus="${wanted}"]`);
+        row?.focus();
+        row?.scrollIntoView({ block: "nearest" });
+      });
+    } else if (total > items.length) return onAll();
+    wantedInTrash.set(null);
+  }, [wanted, rows, total, items.length, onAll, pane]);
 
   const list = useRef<HTMLDivElement>(null);
   const focusRow = (key: string | null) => {
@@ -180,7 +187,8 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  const place = ({ record, projectId }: TrashItem): string => {
+  const place = ({ record, projectId, import: of }: TrashItem): string => {
+    if (of) return [of.projectTitle, countsText(t, of.counts)].filter(Boolean).join(", ");
     const { content, owner } = details[refId(record)] ?? {};
     const project = projectId === null ? null : places.get({ level: "project", id: projectId })?.title;
     if (content) return contentText(t, content);
@@ -229,7 +237,8 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
       </Button>
     </>
   );
-  const reason = only && (why(only) ?? (only.leaves.kind === "holdsLive" ? t("trash.kept_live_tip") : null));
+  const kept = only?.leaves.kind === "holdsLive" ? t("trash.kept_live_tip") : null;
+  const reason = [only && (why(only) ?? kept), holds].filter(Boolean).join(" ") || null;
   const days = Map.groupBy(items, ({ deletedAt }) => dayTitle(language, deletedAt));
   /** Shift and Ctrl of the press that chooses a row. */
   const choose = (e: MouseEvent<HTMLElement>) => {
@@ -253,10 +262,10 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
         detail={
           only ? (
             <Reader
-              title={firstLine(only.label)}
+              title={titleOf(t, only)}
               facts={
                 <>
-                  <Fact icon={ICONS[only.record.kind]}>{refId(only.record)}</Fact>
+                  <Fact icon={RECORD_ICONS[only.record.kind]}>{refId(only.record)}</Fact>
                   {place(only) && <Fact>{place(only)}</Fact>}
                   <Fact>{by(only)}</Fact>
                   <Fact>{leavesText(t, only.leaves)}</Fact>
@@ -264,7 +273,7 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
               }
               notice={reason && <Notice>{reason}</Notice>}
             >
-              {only.label.trim() !== firstLine(only.label) && <p className="a-prose">{only.label}</p>}
+              {(only.import || only.label.trim() !== firstLine(only.label)) && <p className="a-prose">{only.label}</p>}
             </Reader>
           ) : (
             <PageState title={t("trash.selected", { n: chosen.length })} />
@@ -285,9 +294,9 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
                     <Item
                       key={key}
                       focusKey={key}
-                      icon={ICONS[item.record.kind]}
-                      text={firstLine(item.label)}
-                      detail={[place(item), by(item)].filter(Boolean).join(", ")}
+                      icon={RECORD_ICONS[item.record.kind]}
+                      text={titleOf(t, item)}
+                      detail={[item.import && item.label, place(item), by(item)].filter(Boolean).join(", ")}
                       end={<span {...tip(selectable(item) ? text : t("trash.kept_tip"))}>{text}</span>}
                       selected={chosen.includes(key)}
                       onOpen={() => {}}

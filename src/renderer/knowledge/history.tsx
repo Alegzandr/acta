@@ -31,6 +31,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
   const [as, setAs] = useState<"text" | "changes">("changes");
   const [all, setAll] = useState(false);
   useRowKeys();
+  const imports = useQuery("imports.ofRevisions", { id: entry.id }).data ?? {};
   const at = history.find(({ rev }) => rev === chosen);
   const day = (time: number) => t("time.datetime", { date: dateText(language, new Date(time)), time: clockTime(time) });
   /** Which session of Claude Code wrote it, and where. */
@@ -49,7 +50,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
             focusKey={`revision:${one.rev}`}
             lead={<AuthorMark author={{ kind: one.author, name: authorName(t, one.author) }} />}
             text={<span {...whose(one)}>{authorName(t, one.author)}</span>}
-            detail={changeText(t, one, entry.kind)}
+            detail={changeText(t, one, entry.kind, imports[one.rev])}
             end={compactTime(language, one.createdAt)}
             selected={one.rev === chosen}
             onOpen={() => setChosen(one.rev)}

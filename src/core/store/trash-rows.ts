@@ -270,3 +270,7 @@ export function undoneCounts(store: Store, id: number, rows?: Rows): TrashCounts
 }
 
 export const totalOf = (counts: TrashCounts) => Object.values(counts).reduce((sum, n) => sum + n, 0);
+
+/** Its title, or the start of its text, in the trash or not. */
+export const labelOf = (store: Store, { kind, id }: RecordRef): string | null =>
+  store.value<string>(`SELECT ${KINDS[kind].label} FROM ${KINDS[kind].table} x WHERE id = ?`, id) ?? null;

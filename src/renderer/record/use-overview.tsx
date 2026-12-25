@@ -1,5 +1,15 @@
 /** The Overview of a project or an epic: what needs its reader, the last 7 days, and the figures. */
-import { CircleCheck, CircleDot, CircleHelp, CirclePause, CirclePlus, ClockAlert, Inbox, Signpost } from "lucide-react";
+import {
+  CircleCheck,
+  CircleDot,
+  CircleHelp,
+  CirclePause,
+  CirclePlus,
+  ClockAlert,
+  Import,
+  Inbox,
+  Signpost,
+} from "lucide-react";
 import type { Owner, ProjectTree, Question, TopicSummary } from "../../core/model.ts";
 import { ownerId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
@@ -8,6 +18,7 @@ import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import type { Attention, Figure, WeekLine } from "../design/index.ts";
 import { due, today } from "../format.ts";
+import { openImports } from "../imports/state.ts";
 import { usePlaces } from "../places.ts";
 import { isOverdue } from "../questions/model.ts";
 import { openQuestions } from "../questions/open.ts";
@@ -100,6 +111,12 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
       ...{ text: t("overview.week.new", { n: o.created }), chip: "created" as const },
     },
   ].flatMap(({ n, chip: to, ...line }) => (n > 0 ? [{ ...line, onOpen: () => chip(to) }] : []));
+  if (o.imports > 0) {
+    week.push({
+      ...{ id: "imports", icon: Import, text: t("overview.week.imports", { n: o.imports }) },
+      onOpen: () => openImports({ go }),
+    });
+  }
 
   const { done, total } = progressIn(places.tree(projectId), owner);
   const figures: Figure[] = [
