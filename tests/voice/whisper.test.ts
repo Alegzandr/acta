@@ -16,12 +16,16 @@ const has = fs.existsSync(path.join(dir, VAD_FILE));
 const FIRST_LOAD_MS = 60_000;
 const hum = Float32Array.from({ length: 16_000 }, (_, i) => 0.1 * Math.sin((i / 16_000) * 300 * 2 * Math.PI));
 
-test.skipIf(!has)("a file that is not a model is refused, and there is no card without its library", () => {
-  const file = path.join(tempDir(), "model.bin");
-  fs.writeFileSync(file, "not a model");
-  expect(() => new Whisper({ dir, model: file, threads: 1, gpu: false })).toThrow("model");
-  expect(cardMemory(tempDir())).toBe(0);
-}, FIRST_LOAD_MS);
+test.skipIf(!has)(
+  "a file that is not a model is refused, and there is no card without its library",
+  () => {
+    const file = path.join(tempDir(), "model.bin");
+    fs.writeFileSync(file, "not a model");
+    expect(() => new Whisper({ dir, model: file, threads: 1, gpu: false })).toThrow("model");
+    expect(cardMemory(tempDir())).toBe(0);
+  },
+  FIRST_LOAD_MS,
+);
 
 const speech = () => {
   const wav = fs.readFileSync(path.join(dir, "test-speech.wav"));
