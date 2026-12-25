@@ -58,7 +58,7 @@ A project page keeps the addresses you go to all day, such as the environments o
 - Hover a link to read its address. Right-click it, or press `Shift+F10`, to copy the address, edit it, move it or delete it. `F2` and `Delete` work too.
 - From any page, `Mod+K` and the first letters of its name open it. Add the first letters of the project when several have the same name.
 
-Only web addresses (`http` and `https`) are accepted, without a password in them: keep passwords in the [vault](vault.md). Claude Code can read the links of a project, not change them. They are in the backups of the project.
+Only web addresses (`http` and `https`) are accepted, without a password in them: keep passwords in the [vault](vault.md). Claude Code can read the links of a project, not change them. They are in the backups of the project, not in what you hand over to a colleague.
 
 ## Due dates
 

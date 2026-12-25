@@ -120,6 +120,21 @@ const texts = (list: { text: string }[]) => list.map(({ text }) => text).sort();
 const progressOf = (file: ExportFile) => texts(file.entries.filter(({ kind }) => kind === "progress"));
 
 describe("a handover", () => {
+  it("leaves the project's links out, and those of the colleague alone", () => {
+    const r = renovation();
+    records.setLinks(r.store, { projectId: r.project, links: [{ name: "Mine", url: "https://mine.example.com/" }] }, H);
+    const first = handover(r, { topics: [r.tiles] });
+    expect(JSON.stringify(first)).not.toContain("mine.example.com");
+    const colleague = openStore();
+    importFile(colleague, first);
+    const links = [{ name: "Theirs", url: "https://theirs.example.com/" }];
+    records.setLinks(colleague, { projectId: 1, links }, H);
+    later();
+    records.updateProject(r.store, r.project, { description: "Newer" }, H);
+    importFile(colleague, handover(r, { topics: [r.tiles] }));
+    expect(records.project(colleague, 1)).toMatchObject({ description: "Newer", links });
+  });
+
   it("carries the ticked topics and what belongs to them only", () => {
     const r = renovation();
     expect(exportFile(r.store, r.project).vault).not.toBeNull();

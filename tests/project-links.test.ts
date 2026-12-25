@@ -35,6 +35,13 @@ test("an address is completed, and what could mislead or run is refused", () => 
 
 test("a list is kept whole or refused", () => {
   expect(cleanLinks([{ name: " Dev\u202e\n1 ", url: "dev.example.com" }])).toEqual([{ ...DEV, name: "Dev 1" }]);
+  // Undo compares what was sent with what was stored.
+  for (const name of ["a \u200b b", " \u202eDev\u200d ", "👨‍💻 Dev", "\u3164", "\u2800\u200b"]) {
+    const once = cleanLinks([{ ...DEV, name }]);
+    expect(cleanLinks(once)).toEqual(once);
+  }
+  expect(cleanLinks([{ ...DEV, name: "👨‍💻 Dev" }])?.[0]?.name).toBe("👨‍💻 Dev");
+  expect(cleanLinks([{ ...DEV, name: "\u3164\u2800" }])?.[0]?.name).toBe("dev.example.com");
   expect(cleanLinks([{ name: "", url: "dev.example.com:8080/a" }])?.[0]?.name).toBe("dev.example.com:8080");
   for (const wrong of [
     null,
@@ -79,6 +86,10 @@ test("an agent reads whole addresses, and how to have the others", async () => {
   const said = await session.call("brief");
   expect(said).toContain(`links: Site 0 ${links[0]?.url} · Site 1 ${links[1]?.url}`);
   expect(said).toMatch(/· \+\d more on its page in Acta/);
+  const long = { name: "Long", url: `https://long.example.com/${"x".repeat(500)}` };
+  records.setLinks(desk.store, { projectId: project, links: [long, DEV] }, "human");
+  expect(await session.call("brief")).toContain(`links: Dev ${DEV.url} · +1 more`);
+  records.setLinks(desk.store, { projectId: project, links }, "human");
   expect(await desk.run(["brief", "--json"], { env: { ACTA_PROJECT: `P-${project}` } })).toContain(
     JSON.stringify(links),
   );

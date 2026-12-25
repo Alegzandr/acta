@@ -204,14 +204,16 @@ const LINKS_CHARS = 400;
 
 /** Whole addresses only: one cut in the middle would lead elsewhere. */
 function linksLine(links: ProjectLink[]): string {
-  const said = links.map(({ name, url }) => `${name} ${url}`);
-  let shown = 0;
-  for (let used = 0; shown < said.length; shown++) {
-    used += (said[shown] as string).length + 3;
-    if (used > LINKS_CHARS) break;
+  const shown: string[] = [];
+  let used = 0;
+  for (const { name, url } of links) {
+    const said = `${name} ${url}`;
+    if (used + said.length + 3 > LINKS_CHARS) continue;
+    used += said.length + 3;
+    shown.push(said);
   }
-  const more = links.length - shown;
-  return `links: ${[...said.slice(0, shown), ...(more > 0 ? [`+${more} more on its page in Acta`] : [])].join(" · ")}`;
+  const more = links.length - shown.length;
+  return `links: ${[...shown, ...(more > 0 ? [`+${more} more on its page in Acta`] : [])].join(" · ")}`;
 }
 
 function briefProject(agent: Agent, owner: Owner, out: Text): void {

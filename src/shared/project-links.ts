@@ -27,11 +27,16 @@ export function linkAddress(typed: string): string | null {
   return username || password ? null : target.url;
 }
 
-/** On one line, without what does not show or turns the text around. */
+/** What joins two emoji into one. */
+const JOINER = "(?<=[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u{fe0f}])\\u{200d}(?=\\p{Extended_Pictographic})";
+/** What does not show or turns the text around, and the letters that are drawn blank. */
+const UNSEEN = new RegExp(`(?!${JOINER})[\\p{Cf}\\u{115f}\\u{1160}\\u{2800}\\u{3164}\\u{ffa0}]`, "gu");
+
+/** On one line, with nothing hidden. The same when it is cleaned again: undo compares it with what was stored. */
 export const linkName = (typed: string): string =>
   typed
+    .replace(UNSEEN, "")
     .replace(/[\s\p{Cc}]+/gu, " ")
-    .replace(/\p{Cf}/gu, "")
     .trim();
 
 /** The host, with its port: what a link without a name is called, and what is said of one that has a name. */

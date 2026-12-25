@@ -58,7 +58,7 @@ La page d’un projet garde les adresses où vous allez toute la journée : les 
 - Survolez un lien pour lire son adresse. Un clic droit, ou `Shift+F10`, permet de copier l’adresse, de le modifier, de le déplacer ou de le supprimer. `F2` et `Delete` marchent aussi.
 - Depuis n’importe quelle page, `Mod+K` et les premières lettres de son nom l’ouvrent. Ajoutez les premières lettres du projet quand plusieurs liens ont le même nom.
 
-Seules les adresses web (`http` et `https`) sont acceptées, sans mot de passe dedans : gardez les mots de passe dans les [accès](vault.md). Claude Code peut lire les liens d’un projet, pas les changer. Ils sont dans les sauvegardes du projet.
+Seules les adresses web (`http` et `https`) sont acceptées, sans mot de passe dedans : gardez les mots de passe dans les [accès](vault.md). Claude Code peut lire les liens d’un projet, pas les changer. Ils sont dans les sauvegardes du projet, pas dans ce que vous transmettez à un collègue.
 
 ## Échéances
 

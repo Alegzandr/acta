@@ -54,6 +54,8 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
   /** The place of the one being changed; the end of the list for a new one. */
   const [editing, setEditing] = useState<number | null>(null);
   const row = useRef<HTMLDivElement>(null);
+  /** The button that adds the first one. */
+  const first = useRef<HTMLSpanElement>(null);
   const add = () => setEditing(links.length);
   const full = links.length >= LINKS_MAX;
 
@@ -62,26 +64,37 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
   useEffect(() => {
     if (!next || editing !== null || links.length !== next.count) return;
     setNext(null);
-    row.current?.querySelectorAll<HTMLElement>("button")[next.at]?.focus();
+    const to = row.current?.querySelectorAll<HTMLElement>("button")[next.at] ?? first.current?.querySelector("button");
+    to?.focus();
   }, [next, editing, links]);
+
+  /** One change at a time: another would start from the list as it was. */
+  const saving = useRef(false);
+  const write = async (to: ProjectLink[], done?: string) => {
+    if (saving.current) return false;
+    saving.current = true;
+    const saved = await save(app, projectId, links, to, done);
+    saving.current = false;
+    return saved;
+  };
 
   const remove = async (at: number) => {
     const name = links[at]?.name ?? "";
     const count = links.length - 1;
-    if (await save(app, projectId, links, links.toSpliced(at, 1), t("links.removed", { name }))) {
-      setNext({ at: Math.min(at, count - 1), count });
+    if (await write(links.toSpliced(at, 1), t("links.removed", { name }))) {
+      setNext({ at: Math.max(0, Math.min(at, count - 1)), count });
     }
   };
   const move = async (at: number, to: number) => {
     const one = links[at];
-    if (one && (await save(app, projectId, links, links.toSpliced(at, 1).toSpliced(to, 0, one)))) {
+    if (one && (await write(links.toSpliced(at, 1).toSpliced(to, 0, one)))) {
       setNext({ at: to, count: links.length });
     }
   };
   const keep = async (at: number, link: ProjectLink) => {
-    const saved = await save(app, projectId, links, links.toSpliced(at, 1, link));
-    // The button that adds the first one goes with it. The other stays, for the next.
-    if (saved && links.length === 0) setNext({ at: 0, count: 1 });
+    const saved = await write(links.toSpliced(at, 1, link));
+    // The button that adds goes with the first one and with the last there may be. Else it stays, for the next.
+    if (saved && at === links.length && (at === 0 || at === LINKS_MAX - 1)) setNext({ at, count: at + 1 });
     return saved;
   };
 
@@ -97,7 +110,11 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
   );
 
   return {
-    fact: links.length === 0 && <AddFact label={t("links.one")} onAdd={add} />,
+    fact: links.length === 0 && (
+      <span ref={first} className="a-facts-line">
+        <AddFact label={t("links.one")} onAdd={add} />
+      </span>
+    ),
     row: links.length > 0 && (
       <LinkRow
         ref={row}
@@ -156,7 +173,10 @@ interface DialogProps {
 function LinkDialog({ link, onSave, onClose }: DialogProps) {
   const { t } = useApp();
   const [address, setAddress] = useState(link?.url ?? "");
-  const [name, setName] = useState(link?.name ?? "");
+  const [name, setName] = useState(
+    // Called by its host for want of a name: it follows the address.
+    link && link.name !== linkHost(link.url).slice(0, LINK_NAME_MAX) ? link.name : "",
+  );
   const [wrong, setWrong] = useState(false);
   const saving = useRef(false);
   const url = linkAddress(address);
@@ -189,7 +209,6 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
             aria-label={t("links.address")}
             placeholder="https://"
             value={address}
-            maxLength={LINK_URL_MAX}
             invalid={wrong}
             onChange={(e) => {
               setWrong(false);
@@ -197,7 +216,11 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
             }}
           />
         </Labelled>
-        {wrong && <FieldNote tone="danger">{t("links.invalid")}</FieldNote>}
+        {wrong && (
+          <FieldNote tone="danger">
+            {t(address.trim().length > LINK_URL_MAX ? "links.too_long" : "links.invalid", { n: LINK_URL_MAX })}
+          </FieldNote>
+        )}
         <Labelled label={t("links.name")}>
           <TextField
             aria-label={t("links.name")}

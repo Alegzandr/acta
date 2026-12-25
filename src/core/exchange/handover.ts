@@ -111,7 +111,8 @@ function cut(all: ExportFile, wholeEpics: ReadonlySet<string>, topicIds: Readonl
 
   return {
     ...all,
-    projects: all.projects.map((p) => ({ ...p, active_folder: null })),
+    // Its links are more than what was ticked, and would replace those the colleague has.
+    projects: all.projects.map((p) => ({ ...p, active_folder: null, web_links: null })),
     ...{ epics, topics, entries, questions, notes, attachments },
     transcripts: transcripts.map((t) => ({ ...t, outputs: t.outputs.filter(({ uuid }) => carried.has(uuid)) })),
     // A folder and a branch are of this computer.

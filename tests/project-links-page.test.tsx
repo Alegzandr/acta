@@ -40,6 +40,14 @@ test("on the page: added, opened, renamed, moved and deleted, each undone", asyn
   // The button it came from is gone: the keyboard is on what it made.
   expect(document.activeElement).toBe(linkOf(0));
   await run("project.link_add");
+  await fill(0, `${TEST.url}${"x".repeat(2_300)}`);
+  await submit();
+  expect(document.querySelector("dialog [role=alert]")?.textContent).toMatch(/longer than 2,000/);
+  await fill(0, "https://old.example.com/");
+  await submit();
+  await act(async () => linkOf(1).focus());
+  // Named by its host: the name follows the address.
+  await run("record.rename");
   await fill(0, TEST.url);
   await submit();
   expect(now()[1]).toEqual({ ...TEST, name: "test.example.com" });
@@ -75,6 +83,17 @@ test("on the page: added, opened, renamed, moved and deleted, each undone", asyn
   expect(await back()).toEqual(["Test", "Dev"]);
   expect(await back()).toEqual(["Dev", "Test"]);
   expect(await back()).toEqual(["Dev", "test.example.com"]);
+  expect(await back()).toEqual(["Dev", "old.example.com"]);
+  expect(await back()).toEqual(["Dev"]);
+  // Twice before the page is drawn again: one change, and the keyboard on what adds a link.
+  await act(async () => linkOf(0).focus());
+  const gone = commands.commandsAt(document.activeElement).get("record.delete");
+  await act(async () => {
+    gone?.run();
+    gone?.run();
+  });
+  await page.settle();
+  expect(document.activeElement?.textContent).toBe("Link");
   expect(await back()).toEqual(["Dev"]);
   expect(await back()).toEqual([]);
 });
