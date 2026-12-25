@@ -23,30 +23,41 @@ export function keyMove(e: KeyboardEvent, pane: Pick<Pane, "find" | "isFront">):
 interface Choosing {
   /** The rows, top to bottom. */
   ids: number[];
+  /** With those of folded groups: one of them stays the choice, and the keys start from its place. */
+  listed?: number[];
   chosenId: number | null;
   onChoose(id: number): void;
   /** Enter on the row. */
   onOpen(id: number): void;
 }
 
+/** The row that the keys go to from `from`, which may be folded away. */
+export function rowBeside(ids: number[], listed: number[], from: number, by: 1 | -1): number | undefined {
+  const at = listed.indexOf(from);
+  const shown = new Set(ids);
+  const isShown = (id: number) => shown.has(id);
+  return by > 0 ? listed.slice(at + 1).find(isShown) : listed.slice(0, Math.max(0, at)).findLast(isShown);
+}
+
 /** The row chosen in a list with a reader: moved by the keys, and replaced by its neighbour when it goes. */
-export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number | null {
+export function useChoice({ ids, listed = ids, chosenId, onChoose, onOpen }: Choosing): number | null {
   const pane = usePane();
   const place = useRef(0);
+  const isFolded = chosenId !== null && !ids.includes(chosenId) && listed.includes(chosenId);
   const found = chosenId === null ? -1 : ids.indexOf(chosenId);
   const at = found >= 0 ? found : Math.max(0, Math.min(place.current, ids.length - 1));
   useEffect(() => {
     place.current = at;
   }, [at]);
+  const current = isFolded ? chosenId : (ids[at] ?? null);
   // Each render's keys see that render's list.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const move = keyMove(e, pane);
-      const id = ids[at];
-      if (move === null || id === undefined) return;
+      if (move === null || current === null) return;
       e.preventDefault();
-      if (move === "open") return onOpen(id);
-      const next = ids[at + move];
+      if (move === "open") return onOpen(current);
+      const next = rowBeside(ids, listed, current, move);
       if (next === undefined) return;
       onChoose(next);
       const typing = e.target instanceof HTMLInputElement;
@@ -59,7 +70,7 @@ export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  return ids[at] ?? null;
+  return current;
 }
 
 /**

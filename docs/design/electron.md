@@ -41,7 +41,7 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | Guide: chapter files read on GitHub | A page of the app (`F1`): chapters at the left with the sections of the one being read, the text at the right, the next chapter at its end. Under 960 "Chapters" is a button. Keys are drawn as keys. Nothing names an agent that is off | Help is where the question comes up, and works offline. |
 | Working folders reordered by menu only | A row is dragged, as in the tree: a line where it will land, `Esc` gives up. `Alt+Up` and `Alt+Down` do the same. The other rows do not move meanwhile | One gesture for every order the person sets. |
 | Viewer tabs gone after a restart | They come back. The paths are in the encrypted database, never in the preferences | One goes on where one stopped. |
-| Contacts, Questions: every group open | A group folds from its header, whose chevron shows on hover, on focus and while folded. What is being read stays beside the list, and a search looks in folded groups too | Long lists are read a part at a time. |
+| Contacts, Questions: every group open | A group folds from its header, whose chevron shows on hover, on focus and while folded. What is being read stays beside the list, and a search looks in folded groups too. The header is a `Tab` stop, not a stop of the arrows, which go from row to row | Long lists are read a part at a time. |
 | Key loss: four buttons on one line | Import and Try again, then what starting over means, then Start empty and Reset | What loses sight of the data comes after the words that explain it, and French fits. |
 
 ## Page layouts

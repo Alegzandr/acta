@@ -26,6 +26,7 @@ import { dropRequest, eraseIfRequested, forgetRequest } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
 import { modelsDir } from "../core/voice/models.ts";
+import { addedNames } from "../shared/env.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translator } from "../shared/i18n/index.ts";
 import { exportCliInBackground } from "./cli-export.ts";
@@ -135,6 +136,9 @@ async function resetIfAsked(): Promise<"erased" | "failed" | null> {
     return "failed";
   }
 }
+
+// Started from Acta's own terminal: the proxy set there is not the person's.
+for (const name of addedNames(process.env)) delete process.env[name];
 
 /** What the database was given to say after a restart. */
 function takeNotice(store: Store | null): Notice | null {

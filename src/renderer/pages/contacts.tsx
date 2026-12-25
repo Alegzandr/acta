@@ -86,12 +86,13 @@ function Contacts({ all }: { all: ContactSummary[] }) {
   const openPage = (id: number) => go({ page: "contact", id });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
+    listed: listed.map(({ id }) => id),
     chosenId: view.chosen,
     onChoose: (chosen) => setView({ chosen }),
     onOpen: openPage,
   });
   // Folding a group leaves the one being read where it is.
-  const chosen = listed.find(({ id }) => id === (view.chosen ?? at)) ?? shown.find(({ id }) => id === at);
+  const chosen = listed.find(({ id }) => id === at);
   const inFront = useRef(chosen?.id);
   inFront.current = chosen?.id;
   useCommands({ "contact.new": { run: () => setNaming(true) } });

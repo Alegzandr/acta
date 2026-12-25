@@ -1399,7 +1399,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `tool.free_start` | Start | Démarrer |
 | `tool.free_new` | New Claude Code (no project) | Nouveau Claude Code (sans projet) |
 | `cmd.claude_restart` | Restart Claude Code | Redémarrer Claude Code |
-| `chat.clear_all_body` | This deletes the cookies and site data of every chat from this computer. Your conversations stay in your Claude account. | Cela supprime de cet ordinateur les cookies et données de site de tous les chats. Vos conversations restent dans votre compte Claude. |
 | `terminal.claude` | Claude | Claude |
 | `terminal.waiting` | waiting for you | vous attend |
 | `view.sessions` | Claude Code sessions | Sessions Claude Code |
@@ -2156,7 +2155,6 @@ From the user's decisions of 2026-11-22 (layout.md 4.5.1, data.md 11 request 27)
 | `tool.free_start` | Start | Démarrer |
 | `tool.free_new` | New Claude Code (no project) | Nouveau Claude Code (sans projet) |
 | `cmd.claude_restart` | Restart Claude Code | Redémarrer Claude Code |
-| `chat.clear_all_body` | This deletes the cookies and site data of every chat from this computer. Your conversations stay in your Claude account. | Cela supprime de cet ordinateur les cookies et données de site de tous les chats. Vos conversations restent dans votre compte Claude. |
 
 `{level_lower}` is the level word in lower case ("topic", « sujet »); the French form picks "cet" before "epic" (« cet epic »). The commands "Start Claude Code here", "New chat here" and "New browser here" use the `tool.*` labels above as their palette text.
 
@@ -2518,7 +2516,7 @@ The keys (`settings.network*`, `settings.proxy*`, `net.*`, `cmd.proxy`, `cmd.net
 | `guide.next` | Next: {title} | Suite : {title} |
 | `guide.chapters` | Chapters | Chapitres |
 
-**Changed rows**: `firstrun.step1` (was "Connect Claude Code", now the command's name, and its `acta setup` hint is gone) and `firstrun.step3` (was "Open the terminal": the terminal opens with Claude Code in it, which is what the step is for). `onboarding.triage` names the inbox button by its label (`inbox.file`, « Classer avec Claude Code »), with the same words in both languages. Placement in 10.4: `onboarding.*` after `firstrun.*`, `cmd.guide` before `cmd.shortcuts`, `guide.untranslated` after `onboarding.*`. The chapters' titles are the files' own first headings, not catalogue rows.
+**Changed rows**: `firstrun.step1` (was "Connect Claude Code", now the command's name, and its `acta setup` hint is gone) and `firstrun.step3` (was "Open the terminal": the terminal opens with Claude Code in it, which is what the step is for). `onboarding.triage` names the inbox button by its label (`inbox.file`, « Classer avec Claude Code »), with the same words in both languages. Placement in 10.4: `onboarding.*` after `firstrun.*`, `cmd.guide` before `cmd.shortcuts`, `guide.next` and `guide.chapters` after `onboarding.*`. The chapters' titles are the files' own first headings, not catalogue rows.
 
 #### File viewer selection (components-repo.md 5.R.4, Text)
 

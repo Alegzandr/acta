@@ -182,6 +182,18 @@ test("the files of the tabs open again where they were, their paths apart from t
   expect(shown()).toEqual([topic(1), topic(2)]);
 });
 
+test("a tab whose path was not written is dropped, never given another file", () => {
+  const file = (path: string): Route => ({ page: "file", folder: 1, path, from: null });
+  go(topic(1));
+  go(file("a.ts"), { newTab: true });
+  saveNow();
+  const before = files;
+  go(file("b.ts"));
+  saveNow();
+  open(kept, before);
+  expect(shown()).toEqual([topic(1)]);
+});
+
 test("a layout change is undone and done again, the pages opened since stay", () => {
   go(topic(1));
   bring("commits");

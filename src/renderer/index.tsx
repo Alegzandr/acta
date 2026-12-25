@@ -20,8 +20,9 @@ if (root) {
       void window.acta.setPreferences({ layout });
       const now = JSON.stringify(open);
       if (now === files || info.openError) return;
-      files = now;
-      void call("openFiles.keep", open);
+      void call("openFiles.keep", open).then((result) => {
+        if (!("error" in result)) files = now;
+      });
     },
     onStep: pushUndo,
   });

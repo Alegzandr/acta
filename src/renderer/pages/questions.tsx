@@ -102,6 +102,7 @@ function Questions({ owner, projectId, places, all }: Props) {
   const choose = (chosen: number) => setView({ chosen });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
+    listed: listed.map(({ id }) => id),
     chosenId: view.chosen,
     onChoose: choose,
     onOpen: (id) => {
@@ -111,7 +112,7 @@ function Questions({ owner, projectId, places, all }: Props) {
     },
   });
   // Folding a group leaves the one being read where it is.
-  const chosen = listed.find(({ id }) => id === (view.chosen ?? at)) ?? shown.find(({ id }) => id === at);
+  const chosen = listed.find(({ id }) => id === at);
   const open = all.filter(({ status }) => status === "open").length;
   const name = places.title(owner);
   const counts = [t("count.questions_open", { n: open }), t("count.questions_closed", { n: all.length - open })].join(

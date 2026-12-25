@@ -13,7 +13,7 @@ import { Closed, Conn, endpoint, greetServer, type Hello, KEY_LABEL, REPLY_MAX }
 import { invalid } from "../core/error.ts";
 import { ownerId } from "../core/model.ts";
 import { APP_KEY, NO_FOCUS } from "../core/paths.ts";
-import { ADDED_ENV } from "../shared/env.ts";
+import { addedNames } from "../shared/env.ts";
 import type { Cli } from "./cli.ts";
 import { type McpServer, serve, type ToolInfo, type ToolResult } from "./mcp.ts";
 import { refused } from "./tools.ts";
@@ -172,7 +172,7 @@ export const isOfSession = (name: string): boolean =>
 
 /** What is left for an Acta started from a session: neither the session's, nor what Acta gave the terminal for the network. */
 export function envOfApp(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const added = [ADDED_ENV, ...(env[ADDED_ENV]?.split(",") ?? [])];
+  const added = addedNames(env);
   return Object.fromEntries(Object.entries(env).filter(([name]) => !isOfSession(name) && !added.includes(name)));
 }
 

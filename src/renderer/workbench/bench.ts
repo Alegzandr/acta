@@ -145,6 +145,8 @@ export function openBench(
   onStep = options.onStep ?? (() => {});
   done = [];
   const { files = {} } = options;
+  numbers.clear();
+  for (const [n, file] of Object.entries(files)) numbers.set(nameOf(file), Number(n));
   const routeFor = (key: string): Route | null => {
     const file: OpenFile | undefined = files[parseFileKey(key) ?? ""];
     return file ? { page: "file", ...file } : parseRoute(key);
@@ -168,6 +170,13 @@ function newTab(): PageTab {
   return `tab:${tabs}`;
 }
 
+/**
+ * The number of each file, never given to another: the layout and the paths
+ * are written apart, and a tab whose path was not written is dropped.
+ */
+const numbers = new Map<string, number>();
+const nameOf = ({ folder, path, from }: OpenFile) => JSON.stringify([folder, path, from]);
+
 /** Written a moment after the last change, and at once when the window closes. */
 function saveSoon(): void {
   window.clearTimeout(saving);
@@ -182,8 +191,10 @@ export function saveNow(): void {
     const route = history?.routes.slice(0, history.at + 1).findLast((one) => isKept(one) || one.page === "file");
     if (route?.page !== "file") return route ? routeKey(route) : null;
     const { folder, path, from } = route;
-    const n = Object.keys(files).length + 1;
-    files[n] = { folder, path, from };
+    const file = { folder, path, from };
+    const n = numbers.get(nameOf(file)) ?? Math.max(0, ...numbers.values()) + 1;
+    numbers.set(nameOf(file), n);
+    files[n] = file;
     return fileKey(n);
   });
   save(stored, files);

@@ -1863,7 +1863,6 @@
   "tool.free_start": "Démarrer",
   "tool.free_new": "Nouveau Claude Code (sans projet)",
   "cmd.claude_restart": "Redémarrer Claude Code",
-  "chat.clear_all_body": "Cela supprime de cet ordinateur les cookies et données de site de tous les chats. Vos conversations restent dans votre compte Claude.",
   "terminal.claude": "Claude",
   "terminal.waiting": "vous attend",
   "view.sessions": "Sessions Claude Code",
