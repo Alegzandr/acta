@@ -5,6 +5,7 @@
  * says how much was cut. `finish` is the last net: nothing leaves over budget.
  */
 import { randomBytes } from "node:crypto";
+import { MEMORY_BODY_MAX } from "../../shared/limits.ts";
 import { invalid } from "../error.ts";
 import { collapse, length } from "../text.ts";
 
@@ -30,7 +31,7 @@ export const LIMIT = {
   title: 120,
   description: 2_000,
   summary: 120,
-  memoryBody: 800,
+  memoryBody: MEMORY_BODY_MAX,
   logText: 1_500,
   state: 600,
   note: 1_500,

@@ -397,3 +397,8 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
 - [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
 - [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work
+
+## Knowledge edited in place, in Electron
+- [x] Change of kind (2026-12-25): `setKind` and `kindRefusal` in `src/core/store/kb-states.ts`, undone as one step. No new check for duplicates after it: a pair it would open could keep it from being undone
+- [x] Memories unfold and are edited on topic, epic and project pages: `src/renderer/knowledge/section.tsx`, `unfolded.tsx`
+- [x] Group folds of the lists and of the topic table: `src/renderer/group-folds.ts`, the walk of the keys in `list-keys.ts`

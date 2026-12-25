@@ -229,6 +229,71 @@ describe("the verified date", () => {
   });
 });
 
+describe("the kind of an entry", () => {
+  const document = (title: string, text = "Text") =>
+    kb.create(store, { ...memory(topic, title, undefined, text), kind: "document" }, "claude");
+  const why = (id: number) => states.kindRefusal(store, entry(id));
+
+  it("changes alone, as a revision that vouches for nothing", () => {
+    const id = add(topic, "WAL mode");
+    setVerified(id, 1_000);
+    const before = entry(id);
+    later();
+    expect(states.setKind(store, { id, kind: "document" }, "human")).toBe(2);
+    expect(entry(id)).toEqual({
+      ...before,
+      ...{ kind: "document", rev: 2, updatedAt: START + 1000, updatedBy: "human" },
+    });
+    expect(changes(id)[0]).toBe("to_document");
+    // The same kind again writes nothing.
+    expect(states.setKind(store, { id, kind: "document" }, "human")).toBe(2);
+    states.setKind(store, { id, kind: "memory" }, "human");
+    expect([entry(id).kind, changes(id)[0]]).toEqual(["memory", "to_memory"]);
+    expect(() => states.setKind(store, { id, kind: "note" as KbKind }, "human")).toThrow("a document or a memory");
+  });
+
+  it("stays while the other cannot hold it, and says why", () => {
+    const long = document("Guide", "é".repeat(801));
+    expect(why(long)).toEqual({ why: "too_long", length: 801 });
+    expect(() => states.setKind(store, { id: long, kind: "memory" }, "human")).toThrow("801 characters");
+    expect(entry(long).rev).toBe(1);
+    expect(why(document("Short guide", "é".repeat(800)))).toBeNull();
+
+    const [a, b] = [add(topic, "One"), add(topic, "Two")];
+    pairs.recordPair(store, a, b, "duplicate", 0.9, "claude");
+    expect([why(a), why(b)]).toEqual([
+      { why: "pair", id: b },
+      { why: "pair", id: a },
+    ]);
+    expect(() => states.setKind(store, { id: b, kind: "document" }, "human")).toThrow(`the pair with K-${a}`);
+    pairs.setPairState(store, a, b, "duplicate", "distinct", "human");
+    expect(why(b)).toBeNull();
+
+    const branch = add(topic, "On a branch");
+    sql("UPDATE kb_entries SET context_branch = 'feature/kb' WHERE id = ?", branch);
+    expect(why(branch)).toEqual({ why: "branch" });
+    states.retire(store, a, "human");
+    expect(() => states.setKind(store, { id: a, kind: "document" }, "human")).toThrow("make it live first");
+  });
+
+  it("puts documents first in a person's list, and in no agent's", () => {
+    const old = document("Old guide");
+    later();
+    const recent = add(topic, "Recent");
+    const ids = (filter: kb.KbFilter) => kb.rollup(store, topic, filter).items.map((one) => one.id);
+    expect(ids({ documentsFirst: true })).toEqual([old, recent]);
+    expect(ids({})).toEqual([recent, old]);
+  });
+
+  it("does not keep a merge from being taken back", () => {
+    const [survivor, other] = [add(topic, "One"), add(topic, "Two")];
+    const trace = states.merge(store, survivor, other, "human");
+    states.setKind(store, { id: survivor, kind: "document" }, "human");
+    states.setKind(store, { id: survivor, kind: "memory" }, "human");
+    expect(states.canUnmerge(store, trace)).toBe(true);
+  });
+});
+
 describe("superseded and retired entries", () => {
   it("leave the scope, stay readable and come back", () => {
     const old = add(topic, "Tests run in parallel");

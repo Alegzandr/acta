@@ -217,6 +217,8 @@
   "section.topics": "Topics",
   "section.fold": "Collapse {section}",
   "section.unfold": "Expand {section}",
+  "group.fold": "Collapse group {name}",
+  "group.unfold": "Expand group {name}",
   "section.count.entries": {
     "one": "{n} entry",
     "other": "{n} entries"
@@ -469,7 +471,9 @@
   "kb.move_epic": "Move to epic \"{name}\"",
   "kb.move_project": "Move to project \"{name}\"",
   "kb.move_to": "Move to…",
-  "kb.change_kind": "Change kind",
+  "kb.kind.too_long": "A memory holds at most {max} characters, this document has {n}.",
+  "kb.kind.branch": "A branch memory stays a memory.",
+  "kb.kind.pair": "Settle the pair with {id} first.",
   "kb.save_file": "Save as file",
   "kb.saved_file": "Saved {name}. The file is not encrypted.",
   "kb.moved.project.document": "Moved to project {name}.",
@@ -709,6 +713,8 @@
   "history.made_live.document": "Made live again",
   "history.made_live.memory": "Made live again",
   "history.merged": "Merged {id} into this",
+  "history.to_memory": "Changed to memory",
+  "history.to_document": "Changed to document",
   "history.checked": "Checked “{item}”",
   "history.unchecked": "Unchecked “{item}”",
   "folders.title": "Working folders",

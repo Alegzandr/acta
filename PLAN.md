@@ -27,7 +27,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
-- [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
 - [ ] Trash: the purge's rules for an undone import (data.md 11, request 30, tests 6, 7 and 10), with the first fill
 
 ## M3 - MCP, CLI, Claude Code setup
@@ -57,7 +56,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Follow-ups, all specified in components-repo.md 5 (drag selection written 2026-12-16): Find in the viewer, the viewer's back and forward, image before and after in diffs, Mention in Claude Code, the details pane's resize handle, "Show changed files only", the strip's menu and "Reveal in Files", drag selection of text, "Show files of folder...", the palette's own file search, opening in the next group, the narrow strip
 
 ## Zoom and section folds
-- [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)
 - [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer; needs Windows and a signed-in Claude Code)
 - [ ] Left from the build: the window minimum while zoomed, moving the window on growth, live zoom of web views on macOS and Linux, AZERTY `-` in the web views, captures at 200%
 

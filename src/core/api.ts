@@ -173,6 +173,7 @@ export const queries = {
   "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
   "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
   "kb.reading": (s: Store, a: Id) => kbPage.reading(s, a.id),
+  "kb.kindRefusal": (s: Store, a: Id) => kbStates.kindRefusal(s, kb.entry(s, a.id)),
   "kb.saysAsAt": (s: Store, a: Id & { rev: number }) => kbPage.saysAsAt(s, a),
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
   "trash.list": (s: Store, { limit, ...at }: Offset & { limit?: number }) =>
@@ -300,6 +301,7 @@ const plainCommands = {
   "kb.move": (s: Store, a: Id & { owner: Owner }) => checked(s, a.id, () => kb.move(s, a.id, a.owner, "human")),
   "kb.restoreRevision": (s: Store, a: Id & { rev: number }) =>
     checked(s, a.id, () => kb.restoreRevision(s, a.id, a.rev, "human")),
+  "kb.setKind": human(kbStates.setKind),
   "kb.verify": (s: Store, { id, expectedRev, blobs }: Id & { expectedRev?: number; blobs?: kbStates.KbBlob[] }) =>
     kbStates.verify(s, id, "human", { expectedRev, blobs }),
   "kb.unverify": (s: Store, a: kbStates.KbVerifyTrace) => kbStates.unverify(s, a),

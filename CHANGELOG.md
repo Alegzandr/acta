@@ -19,6 +19,10 @@ GitHub release.
 - A document or memory page shows its contents, its properties and its history beside its
   text: a heading in Contents scrolls the text to it, a version in History shows in the
   text's place.
+- A memory unfolds on the page of its topic, epic or project, and `E` edits it there. A
+  document can become a memory, and a memory a document, from its menu.
+- The groups of the knowledge base, Questions and Contacts, and the epics in a project's
+  topics, fold and unfold with a click on their title.
 - Contacts shows the list and, beside it, who the focused contact is and what is open with
   them. A contact's page fills the window the same way and lists the meeting transcripts
   they took part in.

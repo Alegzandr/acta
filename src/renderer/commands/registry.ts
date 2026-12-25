@@ -229,6 +229,8 @@ export const COMMANDS: readonly Command[] = [
   command("page", "kb.retire", "cmd.kb_retire"),
   command("page", "kb.make_live", "cmd.kb_make_live"),
   command("page", "kb.merge", "cmd.kb_merge"),
+  command("page", "kb.to_memory", "cmd.kb_to_memory"),
+  command("page", "kb.to_document", "cmd.kb_to_document"),
   command("page", "kb.keep_both", (t, args) => t("cmd.kb_keep_both", args)),
   command("page", "kb.replace", (t, args) => t("cmd.kb_replace", args)),
   command("page", "kb.review", "cmd.kb_review"),

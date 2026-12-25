@@ -4,8 +4,20 @@
  * its own and reversible: the functions return a trace, plain data that the
  * undo gives back.
  */
+
+import { MEMORY_BODY_MAX } from "../../shared/limits.ts";
 import { invalid } from "../error.ts";
-import { type Author, type KbChange, type KbEntry, type KbPair, type KbState, type Owner, shortId } from "../model.ts";
+import {
+  type Author,
+  type KbChange,
+  type KbEntry,
+  type KbKind,
+  type KbKindRefusal,
+  type KbPair,
+  type KbState,
+  type Owner,
+  shortId,
+} from "../model.ts";
 import { collapse, length } from "../text.ts";
 import {
   create,
@@ -22,7 +34,7 @@ import {
   update,
 } from "./kb.ts";
 import { copySources } from "./kb-links.ts";
-import { checkAuthor, pairsBetween, resolvePairs, restorePairs } from "./kb-pairs.ts";
+import { checkAuthor, flags, pairsBetween, resolvePairs, restorePairs } from "./kb-pairs.ts";
 import { ownerIds, sameOwner, tableOf } from "./owners.ts";
 import { epic, topic } from "./records.ts";
 import type { Store } from "./store.ts";
@@ -117,6 +129,49 @@ export function unverify(store: Store, trace: KbVerifyTrace): void {
     checkAuthor(trace.verifiedBy);
     setVerified(store, trace.id, trace.verifiedAt, trace.verifiedBy);
     setBlobs(store, trace.id, trace.blobs);
+  });
+}
+
+// ---- a document or a memory ----
+
+/** Why a live entry cannot take the other kind now, or null. */
+export function kindRefusal(store: Store, current: KbEntry): KbKindRefusal | null {
+  if (current.kind === "document") {
+    const chars = length(current.body);
+    return chars > MEMORY_BODY_MAX ? { why: "too_long", length: chars } : null;
+  }
+  if (current.contextBranch !== null) return { why: "branch" };
+  // The pairs a person can settle: those the entry's notice names.
+  const pair = flags(store, [current.id])[current.id]?.find((one) => "id" in one);
+  return pair && "id" in pair ? { why: "pair", id: pair.id } : null;
+}
+
+function refusalText(id: number, refusal: KbKindRefusal): string {
+  switch (refusal.why) {
+    case "too_long":
+      return `${name(id)} has ${refusal.length} characters; a memory holds at most ${MEMORY_BODY_MAX}`;
+    case "branch":
+      return `${name(id)} is a branch memory`;
+    case "pair":
+      return `settle the pair with ${name(refusal.id)} first`;
+  }
+}
+
+/**
+ * Turns a document into a memory, or a memory into a document (ADR 0007: the
+ * same entity underneath). Only the kind changes, and nothing is vouched for.
+ * Returns the entry's revision.
+ */
+export function setKind(store: Store, { id, kind }: { id: number; kind: KbKind }, author: Author): number {
+  if (kind !== "document" && kind !== "memory") throw invalid("an entry is a document or a memory");
+  return store.write(() => {
+    const current = live(entry(store, id));
+    if (current.kind === kind) return current.rev;
+    const refusal = kindRefusal(store, current);
+    if (refusal) throw invalid(refusalText(id, refusal));
+    const rev = revise(store, id, current, { change: `to_${kind}`, author });
+    store.run("UPDATE kb_entries SET kind = ? WHERE id = ?", kind, id);
+    return rev;
   });
 }
 
@@ -376,7 +431,8 @@ function unmergeRefusal(store: Store, trace: KbMergeTrace): string | null {
     const others = store.value<number>(
       `SELECT count(*) FROM kb_revisions WHERE entry_id = ? AND rev > ?
          AND NOT (author = 'human' AND created_at <= ?
-                  AND change IN ('edited', 'replaced_section', 'appended_section', 'restored', 'checked', 'unchecked'))`,
+                  AND change IN ('edited', 'replaced_section', 'appended_section', 'restored', 'checked', 'unchecked',
+                                 'to_memory', 'to_document'))`,
       survivor,
       revMerged,
       until,

@@ -21,7 +21,17 @@ const ONLY_WHEN_THERE = new Set([
   ...["vault.new", "vault.lock", "vault.unlock", "vault.create"],
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
-  ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate", "dictate.stop", "claude.setup"],
+  ...[
+    "kb.keep_both",
+    "kb.replace",
+    "kb.history",
+    "kb.edit",
+    "kb.to_memory",
+    "kb.to_document",
+    "dictate",
+    "dictate.stop",
+    "claude.setup",
+  ],
   ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
 ]);
 /** One line for two commands: the first while the second does not answer. */
@@ -107,7 +117,16 @@ const PAGE: Partial<Record<string, Item[]>> = {
   project: [...DUE, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
   kb: [
     ...["kb.edit", "kb.history", "kb.save_file", "line"],
-    ...["kb.verify", "kb.retire", "kb.make_live", "kb.merge", "kb.keep_both", "kb.replace"],
+    ...[
+      "kb.verify",
+      "kb.retire",
+      "kb.make_live",
+      "kb.merge",
+      "kb.to_memory",
+      "kb.to_document",
+      "kb.keep_both",
+      "kb.replace",
+    ],
   ],
   knowledge: ["kb.review", "overview.to_check", "kb.inactive", "kb.find_duplicates"],
   questions: ["overview.questions_late"],

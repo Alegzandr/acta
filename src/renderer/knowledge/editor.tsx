@@ -16,6 +16,8 @@ interface Props {
   actions: KbActions;
   /** It came back by itself, with what was not saved: the keyboard stays where it is. */
   quiet: boolean;
+  /** Under its row, in a narrow column. */
+  compact?: boolean;
   onClose(): void;
 }
 
@@ -43,7 +45,7 @@ interface FormProps extends Props {
   onDone(): void;
 }
 
-function Form({ entry, actions, quiet, left, onType, onLate, onDone, onClose }: FormProps) {
+function Form({ entry, actions, quiet, compact, left, onType, onLate, onDone, onClose }: FormProps) {
   const { t } = useApp();
   const [start] = useState<Draft>(() => left ?? { ...entry, base: entry.rev });
   const [title, setTitle] = useState(start.title);
@@ -94,10 +96,103 @@ function Form({ entry, actions, quiet, left, onType, onLate, onDone, onClose }: 
 
   const count = length(summary.trim());
   const summaryLabel = t(`kb.summary.${entry.kind}`);
+  const titleField = (
+    <input
+      type="text"
+      className="a-title-edit"
+      aria-label={t("doc.title")}
+      placeholder={t("doc.title")}
+      value={title}
+      onChange={(e) => {
+        setTitle(e.target.value);
+        typed({ title: e.target.value });
+      }}
+    />
+  );
+  const buttons = (
+    <>
+      {voice.button}
+      <Button variant="ghost" compact={compact} onClick={giveUp}>
+        {t("common.cancel")}
+      </Button>
+      <Button variant="primary" compact={compact} disabled={saving} onClick={() => void save()}>
+        {t("common.save")}
+      </Button>
+    </>
+  );
+  const notice = conflict && (
+    <Notice
+      tone="warning"
+      actions={
+        <>
+          <Button variant="ghost" compact aria-pressed={theirs} onClick={() => setTheirs(!theirs)}>
+            {t("conflict.theirs")}
+          </Button>
+          <Button
+            variant="ghost"
+            compact
+            onClick={() => {
+              setBase(entry.rev);
+              typed({ base: entry.rev });
+              setConflict(false);
+              setTheirs(false);
+            }}
+          >
+            {t("conflict.mine")}
+          </Button>
+        </>
+      }
+    >
+      {t("conflict.notice")}
+    </Notice>
+  );
+  const role = compact ? undefined : "document";
+  const text = (
+    <>
+      {conflict && theirs && (
+        <section className="r-theirs" aria-label={t("conflict.theirs")}>
+          <p className="a-reader-summary">{entry.summary}</p>
+          <Markdown text={entry.body} {...(role && { role })} projectId={entry.projectId} />
+        </section>
+      )}
+      <div className="r-summary">
+        <TextField
+          aria-label={summaryLabel}
+          placeholder={summaryLabel}
+          invalid={refused === "doc.summary_too_long"}
+          value={summary}
+          onChange={(e) => {
+            setSummary(e.target.value);
+            typed({ summary: e.target.value });
+          }}
+        />
+        <span className="a-num" data-over={count > SUMMARY_MAX || undefined}>
+          {count} / {SUMMARY_MAX}
+        </span>
+      </div>
+      {refused && <FieldNote tone="danger">{t(refused)}</FieldNote>}
+      <div ref={writing} {...voice.box}>
+        <Editor
+          ref={body}
+          initial={start.body}
+          label={t("doc.editing")}
+          {...(role && { role })}
+          projectId={entry.projectId}
+          minLines={compact ? 3 : 6}
+          autoFocus={!quiet}
+          onChange={() => typed()}
+          onSave={() => void save()}
+          onCancel={giveUp}
+        />
+        {voice.line}
+      </div>
+    </>
+  );
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the fields in it
     <div
       className="r-form"
+      data-compact={compact || undefined}
       data-keys="own"
       onKeyDown={(e) => {
         if (e.defaultPrevented || e.nativeEvent.isComposing) return;
@@ -108,99 +203,18 @@ function Form({ entry, actions, quiet, left, onType, onLate, onDone, onClose }: 
         e.stopPropagation();
       }}
     >
-      <Reader
-        title={
-          <input
-            type="text"
-            className="a-title-edit"
-            aria-label={t("doc.title")}
-            placeholder={t("doc.title")}
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              typed({ title: e.target.value });
-            }}
-          />
-        }
-        facts={<Fact>{t("doc.editing")}</Fact>}
-        actions={
-          <>
-            {voice.button}
-            <Button variant="ghost" onClick={giveUp}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" disabled={saving} onClick={() => void save()}>
-              {t("common.save")}
-            </Button>
-          </>
-        }
-        notice={
-          conflict && (
-            <Notice
-              tone="warning"
-              actions={
-                <>
-                  <Button variant="ghost" compact aria-pressed={theirs} onClick={() => setTheirs(!theirs)}>
-                    {t("conflict.theirs")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    compact
-                    onClick={() => {
-                      setBase(entry.rev);
-                      typed({ base: entry.rev });
-                      setConflict(false);
-                      setTheirs(false);
-                    }}
-                  >
-                    {t("conflict.mine")}
-                  </Button>
-                </>
-              }
-            >
-              {t("conflict.notice")}
-            </Notice>
-          )
-        }
-      >
-        {conflict && theirs && (
-          <section className="r-theirs" aria-label={t("conflict.theirs")}>
-            <p className="a-reader-summary">{entry.summary}</p>
-            <Markdown text={entry.body} role="document" projectId={entry.projectId} />
-          </section>
-        )}
-        <div className="r-summary">
-          <TextField
-            aria-label={summaryLabel}
-            placeholder={summaryLabel}
-            invalid={refused === "doc.summary_too_long"}
-            value={summary}
-            onChange={(e) => {
-              setSummary(e.target.value);
-              typed({ summary: e.target.value });
-            }}
-          />
-          <span className="a-num" data-over={count > SUMMARY_MAX || undefined}>
-            {count} / {SUMMARY_MAX}
-          </span>
-        </div>
-        {refused && <FieldNote tone="danger">{t(refused)}</FieldNote>}
-        <div ref={writing} {...voice.box}>
-          <Editor
-            ref={body}
-            initial={start.body}
-            label={t("doc.editing")}
-            role="document"
-            projectId={entry.projectId}
-            minLines={6}
-            autoFocus={!quiet}
-            onChange={() => typed()}
-            onSave={() => void save()}
-            onCancel={giveUp}
-          />
-          {voice.line}
-        </div>
-      </Reader>
+      {compact ? (
+        <>
+          {titleField}
+          {notice}
+          {text}
+          <div className="r-form-end">{buttons}</div>
+        </>
+      ) : (
+        <Reader title={titleField} facts={<Fact>{t("doc.editing")}</Fact>} actions={buttons} notice={notice}>
+          {text}
+        </Reader>
+      )}
     </div>
   );
 }

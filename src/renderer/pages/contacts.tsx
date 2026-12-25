@@ -9,6 +9,7 @@ import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import {
   Button,
+  groupKeys,
   Item,
   ListGroup,
   ListPage,
@@ -20,6 +21,7 @@ import {
   TextField,
   ToolLine,
 } from "../design/index.ts";
+import { useGroupFolds } from "../group-folds.ts";
 import { useChoice } from "../list-keys.ts";
 import { usePane } from "../pane.ts";
 import { details, pageGroups } from "../people.ts";
@@ -50,7 +52,10 @@ export function ContactsPage() {
 interface View {
   scope: "project" | "all";
   chosen: number | null;
+  folded: string[];
 }
+
+const keyOf = ({ projectId, epicId }: ContactLevel) => `${projectId} ${epicId}`;
 
 function Contacts({ all }: { all: ContactSummary[] }) {
   const app = useApp();
@@ -58,16 +63,24 @@ function Contacts({ all }: { all: ContactSummary[] }) {
   const { t, go } = app;
   const places = usePlaces();
   const project = useActiveProject();
-  const [view, setView] = useView<View>("contacts", { scope: "all", chosen: null });
+  const [view, setView] = useView<View>("contacts", { scope: "all", chosen: null, folded: [] });
   const [query, setQuery] = useState("");
   const [naming, setNaming] = useState(false);
 
   const scope = project === null ? "all" : view.scope;
   const groups = pageGroups(all, places.trees, scope === "all" ? null : project, query);
   const shown = groups.flatMap(({ people }) => people.map(({ contact }) => contact));
+  const listed = groups.map(({ level, people }) => ({
+    ...{ key: keyOf(level), ids: people.map(({ contact }) => contact.id) },
+  }));
+  const folds = useGroupFolds({
+    ...{ keys: listed.map(({ key }) => key), folded: view.folded, searching: query.trim() !== "" },
+    onFold: (folded) => setView({ folded }),
+  });
   const openPage = (id: number) => go({ page: "contact", id });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
+    groups: listed.map((group) => ({ ...group, open: folds.isOpen(group.key) })),
     chosenId: view.chosen,
     onChoose: (chosen) => setView({ chosen }),
     onOpen: openPage,
@@ -81,7 +94,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     if (id === null) return;
     setNaming(false);
     setQuery("");
-    setView({ chosen: id });
+    setView({ chosen: id, folded: view.folded.filter((key) => key !== keyOf(level)) });
     if (!pane.hasReader()) openPage(id);
   };
   const head = (
@@ -159,23 +172,32 @@ function Contacts({ all }: { all: ContactSummary[] }) {
         </p>
       )}
       {groups.map(({ level: group, people }) => (
-        <section key={`${group.projectId} ${group.epicId}`}>
-          <ListGroup title={places.levelLabel(t, group)} count={people.length} />
+        // biome-ignore lint/a11y/noStaticElementInteractions: the keys of its header and its rows
+        <section key={keyOf(group)} onKeyDown={groupKeys}>
+          <ListGroup
+            title={places.levelLabel(t, group)}
+            count={people.length}
+            fold={{
+              ...{ id: keyOf(group), open: folds.isOpen(keyOf(group)) },
+              onToggle: () => folds.toggle(keyOf(group)),
+            }}
+          />
           <div className="a-items">
-            {people.map(({ contact, open }) => (
-              <Item
-                key={contact.id}
-                icon={UserRound}
-                text={contact.name}
-                detail={details(contact)}
-                selected={contact.id === at}
-                end={open > 0 && t("contact.open_count", { n: open })}
-                onOpen={() => {
-                  setView({ chosen: contact.id });
-                  if (!pane.hasReader()) openPage(contact.id);
-                }}
-              />
-            ))}
+            {folds.isOpen(keyOf(group)) &&
+              people.map(({ contact, open }) => (
+                <Item
+                  key={contact.id}
+                  icon={UserRound}
+                  text={contact.name}
+                  detail={details(contact)}
+                  selected={contact.id === at}
+                  end={open > 0 && t("contact.open_count", { n: open })}
+                  onOpen={() => {
+                    setView({ chosen: contact.id });
+                    if (!pane.hasReader()) openPage(contact.id);
+                  }}
+                />
+              ))}
           </div>
         </section>
       ))}

@@ -19,6 +19,7 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline, namedIn, timelineDays } from "../format.ts";
+import { KnowledgeSection } from "../knowledge/section.tsx";
 import { focusedRow } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
@@ -27,7 +28,7 @@ import { QuestionsSection, useEditing } from "../questions/section.tsx";
 import { deleteEntry, editEntry, rename, saveText } from "../record/actions.ts";
 import { ownerOfTopic, topicClosed, useRecordHead } from "../record/facts.tsx";
 import { Folds, useUnfold } from "../record/folds.tsx";
-import { leftOpen, RecordPage, useKnowledge, useSeen } from "../record/page-parts.tsx";
+import { leftOpen, RecordPage, useSeen } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
 import { useTicks } from "../record/ticks.ts";
 import { TranscriptsSection } from "../transcripts/section.tsx";
@@ -195,7 +196,6 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
   const timeline = useTimeline(topic, !notice);
   const ticks = useTicks(projectId);
   const onTick = (kind: Field) => (notice ? undefined : ticks({ kind, owner }));
-  const knowledge = useKnowledge(owner);
   const files = useFiles([{ kind: "topic", id }])({ kind: "topic", id });
 
   useLeftDrafts(place, projectId, (fields) => {
@@ -321,9 +321,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
         questions={[]}
         onQuestion={() => {}}
         onAnswered={() => {}}
-        knowledge={knowledge.items}
-        knowledgeMore={knowledge.more}
-        onKnowledge={knowledge.open}
+        knowledge={<KnowledgeSection owner={owner} live={!notice} />}
       >
         <TranscriptsSection owner={owner} />
       </TopicScreen>

@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Bot, ChevronDown, ChevronRight, Plus, SquareTerminal, TriangleAlert } from "lucide-react";
-import type { MouseEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 import { createContext, Fragment, use } from "react";
 import { useStrings } from "../strings";
 import { Button, Icon, tip } from "./controls";
@@ -183,6 +183,23 @@ export function Region({ title, count, end, fold, className, children }: RegionP
   );
 }
 
+/**
+ * On the box of a group that folds, whose header has `data-group-head`: Left
+ * folds it and Right unfolds it from there, and Left on a row goes to it.
+ */
+export function groupKeys(e: KeyboardEvent<HTMLElement>): void {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const head = e.currentTarget.querySelector<HTMLElement>("[data-group-head]");
+  if (!head || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+  const target = e.target as Element;
+  const open = head.getAttribute("aria-expanded") === "true";
+  if (target === head) {
+    if (open === (e.key === "ArrowLeft")) head.click();
+  } else if (e.key === "ArrowLeft" && target.matches(".a-item, .a-table-row")) head.focus();
+  else return;
+  e.preventDefault();
+}
+
 type ItemProps = {
   icon?: LucideIcon;
   lead?: ReactNode;
@@ -194,6 +211,8 @@ type ItemProps = {
   end?: ReactNode;
   actions?: ReactNode;
   selected?: boolean;
+  /** Of a row that opens under itself. */
+  expanded?: boolean;
   /** What the row stands for ("question:12"): the arrows go from one to the next. */
   focusKey?: string;
   onOpen: () => void;
@@ -203,7 +222,8 @@ type ItemProps = {
 
 /** A row that opens something, with a line of detail and hover actions. */
 export function Item(props: ItemProps) {
-  const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, focusKey, onOpen, onMenu } = props;
+  const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, expanded, focusKey, onOpen, onMenu } =
+    props;
   return (
     // biome-ignore lint/a11y/useSemanticElements: the row holds its own action buttons, which a button cannot
     <div
@@ -212,6 +232,7 @@ export function Item(props: ItemProps) {
       role="button"
       tabIndex={0}
       aria-current={selected || undefined}
+      aria-expanded={expanded}
       data-focus={focusKey}
       onClick={(e) => {
         // A link of the row goes where it says.

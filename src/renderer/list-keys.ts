@@ -20,38 +20,106 @@ export function keyMove(e: KeyboardEvent, pane: Pick<Pane, "find" | "isFront">):
   return from?.closest("button, a, [role=button]")?.matches(":not(.a-item)") ? null : "open";
 }
 
+/** A group of a list that folds, by the key of its header (`data-group-head`), and its rows. */
+export interface ListedGroup {
+  key: string;
+  open: boolean;
+  ids: number[];
+}
+type Stop = { head: string } | { id: number };
+
+/** Where the arrows stop, top to bottom: each header, then its rows while it is open. */
+export const stopsOf = (groups: readonly ListedGroup[]): Stop[] =>
+  groups.flatMap(({ key, open, ids }) => [{ head: key }, ...(open ? ids.map((id) => ({ id })) : [])]);
+
+interface Move {
+  groups: readonly ListedGroup[];
+  /** The header with the focus, else the row chosen. */
+  from: { head: string } | { id: number };
+  by: 1 | -1;
+  /** J, K and the arrows of the search go from row to row. */
+  rowsOnly: boolean;
+}
+
+/** The stop after `from`. A row of a folded group is where its header is. */
+export function nextStop({ groups, from, by, rowsOnly }: Move): Stop | undefined {
+  const stops = stopsOf(groups);
+  const place = (one: Stop) =>
+    stops.findIndex((stop) =>
+      "head" in one ? "head" in stop && stop.head === one.head : "id" in stop && stop.id === one.id,
+    );
+  let at = place(from);
+  if (at < 0 && "id" in from) {
+    const holder = groups.find(({ ids }) => ids.includes(from.id));
+    if (holder) at = place({ head: holder.key });
+  }
+  const ahead = by > 0 ? stops.slice(at + 1) : stops.slice(0, Math.max(at, 0)).reverse();
+  return ahead.find((stop) => !rowsOnly || "id" in stop);
+}
+
 interface Choosing {
   /** The rows, top to bottom. */
   ids: number[];
+  /** The same by group, when its groups fold. */
+  groups?: ListedGroup[];
   chosenId: number | null;
   onChoose(id: number): void;
   /** Enter on the row. */
   onOpen(id: number): void;
 }
 
-/** The row chosen in a list with a reader: moved by the keys, and replaced by its neighbour when it goes. */
-export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number | null {
+/**
+ * The row chosen in a list with a reader: moved by the keys, and replaced by
+ * its neighbour when it goes. One whose group is folded stays chosen, and read.
+ */
+export function useChoice({ ids, groups, chosenId, onChoose, onOpen }: Choosing): number | null {
   const pane = usePane();
   const place = useRef(0);
   const found = chosenId === null ? -1 : ids.indexOf(chosenId);
-  const at = found >= 0 ? found : Math.max(0, Math.min(place.current, ids.length - 1));
+  let at = found;
+  if (at < 0) {
+    const near = Math.max(0, Math.min(place.current, ids.length - 1));
+    const shut = new Set(groups?.flatMap((group) => (group.open ? [] : group.ids)));
+    const shown = (id: number) => !shut.has(id);
+    at = ids.findIndex((id, i) => i >= near && shown(id));
+    if (at < 0) at = ids.findLastIndex((id, i) => i < near && shown(id));
+  }
   useEffect(() => {
-    place.current = at;
+    place.current = Math.max(0, at);
   }, [at]);
   // Each render's keys see that render's list.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const move = keyMove(e, pane);
+      if (move === null) return;
       const id = ids[at];
-      if (move === null || id === undefined) return;
-      e.preventDefault();
-      if (move === "open") return onOpen(id);
-      const next = ids[at + move];
+      if (move === "open") {
+        if (id === undefined) return;
+        e.preventDefault();
+        return onOpen(id);
+      }
+      const typing = e.target instanceof HTMLInputElement;
+      let next = ids[at + move];
+      if (groups) {
+        const head = document.activeElement?.closest<HTMLElement>("[data-group-head]")?.dataset.groupHead;
+        // With nothing chosen, all is folded: the walk starts above the first header.
+        const from = head !== undefined ? { head } : { id: id ?? -1 };
+        const rowsOnly = typing || !e.key.startsWith("Arrow");
+        const stop = nextStop({ groups, from, by: move, rowsOnly });
+        if (stop && "head" in stop) {
+          e.preventDefault();
+          const header = pane.find(`.a-list-scroll [data-group-head="${stop.head}"]`);
+          header?.focus({ preventScroll: true });
+          header?.scrollIntoView({ block: "nearest" });
+          return;
+        }
+        next = stop?.id;
+      }
+      if (id !== undefined || next !== undefined) e.preventDefault();
       if (next === undefined) return;
       onChoose(next);
-      const typing = e.target instanceof HTMLInputElement;
       requestAnimationFrame(() => {
-        const row = pane.find(".a-list-scroll [aria-current]");
+        const row = pane.find(".a-list-scroll .a-item[aria-current]");
         row?.scrollIntoView({ block: "nearest" });
         if (!typing) row?.focus({ preventScroll: true });
       });

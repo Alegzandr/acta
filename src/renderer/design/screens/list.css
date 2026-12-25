@@ -47,6 +47,36 @@
 .a-list-group > span + span {
   font: var(--type-small);
 }
+/* The whole line is the target, the chevron included, which hangs in the padding. */
+.a-list-fold {
+  position: relative;
+  margin: 0 calc(-1 * var(--s2)) 0 calc(-1 * var(--s4));
+  padding: 0 var(--s2) 0 var(--s4);
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.a-list-fold > span + span {
+  font: var(--type-small);
+}
+.a-list-fold > .a-truncate {
+  font: inherit;
+}
+.a-list-fold:hover {
+  color: var(--text);
+}
+.a-list-fold > .a-region-chevron {
+  top: 4px;
+  left: 0;
+}
+.a-list-fold:is(:hover, :focus-visible, [aria-expanded="false"]) > .a-region-chevron {
+  opacity: 1;
+}
 .a-detail {
   display: none;
 }

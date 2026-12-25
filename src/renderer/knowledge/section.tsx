@@ -1,0 +1,194 @@
+/** What is known at a topic, an epic or a project, on its page: a document opens, a memory unfolds in place. */
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type KbSummary, type Owner, ownerId } from "../../core/model.ts";
+import { compactTime } from "../../shared/i18n/time.ts";
+import { useCommands } from "../commands/use-commands.ts";
+import { useApp } from "../context.ts";
+import { call, useQuery } from "../data.ts";
+import { Knowledge, type MenuOpener } from "../design/index.ts";
+import { passRowOn } from "../list-keys.ts";
+import { usePane } from "../pane.ts";
+import { usePlaces } from "../places.ts";
+import { useUnfold } from "../record/folds.tsx";
+import { useView } from "../record/views.ts";
+import { useMenu } from "../vault/use-menu.tsx";
+import { openNext } from "./actions.ts";
+import { refusalOf, rowMenu, useEntryCommands } from "./menu.ts";
+import { Unfolded } from "./unfolded.tsx";
+
+const ROWS = 6;
+
+interface Props {
+  owner: Owner;
+  /** Its record is there to be changed: it is not in the trash. */
+  live: boolean;
+  /** Under the other lines that lead to more. */
+  more?: ReactNode;
+}
+
+export function KnowledgeSection({ owner, live, more }: Props) {
+  const { t, preferences, go } = useApp();
+  const pane = usePane();
+  const places = usePlaces();
+  const place = ownerId(owner);
+  const unfold = useUnfold(owner.level);
+  const [menu, openMenu] = useMenu();
+  // One at a time, and still so when the page comes back.
+  const [{ open }, setView] = useView<{ open: number | null }>(`knowledge.${place}`, { open: null });
+  const [editing, setEditing] = useState<{ id: number; quiet: boolean } | null>(null);
+  const filter = { level: owner.level, documentsFirst: true };
+  const own = useQuery("kb.list", { owner, filter }).data;
+  const all = useQuery("kb.list", { owner }).data;
+  const scope = useQuery("kb.counts", { owner }).data;
+  const unread = useQuery("seen.unread", null).data?.kb;
+
+  const openPage = useCallback((id: number) => go({ page: "kb", id }), [go]);
+  const openIn = useCallback(
+    (id: number, mode: "edit" | "history") => {
+      openNext(id, mode);
+      openPage(id);
+    },
+    [openPage],
+  );
+  const editHere = useCallback(
+    (id: number) => {
+      setView({ open: id });
+      setEditing({ id, quiet: false });
+    },
+    [setView],
+  );
+  /** After a merge: here when the entry is still one of these, else in its page. */
+  const show = async (id: number) => {
+    const now = await call("kb.list", { owner, filter });
+    if (!("ok" in now && now.ok.items.some((one) => one.id === id && one.kind === "memory"))) return openIn(id, "edit");
+    unfold("knowledge");
+    editHere(id);
+  };
+  const commands = useEntryCommands(show);
+  const { actions } = commands;
+  const edit = ({ id, kind }: KbSummary) => (kind === "memory" ? editHere(id) : openIn(id, "edit"));
+  const row = useMemo(
+    () => ({
+      get current() {
+        const at = document.activeElement?.closest<HTMLElement>("[data-entry]") ?? null;
+        return at && pane.find(".a-page")?.contains(at) ? at : null;
+      },
+    }),
+    [pane],
+  );
+  const remove = (entry: KbSummary) => {
+    // From under the row, the focus goes with it too.
+    row.current?.querySelector<HTMLElement>(".a-item")?.focus();
+    passRowOn();
+    void actions.remove(entry);
+  };
+
+  const onRow = (run: (entry: KbSummary) => void) => ({
+    run: () => {
+      const id = Number(row.current?.dataset.entry);
+      const entry = own?.items.find((one) => one.id === id);
+      if (entry) run(entry);
+    },
+  });
+  // With the focus on an entry, the keys are for it.
+  useCommands(
+    live
+      ? {
+          "kb.edit": onRow(edit),
+          "kb.history": onRow(({ id }) => openIn(id, "history")),
+          "kb.verify": onRow((entry) => void actions.verify(entry)),
+          "kb.move": onRow((entry) => commands.moveTo(entry)),
+          "kb.delete": onRow(remove),
+        }
+      : {},
+    row,
+  );
+
+  if (!own || !all || !scope) return <Knowledge items={[]} onOpen={() => {}} />;
+  const inherited = scope.documents + scope.memories - own.total;
+  const below = all.total - own.total;
+  const lines = [
+    own.total > ROWS && t("common.show_all_n", { n: own.total }),
+    below > 0 && t(owner.level === "project" ? "kb.more_project" : "kb.more_epic", { n: below }),
+    inherited > 0 && t("kb.more_inherited", { n: inherited }),
+  ].filter((line) => line !== false);
+
+  const fold = () => {
+    setView({ open: null });
+    setEditing(null);
+  };
+  const onMenu = async (id: string, at: Parameters<MenuOpener>[0]) => {
+    const entry = own.items.find((one) => one.id === Number(id));
+    if (!entry) return;
+    const options = {
+      ...{ t, places, commands, refusal: await refusalOf(entry) },
+      onEdit: () => edit(entry),
+      onHistory: () => openIn(entry.id, "history"),
+    };
+    const lines = rowMenu(options, entry, () => openPage(entry.id));
+    // Its neighbour takes the focus of the row that goes.
+    openMenu(
+      at,
+      entry.title,
+      lines.map((one) => (one !== "line" && one.danger ? { ...one, run: () => remove(entry) } : one)),
+    );
+  };
+  const unfolded = ({ id }: KbSummary) => (
+    <Unfolded
+      key={id}
+      id={id}
+      live={live}
+      commands={commands}
+      editing={editing?.id === id ? editing : null}
+      onEdit={(on) => setEditing(on && { id, ...on })}
+      onHistory={() => openIn(id, "history")}
+      onOpen={openPage}
+      onDelete={() => {
+        const entry = own.items.find((one) => one.id === id);
+        if (entry) remove(entry);
+      }}
+    />
+  );
+  return (
+    <>
+      <Knowledge
+        // The one being read stays while others are written.
+        items={own.items
+          .filter(({ id }, i) => i < ROWS || id === open)
+          .map((entry) => ({
+            ...{ id: String(entry.id), kind: entry.kind, title: entry.title, summary: entry.summary },
+            updated: compactTime(preferences.language, entry.updatedAt),
+            unread: unread?.some(({ id }) => id === entry.id) ?? false,
+            ...(entry.id === open && entry.kind === "memory" && { open: unfolded(entry) }),
+          }))}
+        count={own.total}
+        more={
+          (lines.length > 0 || more) && (
+            <>
+              {lines.map((line) => (
+                <button
+                  key={line}
+                  type="button"
+                  className="a-fold-row"
+                  onClick={() => go({ page: "knowledge", owner })}
+                >
+                  {line}
+                </button>
+              ))}
+              {more}
+            </>
+          )
+        }
+        onOpen={(id) => {
+          const entry = own.items.find((one) => one.id === Number(id));
+          if (entry?.kind !== "memory") return openPage(Number(id));
+          if (entry.id === open) return fold();
+          setEditing(null);
+          setView({ open: entry.id });
+        }}
+        {...(live && { onMenu: (id, at) => void onMenu(id, at) })}
+      />
+      {menu}
+    </>
+  );
+}
