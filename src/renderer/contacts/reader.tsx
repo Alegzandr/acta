@@ -162,6 +162,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
           "contact.delete": { run: () => void remove(), keyless: !onHidden },
           ...command("contact.job_title", () => edit("jobTitle")),
           ...command("contact.company", () => edit("company")),
+          ...command("contact.email", () => edit("email")),
           ...command("contact.address", () => edit("addressNote")),
           ...command("contact.merge", () => void chooseMerge()),
         }
@@ -176,7 +177,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
     runCommand(asked.command, null);
   }, [beside, id, asked]);
 
-  const row = (which: "jobTitle" | "company", label: string) =>
+  const row = (which: "jobTitle" | "company" | "email", label: string) =>
     open[which] && live ? (
       <FieldRow label={label} open>
         {field(which, label)}
@@ -212,6 +213,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
             <FromImport record={{ kind: "contact", id: contact.id }} fact />
             {add("jobTitle", t("contact.add.job_title"))}
             {add("company", t("contact.add.company"))}
+            {add("email", t("contact.add.email"))}
             {add("addressNote", t("contact.add.address"))}
           </>
         }
@@ -253,6 +255,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
         <Fields>
           {row("jobTitle", t("contact.prop.job_title"))}
           {row("company", t("contact.prop.company"))}
+          {row("email", t("contact.prop.email"))}
           <FieldRow label={t("contact.prop.level")}>
             {live ? (
               <button type="button" className="a-field-edit" onClick={() => void chooseLevel()}>

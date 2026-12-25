@@ -15,6 +15,7 @@ import { FromImport } from "../imports/from.tsx";
 import { useImportNotice } from "../imports/notice.tsx";
 import { KnowledgeSection } from "../knowledge/section.tsx";
 import { Markdown } from "../markdown.tsx";
+import { MessagesSection } from "../messages/section.tsx";
 import { usePlaces } from "../places.ts";
 import { leftQuestions } from "../questions/asked-draft.ts";
 import { QuestionsSection, useEditing } from "../questions/section.tsx";
@@ -217,7 +218,12 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
         {...lines}
         figures={topics.isEmpty ? undefined : lines.figures}
         start={topics.isEmpty ? <GettingStarted steps={startSteps} /> : undefined}
-        asks={<QuestionsSection owner={owner} projectId={projectId} editing={questions} />}
+        asks={
+          <>
+            {!notice && <MessagesSection owner={owner} />}
+            <QuestionsSection owner={owner} projectId={projectId} editing={questions} />
+          </>
+        }
         questions={[]}
         onQuestion={() => {}}
         onAnswered={() => {}}

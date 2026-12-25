@@ -24,6 +24,7 @@ import { authorInline, importsIn, namedIn, timelineDays } from "../format.ts";
 import { KnowledgeSection } from "../knowledge/section.tsx";
 import { focusedRow } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
+import { MessagesSection } from "../messages/section.tsx";
 import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { leftQuestions } from "../questions/asked-draft.ts";
@@ -325,7 +326,12 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
         descriptionEnd={edit("description", t("section.description"))}
         {...timeline.props}
         {...(notice && { noDays: t("deleted.timeline") })}
-        asks={<QuestionsSection owner={owner} projectId={projectId} editing={questions} />}
+        asks={
+          <>
+            {!notice && <MessagesSection owner={owner} />}
+            <QuestionsSection owner={owner} projectId={projectId} editing={questions} />
+          </>
+        }
         questions={[]}
         onQuestion={() => {}}
         onAnswered={() => {}}

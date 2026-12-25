@@ -184,6 +184,15 @@ export const ARGS = {
     lines: text("e.g. 1-150."),
     processed: text('Mark id processed: ids filed from it (T-12#14, Q-3), or "".'),
   }),
+  // The skill says the rest: each word here is read in every session.
+  message: object({
+    id: text("M-n; alone: reads it."),
+    to: text(),
+    subject: text(),
+    text: text(),
+    by: text("mail or teams."),
+    on: text("T-n, E-n or P-n."),
+  }),
   hook: object({
     /** `clear`, `compact` or `subagent` are briefings; `prompt`, `tool`, `waiting`, `stop` or `end` the session's presence. */
     event: required(text()),

@@ -38,10 +38,12 @@ const JOINER = "(?<=[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u{fe0f}])\\u
 /** What does not show or turns the text around, and the letters that are drawn blank. */
 const UNSEEN = new RegExp(`(?!${JOINER})[\\p{Cf}\\u{115f}\\u{1160}\\u{2800}\\u{3164}\\u{ffa0}]`, "gu");
 
+/** Without what does not show. */
+export const visible = (text: string): string => text.replace(UNSEEN, "");
+
 /** On one line, with nothing hidden. The same when it is cleaned again: undo compares it with what was stored. */
 export function linkName(typed: string): string {
-  const name = typed
-    .replace(UNSEEN, "")
+  const name = visible(typed)
     .replace(/[\s\p{Cc}]+/gu, " ")
     .trim();
   return /^[\s\p{Default_Ignorable_Code_Point}]*$/u.test(name) ? "" : name;

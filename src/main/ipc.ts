@@ -255,8 +255,11 @@ export function handleIpc(context: Context): Running | null {
 
   handle("openLink", async (url) => {
     const target = classifyLink(typeof url === "string" ? url : "");
-    if (asked() && (target.kind === "web" || target.kind === "mail")) await shell.openExternal(target.url);
+    if (!asked() || (target.kind !== "web" && target.kind !== "mail")) return false;
+    await shell.openExternal(target.url);
+    return true;
   });
+  handle("mailApp", () => app.getApplicationNameForProtocol("mailto:"));
   handle("copyText", async (text) => {
     if (typeof text === "string") await clipboard.writeText(text);
   });

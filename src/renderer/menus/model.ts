@@ -142,9 +142,9 @@ const FILE_ITEMS: Item[] = [
 ];
 /** By the kind of page. The others have nothing of their own. */
 const PAGE: Partial<Record<string, Item[]>> = {
-  topic: [STATUS, ...DUE, ...REPORT, "line", FOLDERS, "line", "record.copy_id"],
-  epic: [...DUE, ...REPORT, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
-  project: [...DUE, "project.link_add", "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
+  topic: [STATUS, ...DUE, ...REPORT, "line", FOLDERS, "line", "message.write", "record.copy_id"],
+  epic: [...DUE, ...REPORT, "line", OVERVIEW, "line", FOLDERS, "line", "message.write", "record.copy_id"],
+  project: [...DUE, "project.link_add", "line", OVERVIEW, "line", FOLDERS, "line", "message.write", "record.copy_id"],
   kb: [
     ...["kb.edit", "kb.history", "kb.restore", "kb.save_file", "line"],
     ...[
@@ -161,7 +161,7 @@ const PAGE: Partial<Record<string, Item[]>> = {
   knowledge: ["kb.review", "overview.to_check", "kb.inactive", "kb.find_duplicates"],
   inbox: ["inbox.open", "inbox.filed"],
   questions: ["overview.questions_late"],
-  contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
+  contact: ["contact.job_title", "contact.company", "contact.email", "contact.address", "contact.merge"],
   transcript: [
     ...["transcript.find", "line", "transcript.date", "transcript.person"],
     ...["line", "transcript.process", "transcript.copy_command", "transcript.not_processed"],

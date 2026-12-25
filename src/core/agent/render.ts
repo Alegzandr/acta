@@ -37,6 +37,8 @@ export const LIMIT = {
   logText: 1_500,
   state: 600,
   note: 1_500,
+  /** With what is around it, an answer still holds it whole. */
+  message: 5_000,
   /** So a document grows section by section. */
   documentWrite: 16_000,
   createItems: 10,

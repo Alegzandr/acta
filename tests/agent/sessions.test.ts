@@ -6,6 +6,7 @@ import { noteFate } from "../../src/core/model.ts";
 import { Presence } from "../../src/core/presence.ts";
 import { attach, stage } from "../../src/core/store/attachments.ts";
 import { create as createKb } from "../../src/core/store/kb.ts";
+import { addMessage } from "../../src/core/store/messages.ts";
 import { addNote, note } from "../../src/core/store/notes.ts";
 import { createContact } from "../../src/core/store/people.ts";
 import { ask } from "../../src/core/store/questions.ts";
@@ -32,6 +33,8 @@ async function linked() {
   const other = createProject(store, { title: "Private" }, "human");
   createTopic(store, { projectId: other, title: "Elsewhere" }, "human");
   addNote(store, { projectId: other, text: "Elsewhere" }, "human");
+  const words = { channel: "mail" as const, to: [], subject: "Elsewhere", text: "Elsewhere" };
+  addMessage(store, { owner: { level: "topic", id: 3 }, ...words }, "human");
   return desk;
 }
 
@@ -48,6 +51,9 @@ const EVERY_CALL: [string, Record<string, unknown>][] = [
   ["kb", { id: "T-3" }],
   ["kb_write", { kind: "memory", owner: "T-3", title: "x", summary: "x", text: "x" }],
   ["transcript", { id: "T-3" }],
+  ["message", { on: "T-3", text: "x", subject: "x" }],
+  ["message", { id: "M-1" }],
+  ["message", { id: "M-1", text: "x" }],
 ];
 
 test("another project is out of reach, even by id", async () => {

@@ -8,6 +8,7 @@
  * file (which may come from anyone), and the column it is kept in. Export
  * (`export.ts`) and import (`import.ts`) both follow it.
  */
+import { isEmail } from "../../shared/message.ts";
 import { cleanLinks, type ProjectLink } from "../../shared/project-links.ts";
 import { type IsoDate, parseIsoDate } from "../date.ts";
 import { ActaError, invalid } from "../error.ts";
@@ -77,6 +78,7 @@ const webLinks: Field<ProjectLink[]> = {
     return links;
   },
 };
+const email = field<string>((v) => typeof v === "string" && isEmail(v));
 /** What a field refers to; its column is `<name>_id` unless named. */
 const ref = (table: string): Field<string> => ({ ...text, ref: table });
 
@@ -199,7 +201,7 @@ export const RECORDS = {
   contacts: {
     ...STAMP,
     ...{ project: maybe(ref("projects")), epic: maybe(ref("epics")), name: text, job_title: maybe(text) },
-    ...{ company: maybe(text), address_note: maybe(text), created_by: author },
+    ...{ company: maybe(text), email: optional(email), address_note: maybe(text), created_by: author },
     merged_into: named("merged_into", optional(ref("contacts"))),
   },
   /** Exactly one of `note`, `entry`, `topic` and `epic` (their descriptions) owns it. */

@@ -1,0 +1,22 @@
+/* What a message adds to the components of the design. */
+.g-by {
+  display: flex;
+}
+.g-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.g-people > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+.g-name {
+  flex: 0 1 auto;
+}
+.g-address {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+}

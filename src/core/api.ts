@@ -44,6 +44,7 @@ import { links } from "./store/kb-links.ts";
 import * as kbPage from "./store/kb-page.ts";
 import * as kbPairs from "./store/kb-pairs.ts";
 import * as kbStates from "./store/kb-states.ts";
+import * as messages from "./store/messages.ts";
 import * as notes from "./store/notes.ts";
 import { keepOpenFiles } from "./store/open-files.ts";
 import * as overview from "./store/overview.ts";
@@ -129,6 +130,8 @@ export const queries = {
   "notes.inbox": (s: Store, a: Id & Offset) => notes.inbox(s, a.id, page(a)),
   "notes.answering": (s: Store, a: Id) => notes.notesAnswering(s, a.id),
   "notes.filed": (s: Store, a: Id & Offset) => notes.filedNotes(s, a.id, page(a)),
+  "messages.of": (s: Store, a: Owner) => messages.messagesOf(s, a),
+  "messages.heads": (s: Store, _: null) => messages.messageHeads(s),
   "people.contact": (s: Store, a: Id) => people.contactAny(s, a.id),
   "people.contacts": (s: Store, _: null) => people.contactsAll(s),
   "people.visible": (s: Store, a: Place) => people.contactsVisible(s, a),
@@ -291,6 +294,10 @@ const plainCommands = {
   "notes.dismiss": (s: Store, a: Ids) => notes.dismissNotes(s, a.ids, "human"),
   "notes.unfile": humanId(notes.unfileNote),
   "notes.restoreFate": human(notes.restoreNoteFate),
+  "messages.edit": messages.editMessage,
+  "messages.opened": messages.markOpened,
+  "messages.delete": messages.deleteMessage,
+  "messages.putBack": messages.putMessageBack,
   "people.create": human(people.createContact),
   "people.update": humanPatch(people.updateContact),
   "people.move": human(people.moveContact),
