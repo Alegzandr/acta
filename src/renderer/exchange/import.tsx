@@ -1,6 +1,7 @@
 /** "Import": the passphrase, then what the import would do. Nothing is written before Import. */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
+import type { ImportChanges as Changes } from "../../core/exchange/changes.ts";
 import type { ImportInto } from "../../core/exchange/place.ts";
 import { refId } from "../../core/model.ts";
 import type { OpenedBackup, Preview } from "../../shared/exchange.ts";
@@ -32,13 +33,13 @@ export function Import({ name, refused, onClose }: Props) {
   const { t, preferences } = useApp();
   const [opened, setOpened] = useState<OpenedBackup | null>(null);
   const [failed, setFailed] = useState(refused);
-  /** Read again for another project, or written: it goes to its end. */
-  const [busy, setBusy] = useState(false);
+  /** An import that writes is not given up. */
+  const [writing, setWriting] = useState(false);
   // The main process holds the file, and the key of its vault, until then.
   useEffect(() => () => void window.acta.exchange.closeImport(), []);
   const title = t("import.title", { file: name });
   return (
-    <Dialog label={title} onClose={() => !busy && onClose()}>
+    <Dialog label={title} onClose={() => !writing && onClose()}>
       {failed ? (
         <DialogForm
           title={title}
@@ -46,7 +47,7 @@ export function Import({ name, refused, onClose }: Props) {
           actions={<Cancel onClick={onClose} label={t("common.close")} />}
         />
       ) : opened ? (
-        <Confirming {...{ title, opened, busy, setBusy, onClose }} />
+        <Confirming {...{ title, opened, writing, setWriting, onClose }} />
       ) : (
         <Passphrase title={title} onOpened={setOpened} onFailed={setFailed} onClose={onClose} />
       )}
@@ -109,25 +110,37 @@ function Passphrase({ title, onOpened, onFailed, onClose }: PassphraseProps) {
 interface ConfirmingProps {
   title: string;
   opened: OpenedBackup;
-  busy: boolean;
-  setBusy: (busy: boolean) => void;
+  writing: boolean;
+  setWriting: (writing: boolean) => void;
   onClose: () => void;
 }
 
-function Confirming({ title, opened, busy, setBusy, onClose }: ConfirmingProps) {
+function Confirming({ title, opened, writing, setWriting, onClose }: ConfirmingProps) {
   const { t, toast, preferences } = useApp();
   const vault = useVault();
   const { places } = opened;
   const [into, setInto] = useState<ImportInto | null>(places?.suggested ?? null);
   const [preview, setPreview] = useState<Preview>(opened);
+  /** Read again for another project. */
+  const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(false);
   const [menu, openMenu] = useMenu();
-  const { report, changes } = preview;
+  const { report } = preview;
+  const changes = useMemo((): Changes => JSON.parse(preview.changes), [preview]);
+
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
 
   const choose = async (next: ImportInto) => {
     setBusy(true);
     const result = await window.acta.exchange.previewInto(next);
     // That project is gone: back to the file's own.
+    if (gone.current) return;
     const again = "ok" in result ? result : await window.acta.exchange.previewInto("own");
     setBusy(false);
     if (!("ok" in again)) {
@@ -138,8 +151,8 @@ function Confirming({ title, opened, busy, setBusy, onClose }: ConfirmingProps) 
     setPreview(again.ok);
   };
   const run = async () => {
-    if (busy) return;
-    setBusy(true);
+    if (busy || writing) return;
+    setWriting(true);
     const result = await window.acta.exchange.import(into);
     onClose();
     if ("error" in result) toast(t("error.save"), "error");
@@ -163,10 +176,10 @@ function Confirming({ title, opened, busy, setBusy, onClose }: ConfirmingProps) 
       onSubmit={() => void run()}
       actions={
         <>
-          <Button onClick={onClose} disabled={busy} data-autofocus>
+          <Button onClick={onClose} disabled={writing} data-autofocus>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" variant="primary" disabled={busy || writing}>
             {t("import.confirm")}
           </Button>
         </>

@@ -23,6 +23,7 @@ import { type AgentWork, claudeWork, otherWork } from "./agent-setup.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
 import { NOTICE_KEY } from "./exchange.ts";
+import { ExchangeThread } from "./exchange-start.ts";
 import { followFolders } from "./folders.ts";
 import { base, dir, preferences } from "./home.ts";
 import { handleIpc, type Running } from "./ipc.ts";
@@ -248,7 +249,7 @@ export async function start({
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), snapshotFirst, updated },
+      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), snapshotFirst, exchangeWork, updated },
       restart: () => restart(),
       damaged: () => void sayDamaged(window),
       updateReady: () => downloaded,
@@ -309,6 +310,12 @@ export async function start({
   // Not before Electron is done with the event: until then it takes itself to be quitting, and does nothing.
   const quitAgain = () => setImmediate(() => app.quit());
   app.on("will-quit", (event) => {
+    if (running?.exchange.atWork) {
+      // First: what follows writes, and would wait for the end of an import.
+      event.preventDefault();
+      void running.exchange.stop().finally(quitAgain);
+      return;
+    }
     if (running?.vault?.holdsClipboard) {
       // The clipboard is emptied first, which takes a moment.
       event.preventDefault();
@@ -368,14 +375,16 @@ const devWhisper = () => {
   return path.join(__dirname, "../../.cache/whisper", channel);
 };
 
+const threadInput = () => ({
+  released: app.isPackaged,
+  nativeDir: app.isPackaged ? process.resourcesPath : null,
+});
+
+const exchangeWork = () => new ExchangeThread(path.join(__dirname, "exchange.cjs"), threadInput());
+
 /** In a thread of its own: both copy the whole database. */
 function runMaintenance(job: MaintenanceInput["job"]): Promise<MaintenanceDone> {
-  const { isPackaged } = app;
-  const workerData: MaintenanceInput = {
-    job,
-    released: isPackaged,
-    nativeDir: isPackaged ? process.resourcesPath : null,
-  };
+  const workerData: MaintenanceInput = { job, ...threadInput() };
   return new Promise((done, fail) => {
     const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
     worker.once("message", done);

@@ -1,29 +1,30 @@
 /**
  * The user's own ways out of and into Acta: backups, handovers, imports,
  * snapshots, reset, and what is left when the database does not open. The
- * content of a file stays here: the page gets counts, titles and changes.
+ * content of a file stays in the thread that reads it: the page gets counts,
+ * titles and changes.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { app, type BrowserWindow, dialog, shell } from "electron";
+import { isApiName, isCommand } from "../core/api.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { ActaError, invalid, toWire } from "../core/error.ts";
-import { BACKUP_EXTENSION, checkBackupFile, readBackup, recordExport, writeBackup } from "../core/exchange/backup.ts";
-import { GAINS } from "../core/exchange/changes.ts";
-import { exportFile } from "../core/exchange/export.ts";
-import type { ExportFile } from "../core/exchange/format.ts";
-import { type Handover, handoverFile } from "../core/exchange/handover.ts";
-import { importFile, previewImport, reportIntoEmpty, safeFolders } from "../core/exchange/import.ts";
-import { type ImportInto, importPlaces } from "../core/exchange/place.ts";
+import { BACKUP_EXTENSION, checkBackupFile, recordExport } from "../core/exchange/backup.ts";
+import type { XVaultKey } from "../core/exchange/format.ts";
+import type { Handover } from "../core/exchange/handover.ts";
+import type { ImportInto } from "../core/exchange/place.ts";
 import { readableSnapshot, startEmpty, startFromSnapshot } from "../core/recover.ts";
 import { eraseHere, type ResetOptions, requestReset } from "../core/reset.ts";
+import { refreshLinkIndex } from "../core/store/folders.ts";
 import { project } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
-import { type BackupKey, openBackupKey } from "../core/vault/backup.ts";
+import type { BackupKey } from "../core/vault/backup.ts";
 import { MODELS_DIR } from "../core/voice/models.ts";
 import { backupName, handoverName } from "../shared/backup-name.ts";
 import type { ExchangeBridge, Imported, Lost, Notice, OpenedBackup, Preview, SavedFile } from "../shared/exchange.ts";
 import type { Result } from "../shared/ipc.ts";
+import type { ExchangeWork, Merged, Saving } from "./exchange-work.ts";
 import type { Register } from "./ipc.ts";
 import { errorKind, log } from "./log.ts";
 import type { VaultSession } from "./vault/session.ts";
@@ -38,6 +39,8 @@ interface Desk {
   restart(): void;
   /** Copies the database, before an import. */
   snapshotFirst(): Promise<void>;
+  /** Where the long work is done: a thread, ended with `end`. */
+  work(): ExchangeWork;
   /** The folders' Claude Code settings are no longer Acta's to write, or are again. */
   keepSettings(on: boolean): void;
   store: Store | null;
@@ -53,7 +56,9 @@ interface Desk {
 interface Chosen {
   path: string;
   name: string;
-  file: ExportFile | null;
+  /** Holds what it read of the file, once `opened`. */
+  work: ExchangeWork;
+  opened: boolean;
   key: BackupKey | null;
 }
 
@@ -63,6 +68,9 @@ export class ExchangeDesk {
   readonly #desk: Desk;
   #chosen: Chosen | null = null;
   #saved: string | null = null;
+  /** An import may be writing, be it to undo it all after a preview. Never fails. */
+  #writing: Promise<unknown> | null = null;
+  readonly #works = new Set<ExchangeWork>();
 
   constructor(desk: Desk) {
     this.#desk = desk;
@@ -73,6 +81,51 @@ export class ExchangeDesk {
     return this.#desk.store;
   }
 
+  /** Ends once no import writes: a write here would hold the app until then. Null when none does. */
+  get writing(): Promise<unknown> | null {
+    return this.#writing;
+  }
+
+  async #write<T>(run: Promise<T>): Promise<T> {
+    const { store } = this.#desk;
+    const over = run.then(
+      () => {},
+      () => {},
+    );
+    this.#writing = over;
+    // What cannot wait for `writing` waits in SQLite, however long it takes.
+    store?.waitForOthers(true);
+    try {
+      return await run;
+    } finally {
+      if (this.#writing === over) {
+        this.#writing = null;
+        store?.waitForOthers(false);
+      }
+    }
+  }
+
+  #begin(): ExchangeWork {
+    const work = this.#desk.work();
+    this.#works.add(work);
+    return work;
+  }
+
+  async #end(work: ExchangeWork): Promise<void> {
+    await work.end();
+    this.#works.delete(work);
+  }
+
+  /** As Acta quits, before anything else writes: an import that is not done is undone. */
+  get atWork(): boolean {
+    return this.#works.size > 0;
+  }
+
+  async stop(): Promise<void> {
+    this.close();
+    await Promise.all([...this.#works].map((work) => this.#end(work)));
+  }
+
   // ---- out ----
 
   backup(projectId: number | null, files: boolean, passphrase: Buffer): Promise<SavedFile | null> {
@@ -81,12 +134,8 @@ export class ExchangeDesk {
     const wrapping = this.#desk.vault?.backupWrap(passphrase) ?? null;
     // Told below, if it comes to that.
     wrapping?.catch(() => {});
-    return this.#save(backupName(new Date()), passphrase, files, async () => {
-      const file = exportFile(store, projectId);
-      const wrap = await wrapping;
-      if (wrap && file.vault?.uuid === wrap.key_id) file.vault.keys.push(wrap);
-      return file;
-    }).then((saved) => {
+    const what = { what: { projectId }, files, passphrase };
+    return this.#save(backupName(new Date()), what, wrapping).then((saved) => {
       if (saved) {
         recordExport(store);
         this.#desk.dataChanged();
@@ -96,32 +145,29 @@ export class ExchangeDesk {
   }
 
   handover(selection: Handover, passphrase: Buffer): Promise<SavedFile | null> {
-    const store = this.#store;
-    const name = handoverName(project(store, selection.projectId).title, new Date());
-    return this.#save(name, passphrase, true, async () => handoverFile(store, selection));
+    const name = handoverName(project(this.#store, selection.projectId).title, new Date());
+    return this.#save(name, { what: { handover: selection }, files: true, passphrase }, null);
   }
 
   async #save(
     name: string,
-    passphrase: Buffer,
-    files: boolean,
-    read: () => Promise<ExportFile>,
+    what: Omit<Saving, "target" | "wrap">,
+    wrapping: Promise<XVaultKey | null> | null,
   ): Promise<SavedFile | null> {
     const { filePath } = await dialog.showSaveDialog(this.#desk.window, {
       defaultPath: path.join(this.#saved ? path.dirname(this.#saved) : app.getPath("home"), name),
       filters: TYPES,
     });
     if (!filePath) return null;
-    const file = await read();
+    const wrap = await wrapping;
+    const work = this.#begin();
     try {
-      await writeBackup(this.#store, file, filePath, passphrase, { files, replace: true });
-    } catch (error) {
-      if (error instanceof ActaError) throw error;
-      throw new ActaError("disk", "the file could not be written", { problem: errorKind(error) });
+      const saved = await work.save({ ...what, target: filePath, wrap });
+      this.#saved = filePath;
+      return saved;
+    } finally {
+      void this.#end(work);
     }
-    this.#saved = filePath;
-    const { projects, epics, topics } = file;
-    return { name: path.basename(filePath), projects: projects.length, epics: epics.length, topics: topics.length };
   }
 
   showSaved(): void {
@@ -144,92 +190,78 @@ export class ExchangeDesk {
     } catch (error) {
       return { name, refused: toWire(error) };
     }
-    this.#chosen = { path: file, name, file: null, key: null };
+    // Another one may have been chosen meanwhile.
+    this.close();
+    this.#chosen = { path: file, name, work: this.#begin(), opened: false, key: null };
     return { name, refused: null };
   }
 
   async open(passphrase: Buffer): Promise<OpenedBackup> {
     const chosen = this.#chosen;
     if (!chosen) throw invalid("no file was chosen");
-    const file = await readBackup(chosen.path, passphrase);
-    const key = file.vault && (await openBackupKey(file.vault, passphrase));
+    const { store } = this.#desk;
+    const opening = chosen.work.open({ path: chosen.path, passphrase, alone: store === null });
+    const { backup, key } = await this.#write(opening);
     if (chosen !== this.#chosen) {
       key?.key.fill(0);
       throw invalid("the import was given up");
     }
-    const { store } = this.#desk;
-    const places = store && importPlaces(store, file);
-    const preview = this.#preview(file, places ? places.suggested : null);
     // Only for an import that uses it: that of this very vault would outlive its lock.
-    const { kind } = preview.report.vault;
+    const { kind } = backup.report.vault;
     const useful = kind === "adopted" || kind === "other";
     if (!useful) key?.key.fill(0);
     chosen.key?.key.fill(0);
     chosen.key = useful ? key : null;
-    chosen.file = file;
-    const has = (by: string) =>
-      file.vault?.keys.some(({ kind, key_id }) => kind === by && key_id === file.vault?.uuid) ?? false;
-    return {
-      ...preview,
-      places,
-      exportedAt: file.exported_at,
-      version: file.version,
-      projects: file.projects.length,
-      vault: { opened: chosen.key !== null, recovery: has("recovery"), password: has("password") },
-    };
+    chosen.opened = true;
+    return { ...backup, vault: { ...backup.vault, opened: chosen.key !== null } };
   }
 
-  #preview(file: ExportFile, into: ImportInto | null): Preview {
-    const { store } = this.#desk;
-    if (!store) return { report: reportIntoEmpty(file), changes: { rows: [], elsewhere: GAINS } };
-    return previewImport(store, file, { into: into ?? undefined });
-  }
-
-  previewInto(into: ImportInto): Preview {
-    if (!this.#chosen?.file) throw invalid("no file was opened");
-    return this.#preview(this.#chosen.file, into);
+  async previewInto(into: ImportInto): Promise<Preview> {
+    if (!this.#chosen?.opened) throw invalid("no file was opened");
+    return this.#write(this.#chosen.work.preview(into));
   }
 
   async import(into: ImportInto | null): Promise<Imported | null> {
     const chosen = this.#chosen;
-    if (!chosen?.file) throw invalid("no file was opened");
-    const { file } = chosen;
+    if (!chosen?.opened) throw invalid("no file was opened");
     this.#chosen = null;
-    const { store } = this.#desk;
-    if (!store) return this.#recover(file, chosen.key);
-    const { vault } = this.#desk;
-    let resealed = false;
+    const { store, vault } = this.#desk;
     try {
+      if (!store) return await this.#recover(chosen);
       store.checkWritable();
       await this.#desk.snapshotFirst();
-      const report = importFile(store, file, {
-        snapshot: false,
-        into: into ?? undefined,
-        after: (merged) => {
-          if (vault && file.vault && chosen.key) resealed = vault.resealImported(file.vault, chosen.key, merged);
-        },
-      });
-      const imported = { report, missing: await missingFolders(file), hadAutomatic: false };
-      this.#vaultImported(vault, imported, resealed ? null : chosen.key);
-      if (resealed) chosen.key?.key.fill(0);
+      const merged = await this.#write(chosen.work.merge(into));
+      // The thread has written it for the CLI. Here, for what the Folders page says of it.
+      refreshLinkIndex(store);
+      this.#vaultImported(vault, merged, chosen.key);
       this.#desk.dataChanged({ folders: true });
-      return imported;
+      const { report } = merged;
+      return { report, missing: await chosen.work.missing(), hadAutomatic: false };
     } catch (error) {
       chosen.key?.key.fill(0);
       throw error;
+    } finally {
+      void this.#end(chosen.work);
     }
   }
 
-  /** The key goes to the vault, which wipes it, or is wiped here. */
-  #vaultImported(vault: VaultSession | null, { report }: Imported, key: BackupKey | null): void {
+  /**
+   * The key goes to the vault, which wipes it, or is wiped here. The import is
+   * done: the entries that another vault sealed wait for this key, as they do
+   * when the vault is locked, and are sealed again now when it is not.
+   */
+  #vaultImported(vault: VaultSession | null, { report, vault: file }: Merged, key: BackupKey | null) {
     if (!key) return;
-    if (vault && report.vault.kind === "adopted") vault.adopt(key);
-    else if (vault && report.vault.kind === "other" && report.vault.waiting > 0) vault.keepForUnlock(key);
-    else key.key.fill(0);
+    if (vault && report.vault.kind === "adopted") return vault.adopt(key);
+    if (vault && file && report.vault.kind === "other" && report.vault.waiting > 0) {
+      if (!vault.resealImported(file, key, report)) return vault.keepForUnlock(key);
+    }
+    key.key.fill(0);
   }
 
   close(): void {
     this.#chosen?.key?.key.fill(0);
+    if (this.#chosen) void this.#end(this.#chosen.work);
     this.#chosen = null;
   }
 
@@ -309,36 +341,42 @@ export class ExchangeDesk {
     reopen(store);
   }
 
-  async #recover(file: ExportFile, key: BackupKey | null): Promise<null> {
+  async #recover({ work, key }: Chosen): Promise<null> {
     const { config, lost, reopen } = this.#desk;
     if (!lost) throw invalid("the database is open");
     const store = startEmpty(config, lost.keptAs);
+    const failed: Notice = { kind: "recovery_failed", keptAs: lost.keptAs };
+    // For the next start, if Acta quits before the end.
+    store.setLocalValue(NOTICE_KEY, JSON.stringify(failed));
+    let notice: Notice = failed;
+    let merged: Merged | null = null;
     try {
-      const report = importFile(store, file);
-      const hadAutomatic = file.folders.some(({ commit_mode }) => commit_mode !== "manual");
-      const imported = { report, missing: await missingFolders(file), hadAutomatic };
+      merged = await work.merge(null);
+      const { report, hadAutomatic } = merged;
+      store.setLocalValue(NOTICE_KEY, null);
+      notice = { kind: "recovered", imported: { report, missing: await work.missing(), hadAutomatic } };
       log("database: a new one from a backup, the unreadable one is kept");
-      this.#vaultImported(reopen(store, { kind: "recovered", imported }), imported, key);
     } catch (error) {
-      key?.key.fill(0);
       log(`recovery: not imported (${errorKind(error)})`);
-      reopen(store, { kind: "recovery_failed", keptAs: lost.keptAs });
+      store.setLocalValue(NOTICE_KEY, null);
     }
+    const vault = reopen(store, notice);
+    if (merged) this.#vaultImported(vault, merged, key);
+    else key?.key.fill(0);
     return null;
   }
 }
 
-async function missingFolders(file: ExportFile): Promise<number> {
-  const found = await Promise.all(
-    [...new Set(safeFolders(file))].map((folder) =>
-      fs.promises.stat(folder).then(
-        (stat) => stat.isDirectory(),
-        () => false,
-      ),
-    ),
-  );
-  return found.filter((there) => !there).length;
-}
+/** What needs no database, or must not wait: a lock least of all. */
+const AT_ONCE: ReadonlySet<unknown> = new Set(["state", "touch", "lock", "asks", "dismiss", "cancel", "importSeen"]);
+
+/** What may write to the database waits for an import that does (`writing`): here, it would hold the window until then. */
+export const mayWrite = (channel: string, name: unknown): boolean =>
+  channel === "call"
+    ? typeof name === "string" && isApiName(name) && isCommand(name)
+    : channel === "vault"
+      ? !AT_ONCE.has(name)
+      : /^(vault|sessions|files|voice)\./.test(channel);
 
 /** What opens a window of the system's needs the user's own key or click; a wrong argument is refused. */
 export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Register, asked: () => boolean): void {

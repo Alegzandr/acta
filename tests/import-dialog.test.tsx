@@ -9,7 +9,7 @@ test("an import being written cannot be left", async () => {
   const { draw, exchange, settle } = await world();
   const opened = { exportedAt: 0, version: 1, projects: 1, places: null, vault: { opened: true } };
   exchange.openImport = async () => ({
-    ok: { ...opened, report: emptyReport(), changes: { rows: [], elsewhere: [] } },
+    ok: { ...opened, report: emptyReport(), changes: JSON.stringify({ rows: [], elsewhere: [] }) },
   });
   let written = (_: unknown) => {};
   exchange.import = () => new Promise((done) => (written = done));

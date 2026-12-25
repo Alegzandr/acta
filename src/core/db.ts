@@ -17,7 +17,7 @@ import { takeSnapshot } from "./snapshots.ts";
 
 export const DB_FILE = "acta.db";
 const LOCK_FILE = "acta.init.lock";
-const BUSY_TIMEOUT_MS = 5000;
+export const BUSY_TIMEOUT_MS = 5000;
 /** The WAL is truncated back to this size after a checkpoint. */
 const JOURNAL_SIZE_LIMIT = 4 * 1024 * 1024;
 /** Page cache in KiB, a cap filled only as pages are read (ADR 0003). */

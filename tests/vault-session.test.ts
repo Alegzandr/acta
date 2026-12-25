@@ -621,6 +621,17 @@ describe("after an import", () => {
     expect(vault.state.imported).toBeNull();
   });
 
+  it("says when the entries of another vault could not be sealed again", async () => {
+    const { vault, store } = await withLogin();
+    const report = { vault: { kind: "other", waiting: 1 } } as never;
+    vi.spyOn(store, "write").mockImplementationOnce(() => {
+      throw new Error("the disk is full");
+    });
+    expect(vault.resealImported({} as never, { uuid: "other", key: Buffer.alloc(32, 1) }, report)).toBe(false);
+    vault.lock();
+    expect(vault.resealImported({} as never, { uuid: "other", key: Buffer.alloc(32, 1) }, report)).toBe(false);
+  });
+
   it("keeps a backup's key for the next unlock, then wipes it", async () => {
     const { vault } = await withLogin();
     vault.lock();
