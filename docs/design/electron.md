@@ -58,7 +58,7 @@ A page is 1280 wide at most, centred, 32 from its edges, 20 under 640. It measur
 | Page | From 960 | Below |
 |---|---|---|
 | Topic | state and description in one card, timeline under it; at the right (320) one card: questions, knowledge, transcripts | the same, the right card last |
-| Project, epic | figures, topics; at the right (320) one card: needs attention, last 7 days, questions, description, knowledge | needs attention in a card of its own, topics, then the rest of the right card. When nothing needs attention, that is said after the topics |
+| Project, epic | figures, topics; at the right (320) one card: needs attention, last 7 days, questions, description, knowledge | needs attention in a card of its own, topics, then the rest of the right card |
 | Inbox, knowledge, questions, contacts, trash, vault | one card: list (2 parts), a line, reader (3) | the list, or the reader |
 | Commits (tool window) | list, details at the right (40%, 300 to 520) from 720; below, the details take the list's place | |
 | Transcript | text, what came out of it at the right (320 to 400) | one under the other |

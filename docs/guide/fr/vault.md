@@ -51,13 +51,13 @@ Outils › Verrouiller les accès les verrouille tout de suite. Faites-le quand 
 
 Claude Code ne sait pas qu’un accès existe tant que vous n’avez pas activé son autorisation, dans l’accès lui-même. Elle est désactivée pour tout nouvel accès.
 
-Une fois activée, les sessions qui travaillent là où l’accès est rangé peuvent demander à l’utiliser, de la façon que vous permettez :
+Une fois activée, les sessions qui travaillent là où l’accès est rangé voient son titre, son nom d’utilisateur, ses sites et le nom de ses champs, jamais une valeur. Elles peuvent demander à l’utiliser, de la façon que vous permettez :
 
 - se connecter aux sites de l’accès, dans le navigateur de l’agent ;
-- appeler une API, seulement sur les hôtes que vous indiquez ;
+- appeler une API, seulement sur les hôtes que vous indiquez, ou sur les sites de l’accès si vous n’en indiquez aucun ;
 - lancer une commande qui a besoin de la valeur. Vous approuvez chaque commande.
 
-Acta affiche la demande et attend votre réponse. Vous choisissez si elle revient à chaque fois ou une fois par session, sauf pour les commandes, qui demandent toujours. L’activité de l’accès garde chaque demande.
+Acta affiche la demande et attend votre réponse. Vous choisissez si elle revient à chaque fois ou une fois par session, jusqu’au verrouillage des accès, sauf pour les commandes, qui demandent toujours. L’activité de l’accès garde chaque demande.
 
 Claude Code ne voit jamais la valeur : Acta remplit le champ ou fait l’appel lui-même. Une commande que vous autorisez, elle, la reçoit : lisez-la avant d’accepter.
 

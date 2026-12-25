@@ -63,7 +63,8 @@ export function useNewRecords() {
     pick({
       label: t("cmd.new_project"),
       placeholder: t("project.new.placeholder"),
-      rows: [{ id: "folder", title: t("firstrun.choose"), icon: FolderOpen }],
+      // Gone once a name is typed: "Code" is a name, not a search for "Choose a folder".
+      rows: (query) => (query.trim() ? [] : [{ id: "folder", title: t("firstrun.choose"), icon: FolderOpen }]),
       onPick: () => void projectFromFolder(app).then((id) => id !== null && go({ page: "project", id })),
       create: { label: asTyped, run: (title) => void createProject(title) },
     });

@@ -66,7 +66,7 @@ Both languages use the 24-hour clock and day-month-year order; neither follows t
 | Earlier today | 2 h ago | il y a 2 h | 2 h ago | Il y a 2 h |
 | Yesterday | yesterday 18:42 | hier à 18:42 | Yesterday | Hier |
 | 2 to 6 days ago | Tue 14:05 | mardi à 14:05 | Tue | Mar. |
-| Older, this year | 12 Nov 2026 | le 12 nov. 2026 | 12 Nov | 12 nov. |
+| Older, this year (compact: or under 183 days old) | 12 Nov 2026 | le 12 nov. 2026 | 12 Nov | 12 nov. |
 | Older, another year | 3 Feb 2025 | le 3 févr. 2025 | Feb 2025 | Févr. 2025 |
 
 - **Long form, `{when}`**: used inside sentences and meta lines ("Updated 2 h ago by Claude Code", "Modifié mardi à 14:05 par Claude Code"). The French forms carry their own preposition or article, so a string never adds one. Lower case inside a sentence, capitalised when it starts a string or stands alone ("Yesterday 18:42", "Hier à 18:42", "Mardi à 14:05", "Le 12 nov. 2026").
