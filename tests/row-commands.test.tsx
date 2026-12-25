@@ -81,6 +81,7 @@ test("E edits a row that has no name of its own, and Rename is not for the page"
   const row = document.getElementById("memory");
   row?.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", bubbles: true }));
   expect(ran.splice(0)).toEqual(["entry"]);
+  row?.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", code: "F2", bubbles: true }));
   runCommand("record.rename", row);
   expect(ran).toEqual([]);
   stop();

@@ -297,8 +297,8 @@ export const NOT_THE_PAGE: CommandHandlers = {
   "record.move": nothing,
   "record.delete": nothing,
 };
-/** For one that is moved and deleted by commands of its own, but has no name to type. `E` is its Edit. */
-export const NO_NAME: CommandHandlers = { "record.rename": { ...nothing, keyless: true } };
+/** For one that is moved and deleted by commands of its own, but has no name to type. */
+export const NO_NAME: CommandHandlers = { "record.rename": nothing };
 /** For a row that is no record: without these, its keys would act on the page in front. */
 export const NO_RECORD: CommandHandlers = {
   ...NOT_THE_PAGE,
