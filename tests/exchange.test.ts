@@ -642,10 +642,7 @@ describe("a file from someone else", () => {
     expect(read(copy)).toContainEqual(links);
     // The project of a handover has none yet, and is no older than this one.
     const afterHandover = openStore();
-    importFile(
-      afterHandover,
-      edited(file, "projects", () => ({ web_links: null })),
-    );
+    importFile(afterHandover, { ...file, projects: file.projects.map((p) => ({ ...p, web_links: null })) });
     expect(read(afterHandover).flat()).toEqual([]);
     importFile(afterHandover, file);
     expect(read(afterHandover)).toContainEqual(links);
