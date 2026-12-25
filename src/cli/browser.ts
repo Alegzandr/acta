@@ -70,8 +70,13 @@ export class BrowserServer implements McpServer {
     this.#link = new AppLink(cli, launch, "Acta's browser", startMs);
   }
 
-  call(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<ToolResult> | null {
-    return isOp(name) ? this.#link.call(meta, () => readRequest({ op: name, args })) : null;
+  call(
+    name: string,
+    args: Record<string, unknown>,
+    meta: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ): Promise<ToolResult> | null {
+    return isOp(name) ? this.#link.call(meta, () => readRequest({ op: name, args }), signal) : null;
   }
 
   async ended(): Promise<void> {

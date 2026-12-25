@@ -23,9 +23,10 @@ export function isShownOn(ask: VaultAsker, route: Route | null): boolean {
   if (ask.page !== null) return pageOf(route) === ask.page;
   return route?.page === "vault" && route.id === null;
 }
-/** An agent of this page waits for the person to answer. */
-export const isAsking = ({ asks }: VaultAsks, page: PageId) =>
-  page !== null && asks.some((ask) => ask.page === page && !ask.late);
+/** An agent of this page, or its session `n`, waits for the person to answer. */
+export const isAsking = ({ asks }: VaultAsks, page: PageId, n: number | null = null) =>
+  page !== null &&
+  asks.some((ask) => ask.page === page && !ask.late && (n === null || ask.instance === null || ask.instance === n));
 
 export const answerAsk = (id: number, answer: VaultAnswer) => void vaultCall("answer", { id, answer });
 export const dismissAsk = (id: number) => void vaultCall("dismiss", { id });
@@ -34,8 +35,25 @@ export const dismissAsk = (id: number) => void vaultCall("dismiss", { id });
 export function whoAsks(t: Translate, asker: VaultAsker, titleOf: (page: string) => string): string {
   const { agent, page, instance } = asker;
   const session = sessionName(t, agent, instance);
-  return page ? t("vault.who", { session, record: `${page} ${titleOf(page)}`.trim() }) : session;
+  return page ? t("vault.who", { session, record: recordName(t, page, titleOf(page)) }) : session;
 }
+/** `T-42 “Embed the terminal”`: an agent may have written the title, which must read as one. */
+export function recordName(t: Translate, id: string, title: string): string {
+  const said = title
+    .replace(/["“”«»]/g, "'")
+    .replace(/[\s\p{Cc}\p{Cf}]+/gu, " ")
+    .trim();
+  const chars = [...said];
+  const short =
+    chars.length > TITLE_SHOWN
+      ? `${chars
+          .slice(0, TITLE_SHOWN - 1)
+          .join("")
+          .trimEnd()}…`
+      : said;
+  return short ? t("vault.record", { id, title: short }) : id;
+}
+const TITLE_SHOWN = 60;
 export const sessionName = (t: Translate, agent: Provider, n: number | null) =>
   n === null ? ABOUT[agent].name : t("tool.claude_n", { agent: ABOUT[agent].short, n });
 

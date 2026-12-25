@@ -9,6 +9,7 @@ import type { Events, Notice } from "./events.ts";
 import { type Filler, fill, screenshotRefusal } from "./fill.ts";
 import { check, clip, isSecretField, originOf, type Policy } from "./policy.ts";
 import {
+  type AxNode,
   type AxTree,
   BUDGET,
   describe,
@@ -26,6 +27,9 @@ import {
 
 /** What every call gets while the user has pressed Stop. */
 export const STOPPED = "stopped by the user; ask them before continuing";
+/** A page can hold a list of guesses: nothing says which one it was, and no other try comes before the user resumes. */
+export const HALTED =
+  "stopped by Acta: this call held a value of the user's vault where it may not be used; ask the user, who can resume the browser in Acta";
 /** How long `open`, and a click or a key that opens a page, wait for it. */
 const LOAD_MS = 15_000;
 const WAIT_FOR_MS = 10_000;
@@ -40,7 +44,10 @@ export type HandoffEnd = "done" | "stopped" | "timeout";
  * `target`: a ref with its role and name (`e19 button "Greet"`), or an origin.
  */
 export interface Activity {
-  kind: "opened" | "reloaded" | "back" | "forward" | "clicked" | "typed" | "filled" | "screenshot" | "waiting";
+  kind:
+    | ("opened" | "reloaded" | "back" | "forward" | "clicked" | "typed" | "filled" | "screenshot" | "waiting")
+    /** Acta stopped the browser: a value of the vault's came up where it should not. */
+    | "halted";
   target?: string;
 }
 
@@ -76,6 +83,8 @@ export interface Host {
   capture(part: Part | null, width: number): Promise<Shot>;
   /** Shows `message` with a Done button and waits for the user. */
   handoff(message: string, ms: number): Promise<HandoffEnd>;
+  /** Stop, pressed by Acta itself: only the user resumes. */
+  halt(): void;
   /** The session that waits for an answer is gone: nothing waits any more. */
   abandon(): void;
 }
@@ -113,8 +122,21 @@ const OPS: { [K in PageOp]: (host: Host, args: Args<K>) => Promise<Reply> } = {
 
 /** `filler`: the vault, for the session that asks. */
 export async function run(host: Host, request: Request, filler?: Filler): Promise<Reply> {
-  const reply = await answer(host, request, filler);
-  return { ...reply, text: host.events.masks.hide(reply.text) };
+  const { events } = host;
+  // One that the agent writes itself is a guess: seeing it hidden would tell that it is right.
+  events.strayed ??= events.masks.strayed(Object.values(request.args).join("\n"), null);
+  const reply = events.strayed === null ? await answer(host, request, filler) : done("");
+  const text = events.hide(reply.text);
+  const entry = events.strayed;
+  if (entry === null) return { ...reply, text };
+  events.strayed = null;
+  host.activity({ kind: "halted" });
+  host.halt();
+  filler?.broker.audit(
+    { ...filler, entry, field: "password", origin: events.origin ?? "", document: "" },
+    "wrong_site",
+  );
+  return failed(HALTED);
 }
 
 async function answer(host: Host, { op, args }: Request, filler?: Filler): Promise<Reply> {
@@ -190,9 +212,39 @@ async function onNode<T>(host: Host, ref: string, method: string, params: object
 
 /** What the page says, without the values of the vault's. */
 const told = async <T>(host: Host, method: string, params: object = {}): Promise<T> =>
-  host.events.masks.hideIn(await host.cdp<T>(method, params));
+  host.events.hideIn(await host.cdp<T>(method, params));
 
-export const readTree = (host: Host) => told<AxTree>(host, "Accessibility.getFullAXTree");
+/** As the agent may read it. */
+const readTree = async (host: Host): Promise<AxTree> => covered(host, await wholeTree(host));
+/** `frameId`: of a frame in the page, else the page's own document. What an edit left of a value is still in it. */
+export const wholeTree = (host: Host, frameId?: string): Promise<AxTree> =>
+  told<AxTree>(host, "Accessibility.getFullAXTree", frameId === undefined ? {} : { frameId });
+
+/** A field that was filled says so, whatever is left there of the value: an edit or a cut makes another text of it. */
+function covered({ events }: Host, tree: AxTree): AxTree {
+  const { nodes: filled } = events.filled;
+  if (filled.size === 0) return tree;
+  const labels = new Map<string, string>();
+  const byId = new Map(tree.nodes.map((node) => [node.nodeId, node]));
+  const cover = (node: AxNode | undefined, label: string) => {
+    if (!node || labels.has(node.nodeId)) return;
+    labels.set(node.nodeId, label);
+    for (const id of node.childIds ?? []) cover(byId.get(id), label);
+  };
+  for (const node of tree.nodes) {
+    const label = filled.get(node.backendDOMNodeId ?? 0);
+    if (label) cover(node, label);
+  }
+  if (labels.size === 0) return tree;
+  const nodes = tree.nodes.map((node): AxNode => {
+    const label = labels.get(node.nodeId);
+    if (!label) return node;
+    const value = node.value?.value ? { value: { value: label } } : {};
+    const isField = filled.has(node.backendDOMNodeId ?? 0);
+    return { ...node, ...value, ...(!isField && node.name?.value ? { name: { value: label } } : {}) };
+  });
+  return { ...tree, nodes };
+}
 
 function inTree(tree: AxTree, ref: string | undefined): number | null {
   if (ref === undefined) return null;
@@ -248,7 +300,7 @@ export async function labelled(host: Host, ref: string): Promise<string> {
   const id = nodeOf(ref);
   try {
     const params = { backendNodeId: id, fetchRelatives: false };
-    const label = describe(await told<AxTree>(host, "Accessibility.getPartialAXTree", params), id);
+    const label = describe(covered(host, await told<AxTree>(host, "Accessibility.getPartialAXTree", params)), id);
     return label ? `${ref} ${label}` : ref;
   } catch {
     return ref;
@@ -261,13 +313,15 @@ interface History {
   currentIndex: number;
   entries: { id: number; url: string; title: string }[];
 }
-const historyOf = (host: Host) => told<History>(host, "Page.getNavigationHistory");
+/** With the addresses as they are: only what is said of them is to be hidden. */
+const historyOf = (host: Host) => host.cdp<History>("Page.getNavigationHistory");
 
 /** The address and the title, fenced. From the history: no script runs in the page for it. */
 async function location(host: Host): Promise<string> {
   const history = await historyOf(host).catch(() => null);
   const entry = history?.entries[history.currentIndex];
-  return new Fence().around([oneLine(entry?.url ?? "", 160), oneLine(entry?.title ?? "", 100)]);
+  const said = (text = "") => host.events.hide(text);
+  return new Fence().around([oneLine(said(entry?.url), 160), oneLine(said(entry?.title), 100)]);
 }
 
 async function open(host: Host, { url: raw, go }: Args<"open">): Promise<Reply> {
@@ -480,17 +534,26 @@ async function press(host: Host, key: Key): Promise<void> {
 }
 
 /** Whatever the page makes of Ctrl+A, the browser itself selects all. */
-export async function empty(host: Host): Promise<void> {
+async function empty(host: Host): Promise<void> {
   const at = { key: "a", code: "KeyA", modifiers: 2, windowsVirtualKeyCode: 65 };
   await host.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...at, commands: ["selectAll"] });
   await host.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...at });
   await press(host, "Delete");
 }
 
+/** Whether a value of the vault's is in the field: what is left of it after an edit would no longer be hidden. */
+async function holdsValue(host: Host, id: number): Promise<boolean> {
+  const { masks, filled } = host.events;
+  if (filled.nodes.has(id)) return true;
+  if (masks.isEmpty) return false;
+  const tree = await readTree(host);
+  return hasNode(tree, id) && masks.shows(snapshotLines(tree, false, id).join("\n"));
+}
+
 const isSecret = ({ node }: { node: DomNode }) => isSecretField(node.nodeName ?? "", node.attributes ?? []);
 
 /** What has the keyboard in the page's own document, or null when nothing there has, or it cannot be read. */
-export async function focusedNode(host: Host): Promise<number | null> {
+async function focusedNode(host: Host): Promise<number | null> {
   const tree = await readTree(host).catch(() => null);
   const node = tree?.nodes.findLast((n) => hasFlag(n, "focused") && roleOf(n) !== "RootWebArea");
   return !node || roleOf(node).toLowerCase() === "iframe" ? null : (node.backendDOMNodeId ?? null);
@@ -505,6 +568,9 @@ async function type(host: Host, { ref: given, text = "", clear = false, key }: A
     return failed(
       `refused: ${ref} is a password, one-time code or card field. Use fill_credential with an entry of vault_list, or call handoff so the user fills it.`,
     );
+  }
+  if (await holdsValue(host, node)) {
+    return failed(`refused: ${ref} holds a value filled from the vault; fill_credential replaces it, or call handoff`);
   }
   host.highlight(node);
   const target = await labelled(host, ref);
@@ -526,6 +592,9 @@ async function type(host: Host, { ref: given, text = "", clear = false, key }: A
       : await host.cdp<{ node: DomNode }>("DOM.describeNode", { backendNodeId: focused }).catch(() => "unknown");
   if (elsewhere === "unknown" || (elsewhere && isSecret(elsewhere as { node: DomNode }))) {
     return failed(`refused: focus moved from ${ref} to a password, one-time code or card field. Call handoff.`);
+  }
+  if (focused !== node && (await holdsValue(host, focused))) {
+    return failed(`refused: focus moved from ${ref} to a field filled from the vault. Call handoff.`);
   }
   signal.throwIfAborted();
   if (clear) await empty(host);
@@ -590,6 +659,7 @@ async function handoff(host: Host, { message }: Args<"handoff">): Promise<Reply>
 export async function setUp({ cdp, events }: Pick<Host, "cdp" | "events">): Promise<void> {
   for (const domain of ["Page", "Runtime", "Network", "DOM", "Overlay"]) await cdp(`${domain}.enable`);
   await cdp("Page.setInterceptFileChooserDialog", { enabled: true });
-  const { frameTree } = await cdp<{ frameTree?: { frame?: { id?: string } } }>("Page.getFrameTree");
+  const { frameTree } = await cdp<{ frameTree?: { frame?: { id?: string; url?: string } } }>("Page.getFrameTree");
   events.mainFrame = frameTree?.frame?.id ?? null;
+  events.origin = originOf(frameTree?.frame?.url ?? "");
 }

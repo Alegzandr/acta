@@ -45,6 +45,9 @@ interface Params {
   backendNodeId?: number;
   text?: string;
   key?: string;
+  frameId?: string;
+  objectId?: string;
+  arguments?: { value?: unknown }[];
 }
 
 export class FakeHost implements Host {
@@ -75,6 +78,12 @@ export class FakeHost implements Host {
   /** The page it shows, and the document of it. */
   url = "http://127.0.0.1/";
   document = "l1";
+  /** When it is not the one of the address. */
+  origin: string | null = null;
+  /** What is in its frames, those of other sites apart. */
+  readonly frames = new Map<string, AxTree>();
+  /** The most a field keeps. */
+  keeps = Number.POSITIVE_INFINITY;
   /** The attributes of its fields, by node: a type and more. */
   readonly inputs = new Map<number, string[]>();
   /** What was put in each field. */
@@ -97,7 +106,8 @@ export class FakeHost implements Host {
 
   #attributes = (id: number) => this.inputs.get(id) ?? ["type", id === 5 ? "password" : "text"];
 
-  #answer(method: string, { backendNodeId: id = 0, text = "", key }: Params): unknown {
+  #answer(method: string, params: Params): unknown {
+    const { backendNodeId: id = 0, text = "", key, frameId } = params;
     switch (method) {
       case "Page.enable":
         if (this.setupFails) throw new Error("Page.enable: no answer in 10 s");
@@ -106,13 +116,27 @@ export class FakeHost implements Host {
         this.events.on("Page.loadEventFired", {});
         return { frameId: "main", loaderId: "l1" };
       case "Page.getFrameTree":
-        return { frameTree: { frame: { id: "main", loaderId: this.document, url: this.url } } };
+        return {
+          frameTree: {
+            frame: { id: "main", loaderId: this.document, url: this.url },
+            childFrames: [...this.frames.keys()].map((id) => ({ frame: { id } })),
+          },
+        };
+      case "Page.createIsolatedWorld":
+        return { executionContextId: 7 };
+      case "Runtime.evaluate":
+        return { result: { value: this.origin ?? new URL(this.url).origin } };
+      case "DOM.resolveNode":
+        return { object: { objectId: String(id) } };
+      case "Runtime.callFunctionOn":
+        return this.#put(params);
       case "Page.getNavigationHistory": {
         const entry = { id: 1, url: `http://127.0.0.1/${"a".repeat(400)}`, title: INJECTION + "t".repeat(400) };
         return { currentIndex: 0, entries: [entry] };
       }
       case "Accessibility.getFullAXTree": {
         if (this.treeFails) throw new Error("no answer in 10 s");
+        if (frameId) return this.frames.get(frameId);
         if (!this.followsFocus) return this.tree;
         const focused = (n: AxNode) => (n.backendDOMNodeId === this.#focus ? { ...n, properties: FOCUSED } : n);
         return { nodes: this.tree.nodes.map(focused) };
@@ -141,6 +165,19 @@ export class FakeHost implements Host {
     }
   }
 
+  /** What the function of `fill.ts` answers, on a field that keeps `keeps` characters. */
+  #put({ objectId, arguments: given = [] }: Params) {
+    const [value, origin, type, isCode] = given.map((one) => one.value);
+    const id = Number(objectId);
+    const attributes = this.#attributes(id);
+    const now = attributes[attributes.indexOf("type") + 1];
+    if (origin !== (this.origin ?? new URL(this.url).origin) || type !== now) return { result: { value: "moved" } };
+    const kept = String(value).slice(0, this.keeps);
+    const isCut = kept !== value;
+    this.typed.set(id, isCut && !isCode ? "" : kept);
+    return { result: { value: isCut ? (isCode ? "shared" : "cut") : "filled" } };
+  }
+
   activity(what: Activity) {
     this.activities.push(what);
   }
@@ -151,6 +188,10 @@ export class FakeHost implements Host {
   async capture(part: Part | null, width: number) {
     this.shots.push([part, width]);
     return { jpeg: Buffer.from("AAAA"), width: 1024, height: 640 };
+  }
+
+  halt() {
+    this.stopped = true;
   }
 
   abandon() {}

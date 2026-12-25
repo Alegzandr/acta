@@ -47,11 +47,21 @@ export class AppLink {
   }
 
   /** `read`: the request, checked. A wrong one never leaves the process. */
-  call(meta: Record<string, unknown>, read: () => object): Promise<ToolResult> {
+  call(meta: Record<string, unknown>, read: () => object, signal?: AbortSignal): Promise<ToolResult> {
     // One process can serve several conversations: each call says which it is of.
     const by = sessionOf(this.#launch.provider, meta) ?? this.#launch.sessionId;
     this.#launch.sessionId ??= by;
-    const answered = this.#last.then(async () => result(await this.#ask({ ...read(), ...(by && { by }) })));
+    const answered = this.#last.then(async () => {
+      if (signal?.aborted) throw invalid("cancelled");
+      // The app stops what it does for a connection that closes, and takes its question off the screen.
+      const stop = () => this.close();
+      signal?.addEventListener("abort", stop);
+      try {
+        return result(await this.#ask({ ...read(), ...(by && { by }) }));
+      } finally {
+        signal?.removeEventListener("abort", stop);
+      }
+    });
     this.#last = answered.catch(() => {});
     return answered.catch(refused);
   }

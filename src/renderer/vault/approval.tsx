@@ -35,7 +35,9 @@ function Request({ ask, more }: { ask: VaultAsk; more: number }) {
   const allow = () => answerAsk(id, "allow");
   const allowSession = () => answerAsk(id, "allow_session");
   const deny = () => answerAsk(id, "deny");
-  const answers: CommandHandlers = unlocked && !late ? { "vault.request_allow": { run: allow } } : {};
+  // The one in sight, before the oldest of them all.
+  const answers: CommandHandlers = late ? {} : { "vault.request_deny": { run: deny } };
+  if (unlocked && !late) answers["vault.request_allow"] = { run: allow };
   if (unlocked && !late && forSession) answers["vault.request_allow_session"] = { run: allowSession };
   useCommands(answers);
   const left = useSeconds(ask.until);

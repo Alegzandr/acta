@@ -4,7 +4,7 @@
  * and its own, the operations read it and empty it.
  */
 import { appMasks } from "../vault/masks.ts";
-import { clip } from "./policy.ts";
+import { clip, originOf } from "./policy.ts";
 import { oneLine } from "./render.ts";
 
 /** Kept at most, the oldest dropped first. */
@@ -60,6 +60,7 @@ interface RemoteObject {
 }
 interface Params {
   frameId?: string;
+  frame?: { parentId?: string; url?: string };
   type?: string;
   args?: RemoteObject[];
   exceptionDetails?: { text?: string; exception?: RemoteObject };
@@ -85,8 +86,12 @@ export class Events {
   navigations = 0;
   stops = 0;
   mainFrame: string | null = null;
-  /** The fields of the document in it that hold a value of the vault's. */
-  readonly filled = { document: "", nodes: new Set<number>() };
+  /** The fields of the document in it that hold a value of the vault's, and what stands for it. */
+  readonly filled = { document: "", nodes: new Map<number, string>() };
+  /** Of the page that is shown. */
+  origin: string | null = null;
+  /** The entry whose value came up on a page where it may not be used, until the next reply. */
+  strayed: number | null = null;
   /** The values of the vault's that no reply may hold. */
   readonly masks = appMasks;
   #console: ConsoleMessage[] = [];
@@ -98,6 +103,9 @@ export class Events {
   readonly #handlers: Record<string, (params: Params) => void> = {
     "Page.loadEventFired": () => {
       this.loads++;
+    },
+    "Page.frameNavigated": ({ frame }) => {
+      if (frame && !frame.parentId) this.origin = originOf(frame.url ?? "");
     },
     "Page.frameStartedLoading": ({ frameId }) => {
       if (this.#isMain(frameId)) this.navigations++;
@@ -119,7 +127,7 @@ export class Events {
       if (!requestId) return;
       this.#requests.set(requestId, {
         method: request?.method ?? "GET",
-        url: this.masks.hide((request?.url ?? "").slice(0, READ_MAX)).slice(0, URL_KEPT),
+        url: this.hide((request?.url ?? "").slice(0, READ_MAX)).slice(0, URL_KEPT),
         kind: type ?? "Other",
         ...{ status: null, size: null, failed: null, done: false },
       });
@@ -136,6 +144,18 @@ export class Events {
       this.#request(requestId, { failed: clip(canceled ? "canceled" : (errorText ?? "failed"), 40), done: true }),
   };
 
+  /** What the page says, without the values of the vault's. */
+  hide(text: string): string {
+    this.strayed ??= this.masks.strayed(text, this.origin);
+    return this.masks.hide(text, this);
+  }
+
+  hideIn<T>(value: T): T {
+    if (this.masks.isEmpty) return value;
+    this.strayed ??= this.masks.strayed(JSON.stringify(value) ?? "", this.origin);
+    return this.masks.hideIn(value, this);
+  }
+
   on(method: string, params: unknown): void {
     this.#handlers[method]?.((params ?? {}) as Params);
     for (const wake of this.#waiting) wake();
@@ -150,6 +170,7 @@ export class Events {
     this.loads = this.navigations = this.stops = this.#dropped = 0;
     this.mainFrame = null;
     this.filled.nodes.clear();
+    this.origin = null;
     this.#console = [];
     this.#requests.clear();
     this.#notices = [];
@@ -206,7 +227,7 @@ export class Events {
   }
 
   #log(severity: ConsoleMessage["severity"], kind: string, text: string): void {
-    this.#console.push({ severity, kind, text: oneLine(this.masks.hide(text.slice(0, READ_MAX)), 160) });
+    this.#console.push({ severity, kind, text: oneLine(this.hide(text.slice(0, READ_MAX)), 160) });
     if (this.#console.length > KEPT) {
       this.#console.shift();
       this.#dropped++;

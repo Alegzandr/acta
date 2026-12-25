@@ -3,6 +3,7 @@
  * without a project (docs/design/layout.md 4.5.1). The terminal follows the
  * page: it never shows the session of another one.
  */
+
 import { Bot, Plus, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { folderName } from "../../core/model.ts";
@@ -39,6 +40,7 @@ import {
 import { SessionGlyph } from "../session-glyph.tsx";
 import { select, shownInstance, startSession, useSelected, useSessions, viewOfPage } from "../sessions.ts";
 import { levelWord, ownerLabel, useTitles } from "../titles.ts";
+import { isAsking, vaultAsks } from "../vault/requests.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { focusView, takeFocus, useFocusAsked } from "../workbench/focus.ts";
 import { ViewFrame } from "../workbench/frame.tsx";
@@ -227,7 +229,9 @@ function Context({ page, instance, onRestart }: PageSessionProps & { page: strin
   const cwd = instance && isRunning(instance) ? instance.cwd : null;
   const elsewhere = active && cwd !== null && active.path !== cwd;
   const changed = active && cwd !== null && instance?.rules === "changed";
-  const waits = instance && ofLaunch(live, instance.token)?.state === "waiting";
+  const requests = vaultAsks.use();
+  const waits =
+    instance && (ofLaunch(live, instance.token)?.state === "waiting" || isAsking(requests, instance.page, instance.n));
   const owner = parsePage(page);
   return (
     <>

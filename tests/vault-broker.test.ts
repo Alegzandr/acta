@@ -211,6 +211,41 @@ describe("what one answer covers", () => {
     expect(await isCovered({ document: "d9" })).toBe(false);
   });
 
+  it.each([
+    [
+      "a site",
+      () => vaults.updateVaultEntry(store, id, { sites: ["https://github.com", "https://example.com"] }, "human"),
+    ],
+    ["its kind", () => vaults.updateVaultEntry(store, id, { kind: "server" }, "human")],
+    [
+      "its level",
+      () => vaults.moveEntry(store, { id, level: { projectId: Number(page.slice(2)), epicId: null } }, "human"),
+    ],
+  ])("a change of %s ends it", async (_, turn) => {
+    await allow("allow_session");
+    turn();
+    broker.dataChanged();
+    expect(broker.state.allowed).toEqual([]);
+  });
+
+  it("answered once its last connection is closed, it is not kept", async () => {
+    const asked = broker.fill(request());
+    broker.detach(1);
+    await answer("allow_session");
+    await asked;
+    expect(broker.state.allowed).toEqual([]);
+  });
+
+  it.each(["a lock", "Revoke"])("%s ends the two minutes of a sign-in", async (how) => {
+    await allow("allow");
+    const asked = broker.fill(request({ document: "d2" }));
+    await answer("allow_session");
+    await asked;
+    if (how === "Revoke") broker.revoke(broker.state.allowed[0]?.id ?? 0);
+    else broker.locked();
+    expect(await isCovered()).toBe(false);
+  });
+
   it("a lock ends it", async () => {
     await allow("allow_session");
     broker.locked();
@@ -293,6 +328,8 @@ describe("fill_credential", () => {
   beforeEach(() => {
     host = new FakeHost();
     host.url = "https://github.com/login";
+    host.events.origin = "https://github.com";
+    host.isSetUp = true;
   });
   const filler = () => ({ broker, caller: caller(), browser: 1 });
   const ask = (args: object = {}) =>
@@ -320,15 +357,65 @@ describe("fill_credential", () => {
     expect(host.shots).toEqual([]);
   });
 
-  it("a field left with text is emptied first", async () => {
+  it("a field left with text is replaced", async () => {
     host.typed.set(5, "old");
     await allowed();
     expect(host.typed.get(5)).toBe(PASSWORD);
   });
 
+  it("what an edit would leave of a value is not told: the field cannot be edited, and says only its label", async () => {
+    await allowed();
+    host.inputs.set(5, ["type", "text"]);
+    const type = (args: object) => run(host, { op: "type", args: { ref: "e5", ...args } } as never, filler());
+    for (const args of [{ key: "Backspace" }, { clear: true }, { text: "x" }]) {
+      expect((await type(args)).text).toMatch(/holds a value filled from the vault/);
+    }
+    const field = host.tree.nodes.find((one) => one.backendDOMNodeId === 5);
+    Object.assign(field ?? {}, { value: { value: PASSWORD.slice(0, 9) } });
+    const { text } = await run(host, { op: "snapshot", args: {} } as never, filler());
+    expect(text).not.toContain(PASSWORD.slice(0, 9));
+    expect(text).toContain(`[V-${id}.password]`);
+  });
+
+  it("a field that cuts the value is emptied, and the agent is told", async () => {
+    host.keeps = 9;
+    expect((await allowed()).text).toMatch(/does not keep the whole password/);
+    expect(host.typed.get(5)).toBe("");
+    expect(outcomes()).toEqual(["failed", "allowed"]);
+  });
+
+  it("a value in a frame stops the screenshot, and so does a frame that cannot be read", async () => {
+    await allowed();
+    const shot = async () => (await run(host, { op: "screenshot", args: {} } as never, filler())).text;
+    expect(await shot()).toMatch(/^screenshot/);
+    const root = host.tree.nodes[0];
+    host.tree.nodes.push({ nodeId: "f", ignored: false, role: { value: "Iframe" }, name: { value: "" } });
+    root?.childIds?.push("f");
+    expect(await shot()).toMatch(/a frame of another site cannot be checked/);
+    host.frames.set("f1", {
+      nodes: [{ nodeId: "1", ignored: false, role: { value: "StaticText" }, name: { value: PASSWORD } }],
+    });
+    expect(await shot()).toMatch(/the page shows a value/);
+  });
+
+  it("a guess, on a page or in a call, says nothing and stops the browser", async () => {
+    await allowed();
+    const guess = await run(host, { op: "type", args: { ref: "e2", text: `a ${PASSWORD} b` } } as never, filler());
+    expect(guess.text).toMatch(/^stopped by Acta/);
+    expect(guess.text).not.toContain("[V-");
+    expect(host.stopped).toBe(true);
+    host.stopped = false;
+    host.events.origin = "http://localhost:3000";
+    host.tree.nodes.push({ nodeId: "z", ignored: false, role: { value: "StaticText" }, name: { value: PASSWORD } });
+    host.tree.nodes[0]?.childIds?.push("z");
+    expect((await run(host, { op: "read", args: {} } as never, filler())).text).toMatch(/^stopped by Acta/);
+    expect(outcomes()).toEqual(["wrong_site", "wrong_site", "allowed"]);
+  });
+
   it.each([
     ["another site", { url: "https://github.com.example.com/" }, {}, /not one of V-\d+'s sites/, ["wrong_site"]],
     ["http for an https site", { url: "http://github.com/" }, {}, /not one of V-\d+'s sites/, ["wrong_site"]],
+    ["a document its site sandboxed", { origin: "null" }, {}, /not one of V-\d+'s sites/, ["wrong_site"]],
     ["a password in a text field", {}, { ref: "e2" }, /does not take the password/, ["refused"]],
     ["a field of a frame", {}, { ref: "e77" }, /not in the page's own document/, ["refused"]],
     ["no such value", {}, { field: "totp" }, /has no one-time code/, ["refused"]],

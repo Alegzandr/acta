@@ -67,6 +67,7 @@ export function useWorkbench(): Areas {
   const names = over.join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `names` is what `over` holds
   useLayoutEffect(() => setWindowed({ over }), [names]);
+  useLayoutEffect(() => setWindowed({ folded: fitted.folded }), [fitted.folded]);
   // A window made narrower puts nothing over the page by itself.
   // biome-ignore lint/correctness/useExhaustiveDependencies: when the window changes, not the overlay
   useEffect(() => setWindowed({ overlay: null }), [body.width]);

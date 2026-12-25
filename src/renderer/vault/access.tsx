@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   FIELD_VALUE_MAX,
   hasSecret,
+  isFromBackup,
   requestHosts,
   SITES_MAX,
   siteLabel,
@@ -18,7 +19,7 @@ import {
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { clockTime, dateText, dayTitle } from "../../shared/i18n/time.ts";
 import { useApp } from "../context.ts";
-import { useQuery } from "../data.ts";
+import { usePaged, useQuery } from "../data.ts";
 import {
   Button,
   Checkbox,
@@ -35,7 +36,7 @@ import {
 import { useTitles } from "../titles.ts";
 import { changeAccess } from "./changes.ts";
 import { ValueEditor } from "./editors.tsx";
-import { nameOfUse, sessionName, vaultAsks, whoAsks } from "./requests.ts";
+import { nameOfUse, recordName, sessionName, vaultAsks, whoAsks } from "./requests.ts";
 import { problem } from "./results.ts";
 import { levelName } from "./rows.ts";
 import { vaultCall } from "./state.ts";
@@ -67,6 +68,13 @@ export function Access({ entry }: { entry: VaultEntry }) {
     return (
       <Region title={title}>
         <FieldNote>{t("vault.kind_hint.note")}</FieldNote>
+      </Region>
+    );
+  }
+  if (isFromBackup(entry)) {
+    return (
+      <Region title={title}>
+        <FieldNote>{t("vault.access.backup")}</FieldNote>
       </Region>
     );
   }
@@ -240,15 +248,13 @@ function AllowedNow({ entry }: { entry: VaultEntry }) {
   );
 }
 
-const FIRST = 10;
-const STEP = 50;
-const MOST = 200;
+const PAGE = 20;
 
 /** Every request made for it and every change of its access, the newest first. */
 export function Activity({ entry }: { entry: VaultEntry }) {
   const { t, preferences } = useApp();
-  const [limit, setLimit] = useState(FIRST);
-  const { data } = useQuery("vault.activity", { id: entry.id, page: { offset: 0, limit } });
+  const [pages, setPages] = useState(1);
+  const { data } = usePaged("vault.activity", { id: entry.id, limit: PAGE }, pages);
   if (!data) return null;
   const { items, total } = data;
   const days: TimelineDay[] = [];
@@ -266,8 +272,8 @@ export function Activity({ entry }: { entry: VaultEntry }) {
   return (
     <Region title={t("vault.section.activity")} count={total || undefined}>
       {total === 0 ? <p className="a-quiet">{t("vault.act.empty")}</p> : <Timeline days={days} onMenu={() => {}} />}
-      {total > items.length && limit < MOST && (
-        <Button variant="ghost" compact onClick={() => setLimit(limit === FIRST ? STEP : Math.min(MOST, limit + STEP))}>
+      {total > items.length && (
+        <Button variant="ghost" compact onClick={() => setPages(pages + 1)}>
           {t("common.show_more")}
         </Button>
       )}
@@ -290,7 +296,9 @@ export function activityText(t: Translate, line: VaultActivityLine): string {
   }[action];
   const session = actor === "human" ? "" : sessionName(t, actor, instance);
   const letter = record && { project: "P", epic: "E", topic: "T" }[record.kind];
-  const who = record ? t("vault.who", { session, record: `${letter}-${record.id} ${record.title}` }) : session;
+  const who = record
+    ? t("vault.who", { session, record: recordName(t, `${letter}-${record.id}`, record.title) })
+    : session;
   return `${did}. ${t(`vault.out.${outcome ?? "unknown"}`)}, ${who}`;
 }
 

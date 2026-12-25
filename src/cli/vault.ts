@@ -47,8 +47,13 @@ export class VaultServer implements McpServer {
     this.#link = new AppLink(cli, launch, "Acta's vault", startMs);
   }
 
-  call(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<ToolResult> | null {
-    return isVaultOp(name) ? this.#link.call(meta, () => readVaultRequest({ op: name, args })) : null;
+  call(
+    name: string,
+    args: Record<string, unknown>,
+    meta: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ): Promise<ToolResult> | null {
+    return isVaultOp(name) ? this.#link.call(meta, () => readVaultRequest({ op: name, args }), signal) : null;
   }
 
   async ended(): Promise<void> {

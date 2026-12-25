@@ -7,7 +7,7 @@ import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { StatusItem } from "../design/index.ts";
-import { bench } from "../workbench/bench.ts";
+import { bench, drawnGroups, windowed } from "../workbench/bench.ts";
 import { showAsk } from "./approval.tsx";
 import { useVaultDoor } from "./provider.tsx";
 import { isShownOn, vaultAsks } from "./requests.ts";
@@ -19,7 +19,7 @@ export function RequestStatus() {
   const { t, go } = useApp();
   const { layout, histories } = bench.use();
   const { asks } = vaultAsks.use();
-  const shown = layout.page.groups.map((group) => {
+  const shown = drawnGroups(layout, windowed.use()).map((group) => {
     const tab = activeTab(group);
     const history = tab && isPageTab(tab) ? histories[tab] : undefined;
     return history?.routes[history.at] ?? null;

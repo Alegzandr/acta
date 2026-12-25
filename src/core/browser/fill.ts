@@ -3,7 +3,6 @@
  * the app, never shown to the agent. The page is read again once the person
  * has answered, and the value goes only where the answer was for.
  */
-import { setTimeout as sleep } from "node:timers/promises";
 import { shortId } from "../model.ts";
 import {
   type Broker,
@@ -16,13 +15,13 @@ import {
   type Refusal,
   refusalLine,
 } from "../vault/broker.ts";
-import { MASKS_MAX } from "../vault/masks.ts";
-import { allowsUse } from "../vault/model.ts";
+import { labelOf, MASKS_MAX } from "../vault/masks.ts";
+import { allowsUse, requestHosts } from "../vault/model.ts";
 import { siteMatches } from "../vault/site.ts";
 import { type Args, done, failed, type Reply } from "./args.ts";
-import { type DomNode, empty, focusedNode, type Host, labelled, messageOf, nodeOf, readTree } from "./ops.ts";
-import { clip, originOf } from "./policy.ts";
-import { type AxTree, BUDGET, hasNode, oneLine } from "./render.ts";
+import { type DomNode, type Host, labelled, messageOf, nodeOf, wholeTree } from "./ops.ts";
+import { clip } from "./policy.ts";
+import { BUDGET, hasNode, oneLine, roleOf } from "./render.ts";
 
 /** The vault, for the session that drives the browser `browser`. */
 export interface Filler {
@@ -30,10 +29,6 @@ export interface Filler {
   caller: Caller;
   browser: number;
 }
-
-/** The tree may be one drawing behind the page. */
-const LOOKS = 4;
-const LOOK_MS = 50;
 
 const TEXT_TYPES = ["", "text", "email", "password", "tel", "number", "search", "url"];
 
@@ -64,28 +59,66 @@ function takes({ type, autocomplete, inputmode }: Input, field: FillField): bool
   return type !== "password" || inputmode === "numeric" || autocomplete.split(/\s+/).includes("one-time-code");
 }
 
+interface Frame {
+  frame: { id: string; loaderId?: string };
+  childFrames?: Frame[];
+}
+const framesOf = async (host: Host) => (await host.cdp<{ frameTree: Frame }>("Page.getFrameTree")).frameTree;
+
 interface Page {
   document: string;
+  /** "null" for a document that its site sandboxed, whatever its address says. */
   origin: string;
+  /** Where Acta's own code runs: the page's scripts neither see it nor change what it uses. */
+  world: number;
 }
 
 async function pageOf(host: Host): Promise<Page> {
-  interface Frame {
-    loaderId?: string;
-    url?: string;
-    securityOrigin?: string;
-  }
-  const { frame } = (await host.cdp<{ frameTree: { frame: Frame } }>("Page.getFrameTree")).frameTree;
-  const { loaderId = "", url = "", securityOrigin = "" } = frame;
-  return { document: loaderId, origin: /^https?:\/\//.test(securityOrigin) ? securityOrigin : originOf(url) };
+  const { frame } = await framesOf(host);
+  const made = { frameId: frame.id, worldName: "acta" };
+  const { executionContextId: world } = await host.cdp<{ executionContextId: number }>(
+    "Page.createIsolatedWorld",
+    made,
+  );
+  const asked = { expression: "self.origin", contextId: world, returnByValue: true };
+  const { result } = await host.cdp<{ result: { value?: unknown } }>("Runtime.evaluate", asked);
+  return { document: frame.loaderId ?? "", origin: String(result.value ?? "null"), world };
 }
 
-/** How long the field's text is, as the accessibility tree has it: no script of the page sees it asked. */
-async function lengthOf(host: Host, node: number): Promise<number | null> {
-  const params = { backendNodeId: node, fetchRelatives: false };
-  const tree = await host.cdp<AxTree>("Accessibility.getPartialAXTree", params).catch(() => null);
-  const found = tree?.nodes.find(({ backendDOMNodeId }) => backendDOMNodeId === node);
-  return found ? [...String(found.value?.value ?? "")].length : null;
+/**
+ * Runs in the page, in Acta's own world, on the field itself: whatever has the
+ * focus, in a frame or not, receives nothing. In one turn, so that nothing
+ * changes between the check and the value. It answers one word.
+ */
+const PUT = `function (value, origin, type, isCode) {
+  const isSame = () =>
+    this.isConnected && this.ownerDocument === document && self.origin === origin &&
+    this.type === type && !this.disabled && !this.readOnly;
+  if (!isSame()) return "moved";
+  this.focus({ preventScroll: true });
+  if (!isSame()) return "moved";
+  const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  const put = (text) => {
+    set.call(this, text);
+    this.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertReplacementText" }));
+  };
+  put(value);
+  this.dispatchEvent(new Event("change", { bubbles: true }));
+  if (this.value === value) return "filled";
+  // The boxes of a code each keep one digit of it.
+  if (isCode) return "shared";
+  put("");
+  return "cut";
+}`;
+
+async function put(host: Host, node: number, page: Page, input: Input, value: string, field: FillField) {
+  const at = { backendNodeId: node, executionContextId: page.world };
+  const { object } = await host.cdp<{ object: { objectId: string } }>("DOM.resolveNode", at);
+  const { result } = await host.cdp<{ result: { value?: unknown } }>("Runtime.callFunctionOn", {
+    ...{ objectId: object.objectId, functionDeclaration: PUT, returnByValue: true },
+    arguments: [value, page.origin, input.type || "text", field === "totp"].map((one) => ({ value: one })),
+  });
+  return String(result.value);
 }
 
 export async function fill(host: Host, filler: Filler, args: Args<"fill_credential">): Promise<Reply> {
@@ -119,7 +152,7 @@ export async function fill(host: Host, filler: Filler, args: Args<"fill_credenti
   try {
     input = await inputOf(host, node);
     // The page's own document only: what is in a frame may be another site's.
-    if (!hasNode(await readTree(host), node)) {
+    if (!hasNode(await wholeTree(host), node)) {
       return refuse("page_changed", `refused: ${ref} is not in the page's own document; take a new snapshot`);
     }
     page = await pageOf(host);
@@ -135,52 +168,40 @@ export async function fill(host: Host, filler: Filler, args: Args<"fill_credenti
   if ("refused" in answered) return failed(line(answered.refused));
   const { value, validMs } = answered.given;
 
+  /** The value left Acta: what comes next may have it. */
+  let isGiven = false;
   try {
     // The wait can take two minutes: the page and the field are to be those the person said yes to.
-    const isSamePage = async () => {
-      const now = await pageOf(host);
-      return now.document === page.document && now.origin === page.origin;
-    };
-    const now = await inputOf(host, node).catch(() => null);
-    if (!(await isSamePage()) || JSON.stringify(now) !== JSON.stringify(input)) return refuse("page_changed");
+    const now = await pageOf(host);
+    const same = JSON.stringify(await inputOf(host, node).catch(() => null)) === JSON.stringify(input);
+    if (now.document !== page.document || now.origin !== page.origin || !same) return refuse("page_changed");
+    const about = { entry: id, field, sites: [...entry.sites, ...requestHosts(entry)] };
     // Before the page has it: whatever it does with it is hidden from here on.
-    if (field !== "username" && !masks.remember(`[${shortId("vaultEntry", id)}.${field}]`, value, validMs)) {
-      return refuse("failed", full);
-    }
+    if (field !== "username" && !masks.remember(about, value, validMs)) return refuse("failed", full);
     host.highlight(node);
     host.activity({ kind: "filled", target: `${await labelled(host, ref)} · ${shortId("vaultEntry", id)}` });
-    await host.cdp("DOM.focus", { backendNodeId: node });
-    if ((await focusedNode(host)) !== node) {
-      return refuse(
-        "page_changed",
-        `refused: cannot confirm that ${ref} has the keyboard; take a new snapshot or call handoff (nothing was filled)`,
-      );
-    }
-    // What a sign-in that failed left there.
-    if (await lengthOf(host, node)) await empty(host);
-    const before = await lengthOf(host, node);
-    if (!(await isSamePage()) || (await focusedNode(host)) !== node) return refuse("page_changed");
     signal.throwIfAborted();
     if (field !== "username") {
       if (filled.document !== page.document) filled.nodes.clear();
       filled.document = page.document;
-      filled.nodes.add(node);
+      filled.nodes.set(node, labelOf(about));
     }
-    await host.cdp("Input.insertText", { text: value });
-
+    isGiven = true;
+    const how = await put(host, node, now, input, value, field);
     const ok = `ok filled the ${field} of ${shortId("vaultEntry", id)} into ${ref}`;
-    for (let look = 0; look < LOOKS; look++) {
-      if (look > 0) await sleep(LOOK_MS);
-      // The form of a code often sends itself at the last digit, or goes on to the next box.
-      const gone = !(await isSamePage()) || !(await inputOf(host, node).catch(() => null));
-      if (gone && field === "totp") return done(`${ok}; the page moved on by itself, take a new snapshot`);
-      if (gone) return refuse("unconfirmed");
-      const after = await lengthOf(host, node);
-      const grew = before !== null && after !== null && after > before;
-      if (grew && (field === "totp" || (await focusedNode(host)) === node)) return done(ok);
-    }
-    return refuse("unconfirmed");
+    if (how === "filled") return done(ok);
+    if (how === "shared") return done(`${ok}; the page changed the field, take a new snapshot`);
+    if (how === "moved") return refuse("page_changed");
+    return refuse("failed", `failed: ${ref} does not keep the whole ${field}, and was emptied; ask the user`);
   } catch (error) {
+    // The form of a code often sends itself at the last digit: the page is gone before it answers.
+    const isGone = /context|navigat|detached|target closed/i.test(messageOf(error));
+    if (isGiven && isGone && field === "totp") {
+      return done(
+        `ok filled the totp of ${shortId("vaultEntry", id)}; the page moved on by itself, take a new snapshot`,
+      );
+    }
+    if (isGiven && !signal.aborted) return refuse("unconfirmed");
     return refuse("failed", clip(`fill_credential failed: ${oneLine(messageOf(error))}`, BUDGET.error));
   }
 }
@@ -191,8 +212,10 @@ export async function screenshotRefusal(host: Host): Promise<string | null> {
   if (masks.isEmpty) return null;
   const take = "take a snapshot instead";
   try {
-    if ((await pageOf(host)).document === filled.document) {
-      for (const node of filled.nodes) {
+    const root = await framesOf(host);
+    const isFilled = root.frame.loaderId === filled.document;
+    if (isFilled) {
+      for (const node of filled.nodes.keys()) {
         const input = await inputOf(host, node).catch(() => "gone" as const);
         // "Show password" makes a text field of it.
         if (input !== "gone" && input?.type !== "password") {
@@ -200,8 +223,18 @@ export async function screenshotRefusal(host: Host): Promise<string | null> {
         }
       }
     }
-    if (masks.shows(JSON.stringify(await readTree(host)))) {
-      return `refused: the page shows a value filled from the vault; ${take}`;
+    const frames: Frame[] = [root];
+    let holders = 0;
+    for (let at = 0; at < frames.length; at++) {
+      const { frame, childFrames = [] } = frames[at] as Frame;
+      frames.push(...childFrames);
+      const tree = await wholeTree(host, at === 0 ? undefined : frame.id);
+      if (masks.shows(JSON.stringify(tree))) return `refused: the page shows a value filled from the vault; ${take}`;
+      holders += tree.nodes.filter((node) => !node.ignored && /^i?frame$/i.test(roleOf(node))).length;
+    }
+    // One of another site is read by no one here, and the page may have passed it the value.
+    if (isFilled && holders > frames.length - 1) {
+      return `refused: a frame of another site cannot be checked for a value filled from the vault; ${take}`;
     }
     return null;
   } catch {
