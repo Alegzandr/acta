@@ -65,7 +65,11 @@ export function NewDocumentPage({ route }: { route: Extract<Route, { page: "newD
   const places = usePlaces();
   const { id, owner } = route;
   const [start] = useState<Draft | undefined>(() => newDocuments.get(id));
-  const projectId = places.get(owner)?.place.projectId ?? null;
+  const known = places.get(owner)?.place.projectId ?? null;
+  // The form outlives its owner: what was typed can still be copied.
+  const lastKnown = useRef(known);
+  if (known !== null) lastKnown.current = known;
+  const projectId = lastKnown.current;
   const leave = (to: Route | null) => {
     newDocuments.delete(id);
     retireRoute(route, to);

@@ -53,11 +53,14 @@ test("from the menu bar, Delete is still for the row that had the focus", async 
 });
 
 test("a row of a list that goes leaves the focus to its neighbour", async () => {
-  document.body.innerHTML = `<div class="a-page"><div class="a-items">
-    <div class="a-item" tabindex="0">One</div><div class="a-item" tabindex="0">Two</div></div></div>`;
+  document.body.innerHTML = `<div class="a-page">
+    <div class="a-list-scroll"><div class="a-items">
+      <div class="a-item" tabindex="0">One</div><div class="a-item" tabindex="0">Two</div></div></div>
+    <div class="a-reader"><div class="a-items"><div class="a-item" tabindex="0">New topic</div></div></div></div>`;
   const [one, two] = document.querySelectorAll<HTMLElement>(".a-item");
-  one?.focus();
+  // The last of the list: never what the reader beside it offers.
+  two?.focus();
   passRowOn();
-  one?.remove();
-  await vi.waitFor(() => expect(document.activeElement).toBe(two));
+  two?.remove();
+  await vi.waitFor(() => expect(document.activeElement).toBe(one));
 });

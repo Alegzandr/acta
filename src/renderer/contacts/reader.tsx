@@ -46,6 +46,7 @@ import { QuestionRow } from "../questions/row.tsx";
 import { useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { setReported } from "../record/actions.ts";
 import { useUnfolded } from "../record/folds.tsx";
+import { store } from "../store.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { type ContactField, keepBoth, mergeInto, moveTo, removeContact } from "./actions.ts";
 import { DRAFT_FIELDS, FieldEdit } from "./field.tsx";
@@ -60,8 +61,13 @@ interface Props {
 
 const FIELDS = Object.keys(DRAFT_FIELDS) as ContactField[];
 
-/** What was asked of a contact whose page had to open first. */
-let onItsPage: { id: number; command: string } | null = null;
+/** What was asked of a contact whose page had to open first, for as long as opening takes. */
+const onItsPage = store<{ id: number; command: string } | null>(null);
+const OPENING_MS = 2000;
+function askOnItsPage(asked: { id: number; command: string }): void {
+  onItsPage.set(asked);
+  setTimeout(() => onItsPage.get() === asked && onItsPage.set(null), OPENING_MS);
+}
 
 export function ContactReader({ contact, onGone, onHidden }: Props) {
   const app = useApp();
@@ -139,7 +145,7 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
   const command = (name: string, run: () => void) => ({
     [name]: {
       run: () => {
-        if (onHidden?.()) onItsPage = { id, command: name };
+        if (onHidden?.()) askOnItsPage({ id, command: name });
         else run();
       },
     },
@@ -159,12 +165,12 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
   );
   // Asked for in a list too narrow for its reader.
   const beside = onHidden !== undefined;
+  const asked = onItsPage.use();
   useEffect(() => {
-    if (beside || onItsPage?.id !== id) return;
-    const { command } = onItsPage;
-    onItsPage = null;
-    runCommand(command, null);
-  }, [beside, id]);
+    if (beside || asked?.id !== id) return;
+    onItsPage.set(null);
+    runCommand(asked.command, null);
+  }, [beside, id, asked]);
 
   const row = (which: "jobTitle" | "company", label: string) =>
     open[which] && live ? (

@@ -73,14 +73,18 @@ export const focusedRow =
     return row && within()?.contains(row) ? row : null;
   };
 
-const ROW = "[data-focus], .a-items > .a-item";
+const ROW = "[data-focus]";
 const nothingFocused = () => document.activeElement === document.body || document.activeElement === null;
 
 /** Before the row with the focus goes: its neighbour takes the focus once it is gone. */
 export function passRowOn(): void {
-  const row = document.activeElement?.closest<HTMLElement>(ROW);
+  const focused = document.activeElement;
+  // A list with a reader beside it: the reader's own rows are no neighbours.
+  const list = focused?.closest(".a-list-scroll");
+  const rowsAre = list ? ".a-item" : ROW;
+  const row = focused?.closest<HTMLElement>(rowsAre);
   if (!row) return;
-  const rows = [...(row.closest(".a-region, .a-page")?.querySelectorAll<HTMLElement>(ROW) ?? [])];
+  const rows = [...((list ?? row.closest(".a-region, .a-page"))?.querySelectorAll<HTMLElement>(rowsAre) ?? [])];
   const at = rows.indexOf(row);
   const near = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()];
   const look = (tries: number) => {
