@@ -146,3 +146,6 @@ body[data-dragging="nowhere"] * {
 .w-kept {
   display: contents;
 }
+.w-request {
+  display: contents;
+}

@@ -3,6 +3,7 @@ import path from "node:path";
 import { app, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
+import { addedNames } from "../shared/env.ts";
 import { holdFirstQuestion } from "./first-question.ts";
 import { drawsOnCpu } from "./graphics.ts";
 import { dir, preferences } from "./home.ts";
@@ -30,6 +31,8 @@ for (const name of ["disable-component-update", "disable-background-networking",
   app.commandLine.appendSwitch(name);
 }
 registerScheme();
+// Started from Acta's own terminal: the proxy set there is not the person's.
+for (const name of addedNames(process.env)) delete process.env[name];
 
 async function launch(): Promise<void> {
   const readerThread = new ReaderThread(path.join(__dirname, "reader.cjs"), {

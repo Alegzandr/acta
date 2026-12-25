@@ -21,7 +21,7 @@ export function useOutline(body: RefObject<HTMLElement | null>, shown: boolean):
 
   useEffect(() => {
     const host = shown ? body.current : null;
-    const scroller = host?.closest<HTMLElement>(".a-detail, .a-reader-page");
+    const scroller = host?.closest<HTMLElement>(".a-detail, .a-reader-page, .a-guide-text");
     if (!host || !scroller) return;
     let frame = 0;
     const follow = () => {

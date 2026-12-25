@@ -417,12 +417,3 @@ export function dropAt(trees: ProjectTree[], rows: TreeRow[], laid: Laid, dragge
   while (rows[end + 1] && (rows[end + 1] as TreeRow).depth > depth) end++;
   return { epicId: null, index, show: { line: after ? top(end) + ROW : top(head), depth } };
 }
-
-const EDGE = 28;
-const FASTEST = 12;
-/** What to scroll in a frame while something is dragged near an edge of the view: more the nearer. */
-export function autoScroll(y: number, height: number): number {
-  if (height <= 2 * EDGE) return 0;
-  if (y < EDGE) return (-FASTEST * (EDGE - Math.max(0, y))) / EDGE;
-  return y > height - EDGE ? (FASTEST * (Math.min(y, height) - (height - EDGE))) / EDGE : 0;
-}

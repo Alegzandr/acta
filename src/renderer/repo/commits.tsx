@@ -350,7 +350,8 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
       }}
     >
       <CommitsFrame
-        opened={opened}
+        // Without a row, its details are gone, and the list says why.
+        opened={opened && count > 0}
         onBack={back}
         detailsWidth={commitsDetails || undefined}
         onResize={(delta) => {
@@ -371,17 +372,19 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
           />
         }
         details={
-          <DetailsPane
-            folder={folder}
-            page={page}
-            pick={pick}
-            changed={changed}
-            refs={selected && refs ? chipsOf(t, selected, refs) : []}
-            prefix={log?.state.prefix ?? ""}
-            enter={enter}
-            onLeave={opened ? back : focus.focus}
-            onParent={(id) => indexOf(id) >= 0 && step(indexOf(id))}
-          />
+          (loading || count > 0) && (
+            <DetailsPane
+              folder={folder}
+              page={page}
+              pick={pick}
+              changed={changed}
+              refs={selected && refs ? chipsOf(t, selected, refs) : []}
+              prefix={log?.state.prefix ?? ""}
+              enter={enter}
+              onLeave={opened ? back : focus.focus}
+              onParent={(id) => indexOf(id) >= 0 && step(indexOf(id))}
+            />
+          )
         }
       >
         {/* biome-ignore lint/a11y/useSemanticElements: a group of options is not a fieldset */}
@@ -440,7 +443,7 @@ function Failed({ error, folder, onRetry }: { error: WireError; folder: string; 
   const retry = <Button onClick={onRetry}>{t("common.retry")}</Button>;
   switch (error.data.problem) {
     case "not_a_repository":
-      return <PageState title={t("commits.not_repo", { folder })} />;
+      return <PageState title={t("commits.not_repo", { folder })} text={t("commits.not_repo_body")} />;
     case "ENOENT":
       return <PageState title={t("files.not_found", { folder })} action={retry} />;
     case "no_git":

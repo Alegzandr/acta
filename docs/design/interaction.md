@@ -133,7 +133,7 @@ Nothing blocks the UI thread on disk, decryption or the network. If something ex
 | Same, out | opacity only | 60 ms, linear (input is already live underneath) |
 | Toast in / out | opacity only | 120 ms ease-out / 60 ms linear |
 | Remote-change highlight | `accent.subtle` background to transparent | holds 600 ms, fades 900 ms, linear |
-| Drag reorder | neighbouring rows shift to open the gap | 100 ms, ease-out |
+| Drag reorder | none: a line shows where the row will land (electron.md) | |
 
 Overlays move by opacity only, never by position or scale (decided by the user on 2026-12-16, from the design system audit, replacing a 4px rise for the palette and dialogs and 8px for toasts): an overlay that appears is explained by fading in where it will stay. Hover, selection and focus never transition their colour (principle 5). Typing into an overlay that is still fading in works from the first frame. With the OS "reduce motion" setting, everything in the table becomes instant except the remote-change highlight, which becomes a 1.5 s static tint.
 

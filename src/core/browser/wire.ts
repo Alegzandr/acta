@@ -13,14 +13,14 @@ import { currentOs, type Os } from "../paths.ts";
 import { clip } from "./policy.ts";
 
 /** In every proof too: two versions refuse each other at once, not at an operation that one does not know. */
-export const PROTOCOL = "acta-agent-browser/3";
+export const PROTOCOL = "acta-agent-browser/4";
 const PROTOCOL_FAMILY = "acta-agent-browser/";
 /** For `Store.deriveSecret`. */
 export const KEY_LABEL = "acta agent-browser ipc v1";
 
 const HANDSHAKE_MAX = 4_096;
-/** A request is small: its text is capped. */
-export const REQUEST_MAX = 64 * 1024;
+/** A request is small: its texts are capped, the longest being the body of `vault_http`, escaped. */
+export const REQUEST_MAX = 512 * 1024;
 /** A reply can carry an image. */
 export const REPLY_MAX = 16 * 1024 * 1024;
 /** Who connects and says nothing does not stay. */

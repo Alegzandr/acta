@@ -2,6 +2,7 @@
 import type { Answer } from "../core/answer.ts";
 import type { Api, ApiName } from "../core/api.ts";
 import type { WireError } from "../core/error.ts";
+import type { OpenFiles } from "../core/store/open-files.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
 import type { SetupStates } from "./agent-setup.ts";
 import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
@@ -13,7 +14,7 @@ import type { Preferences } from "./preferences.ts";
 import type { Provider } from "./providers.ts";
 import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
-import type { FileKept, FileProblem, VaultState } from "./vault.ts";
+import type { FileKept, FileProblem, VaultAsks, VaultState } from "./vault.ts";
 import type { VoiceBridge } from "./voice.ts";
 import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
@@ -32,6 +33,8 @@ export interface AppInfo {
   notice: Notice | null;
   /** What the page asks as it opens, already answered. */
   first: (Asked & { answer: Answer })[];
+  /** The files that were open in tabs, by the number the layout has for each. */
+  openFiles: OpenFiles;
 }
 
 export type Result<T> = { ok: T } | { error: WireError };
@@ -57,6 +60,8 @@ export interface Bridge {
   /** A file dropped on a certificate, read by the main process. */
   vaultDrop(id: number, file: File): Promise<Result<FileKept | FileProblem | null>>;
   onVault(listener: (state: VaultState) => void): () => void;
+  /** What the agents ask of it. */
+  onVaultAsks(listener: (asks: VaultAsks) => void): () => void;
   setPreferences(patch: Partial<Preferences>): Promise<Preferences>;
   /** The data changed, here or in another process. Returns the unsubscribe. */
   onChanged(listener: (only?: Changed) => void): () => void;

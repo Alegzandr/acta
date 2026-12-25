@@ -3,7 +3,8 @@
  * requests, and what the policy blocked. The app feeds it the DevTools events
  * and its own, the operations read it and empty it.
  */
-import { clip } from "./policy.ts";
+import { appMasks } from "../vault/masks.ts";
+import { clip, originOf } from "./policy.ts";
 import { oneLine } from "./render.ts";
 
 /** Kept at most, the oldest dropped first. */
@@ -12,6 +13,8 @@ const KEPT = 300;
 export const NOTICES_MAX = 50;
 /** A `data:` URL can be megabytes. */
 const URL_KEPT = 2_048;
+/** Where the vault's values are looked for, before the cut that is kept. */
+const READ_MAX = 64 * 1024;
 /** How often a wait looks whether the user pressed Stop. */
 const STOP_CHECK_MS = 100;
 
@@ -57,6 +60,7 @@ interface RemoteObject {
 }
 interface Params {
   frameId?: string;
+  frame?: { parentId?: string; url?: string };
   type?: string;
   args?: RemoteObject[];
   exceptionDetails?: { text?: string; exception?: RemoteObject };
@@ -82,6 +86,19 @@ export class Events {
   navigations = 0;
   stops = 0;
   mainFrame: string | null = null;
+  /** The fields of the document in it that hold a value of the vault's, and what stands for it. */
+  readonly filled: {
+    document: string;
+    nodes: Map<number, string>;
+    /** A code that the page put in several boxes: each says no digit while the code may serve. */
+    split: { label: string; until: number } | null;
+  } = { document: "", nodes: new Map(), split: null };
+  /** Of the page that is shown. */
+  origin: string | null = null;
+  /** The entry whose value came up on a page where it may not be used, until the next reply. */
+  strayed: number | null = null;
+  /** The values of the vault's that no reply may hold. */
+  readonly masks = appMasks;
   #console: ConsoleMessage[] = [];
   #dropped = 0;
   #requests = new Map<string, NetworkRequest>();
@@ -91,6 +108,11 @@ export class Events {
   readonly #handlers: Record<string, (params: Params) => void> = {
     "Page.loadEventFired": () => {
       this.loads++;
+    },
+    "Page.frameNavigated": ({ frame }) => {
+      if (!frame || frame.parentId) return;
+      this.origin = originOf(frame.url ?? "");
+      this.filled.split = null;
     },
     "Page.frameStartedLoading": ({ frameId }) => {
       if (this.#isMain(frameId)) this.navigations++;
@@ -112,7 +134,7 @@ export class Events {
       if (!requestId) return;
       this.#requests.set(requestId, {
         method: request?.method ?? "GET",
-        url: (request?.url ?? "").slice(0, URL_KEPT),
+        url: this.hide((request?.url ?? "").slice(0, READ_MAX)).slice(0, URL_KEPT),
         kind: type ?? "Other",
         ...{ status: null, size: null, failed: null, done: false },
       });
@@ -129,6 +151,18 @@ export class Events {
       this.#request(requestId, { failed: clip(canceled ? "canceled" : (errorText ?? "failed"), 40), done: true }),
   };
 
+  /** What the page says, without the values of the vault's. */
+  hide(text: string): string {
+    this.strayed ??= this.masks.strayed(text, this.origin);
+    return this.masks.hide(text, this);
+  }
+
+  hideIn<T>(value: T): T {
+    if (this.masks.isEmpty) return value;
+    this.strayed ??= this.masks.strayed(JSON.stringify(value) ?? "", this.origin);
+    return this.masks.hideIn(value, this);
+  }
+
   on(method: string, params: unknown): void {
     this.#handlers[method]?.((params ?? {}) as Params);
     for (const wake of this.#waiting) wake();
@@ -142,6 +176,9 @@ export class Events {
   reset(): void {
     this.loads = this.navigations = this.stops = this.#dropped = 0;
     this.mainFrame = null;
+    this.filled.nodes.clear();
+    this.filled.split = null;
+    this.origin = null;
     this.#console = [];
     this.#requests.clear();
     this.#notices = [];
@@ -198,7 +235,7 @@ export class Events {
   }
 
   #log(severity: ConsoleMessage["severity"], kind: string, text: string): void {
-    this.#console.push({ severity, kind, text: oneLine(text, 160) });
+    this.#console.push({ severity, kind, text: oneLine(this.hide(text.slice(0, READ_MAX)), 160) });
     if (this.#console.length > KEPT) {
       this.#console.shift();
       this.#dropped++;

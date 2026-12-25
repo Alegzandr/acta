@@ -5,6 +5,7 @@ import {
   hasSecret,
   isFromBackup,
   TEMPLATES,
+  USES,
   VAULT_KINDS,
   type VaultEntry,
   type VaultKind,
@@ -18,7 +19,7 @@ import { levels } from "../people.ts";
 import { pick } from "../pick.tsx";
 import { Places, usePlaces } from "../places.ts";
 import type { Asked } from "./asks.ts";
-import { deleteEntry, edit, moveEntry } from "./changes.ts";
+import { changeAccess, deleteEntry, edit, moveEntry } from "./changes.ts";
 import { KIND_ICONS } from "./kind-icons.ts";
 import { problem } from "./results.ts";
 import { COPY_KEYS, hostsOf, KIND_KEYS, mainWord, UNLOCK_AND_COPY_KEYS } from "./rows.ts";
@@ -52,7 +53,7 @@ export function useEntryActions({ ask, onDeleted, keylessDelete }: Options): (en
   const copySecret = useCopySecret();
 
   return (entry) => {
-    const { id, title, kind, username, level } = entry;
+    const { id, title, kind, username, level, access } = entry;
     const { main, generated } = TEMPLATES[kind];
     const word = mainWord(kind);
     const opens = !isFromBackup(entry);
@@ -89,6 +90,10 @@ export function useEntryActions({ ask, onDeleted, keylessDelete }: Options): (en
         })),
         onPick: (to) => setKind(to as VaultKind),
       });
+    const shares = opens && USES[kind].length > 0;
+    const share = (on: boolean) => ({
+      run: () => void changeAccess(entry, { ...access, on }).then((result) => say(problem(t, result))),
+    });
     const remove = () => void deleteEntry(app, entry).then((gone) => gone && onDeleted?.());
 
     const copies: MenuAction[] = [];
@@ -137,6 +142,8 @@ export function useEntryActions({ ask, onDeleted, keylessDelete }: Options): (en
         "vault.rename": { run: rename },
         "vault.move": { run: move },
         "vault.change_kind": { run: chooseKind },
+        "vault.access_on": shares && !access.on ? share(true) : undefined,
+        "vault.access_off": shares && access.on ? share(false) : undefined,
         "vault.delete": { run: remove, ...(keylessDelete && { keyless: true }) },
       },
     };

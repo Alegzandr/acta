@@ -4,6 +4,11 @@ import { Icon, tip } from "../components/controls";
 import { type MenuOpener, openMenuAt } from "../components/page";
 
 type FolderRowProps = {
+  id: number;
+  /** While a folder is dragged: the one that moves, or the one beside which it would land. */
+  place?: "moving" | "before" | "after";
+  /** Alt and the arrows. Absent on a folder that has no order here. */
+  onMove?: (by: -1 | 1) => void;
   icon: LucideIcon;
   name: string;
   path: string;
@@ -22,11 +27,21 @@ type FolderRowProps = {
 
 /** A working folder: the mark of the active one, its name and path, and the state of its repository. */
 export function FolderRow(props: FolderRowProps) {
+  const { id, place, onMove } = props;
   const { icon, name, path, active, activeLabel, missing, state, actions, children, onActive, onMenu } = props;
   return (
-    <div className="a-folder" data-missing={missing || undefined}>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: the same menu as its button */}
-      <div className="a-folder-row" onContextMenu={(e) => openMenuAt(e, onMenu)}>
+    <div className="a-folder" data-folder={id} data-place={place} data-missing={missing || undefined}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the same menu as its button, and the keys of its buttons */}
+      <div
+        className="a-folder-row"
+        onContextMenu={(e) => openMenuAt(e, onMenu)}
+        onKeyDown={(e) => {
+          const by = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+          if (!onMove || by === 0 || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+          e.preventDefault();
+          onMove(by);
+        }}
+      >
         <button
           type="button"
           className="a-folder-mark"

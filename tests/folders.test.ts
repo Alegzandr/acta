@@ -7,7 +7,7 @@ import { readLinkIndex } from "../src/core/link-index.ts";
 import { folderName, type Owner } from "../src/core/model.ts";
 import { currentOs } from "../src/core/paths.ts";
 import * as folders from "../src/core/store/folders.ts";
-import { createEpic, createTopic, orderIndex, topic, updateTopic } from "../src/core/store/records.ts";
+import { createEpic, createTopic, orderIndex, reorder, topic, updateTopic } from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { levels, openStore, refusal, tempDir, trash, untrash } from "./helpers.ts";
 
@@ -173,9 +173,9 @@ describe("editing", () => {
     expect(read()).toMatchObject({ commitMode: "commit", commitAsUser: false, commitOnDefault: true });
 
     const order = () => folders.folders(store, onProject).map((f) => f.id);
-    folders.moveFolder(store, { id: a, by: 5 }, "human");
+    reorder(store, { record: { kind: "folder", id: a }, index: 5 }, "human");
     expect(order()).toEqual([b, a]);
-    folders.moveFolder(store, { id: a, by: -3 }, "human");
+    reorder(store, { record: { kind: "folder", id: a }, index: -3 }, "human");
     expect(order()).toEqual([a, b]);
     expect(orderIndex(store, { kind: "folder", id: b })).toBe(1);
   });

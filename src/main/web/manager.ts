@@ -10,6 +10,7 @@ import { allows, allowsFrame, check, originOf } from "../../core/browser/policy.
 import type { BrowserOf, Pages } from "../../core/browser/server.ts";
 import { recordExists } from "../../core/store/records.ts";
 import type { Store } from "../../core/store/store.ts";
+import { appMasks } from "../../core/vault/masks.ts";
 import type { Provider } from "../../shared/providers.ts";
 import { parsePage } from "../../shared/sessions.ts";
 import {
@@ -410,16 +411,18 @@ export class WebManager implements Pages {
         entry.view?.load(url);
       },
       notice,
-      moved: (at) => {
-        if (!live() || (at.address === "about:blank" && entry.opening)) return;
+      moved: (now) => {
+        if (!live() || (now.address === "about:blank" && entry.opening)) return;
+        const at = { ...now, address: withoutValues(now.address) };
         if (at.address !== entry.at && !entry.popup) entry.before = entry.at;
         entry.at = at.address;
         this.#set(entry, { ...at, error: null });
         entry.view?.place(entry.place);
         this.#save(kind, entry.shown.page);
       },
-      failed: (address, error) => {
+      failed: (given, error) => {
         if (!live()) return;
+        const address = withoutValues(given);
         entry.popup = false;
         log(`web: ${kind} could not load ${originOf(address)} (${error})`);
         this.#set(entry, { address, error });
@@ -562,6 +565,7 @@ export class WebManager implements Pages {
         open: () => this.#open(entry),
         view: () => entry.view,
         address: () => entry.shown.address,
+        halt: () => this.stop(key, true),
         changed: (patch) => {
           if (patch.activity?.kind === "opened") entry.popup = false;
           this.#set(entry, patch);
@@ -581,6 +585,9 @@ export class WebManager implements Pages {
     if (!this.#disposed) this.#host.changed(this.state);
   }
 }
+
+/** A form can put what was filled in its address: Acta neither shows it nor keeps it. */
+const withoutValues = (address: string) => appMasks.hide(address, { origin: originOf(address) });
 
 const keyOf = (kind: WebKind, page: string, n: number) => `${kind}:${page}#${n}`;
 

@@ -1,5 +1,6 @@
 /** What a tab says of its page: the record's title, read again when the data changes. */
 import {
+  BookMarked,
   BookOpen,
   CircleQuestionMark,
   FileDiff,
@@ -65,6 +66,8 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
       return { title: t("tree.settings"), icon: Settings };
     case "shortcuts":
       return { title: t("cmd.shortcuts"), icon: SquareTerminal };
+    case "guide":
+      return { title: t("cmd.guide"), icon: BookMarked };
     case "file":
       return { title: fileName(route.path), icon: FileText };
     case "diff":

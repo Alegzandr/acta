@@ -18,6 +18,10 @@
   background: var(--surface);
   overflow: clip;
 }
+/* In the trash, a topic may have nothing to put there. */
+.a-topic-side:not(:has(.a-region)) {
+  display: none;
+}
 :is(.a-brief, .a-topic-side, .a-project-side) .a-region {
   border: 0;
   border-radius: 0;

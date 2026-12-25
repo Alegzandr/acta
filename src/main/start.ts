@@ -6,7 +6,7 @@ import { claudeConfigDir } from "../core/claude/launch.ts";
 import { writePlugin } from "../core/claude/plugin.ts";
 import { runAgent, runClaude } from "../core/claude/setup.ts";
 import { DB_FILE } from "../core/db.ts";
-import { toWire, type WireError } from "../core/error.ts";
+import { ActaError, toWire, type WireError } from "../core/error.ts";
 import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
@@ -209,7 +209,7 @@ export async function start({ updated, startedByUpdater, takesFocus, readerThrea
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ readerThread, held, agentWork, openDir: path.join(dir, "open"), restart, updated },
+      ...{ readerThread, held, agentWork, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
       updateReady: () => downloaded,
       voice: {
         dir: modelsDir(dir),
@@ -311,6 +311,29 @@ const devWhisper = () => {
   return path.join(__dirname, "../../.cache/whisper", channel);
 };
 
+/** In a thread of its own: both copy the whole database. */
+function runMaintenance(job: MaintenanceInput["job"]): Promise<MaintenanceDone> {
+  const { isPackaged } = app;
+  const workerData: MaintenanceInput = {
+    job,
+    released: isPackaged,
+    nativeDir: isPackaged ? process.resourcesPath : null,
+  };
+  return new Promise((done, fail) => {
+    const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
+    worker.once("message", done);
+    worker.once("error", fail);
+    // After the message, if there was one.
+    worker.once("exit", () => fail(new Error("the thread ended")));
+  });
+}
+
+/** Before an import: without it, nothing is imported. */
+async function snapshotFirst(): Promise<void> {
+  const { failed } = await runMaintenance("import");
+  if (failed) throw new ActaError("disk", "the snapshot could not be taken", { problem: failed });
+}
+
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */
 function maintain(window: BrowserWindow, store: Store, changed: () => void): void {
   if (window.isDestroyed()) return;
@@ -318,16 +341,10 @@ function maintain(window: BrowserWindow, store: Store, changed: () => void): voi
   const failed = (error: unknown) => log(`maintenance: ${errorKind(error)}`);
   try {
     if (!dailyDue(store.snapshots())) return;
-    const workerData: MaintenanceInput = {
-      released: app.isPackaged,
-      nativeDir: app.isPackaged ? process.resourcesPath : null,
-    };
-    const worker = new Worker(path.join(__dirname, "maintenance.cjs"), { workerData });
-    worker.on("message", (done: MaintenanceDone) => {
+    runMaintenance("daily").then((done) => {
       for (const line of done.log) log(line);
       if (done.changed && !window.isDestroyed()) changed();
-    });
-    worker.on("error", failed);
+    }, failed);
   } catch (error) {
     failed(error);
   }

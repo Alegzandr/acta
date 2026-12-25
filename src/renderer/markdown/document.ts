@@ -133,6 +133,8 @@ function knowing(links: Iterable<string>, notes: Iterable<string>): Extension {
   };
 }
 
+const NO_HEADINGS: ReadonlyMap<string, number> = new Map();
+
 export class Document {
   readonly text: string;
   readonly parts: Part[];
@@ -189,9 +191,13 @@ export class Document {
 
   /** Where each heading starts, by the name a link in the text gives it. Nothing when no link asks for one. */
   get anchors(): ReadonlyMap<string, number> {
+    return LEADS_INSIDE.test(this.text) ? this.headingsByName : NO_HEADINGS;
+  }
+
+  /** The same, for what leads there from outside the text: every part is read. */
+  get headingsByName(): ReadonlyMap<string, number> {
     if (this.headings) return this.headings;
     this.headings = new Map();
-    if (!LEADS_INSIDE.test(this.text)) return this.headings;
     const slug = slugger();
     for (const part of this.parts) {
       const root = this.tree(part);

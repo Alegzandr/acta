@@ -39,6 +39,7 @@ export const nodeOptions = (dev) => ({
   // Overridden by package.mjs --version.
   define: { __ACTA_VERSION__: JSON.stringify(process.env.ACTA_VERSION ?? version) },
   plugins: [raw],
+  loader: { ".png": "dataurl" },
   minify: !dev,
   sourcemap: dev ? "inline" : false,
   legalComments: "none",
@@ -84,32 +85,34 @@ const fontsFirst = {
   name: "fonts-first",
   transformIndexHtml: {
     order: "post",
-    handler: (_html, { bundle, path: page }) =>
-      page.endsWith("index.html")
-        ? Object.keys(bundle ?? {})
-            .filter((file) => /\/Inter-(Regular|Medium|SemiBold)-/.test(file))
-            .map((file) => ({
-              ...{ tag: "link", injectTo: "head" },
-              attrs: { rel: "preload", as: "font", crossorigin: true, href: `/${file}` },
-            }))
-        : [],
+    handler: (_html, { bundle }) =>
+      Object.keys(bundle ?? {})
+        .filter((file) => /\/Inter-(Regular|Medium|SemiBold)-/.test(file))
+        .map((file) => ({
+          ...{ tag: "link", injectTo: "head" },
+          attrs: { rel: "preload", as: "font", crossorigin: true, href: `/${file}` },
+        })),
   },
 };
 
-export const pageConfig = (dev) => ({
+/**
+ * One build for each page, so that neither can hold the other's code. What the
+ * first screen needs is one file, read faster than forty.
+ */
+const pageConfig = (dev, page) => ({
   configFile: false,
   root: path.join(root, "src/renderer"),
   base: "/",
   logLevel: "warn",
-  plugins: [react(), fontsFirst],
+  plugins: [react(), ...(page === "index.html" ? [fontsFirst] : [])],
   build: {
     outDir: path.join(root, "dist/renderer"),
-    emptyOutDir: true,
-    // The first screen's code in one file: from the disk, one read is faster than twenty.
+    // The other page is there too.
+    emptyOutDir: false,
     chunkSizeWarningLimit: 2_000,
     rolldownOptions: {
       output: { codeSplitting: { groups: [{ name: "app", tags: ["$initial"] }] } },
-      input: ["index.html", "updater.html"].map((page) => path.join(root, "src/renderer", page)),
+      input: path.join(root, "src/renderer", page),
     },
     target: "chrome146",
     // Every file is served by our own scheme: nothing is inlined. What a file imports is
@@ -121,8 +124,14 @@ export const pageConfig = (dev) => ({
   },
 });
 
+export const pageConfigs = (dev) => ["index.html", "updater.html"].map((page) => pageConfig(dev, page));
+
 export async function build({ dev = false } = {}) {
-  await Promise.all([...mainBuilds(dev).map((options) => esbuild.build(options)), vite.build(pageConfig(dev))]);
+  fs.rmSync(path.join(root, "dist/renderer"), { recursive: true, force: true });
+  await Promise.all([
+    ...mainBuilds(dev).map((options) => esbuild.build(options)),
+    ...pageConfigs(dev).map((config) => vite.build(config)),
+  ]);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

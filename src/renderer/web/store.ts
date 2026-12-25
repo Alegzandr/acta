@@ -14,11 +14,13 @@ import {
   type WebKind,
   type WebState,
 } from "../../shared/web.ts";
+import { NEXT_INSTANCE, PREVIOUS_INSTANCE } from "../../shared/web-keys.ts";
 import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { pick } from "../pick.tsx";
 import { store } from "../store.ts";
 import { focusView } from "../workbench/focus.ts";
+import { stepInstance } from "../workbench/instance-keys.ts";
 
 export const web = store<WebState>({ instances: [], unreachable: null });
 window.acta.web.onChanged(web.set);
@@ -117,7 +119,8 @@ window.acta.web.onCommand((id) => {
     clearTimeout(late);
     // After the document's own events of getting the keyboard.
     setTimeout(() => {
-      runCommand(id);
+      if (id === NEXT_INSTANCE || id === PREVIOUS_INSTANCE) stepInstance(id === NEXT_INSTANCE ? 1 : -1);
+      else runCommand(id);
       setTimeout(() => {
         const active = document.activeElement;
         if (active instanceof HTMLElement && active.dataset.web) window.acta.web.focus(active.dataset.web);

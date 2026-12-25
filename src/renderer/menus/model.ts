@@ -18,7 +18,8 @@ type Item = "line" | string | { id: string; label: Key; items: Item[]; keysOf?: 
 
 /** Absent, not disabled, while nothing answers them: they belong to a system, a state or a page. */
 const ONLY_WHEN_THERE = new Set([
-  ...["vault.new", "vault.entry_go", "vault.lock", "vault.unlock", "vault.create"],
+  ...["vault.new", "vault.entry_go", "vault.lock", "vault.unlock", "vault.create", "vault.import"],
+  ...["vault.request_show", "vault.request_allow", "vault.request_allow_session", "vault.request_deny"],
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
   ...[
@@ -35,6 +36,7 @@ const ONLY_WHEN_THERE = new Set([
   ],
   ...["claude.start_with", "codex.review"],
   ...["claude.fill", "go.imports"],
+  ...["viewer.find", "viewer.go_to_line", "viewer.source", "viewer.rendered", "viewer.fit", "viewer.actual"],
   ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
 ]);
 /** One line for two commands: the first while the second does not answer. */
@@ -96,7 +98,9 @@ const TOOLS: Item[] = [
   ...["chat.new", "chat.browser", "chat.sign_out", "line"],
   ...["browser.new", "browser.devtools", "browser.clear", "line"],
   ...["dictate", "line", "folder.vscode", "line"],
-  ...["vault.lock", "vault.unlock", "vault.create", "line", "claude.setup", "voice.settings"],
+  ...["vault.lock", "vault.unlock", "vault.create", "vault.import"],
+  ...["vault.request_show", "vault.request_allow", "vault.request_allow_session", "vault.request_deny"],
+  ...["line", "claude.setup", "voice.settings"],
 ];
 
 const STATUS: Item = {
@@ -131,6 +135,11 @@ const FOLDERS: Item = {
     ],
   ],
 };
+/** Of a file, as it is or as it changed. */
+const FILE_ITEMS: Item[] = [
+  ...["repo.open_default", "repo.show", "line", "repo.mention", "repo.reveal", "repo.show_changes", "repo.history"],
+  ...["line", "repo.copy_path", "repo.copy_relative"],
+];
 /** By the kind of page. The others have nothing of their own. */
 const PAGE: Partial<Record<string, Item[]>> = {
   topic: [STATUS, ...DUE, ...REPORT, "line", FOLDERS, "line", "record.copy_id"],
@@ -159,6 +168,14 @@ const PAGE: Partial<Record<string, Item[]>> = {
   ],
   imports: ["imports.undo"],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],
+  file: [
+    ...["viewer.find", "viewer.go_to_line", "viewer.source", "viewer.rendered", "viewer.fit", "viewer.actual"],
+    ...["line", ...FILE_ITEMS],
+  ],
+  diff: [
+    ...["viewer.find", "line", "diff.next_change", "diff.prev_change", "diff.next_file", "diff.prev_file"],
+    ...["line", "diff.open_current", ...FILE_ITEMS],
+  ],
 };
 
 /** What the Edit menu names once, for a record as for a contact, a note, a question or a document. */
@@ -203,7 +220,7 @@ function itemsOf(menu: MenuId, { mac, page }: MenuContext): Item[] {
     case "tools":
       return TOOLS;
     case "help":
-      return ["shortcuts", "release_notes", "update.restart", ...(mac ? [] : ["line", "about"])];
+      return ["guide", "shortcuts", "release_notes", "update.restart", ...(mac ? [] : ["line", "about"])];
   }
 }
 

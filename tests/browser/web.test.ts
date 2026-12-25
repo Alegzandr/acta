@@ -114,6 +114,9 @@ describe("keys while a web page has the keyboard", () => {
     expect(run("F6", "", "F6")).toBe("area.next");
     expect(run("F6", "S", "F6")).toBe("area.previous");
     expect(run("Enter", "CS", "Enter")).toBe("layout.maximize");
+    expect(run("PageDown", "C", "PageDown")).toBe("instance.next");
+    expect(run("PageUp", "C", "PageUp")).toBe("instance.previous");
+    expect(run("PageUp", "CS", "PageUp")).toBe(null);
     expect(run("+", "CS", "Equal")).toBe("zoom.in");
     expect(run("-", "C", "Minus")).toBe("zoom.out");
     // AZERTY: a digit by its place.

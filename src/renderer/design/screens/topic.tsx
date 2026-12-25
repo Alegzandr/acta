@@ -36,6 +36,8 @@ type TopicPageProps = {
   description?: ReactNode;
   descriptionEnd?: ReactNode;
   days: TimelineDay[];
+  /** In place of the words for a timeline that has no entry yet. */
+  noDays?: string;
   /** How many entries of the page carry the unread mark. */
   newEntries?: number;
   filter: EntryFilter;
@@ -100,7 +102,7 @@ export function TopicPage(props: TopicPageProps) {
               {props.days.length > 0 ? (
                 <Timeline days={props.days} onMenu={props.onEntryMenu} />
               ) : (
-                <p className="a-quiet">{t("timeline.empty")}</p>
+                <p className="a-quiet">{props.noDays ?? t("timeline.empty")}</p>
               )}
               {props.older}
             </Region>

@@ -234,6 +234,10 @@
   background: var(--fill-selected);
   color: var(--text);
 }
+.a-tab-asks {
+  display: flex;
+  color: var(--warning);
+}
 .a-tab-close {
   display: grid;
   place-items: center;
@@ -261,6 +265,15 @@
     gap: var(--s1);
     padding: 0 6px;
     flex: none;
+  }
+  /* What the view is about, a folder's name, gives way before the view's own. */
+  .a-strip-end {
+    flex-shrink: 100;
+    min-width: 0;
+  }
+  .a-strip-end .a-button {
+    flex-shrink: 1;
+    min-width: 0;
   }
 }
 

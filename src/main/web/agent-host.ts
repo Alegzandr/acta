@@ -20,6 +20,8 @@ interface AgentHostOptions {
   open(): Promise<void>;
   view(): View | null;
   address(): string;
+  /** Stops it, as the user would. */
+  halt(): void;
   changed(patch: Partial<Pick<WebInstance, "activity" | "handoff">>): void;
 }
 
@@ -63,6 +65,11 @@ export class AgentHost implements Host {
   /** The browser was closed for good. */
   end(): void {
     this.stop(true);
+  }
+
+  /** What the user sees is the same as when they press Stop. */
+  halt(): void {
+    this.#options.halt();
   }
 
   abandon(): void {

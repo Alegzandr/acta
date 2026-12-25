@@ -139,6 +139,7 @@ type CommitsViewProps = {
   tools: ReactNode;
   /** CommitRow list, virtualised by the app. */
   children: ReactNode;
+  /** Absent while there is no commit at all: the list has the whole width. */
   details?: ReactNode;
   /** Kept as `commits.details`; absent for 40% of the view. */
   detailsWidth?: number;
@@ -159,21 +160,25 @@ export function CommitsView(props: CommitsViewProps) {
         <div className="a-commit-list" role="listbox" aria-label={t("view.commits")}>
           {props.children}
         </div>
-        <Gutter
-          inner
-          orientation="vertical"
-          label={t("common.details")}
-          onDrag={props.onResize}
-          onReset={props.onResetWidth}
-        />
-        <div className="a-commit-details">
-          <div className="a-commit-back">
-            <Button variant="ghost" icon={ChevronLeft} onClick={props.onBack}>
-              {t("view.commits")}
-            </Button>
-          </div>
-          {props.details}
-        </div>
+        {props.details && (
+          <>
+            <Gutter
+              inner
+              orientation="vertical"
+              label={t("common.details")}
+              onDrag={props.onResize}
+              onReset={props.onResetWidth}
+            />
+            <div className="a-commit-details">
+              <div className="a-commit-back">
+                <Button variant="ghost" icon={ChevronLeft} onClick={props.onBack}>
+                  {t("view.commits")}
+                </Button>
+              </div>
+              {props.details}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

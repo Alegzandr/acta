@@ -5,16 +5,20 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { ContactLevel } from "../../core/model.ts";
 import type { Store } from "../../core/store/store.ts";
 import { entry } from "../../core/store/vault.ts";
 import { type OpenBundle, privateKeyIn, readVaultFile } from "../../core/vault/file.ts";
+import { type ImportedEntry, readExport } from "../../core/vault/import.ts";
 import { FILE_MAX_BYTES, fileOf, holdsKey } from "../../core/vault/model.ts";
-import type { EnvPreview, FileKept, FileProblem, KeyKept, SourceFile } from "../../shared/vault.ts";
+import type { EnvPreview, ExportPreview, FileKept, FileProblem, KeyKept, SourceFile } from "../../shared/vault.ts";
 import { safeFileName } from "../copy-name.ts";
 import { errorKind } from "../log.ts";
 import { writeReplacing } from "../save-as.ts";
 import type { VaultSession } from "./session.ts";
 
+/** An export of thousands of entries with their notes. */
+const EXPORT_MAX_BYTES = 16 * 1024 * 1024;
 /** More than any `.env` that 200 variables fill. */
 const ENV_MAX_BYTES = 1024 * 1024;
 
@@ -22,7 +26,7 @@ export interface FileParts {
   session: VaultSession;
   store: Store;
   /** The system's dialogs: null when the person changed their mind. */
-  open: () => Promise<string | null>;
+  open: (extensions?: string[]) => Promise<string | null>;
   save: (name: string) => Promise<string | null>;
   trash: (file: string) => Promise<void>;
   /** Where a bundle is opened: apart from this process, which would wait for it. */
@@ -33,6 +37,8 @@ export class VaultFiles {
   readonly #parts: FileParts;
   /** Locked with a password that is being asked. */
   #waiting: { id: number; file: string; bytes: Buffer } | null = null;
+  /** Read from another manager's export, until the person says where it goes. */
+  #export: { file: string; entries: ImportedEntry[] } | null = null;
   /** Moves on at each drop: a file being read then is not taken in. */
   #turn = 0;
   /** What was read and is still on the disk, readable, by token. */
@@ -48,6 +54,7 @@ export class VaultFiles {
     this.#turn++;
     this.#waiting?.bytes.fill(0);
     this.#waiting = null;
+    this.#export = null;
   }
 
   async #read(file: string, max: number): Promise<Buffer | FileProblem> {
@@ -174,6 +181,36 @@ export class VaultFiles {
     } finally {
       bytes.fill(0);
     }
+  }
+
+  // ---- the export of another password manager ----
+
+  /** The page is told how many entries there are, and nothing of them. */
+  async readExport(): Promise<ExportPreview | FileProblem | null> {
+    this.#parts.session.use();
+    const file = await this.#parts.open(["csv", "json"]);
+    if (file === null) return null;
+    this.drop();
+    const turn = this.#turn;
+    const bytes = await this.#read(file, EXPORT_MAX_BYTES);
+    if (!Buffer.isBuffer(bytes)) return bytes;
+    const found = readExport(bytes.toString());
+    bytes.fill(0);
+    if (turn !== this.#turn) return null;
+    const name = path.basename(file);
+    if (!found) return { name, format: null };
+    const { format, entries, skipped } = found;
+    this.#export = { file, entries };
+    return { name, format, entries: entries.length, skipped };
+  }
+
+  /** Null when nothing waits any more. */
+  importExport(level: ContactLevel): { entries: number; source: SourceFile } | null {
+    const found = this.#export;
+    if (!found) return null;
+    this.#parts.session.addImported(found.entries, level);
+    this.#export = null;
+    return { entries: found.entries.length, source: this.#sourceOf(found.file) };
   }
 
   // ---- a private key and a .env ----

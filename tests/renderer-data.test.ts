@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { share } from "../src/renderer/share.ts";
 import type { Changed, Reply } from "../src/shared/ipc.ts";
-import { timelineArgs } from "../src/shared/opening.ts";
 
 interface Request {
   name: string;
@@ -53,10 +52,6 @@ afterEach(async () => {
 type Name = "records.trees" | "seen.unread";
 function One({ name, drawn }: { name: Name; drawn: unknown[] }) {
   drawn.push(data.useQuery(name, null).data);
-  return null;
-}
-function List({ pages, drawn }: { pages: number; drawn: unknown[] }) {
-  drawn.push(data.usePaged("timeline.entries", timelineArgs(1, []), pages).data?.items);
   return null;
 }
 /** `count` components that ask the same thing; what each drew, in order. */
@@ -186,9 +181,9 @@ test("what came with the launch is not asked again", async () => {
 });
 
 test("the first page of a list comes with the launch, and the next one is asked", async () => {
-  const args = timelineArgs(1, []);
+  const args = { id: 1 };
   const text = '{"ok":{"items":[1],"total":2}}';
-  data.giveFirst([{ name: "timeline.entries", args, paged: true, answer: { text, tag: "launch" } }]);
+  data.giveFirst([{ name: "notes.inbox", args, paged: true, answer: { text, tag: "launch" } }]);
   const drawn: unknown[] = [];
   await act(async () => root.render(createElement(List, { pages: 1, drawn })));
   expect(drawn).toEqual([[1]]);

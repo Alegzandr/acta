@@ -26,6 +26,7 @@ import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
+import { openGuide } from "../guide/open.ts";
 import { useFill } from "../imports/fill.ts";
 import { openImports, undoDialog } from "../imports/state.ts";
 import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
@@ -38,6 +39,7 @@ import { openQuestions } from "../questions/open.ts";
 import { startReview, startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
 import { restartToUpdate, updateReady } from "../update.ts";
+import { useRequestCommands } from "../vault/approval.tsx";
 import { pickEntry } from "../vault/entry-actions.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault, vaultCall } from "../vault/state.ts";
@@ -81,6 +83,7 @@ export function useAppCommands(): void {
   const moves = useMoves();
   const door = useVaultDoor();
   const { unlocked } = useVault();
+  const requests = useRequestCommands();
   const hasVault = Boolean(useQuery("vault.info", null).data);
   const ready = updateReady.use();
   const hasImports = (useQuery("imports.total", null).data ?? 0) > 0;
@@ -211,8 +214,12 @@ export function useAppCommands(): void {
     "claude.free_new": { run: () => void startSession(null) },
     "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
     "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,
+    "vault.import": hasVault ? { run: () => door.ask("import") } : undefined,
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
 
+    ...requests,
+
+    guide: { run: () => openGuide(go) },
     shortcuts: { run: () => go({ page: "shortcuts" }) },
     "update.restart": ready ? { run: () => void restartToUpdate(app) } : undefined,
     release_notes: { run: () => void window.acta.openLink(RELEASES) },

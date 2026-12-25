@@ -90,6 +90,9 @@
   border-radius: var(--radius-sm);
   background: var(--surface);
   font: var(--type-code);
+  /* In the order it is written, whatever its letters. */
+  direction: ltr;
+  unicode-bidi: bidi-override;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow-y: auto;

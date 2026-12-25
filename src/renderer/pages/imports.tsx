@@ -97,7 +97,12 @@ function Imports({ all }: { all: ListedImport[] }) {
     },
   });
 
-  const head = <PageHead title={t("imports.title")} meta={all.length > 0 && t("imports.hint")} />;
+  const head = (
+    <PageHead
+      title={t("imports.title")}
+      meta={all.length > 0 && `${t("imports.count", { n: shown.length })}. ${t("imports.hint")}`}
+    />
+  );
   if (all.length === 0) {
     return (
       <Page head={head}>
@@ -110,8 +115,8 @@ function Imports({ all }: { all: ListedImport[] }) {
       head={head}
       reading={{ on: reading && chosen !== undefined, back: t("imports.title"), onBack: () => setReading(false) }}
       tools={
-        <ToolLine end={<span className="a-quiet a-num">{t("imports.count", { n: shown.length })}</span>}>
-          {choosable && (
+        choosable && (
+          <ToolLine>
             <Segmented
               label={t("imports.title")}
               value={scope}
@@ -124,8 +129,8 @@ function Imports({ all }: { all: ListedImport[] }) {
                 { value: "all", label: t("contacts.filter.all") },
               ]}
             />
-          )}
-        </ToolLine>
+          </ToolLine>
+        )
       }
       detail={chosen && <ImportReader key={chosen.id} one={chosen} onShow={(id) => setView({ chosen: id })} />}
     >
@@ -281,13 +286,15 @@ function Records({ id }: { id: number }) {
                 icon={RECORD_ICONS[one.record.kind]}
                 focusKey={`record:${key}`}
                 text={one.label}
-                detail={key}
                 end={
-                  one.isTrashed ? (
-                    <Badge>{t("contact.in_trash")}</Badge>
-                  ) : (
-                    !one.isNew && <Badge>{t("imports.record_updated")}</Badge>
-                  )
+                  <>
+                    {one.isTrashed ? (
+                      <Badge>{t("contact.in_trash")}</Badge>
+                    ) : (
+                      !one.isNew && <Badge>{t("imports.record_updated")}</Badge>
+                    )}
+                    <span className="a-num">{key}</span>
+                  </>
                 }
                 onOpen={() => {
                   if (!one.isTrashed) void open(one, false);

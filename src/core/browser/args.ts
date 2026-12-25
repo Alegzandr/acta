@@ -1,5 +1,5 @@
 /**
- * The nine tools' parameters (ADR 0010, "Tools"): what the MCP server offers
+ * The ten tools' parameters (ADR 0010, "Tools"): what the MCP server offers
  * and what travels to the app, which reads them again with the same fields.
  */
 import { choice, type Field, flag, int, object, required, text, type Value } from "../agent/args.ts";
@@ -12,7 +12,7 @@ export const KEYS = [
 export type Key = (typeof KEYS)[number];
 
 /** Checked on both sides, with the limit in the refusal. */
-const atMost = (max: number, of: Field<string>): Field<string> => ({
+export const atMost = (max: number, of: Field<string>): Field<string> => ({
   ...of,
   read(value, name) {
     const given = of.read(value, name);
@@ -71,6 +71,12 @@ export const ARGS = {
     pattern: pattern("Keep requests whose URL contains this text."),
     failed: flag("Only failed requests and HTTP errors."),
     limit,
+    browser,
+  }),
+  fill_credential: object({
+    ref: required(ref("Field ref from snapshot.")),
+    entry: required(ref("V-n, from vault_list.")),
+    field: required(choice(["username", "password", "totp"], "totp: the current one-time code.")),
     browser,
   }),
   handoff: object({
