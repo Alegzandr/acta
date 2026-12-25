@@ -264,18 +264,29 @@ describe("vault_http", () => {
   it("a value written by the agent itself is a guess: no answer says that it is right", async () => {
     const id = made("api_token");
     const { text } = await http(id, { method: "POST", body: `key={{V-${id}.secret}}, ${SECRET}` });
-    expect(text).toMatch(/^refused, and Acta locked the vault/);
+    expect(text).toMatch(/^locked: Acta locked its vault/);
     expect([locks, heard.length]).toEqual([1, 0]);
     expect(vaults.activity(store, id).items[0]).toMatchObject({ outcome: "refused", target: null });
   });
 
-  it("nor does a number that it tries, one of which is the entry's code", async () => {
+  it("nor does a list of numbers, one of which is in the entry's code", async () => {
     const id = made("api_token");
     vault.setSecret(store, id, "password", Buffer.from("482917"), "human");
     const headers = { A: `{{V-${id}.secret}}` };
-    const { text } = await http(id, { method: "POST", headers, body: "482915 482916 482917" });
-    expect(text).toMatch(/^refused, and Acta locked the vault/);
+    const body = Array.from({ length: 20 }, (_, n) => `1${482_900 + n}`).join(" ");
+    const { text } = await http(id, { method: "POST", headers, body });
+    expect(text).toMatch(/^locked: Acta locked its vault/);
     expect([locks, heard.length]).toEqual([1, 0]);
+  });
+
+  it("a value that can be guessed is asked for each time, whatever the answer", async () => {
+    said = "allow_session";
+    const id = made("api_token");
+    const headers = { A: `{{V-${id}.secret}}` };
+    vault.setSecret(store, id, "password", Buffer.from("482917"), "human");
+    for (let n = 0; n < 2; n++) expect((await http(id, { headers })).ok).toBe(true);
+    expect(asks).toHaveLength(2);
+    expect(broker.state.allowed).toEqual([]);
   });
 
   it("what the agent writes around a value does not show it", async () => {
@@ -347,6 +358,13 @@ describe("vault_run", () => {
     expect(vaults.activity(store, id).items[0]).toMatchObject({ action: "run", target: show("TOKEN") });
   });
 
+  it("its line in the activity does not say a weak value that the agent wrote", async () => {
+    const id = made("server");
+    vault.setSecret(store, id, "password", Buffer.from("dragon"), "human");
+    await run(id, { command: "echo dragon", env: { A: `V-${id}.password` } });
+    expect(vaults.activity(store, id).items[0]?.target).toBe(`echo [V-${id}.password]`);
+  });
+
   it("asks each time", async () => {
     const id = made("server");
     for (let n = 0; n < 2; n++) await run(id, { command: "echo", env: { A: `V-${id}.password` } });
@@ -394,6 +412,13 @@ describe("vault_run", () => {
 
   it.runIf(onWindows)("is not read again by cmd.exe with the value in it", async () => {
     const id = made("server");
+    const again = ["echo !TOKEN!| more", "call echo !TOKEN!", "for /f %i in ('echo !TOKEN!') do echo %i"];
+    for (const command of [...again, "cmd /c echo !TOKEN!"]) {
+      const { text } = await run(id, { command, env: { TOKEN: `V-${id}.password` } });
+      expect(text).toMatch(/cmd.exe could run a part of a value/);
+    }
+    expect((await run(id, { command: "echo Done!", env: { TOKEN: `V-${id}.password` } })).text).toContain("Done!");
+    asks = [];
     const { text } = await run(id, { command: "echo %TOKEN%", env: { TOKEN: `V-${id}.password` } });
     expect(text).toMatch(/write !TOKEN!/);
     expect(asks).toHaveLength(0);

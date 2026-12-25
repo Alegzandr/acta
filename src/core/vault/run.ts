@@ -96,7 +96,8 @@ export function planRun(entry: VaultEntry, args: VaultArgs<"vault_run">): RunPla
   }
   // cmd.exe reads the line again with the value in it: an `&` there would run the rest of it.
   const variables = isDatabase ? DATABASE_VARIABLES : env.map(([variable]) => variable);
-  const early = isWindows && variables.find((one) => command.toUpperCase().includes(`%${one.toUpperCase()}`));
+  const plain = command.replaceAll("^", "").toUpperCase();
+  const early = isWindows && variables.find((one) => new RegExp(`%${one}[%:]`, "i").test(plain));
   if (early) throw invalid(`refused: write !${early}!, not %${early}%: cmd.exe would run what is in the value`);
   const gives: RunWish["gives"] = isDatabase
     ? { database: DATABASE_VARIABLES }
@@ -148,6 +149,11 @@ export function variablesOf(entry: VaultEntry, plan: RunPlan, textFor: TextFor):
   const given = plan.isDatabase
     ? databaseVariables(entry, password ? textFor(password) : "")
     : Object.fromEntries(plan.env.map(([variable, named]) => [variable, textFor(named)]));
+  // Each side of a pipe, `for`, `call` and another `cmd` read the line a second time.
+  const isReadAgain = isWindows && /\||\b(?:call|for|cmd)\b/i.test(plan.command.replaceAll("^", ""));
+  if (isReadAgain && Object.values(given).some((value) => /[&|<>^%"()!\r\n]/.test(value))) {
+    throw invalid("refused: with a pipe, for, call or cmd, cmd.exe could run a part of a value; use one plain command");
+  }
   for (const [variable, value] of Object.entries(given)) {
     if (value.includes("\0")) throw invalid(`refused: the value for ${variable} cannot be put in a variable`);
     if (Buffer.byteLength(value) > VARIABLE_MAX) throw invalid(`refused: the value for ${variable} is too large`);
@@ -172,6 +178,8 @@ export async function runCommand(
   signal: AbortSignal,
 ): Promise<RunAnswer> {
   const own = Object.fromEntries(Object.entries(withoutSession(process.env)).filter(([name]) => !isOfSession(name)));
+  // Only then: elsewhere it takes the `!` of a text away.
+  const isDelayed = Object.keys(given).some((name) => command.toUpperCase().includes(`!${name.toUpperCase()}`));
   const names = new Set([...Object.keys(given), "PATH"].map((name) => (isWindows ? name.toUpperCase() : name)));
   const kept = Object.entries(own).filter(([name]) => !names.has(isWindows ? name.toUpperCase() : name));
   const env = { ...Object.fromEntries(kept), PATH: await freshPath(), ...given };
@@ -181,7 +189,7 @@ export async function runCommand(
     const [shell, args] = isWindows
       ? [
           path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"),
-          ["/d", "/v:on", "/s", "/c", `"${command}"`],
+          ["/d", isDelayed ? "/v:on" : "/v:off", "/s", "/c", `"${command}"`],
         ]
       : ["/bin/sh", ["-c", command]];
     const child = spawn(shell, args, {

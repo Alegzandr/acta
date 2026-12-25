@@ -81,7 +81,7 @@ export type Refusal =
   | "unreadable"
   /** The entry changed while the person was asked. */
   | "changed"
-  /** The agent wrote a value of the vault itself. An answer would tell it that it is right: the vault locks. */
+  /** The agent wrote a value of the vault itself. The vault locks, and the line does not say why. */
   | "guessed"
   /** No other value can be hidden. */
   | "full"
@@ -102,6 +102,8 @@ export interface UseRequest {
   scope: string | null;
   /** What the activity says of it. */
   target: string;
+  /** `take` found a value that can be guessed: no answer covers another use. */
+  isOnce?: boolean;
   /** Takes the values, before the line of the activity is written, and wipes them. Null: nothing is wrong. */
   take(given: Map<SecretField, SealedValue>, entry: VaultEntry): Refusal | null;
 }
@@ -173,7 +175,7 @@ export function refusalLine(how: Refusal, id: number, use: VaultUse, agent: Prov
     case "changed":
       return "refused: the entry changed while the user was asked; call vault_list, then call again (nothing was done)";
     case "guessed":
-      return "refused, and Acta locked the vault: the call itself held a value of the vault; write {{V-n.name}}, never a value, and ask the user to unlock";
+      return "locked: Acta locked its vault; ask the user to unlock it, then call again with {{V-n.name}} where a value goes";
     case "full":
       return "refused: Acta keeps track of no more values until it restarts; ask the user to restart Acta";
     case "busy":

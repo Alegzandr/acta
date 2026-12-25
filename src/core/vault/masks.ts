@@ -25,6 +25,9 @@ const FORM_MIN = 3;
 /** Of a value of several lines, each is hidden too where it was given: a program may indent or number them. */
 const LINE_MIN = 8;
 const LINES_MAX = 2_000;
+const LINES_FEW = 50;
+/** So many numbers in one call are a list of guesses. */
+const TRIES = 10;
 /** A longer value is a file, which comes back in few forms. */
 const LONG = 8 * 1024;
 
@@ -89,7 +92,7 @@ function encodings(value: string): string[] {
   const base64 = bytes.toString("base64");
   // What is read of an answer or an output has its ends of lines made alike, and no control character.
   const cleaned = value.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "");
-  const forms = [value, cleaned, wrapped(base64, 76), wrapped(base64, 64)];
+  const forms = [value, cleaned, value.trim(), cleaned.trim(), wrapped(base64, 76), wrapped(base64, 64)];
   if (value.length > LONG) {
     return [...forms, base64, urlSafe(base64), bytes.toString("hex"), JSON.stringify(value).slice(1, -1)];
   }
@@ -132,18 +135,21 @@ export function linesOf(value: string): string[] {
 export const isWeak = (value: string): boolean =>
   value.length < 8 || (value.length < 12 && /^(?:[a-z]+|\d+)$/i.test(value));
 
-const WORD = String.raw`[a-z]*(?:[-_.][a-z]+)*[-_.]?\d{0,2}`;
-const HOST = String.raw`(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,})`;
-const PORT = String.raw`(?::\d{1,5})?`;
-/** An address without a sign-in or a long part, a host, a mail address, or a short name such as `us-east-1`. */
-const ORDINARY = [
-  new RegExp(`^[a-z][a-z\\d+.-]*://${HOST}${PORT}(?:/(?=[^/]{0,16}(?:/|$))${WORD}(?=/|$))*$`),
-  new RegExp(`^${HOST}${PORT}$`),
-  new RegExp(`^[a-z\\d._-]{1,40}@${HOST}$`),
-  new RegExp(`^(?=.{1,16}$)${WORD}$`),
-];
-/** Sealed with the rest of a `.env`, but no secret: it is on many pages and in many commands. */
-export const isOrdinary = (value: string): boolean => value.length <= 100 && ORDINARY.some((one) => one.test(value));
+/** Names of what is sealed with the rest of a `.env` and is no secret, then of what is one whatever comes with it. */
+const PLAIN_NAME =
+  /(?:^|[_\W])(?:host|url|uri|address|port|region|zone|bucket|env|environment|mode|name|user|username|e?mail|from|path|dir|folder|version|level|domain|origin|endpoint|id|timeout|limit|locale|lang|language|tz|timezone)$/i;
+const SECRET_NAME = /pass|pwd|secret|token|key|auth|cred|webhook|dsn|private|sign|pin|code|answer|recover/i;
+/** Letters with digits, as made at random; `v1beta` and `region1` are not. */
+const isRandom = (part: string) =>
+  part.length > 20 ||
+  (part.length >= 6 && /\d/.test(part) && /[a-z]/i.test(part) && !/^(?:v\d.*|[a-z]+\d{1,2})$/.test(part));
+/** An address, a port, a region: on many pages and in many commands. */
+export const isOrdinary = (name: string, value: string): boolean =>
+  PLAIN_NAME.test(name) &&
+  !SECRET_NAME.test(name) &&
+  value.length <= 200 &&
+  !/[?=]|:\/\/[^/]*@/.test(value) &&
+  !value.split(/[^A-Za-z\d]+/).some(isRandom);
 
 /** Where a text comes from: a page of this origin, or a server or a command that an entry was used for. */
 export type From = { origin: string | null } | { entry: number };
@@ -201,7 +207,7 @@ export class Masks {
       forms: formsOf(value),
       lines: linesOf(value),
       until,
-      isWeak: isWeak(value) || (about.isCustom === true && isOrdinary(value)),
+      isWeak: isWeak(value) || (about.isCustom === true && isOrdinary(about.field, value)),
     });
     return true;
   }
@@ -221,20 +227,22 @@ export class Masks {
    * one: nothing that is written around a value makes it pass.
    */
   hide(text: string, from: From): string {
-    const there = this.#in(text, from);
-    if (there.length === 0) return text;
-    const found: Span[] = [];
+    this.#expire();
     // A page's text may be hidden twice, and names its elements. A server and a command get no such favour:
     // the agent chooses what is around the value there.
     const names = "origin" in from ? this.#names(text) : [];
-    for (const { forms, lines, label, isWeak } of there) {
-      for (const form of new Set([...forms, ...lines])) {
-        for (let at = text.indexOf(form); at >= 0; at = text.indexOf(form, at + 1)) {
-          const end = at + form.length;
-          if (!isWeak || !names.some((name) => name.at <= at && end <= name.end)) found.push({ at, end, label });
-        }
+    const found: Span[] = [];
+    for (const mask of this.#masks) {
+      const { label, isWeak } = mask;
+      const isHome = "entry" in from ? mask.entry === from.entry : isAt(mask, from.origin);
+      if (isWeak && !isHome) continue;
+      const places = [...mask.forms.flatMap((form) => placesOf(form, text)), ...(isHome ? linesIn(mask, text) : [])];
+      for (const place of places) {
+        const isName = isWeak && names.some((name) => name.at <= place.at && place.end <= name.end);
+        if (!isName) found.push({ ...place, label });
       }
     }
+    if (found.length === 0) return text;
     found.sort((a, b) => a.at - b.at || b.end - a.end);
     let out = "";
     let done = 0;
@@ -257,7 +265,7 @@ export class Masks {
   }
 
   /** The labels of what is hidden already, and what names an element. */
-  #names(text: string): Omit<Span, "label">[] {
+  #names(text: string): Place[] {
     const names = [...text.matchAll(REF)].map(({ index, 0: name }) => ({ at: index, end: index + name.length }));
     for (const label of new Set(this.#masks.map((mask) => mask.label))) {
       for (let at = text.indexOf(label); at >= 0; at = text.indexOf(label, at + 1)) {
@@ -276,24 +284,31 @@ export class Masks {
       return text;
     });
     // A page has thousands of strings, and nearly always none of the forms.
-    if (this.#in(strings.join("\0"), from).length === 0) return value;
+    const all = strings.join("\0");
+    if (this.hide(all, from) === all) return value;
     return walk(value, (text) => this.hide(text, from)) as T;
   }
 
   /** The entry whose value is in `text`, on a page where it may not be used: `origin`, or nowhere it may be. */
   strayed(text: string, origin: string | null): number | null {
     if (this.isEmpty) return null;
-    const found = this.#in(text, { origin }).find((mask) => !mask.isWeak && !isAt(mask, origin));
+    const found = this.#masks.find(
+      (mask) => !mask.isWeak && !isAt(mask, origin) && mask.forms.some((form) => text.includes(form)),
+    );
     return found?.entry ?? null;
   }
 
-  /** Whether an agent tries numbers: one of its own that is the entry's code would come back hidden, and be known. */
+  /** Whether an agent tries numbers, one of which is the entry's code: it would come back hidden, and be known. */
   isTried(text: string, entry: number): boolean {
     this.#expire();
-    return this.#masks.some(
-      (mask) =>
-        mask.entry === entry && /^\d{4,}$/.test(mask.value) && new RegExp(`(?<!\\d)${mask.value}(?!\\d)`).test(text),
-    );
+    if ((text.match(/\d{4,}/g)?.length ?? 0) < TRIES) return false;
+    return this.#masks.some((mask) => mask.entry === entry && /^\d{4,}$/.test(mask.value) && text.includes(mask.value));
+  }
+
+  /** Whether one of the entry's values may be guessed: an answer to one use says nothing of the next. */
+  isGuessable(entry: number, values: Iterable<string>): boolean {
+    const given = new Set(values);
+    return this.#masks.some((mask) => mask.entry === entry && mask.isWeak && given.has(mask.value));
   }
 
   /** Whether a text that went through `hide` had a value in it. */
@@ -301,23 +316,31 @@ export class Masks {
     return this.#masks.some(({ label }) => text.includes(label));
   }
 
-  /** The masks with a form in the text. */
-  #in(text: string, from: From): Mask[] {
-    this.#expire();
-    return this.#masks.filter((mask) => {
-      const isHome = "entry" in from ? mask.entry === from.entry : isAt(mask, from.origin);
-      const has = (form: string) => text.includes(form);
-      return (
-        (!mask.isWeak && mask.forms.some(has)) || (isHome && [mask.forms, mask.lines].some((all) => all.some(has)))
-      );
-    });
-  }
-
   #expire(): void {
     const now = Date.now();
     if (!this.#masks.some(({ until }) => until !== null && until <= now)) return;
     this.#masks = this.#masks.filter(({ until }) => until === null || until > now);
   }
+}
+
+type Place = Omit<Span, "label">;
+function placesOf(form: string, text: string): Place[] {
+  const places: Place[] = [];
+  for (let at = text.indexOf(form); at >= 0; at = text.indexOf(form, at + 1))
+    places.push({ at, end: at + form.length });
+  return places;
+}
+/** A key has a thousand lines: they are looked for at once, by their first characters. */
+function linesIn({ lines }: Mask, text: string): Place[] {
+  if (lines.length < LINES_FEW) return lines.flatMap((line) => placesOf(line, text));
+  const byStart = Map.groupBy(lines, (line) => line.slice(0, LINE_MIN));
+  const places: Place[] = [];
+  for (let at = 0; at + LINE_MIN <= text.length; at++) {
+    for (const line of byStart.get(text.slice(at, at + LINE_MIN)) ?? []) {
+      if (text.startsWith(line, at)) places.push({ at, end: at + line.length });
+    }
+  }
+  return places;
 }
 
 const isAt = ({ sites }: Mask, origin: string | null) =>

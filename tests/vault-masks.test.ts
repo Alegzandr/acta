@@ -84,14 +84,26 @@ it("a large value is hidden, whole, by line and in base64 as programs cut it", (
 });
 
 it("what a .env says besides its secrets is ordinary, and a secret is not", () => {
-  const plain = ["http://127.0.0.1:8080", "us-east-1", "info@example.com", "https://api.example.com/v1/users"];
-  const sealed = ["https://hooks.example.com/T00AB9X/xyz9Qa", "postgres://a:b@localhost/x", "sk-live-4f9a8b7c6d"];
-  expect(plain.filter(isOrdinary)).toEqual(plain);
-  expect([...sealed, "correct-horse-battery-staple", SECRET].filter(isOrdinary)).toEqual([]);
+  const plain = {
+    ...{ API_URL: "http://127.0.0.1:8080", AWS_REGION: "us-east-1", MAIL_FROM: "info@example.com", APP_PORT: "3000" },
+    ...{ BUCKET: "alexandre-uploads-prod", API_VERSION: "2024-10-21", DATA_DIR: "/var/www/app" },
+    ...{ SERVICE_URL: "https://x.example.com/v1beta" },
+  };
+  const sealed = {
+    ...{ SMTP_PASSWORD: "qzxkvjwpbtrmhdla", HOOK_URL: "https://hooks.example.com/T00AB9X/xyz9Qa" },
+    ...{ DB_URL: "postgres://a:b@localhost/x", API_TOKEN: "us-east-1", OTHER: "correct-horse-12", ID: "a8f3k2x9" },
+  };
+  const ordinary = (values: object) => Object.entries(values).filter(([name, value]) => isOrdinary(name, value));
+  expect(ordinary(plain)).toEqual(Object.entries(plain));
+  expect(ordinary(sealed)).toEqual([]);
   const made = new Masks();
-  made.remember({ ...about(12, "API_URL"), isCustom: true }, "http://127.0.0.1:8080");
+  made.remember({ ...about(12, "API_URL"), isCustom: true }, plain.API_URL);
   expect(made.strayed("curl http://127.0.0.1:8080/health", null)).toBeNull();
-  expect(made.hide("http://127.0.0.1:8080", { entry: 12 })).toBe("[V-12.API_URL]");
+  expect(made.hide(plain.API_URL, { entry: 12 })).toBe("[V-12.API_URL]");
+});
+
+it("a value printed without the spaces around it", () => {
+  expect(masks("  My  Pa55word ").see("a\nMy  Pa55word")).toBe(`a\n${LABEL}`);
 });
 
 it("hides in all the strings of an answer, and leaves one without any as it is", () => {

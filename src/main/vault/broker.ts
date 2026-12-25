@@ -293,7 +293,7 @@ export class VaultBroker implements Broker {
     });
     if ("refused" in answered) return answered;
     const { how, now } = answered;
-    if (session && scope !== null && how === "allowed_session") {
+    if (session && scope !== null && how === "allowed_session" && !request.isOnce) {
       this.#allowSession(session, caller, now, wish.use, scope);
     }
     return { entry: now, chain: chainOf(this.#parts.store, now.id) };

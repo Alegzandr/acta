@@ -104,6 +104,8 @@ export type VaultRequest = {
 type ApprovalBarProps = {
   request: VaultRequest;
   onAllow: () => void;
+  /** One allows what one has read: a long command was scrolled to its end. */
+  onRead?: () => void;
   /** Absent when each use is asked. */
   onAllowSession?: () => void;
   onDeny: () => void;
@@ -123,7 +125,7 @@ export function ApprovalBar(props: ApprovalBarProps) {
 
 const GUARD_MS = 600;
 
-function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismiss }: ApprovalBarProps) {
+function Approval({ request, onAllow, onRead, onAllowSession, onDeny, onUnlock, onDismiss }: ApprovalBarProps) {
   const t = useStrings();
   // The second press of a double click must not allow what nobody has read.
   const [armed, setArmed] = useState(false);
@@ -132,14 +134,17 @@ function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismis
     return () => window.clearTimeout(timer);
   }, []);
   const { state, message, command, detail, left, more } = request;
-  // One allows what one has read: a long command is to be scrolled to its end.
   const [read, setRead] = useState(false);
   const box = useRef<HTMLPreElement>(null);
   const look = () => {
     const at = box.current;
-    if (!at || at.scrollTop + at.clientHeight >= at.scrollHeight - 4) setRead(true);
+    if (!at || at.scrollTop + at.clientHeight >= at.scrollHeight - 4) {
+      setRead(true);
+      onRead?.();
+    }
   };
-  useLayoutEffect(look, []);
+  // At each drawing: the bar may have become larger.
+  useLayoutEffect(look);
   const canAllow = armed && read;
   return (
     <section className="a-approval" aria-label={t("vault.title")} data-state={state}>
@@ -147,13 +152,7 @@ function Approval({ request, onAllow, onAllowSession, onDeny, onUnlock, onDismis
       <div className="a-approval-text" role="status">
         <p>{message}</p>
         {command && state !== "late" && (
-          <pre
-            className="a-approval-command"
-            ref={box}
-            onScroll={look}
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: to scroll it with the keyboard
-            tabIndex={read ? undefined : 0}
-          >
+          <pre className="a-approval-command" ref={box} onScroll={look} tabIndex={read ? undefined : 0}>
             {command}
           </pre>
         )}

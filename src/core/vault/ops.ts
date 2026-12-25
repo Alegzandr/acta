@@ -79,9 +79,16 @@ async function allowed<P extends { wish: UseRequest["wish"] }>(
   const { wish } = plan;
   const got: { taken?: NonNullable<ReturnType<typeof reader>> & { plan: P } } = {};
   const take: UseRequest["take"] = (given, entry) => {
-    const read = reader(masks, entry, given);
-    for (const { bytes } of given.values()) bytes.fill(0);
+    let read: ReturnType<typeof reader>;
+    try {
+      read = reader(masks, entry, given);
+    } finally {
+      for (const { bytes } of given.values()) bytes.fill(0);
+    }
     if (!read) return "full";
+    // The agent may have written one that was not known until now.
+    request.target = masks.hide(asked.target, { entry: entry.id });
+    request.isOnce = masks.isGuessable(entry.id, read.texts.values());
     const texts = [JSON.stringify(args), allText(args)];
     if (texts.some((text) => masks.strayed(text, null) !== null || masks.isTried(text, entry.id))) return "guessed";
     let now: P;
@@ -94,7 +101,8 @@ async function allowed<P extends { wish: UseRequest["wish"] }>(
     got.taken = { ...read, plan: now };
     return null;
   };
-  const request: UseRequest = { ...asked, wish, take };
+  const target = masks.hide(asked.target, { entry: asked.entry });
+  const request: UseRequest = { ...asked, target, wish, take };
   const used = await broker.use(request);
   if ("refused" in used) return failed(refusalLine(used.refused, asked.entry, wish.use, asked.caller.agent));
   const refuse = (line: string) => {
@@ -135,10 +143,13 @@ async function http(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: Va
   const isCertificate = entry.kind === "certificate";
   const values = isCertificate ? identityFields(entry) : sealedIn(plan.values);
   if (!values) return failed("refused: Acta has no certificate with its private key in that entry; ask the user");
-  const target = masks.hide(`${method} ${url.host}${url.pathname}`, { entry: entry.id });
+  const target = `${method} ${url.host}${url.pathname}`;
   const request = { caller, entry: entry.id, values, scope, target };
   if (!requestHosts(entry).some((site) => siteMatches(site, url.origin))) {
-    broker.audit({ ...request, wish: plan.wish, take: () => null }, "wrong_site");
+    broker.audit(
+      { ...request, target: masks.hide(target, { entry: entry.id }), wish: plan.wish, take: () => null },
+      "wrong_site",
+    );
     return failed(refusalLine("wrong_site", entry.id, "http", caller.agent));
   }
   const got = await allowed<HttpPlan>(desk, request, args, plan, (now) => planHttp(now, args));
@@ -166,9 +177,8 @@ async function http(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: Va
 async function run(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: VaultArgs<"vault_run">): Promise<Reply> {
   const { masks } = desk;
   const plan = planRun(entry, args);
-  const target = masks.hide(plan.command, { entry: entry.id });
   const values = sealedIn(plan.values);
-  const request = { caller, entry: entry.id, values, scope: null, target };
+  const request = { caller, entry: entry.id, values, scope: null, target: plan.command };
   const got = await allowed(desk, request, args, plan, (now) => planRun(now, args));
   if ("ok" in got) return got;
   let answer: RunAnswer;

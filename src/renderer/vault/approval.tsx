@@ -1,5 +1,5 @@
 /** What an agent asks of the vault, under the page it works on (ADR 0018, 5). It never takes the focus by itself. */
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Route } from "../../shared/route.ts";
 import type { VaultAsk } from "../../shared/vault.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
@@ -32,13 +32,15 @@ function Request({ ask, more }: { ask: VaultAsk; more: number }) {
   const box = useRef<HTMLDivElement>(null);
   useWanted(ask.id, box);
   const { id, late, forSession } = ask;
+  const [read, setRead] = useState<number | null>(null);
+  const canAllow = unlocked && !late && read === id;
   const allow = () => answerAsk(id, "allow");
   const allowSession = () => answerAsk(id, "allow_session");
   const deny = () => answerAsk(id, "deny");
   // The one in sight, before the oldest of them all.
   const answers: CommandHandlers = late ? {} : { "vault.request_deny": { run: deny } };
-  if (unlocked && !late) answers["vault.request_allow"] = { run: allow };
-  if (unlocked && !late && forSession) answers["vault.request_allow_session"] = { run: allowSession };
+  if (canAllow) answers["vault.request_allow"] = { run: allow };
+  if (canAllow && forSession) answers["vault.request_allow_session"] = { run: allowSession };
   useCommands(answers);
   const left = useSeconds(ask.until);
   return (
@@ -50,6 +52,7 @@ function Request({ ask, more }: { ask: VaultAsk; more: number }) {
           left: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
         }}
         onAllow={allow}
+        onRead={() => setRead(id)}
         onAllowSession={forSession ? allowSession : undefined}
         onDeny={deny}
         onUnlock={() => door.unlock()}
