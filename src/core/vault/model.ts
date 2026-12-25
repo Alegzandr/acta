@@ -2,7 +2,7 @@
  * The vault's types, the template of each kind and the rules a page also
  * needs (ADR 0018). Nothing here holds a secret or imports Node.
  */
-import type { Author, ContactLevel, Stamp } from "../model.ts";
+import type { Author, ContactLevel, Level, Stamp } from "../model.ts";
 import { type Strength, strength } from "../strength.ts";
 
 export const TITLE_MAX = 120;
@@ -130,9 +130,23 @@ export interface SecretState {
   fromBackup: boolean;
 }
 
+export const VAULT_USES = ["sign_in", "http", "run"] as const;
+/** What an agent may do with an entry it is given. */
+export type VaultUse = (typeof VAULT_USES)[number];
+/** By kind: the uses the person can allow. A secret note is only for them to read. */
+export const USES: Record<VaultKind, readonly VaultUse[]> = {
+  login: VAULT_USES,
+  api_token: ["http", "run"],
+  server: ["run"],
+  database: ["run"],
+  env: ["run"],
+  certificate: ["http", "run"],
+  secret_note: [],
+};
+
 export const VAULT_ASKS = ["each_time", "session"] as const;
 
-/** What Claude Code may do with an entry: the human's to change, in the app only. */
+/** What an agent may do with an entry: the human's to change, in the app only. */
 export interface VaultAccess {
   on: boolean;
   signIn: boolean;
@@ -167,7 +181,9 @@ export const VAULT_ACTIONS = [
 export type VaultAction = (typeof VAULT_ACTIONS)[number];
 export const VAULT_OUTCOMES = [
   ...(["allowed", "allowed_session", "allowed_earlier", "denied", "timed_out"] as const),
-  ...(["cancelled", "wrong_site", "unknown"] as const),
+  ...(["cancelled", "wrong_site"] as const),
+  /** Not allowed, or not what the entry has; asked and not done; done, but not surely where it was meant to be. */
+  ...(["refused", "failed", "unconfirmed", "unknown"] as const),
 ] as const;
 export type VaultOutcome = (typeof VAULT_OUTCOMES)[number];
 
@@ -182,6 +198,11 @@ export interface VaultActivity {
   page: string | null;
   instance: number | null;
   target: string | null;
+}
+
+/** With the live record its session was about, while there is one. */
+export interface VaultActivityLine extends VaultActivity {
+  record: { kind: Level; id: number; title: string } | null;
 }
 
 export interface VaultInfo {
@@ -235,7 +256,14 @@ export function validUntil(entry: VaultEntry): number | null {
 export const customFields = (entry: VaultEntry) => entry.fields.filter((f) => !isBuiltinName(f.name));
 export const hasSecret = (entry: VaultEntry, field: SecretField) => entry.secrets.some((s) => s.field === field);
 export const isFromBackup = (entry: VaultEntry) => entry.secrets.some((s) => s.fromBackup);
-export const sharedWithClaudeCode = (entry: VaultEntry) => entry.access.on && !isFromBackup(entry);
+/** An entry that is not is one no agent knows of. */
+export const isShared = (entry: VaultEntry) => entry.access.on && !isFromBackup(entry) && USES[entry.kind].length > 0;
+const FLAGS = { sign_in: "signIn", http: "http", run: "run" } as const satisfies Record<VaultUse, keyof VaultAccess>;
+export const allowsUse = (entry: VaultEntry, use: VaultUse) =>
+  isShared(entry) && USES[entry.kind].includes(use) && entry.access[FLAGS[use]];
+/** Where its HTTPS requests may go: its own hosts, or those of its sites. */
+export const requestHosts = ({ access, sites }: VaultEntry) =>
+  (access.httpHosts ?? sites).filter((site) => site.startsWith("https://"));
 export const fieldsMax = (kind: VaultKind) => (kind === "env" ? VARIABLES_MAX : FIELDS_MAX);
 
 /** Why `name` cannot be a custom field's; `renamed` is the field that has it now. */

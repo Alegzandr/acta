@@ -19,6 +19,7 @@ import type {
   KbPairKind,
   KbPairState,
   Owner,
+  PageRequest,
   Place,
   Profile,
   RecordRef,
@@ -63,6 +64,7 @@ import * as vault from "./store/vault.ts";
 import * as vaultStates from "./store/vault-states.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
+import type { VaultAccess } from "./vault/model.ts";
 
 /** What Settings tells of the data. */
 export interface StoredSnapshot extends Omit<Snapshot, "path"> {
@@ -189,6 +191,7 @@ export const queries = {
   "vault.certificateEnds": (s: Store, a: { projectId: number }) => vault.certificateEnds(s, a.projectId),
   "vault.sealOf": (s: Store, a: Id) => vault.sealOf(s, a.id),
   "vault.stateOf": (s: Store, a: Id) => vaultStates.stateOf(s, a.id),
+  "vault.activity": (s: Store, a: Id & PageRequest) => vault.activity(s, a.id, a),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
   "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
@@ -359,6 +362,7 @@ const plainCommands = {
   "vault.deleteField": human(vault.deleteField),
   "vault.setProp": human(vault.setProp),
   "vault.deleteFile": human(vault.deleteFile),
+  "vault.setAccess": (s: Store, a: { id: number; access: VaultAccess }) => vault.setVaultAccess(s, a),
   "vault.discard": (s: Store, a: Id) => vault.discardEntry(s, a),
   "vault.putBack": human(vaultStates.putBack),
   "trash.delete": human(trash.moveToTrash),

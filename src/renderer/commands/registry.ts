@@ -283,6 +283,11 @@ export const COMMANDS: readonly Command[] = [
   command("tools", "vault.lock", "cmd.vault_lock"),
   command("tools", "vault.unlock", "cmd.vault_unlock"),
   command("tools", "vault.create", "cmd.vault_create"),
+  command("tools", "vault.import", "cmd.vault_import"),
+  command("tools", "vault.request_show", "cmd.vault_request_show"),
+  command("tools", "vault.request_allow", "cmd.vault_request_allow"),
+  command("tools", "vault.request_allow_session", "cmd.vault_request_allow_session"),
+  command("tools", "vault.request_deny", "cmd.vault_request_deny"),
 
   // On macOS, the system looks in the Help menu with Cmd+?.
   command("help", "guide", "cmd.guide", { keys: "F1", macKeys: [] }),
@@ -332,6 +337,8 @@ export const COMMANDS: readonly Command[] = [
   command("row", "vault.rename", "cmd.vault_rename", { keys: ["F2", "E"] }),
   command("row", "vault.move", "cmd.vault_move", { keys: "M" }),
   command("row", "vault.change_kind", "cmd.vault_change_kind"),
+  command("row", "vault.access_on", "cmd.vault_access_on"),
+  command("row", "vault.access_off", "cmd.vault_access_off"),
   command("row", "vault.delete", "cmd.vault_delete", { keys: "Delete", danger: true }),
   command("row", "kb.move", "cmd.kb_move", { inMenu: "kb.move_to", keys: "M" }),
   command("row", "kb.delete", "cmd.kb_delete", { inMenu: "common.delete", keys: "Delete", danger: true }),

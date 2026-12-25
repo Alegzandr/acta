@@ -18,8 +18,8 @@ import {
   fieldNameProblem,
   hasSecret,
   isFromBackup,
+  isShared,
   type SecretField,
-  sharedWithClaudeCode,
   type VaultAccess,
 } from "../src/core/vault/model.ts";
 import { generateRecoveryKey } from "../src/core/vault/recovery.ts";
@@ -343,13 +343,13 @@ describe("entries", () => {
       ...{ on: true, signIn: true, http: false, run: false },
       ...{ httpHosts: null, ask: "session" },
     };
-    expect(sharedWithClaudeCode(vaults.entry(store, id))).toBe(false);
+    expect(isShared(vaults.entry(store, id))).toBe(false);
     expect(vaults.setVaultAccess(store, { id, access })).toBe(true);
     expect(vaults.setVaultAccess(store, { id, access })).toBe(false);
     const more: VaultAccess = { ...access, http: true, httpHosts: ["api.github.com"], ask: "each_time" };
     vaults.setVaultAccess(store, { id, access: more });
     expect(vaults.entry(store, id).access).toEqual({ ...more, httpHosts: ["https://api.github.com"] });
-    expect(sharedWithClaudeCode(vaults.entry(store, id))).toBe(true);
+    expect(isShared(vaults.entry(store, id))).toBe(true);
     const plain = { ...more, httpHosts: ["http://api.github.com"] };
     expect(refusal(() => vaults.setVaultAccess(store, { id, access: plain }))).toMatch(/https hosts only/);
     vaults.addActivity(store, id, {

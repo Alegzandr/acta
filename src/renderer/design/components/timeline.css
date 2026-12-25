@@ -54,6 +54,12 @@
   height: 20px;
   color: var(--text-subtle);
 }
+.a-entry-glyph[data-tone="success"] {
+  color: var(--success);
+}
+.a-entry-glyph[data-tone="warning"] {
+  color: var(--warning);
+}
 .a-entry-label {
   display: flex;
   align-items: center;

@@ -5,8 +5,10 @@
  * environment names, the system's.
  */
 import dns from "node:dns/promises";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import tls from "node:tls";
 import { Worker } from "node:worker_threads";
 import { net, session } from "electron";
 import {
@@ -236,6 +238,25 @@ export class Network {
     const [first = ""] = (await session.defaultSession.resolveProxy(url)).split(";");
     const [, kind = "", label = ""] = /^\s*(\w+)\s+(\S+)/.exec(first) ?? [];
     return label ? { label, scheme: kind === "PROXY" ? "http" : kind === "HTTPS" ? "https" : null } : null;
+  }
+
+  /**
+   * For a request of the vault's (ADR 0018), which this process makes itself:
+   * Chromium keeps what it sends in memory and takes no certificate for one
+   * request. Null through a SOCKS proxy. The sign-in is for that request alone.
+   */
+  async direct(url: string): Promise<{ proxy: string | null; trusted: string[] } | null> {
+    const found = await this.#proxyOf(url);
+    if (found && !found.scheme) return null;
+    const signIn = found && this.#signIn();
+    const part = encodeURIComponent;
+    const as = signIn ? `${part(signIn.username)}:${part(signIn.password)}@` : "";
+    const extra = process.env.NODE_EXTRA_CA_CERTS ? null : await this.#exported();
+    const more = extra ? [await fs.readFile(extra, "utf8")] : [];
+    return {
+      proxy: found && `${found.scheme}://${as}${found.label}`,
+      trusted: [...tls.getCACertificates("default"), ...more],
+    };
   }
 
   async route(): Promise<NetworkRoute> {

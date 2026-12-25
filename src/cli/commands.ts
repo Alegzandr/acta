@@ -12,6 +12,7 @@ import { serveAgent } from "./server.ts";
 import { SETUP } from "./setup.ts";
 import { statusLine } from "./statusline.ts";
 import { TRANSCRIPT_COMMANDS } from "./transcripts.ts";
+import { serveVault } from "./vault.ts";
 
 const COMMANDS: Record<string, Command> = {
   version: command({ about: "Print the version", run: (cli) => cli.print(`acta ${cli.version}`) }),
@@ -31,6 +32,11 @@ const COMMANDS: Record<string, Command> = {
     about: "Run the MCP server of Acta's browser on stdio (started by the agent)",
     options: FOR,
     run: (cli, _, options) => serveBrowser(cli, providerOf(options) ?? "claude"),
+  }),
+  "mcp vault": command({
+    about: "Run the MCP server of Acta's vault on stdio (started by the agent)",
+    options: FOR,
+    run: (cli, _, options) => serveVault(cli, providerOf(options) ?? "claude"),
   }),
   hook: command({
     about: "Run a hook of the plugin: session-start, pre-compact or pre-git (its JSON on stdin)",

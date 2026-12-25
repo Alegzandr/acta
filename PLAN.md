@@ -20,7 +20,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Electron rewrite
 - [ ] The merge of an import, and the snapshot before an import by Claude Code is undone, still run in the main process
-- [ ] Agent surface: the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
 
 ## Release
 - [ ] 0.8.0 is the first Electron release: after parity and the user's review of the pull request, CI green on macOS too
@@ -52,12 +51,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 ## Design system audit (2026-12-16)
 - [ ] Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash), with the vault work
 
-## Vault (ADR 0018)
-- [ ] The access region and activity of an entry (with stage 2)
-- [ ] Stage 2: agent side merged (`fill_credential`, `vault_list`, `acta mcp vault`, setup deny rules); left: the app's broker (policy, approval bar, audit, decrypt), and before wiring it: one-time-code masks expire a few minutes after the fill outside the 64 slots, the fill check reads the length from the accessibility tree instead of a page script, a self-submitting code form is not reported as `unconfirmed`, a clear message for an old WebView2 runtime
-- [ ] Stage 3: `vault_http`
-- [ ] Stage 4: `vault_run`, import from other managers
-
 ## By hand, with the user
 - [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
 - [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open
@@ -85,7 +78,9 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Transcripts: real Teams, Zoom and Meet exports
 - [ ] Attachments, Electron app: an earlier version opened in Word or a PDF reader is read-only and carries the mark of a downloaded file (Windows and macOS)
-- [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential`, the approval bar while typing elsewhere
+- [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential` (tried on Linux on a made-up site), the approval bar while typing elsewhere, the mark on the taskbar button while an agent waits
+- [ ] Vault for the agents, with a real service: a sign-in, a `vault_http` call to an API you use, one behind a company proxy, a `vault_run` on Windows (`cmd.exe`) and on macOS, and its end when Claude Code is stopped
+- [ ] Vault: an export of your own password manager, then "Move it to the trash"
 - [ ] Vault in Electron, on Windows: a vault enrolled by 0.7.0 unlocks with Windows Hello and no re-enrolment; the prompt comes in front of Acta; a copied password is not in the clipboard history (`Win+V`) nor on another device; the vault locks at `Win+L`, at sleep, and the clipboard is emptied when Acta quits
 - [ ] Vault in Electron, on Windows and macOS: "Print..." of a recovery key shows the system's dialog and prints one page with the 24 words, and leaves no job file behind; a certificate dropped from the desktop on its entry; "Move it to the trash" of a file just taken in
 - [ ] Corporate network: a real proxy with a PAC file and TLS inspection; an NTLM proxy gives the stated message

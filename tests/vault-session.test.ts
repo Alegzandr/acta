@@ -320,6 +320,42 @@ describe("files", () => {
     return { ...all, id, dir, picked, trashed, files, fields };
   }
 
+  it("take in the export of another manager, and tell the page no value", async () => {
+    const { files, picked, dir, store, vault, trashed, id } = await withFiles();
+    expect(await files.readExport()).toBeNull();
+    picked.open = path.join(dir, "export.csv");
+    fs.writeFileSync(
+      picked.open,
+      "name,url,username,password,note\nExample,https://example.com,alexandre,made-up-1,\n",
+    );
+    expect(await files.readExport()).toEqual({ name: "export.csv", format: "chrome", entries: 1, skipped: 0 });
+    const done = files.importExport({ projectId: null, epicId: null });
+    expect(done).toEqual({ entries: 1, source: { name: "export.csv", token: 1 } });
+    const added = vaults.entry(store, id + 1);
+    expect(added).toMatchObject({ title: "Example", username: "alexandre", sites: ["https://example.com"] });
+    expect(added.access.on).toBe(false);
+    expect(vault.reveal(id + 1, "password", false)).toMatchObject({ text: "made-up-1" });
+    expect(files.importExport({ projectId: null, epicId: null })).toBeNull();
+    expect(await files.trashSource(1)).toBeNull();
+    expect(trashed).toEqual([picked.open]);
+  });
+
+  it("forget an export at a lock or a cancel, and import all of it or nothing", async () => {
+    const { files, picked, dir, store, vault, id } = await withFiles();
+    picked.open = path.join(dir, "other.csv");
+    fs.writeFileSync(picked.open, "a,b\n1,2\n");
+    expect(await files.readExport()).toEqual({ name: "other.csv", format: null });
+    expect(files.importExport({ projectId: null, epicId: null })).toBeNull();
+    fs.writeFileSync(picked.open, "name,url,username,password\nA,,,made-up-1\nB,,,made-up-2\n");
+    await files.readExport();
+    expect(() => files.importExport({ projectId: 999, epicId: null })).toThrow();
+    files.drop();
+    expect(files.importExport({ projectId: null, epicId: null })).toBeNull();
+    vault.lock();
+    await expect(files.readExport()).rejects.toThrow();
+    expect(() => vaults.entry(store, id + 1)).toThrow();
+  });
+
   it("ask the password of a bundle, keep it, and offer to throw the source away", async () => {
     const { files, picked, id, fields, trashed } = await withFiles();
     expect(await files.choose(id)).toBeNull();

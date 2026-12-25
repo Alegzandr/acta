@@ -23,8 +23,9 @@ import { deleteForeign } from "../../core/vault/unlocked.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import type { Preferences } from "../../shared/preferences.ts";
-import type { HelloRefusal } from "../../shared/vault.ts";
+import { type HelloRefusal, VAULT_ANSWERS, type VaultAnswer } from "../../shared/vault.ts";
 import { writeReplacing } from "../save-as.ts";
+import type { VaultBroker } from "./broker.ts";
 import type { VaultFiles } from "./files.ts";
 import { PRINTS, printPage, recoveryPage } from "./print.ts";
 import type { VaultSession } from "./session.ts";
@@ -40,6 +41,9 @@ export interface ActionParts {
   t: () => Translate;
   onWrite: () => void;
   files: VaultFiles;
+  broker: VaultBroker;
+  /** The user just pressed a key or clicked. */
+  byUser: () => boolean;
 }
 
 const number = (value: unknown): number => {
@@ -71,12 +75,19 @@ const noKey = (error: unknown): HelloRefusal => {
   throw error;
 };
 
-export function vaultActions({ session, store, window, preferences, t, onWrite, files }: ActionParts) {
+export function vaultActions({ session, store, window, preferences, t, onWrite, files, broker, byUser }: ActionParts) {
   return {
     state: (_: null) => session.state,
     /** An entry was opened or chosen. */
     touch: (_: null) => session.touch(),
     lock: (_: null) => session.lock(),
+    /** What the agents ask, and what they may do without asking. */
+    asks: (_: null) => broker.state,
+    /** The person's answer, from the bar it is under. */
+    answer: (a: { id: number; answer: VaultAnswer }) =>
+      byUser() && VAULT_ANSWERS.includes(a.answer) && broker.answer(number(a.id), a.answer),
+    dismiss: (a: { id: number }) => broker.dismiss(number(a.id)),
+    revoke: (a: { id: number }) => broker.revoke(number(a.id)),
     /** The dialog was closed: nothing it started goes on. */
     cancel(_: null): void {
       files.drop();
@@ -167,6 +178,11 @@ export function vaultActions({ session, store, window, preferences, t, onWrite, 
     chooseKey: (a: { id: number }) => files.chooseKey(number(a.id)),
     pasteKey: (a: { id: number }) => session.pasteKey(number(a.id)),
     importEnv: (a: { id: number }) => files.importEnv(number(a.id)),
+
+    // ---- the export of another password manager ----
+    readExport: (_: null) => files.readExport(),
+    importExport: (a: { projectId: number | null }) =>
+      files.importExport({ projectId: a.projectId === null ? null : number(a.projectId), epicId: null }),
 
     // ---- entries that came with a backup ----
     /** How many entries still hold a value the key does not open. */

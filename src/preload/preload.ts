@@ -13,6 +13,7 @@ const bridge: Bridge = {
   vault: (name, args) => ipcRenderer.invoke("vault", name, args),
   vaultDrop: (id, file) => ipcRenderer.invoke("vault.drop", id, webUtils.getPathForFile(file)),
   onVault: (listener) => subscribe("vault", listener),
+  onVaultAsks: (listener) => subscribe("vault.asks", listener),
   setPreferences: (patch) => ipcRenderer.invoke("preferences", patch),
   onChanged: (listener) => subscribe("changed", listener),
   onPreferences: (listener) => subscribe("preferences", listener),

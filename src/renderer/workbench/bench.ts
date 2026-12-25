@@ -13,6 +13,7 @@ import {
   focusedPage,
   focusedTab,
   fromStored,
+  type Group,
   hideView,
   isPageTab,
   isPageView,
@@ -81,8 +82,10 @@ export interface Window {
   over: Side[];
   overlay: Side | null;
   maximized: { place: Place; group: number } | null;
+  /** Only the focused page group is drawn. */
+  folded: boolean;
 }
-export const windowed = store<Window>({ over: [], overlay: null, maximized: null });
+export const windowed = store<Window>({ over: [], overlay: null, maximized: null, folded: false });
 export function setWindowed(next: Partial<Window>): void {
   const now = windowed.get();
   if (Object.entries(next).some(([key, value]) => now[key as keyof Window] !== value)) {
@@ -94,6 +97,11 @@ export function isAreaSeen(side: Side): boolean {
   const { over, overlay, maximized } = windowed.get();
   if (maximized) return maximized.place === side;
   return bench.get().layout[side].shown && (!over.includes(side) || overlay === side);
+}
+/** The page groups that are drawn. */
+export function drawnGroups({ page, focused }: Layout, { maximized, folded }: Window): Group[] {
+  const only = maximized ? (maximized.place === "page" ? maximized.group : -1) : folded ? focused : null;
+  return only === null ? page.groups : page.groups.slice(only, only + 1).filter(() => only >= 0);
 }
 /** The group that covers the rest gives way to any other one. */
 function uncover(place: Place, group: number): void {

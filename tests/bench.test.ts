@@ -60,7 +60,7 @@ const tab = () => focusedPage(bench.get().layout) ?? "tab:0";
 beforeEach(() => {
   steps.length = 0;
   kept = null;
-  setWindowed({ over: [], overlay: null, maximized: null });
+  setWindowed({ over: [], overlay: null, maximized: null, folded: false });
   open();
 });
 

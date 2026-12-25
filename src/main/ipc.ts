@@ -19,6 +19,7 @@ import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
 import { openFiles } from "../core/store/open-files.ts";
 import type { Store } from "../core/store/store.ts";
+import { appMasks } from "../core/vault/masks.ts";
 import { openInVsCode } from "../core/vscode.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translate } from "../shared/i18n/index.ts";
@@ -124,6 +125,8 @@ export function handleIpc(context: Context): Running | null {
   let ready: ReadyDesk | null = null;
   let providersChanged = () => {};
   const dataChanged: Running["changed"] = (what) => {
+    // Before anything else reads it: what was allowed on other terms has ended.
+    vault?.broker.dataChanged();
     followNetwork();
     send("changed");
     settings?.check(what);
@@ -234,9 +237,19 @@ export function handleIpc(context: Context): Running | null {
     );
   }
 
+  let sessions: SessionManager | null = null;
+  const terminalOf = (token: string) => sessions?.state.instances.find((one) => one.token === token) ?? null;
+  const flash = () => {
+    if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+  };
   const vault =
     store &&
-    startVault({ window, store, preferences, send, onWrite: dataChanged, onLock: () => network.forgetSignIn() });
+    startVault({
+      ...{ window, store, preferences, send, onWrite: dataChanged, onLock: () => network.forgetSignIn() },
+      terminal: terminalOf,
+      asked: () => preferences.value.flashWaiting && flash(),
+      byUser: asked,
+    });
   function followNetwork(): void {
     if (!store) return;
     try {
@@ -308,7 +321,7 @@ export function handleIpc(context: Context): Running | null {
     vault?.session.checkVault();
     dataChanged();
   });
-  const sessions = new SessionManager({
+  const running = new SessionManager({
     store,
     preferences,
     changed: (state) => send("sessions", state),
@@ -318,15 +331,15 @@ export function handleIpc(context: Context): Running | null {
     visible: () => isShown(window),
     environment: () => network.terminalEnv(),
     version: app.getVersion(),
-    waiting: () => {
-      if (process.platform === "win32" && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
-    },
+    waiting: flash,
   });
-  handleSessions(sessions, handle, on);
+  sessions = running;
+  handleSessions(running, handle, on);
   const web = startWeb(
     {
       ...{ window, zoom, store, preferences, send, asked },
-      pageOfLaunch: (token) => sessions.state.instances.find((i) => i.token === token)?.page ?? null,
+      pageOfLaunch: (token) => terminalOf(token)?.page ?? null,
+      desk: vault && { broker: vault.broker, masks: appMasks, route: (url) => network.direct(url) },
     },
     handle,
     on,
@@ -372,7 +385,7 @@ export function handleIpc(context: Context): Running | null {
       agents: () => preferences.value.providers,
       folders: () => allFolders(store).map(({ path }) => path),
       changed: (state) => send("ready", state),
-      session: (once) => sessions.start(null, null, { once }),
+      session: (once) => running.start(null, null, { once }),
     },
     !app.isPackaged,
   );
@@ -385,7 +398,7 @@ export function handleIpc(context: Context): Running | null {
   handle("ready.signIn", (agent) => (asked() && isProvider(agent) ? ready.signIn(agent) : null));
   window.on("focus", () => agents.focused());
   providersChanged = () => {
-    sessions.closeUnused();
+    running.closeUnused();
     web.closeUnused();
     settings?.check({ folders: true });
     send("agents.setups", agents.states);
@@ -393,11 +406,11 @@ export function handleIpc(context: Context): Running | null {
   };
   settings = new SettingsKeeper(
     store,
-    () => sessions.checkRules(),
+    () => running.checkRules(),
     () => preferences.value.providers.includes("claude"),
   );
   return {
-    ...{ reader, sessions, settings, vault: vault?.session ?? null, web, files, voice, agents, ready },
+    ...{ reader, sessions: running, settings, vault: vault?.session ?? null, web, files, voice, agents, ready },
     changed: dataChanged,
   };
 }

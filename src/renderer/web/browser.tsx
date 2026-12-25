@@ -182,7 +182,7 @@ function driverLine(t: Translate, { driver }: WebInstance, session: Instance | u
 
 type Named = ReturnType<typeof named>;
 function activityLine(t: Translate, { stopped, activity }: WebInstance, about: Named | undefined): string | undefined {
-  if (stopped) return t("browser.stopped", about);
+  if (stopped) return t(activity?.kind === "halted" ? "browser.act.halted" : "browser.stopped", about);
   return activity ? t(`browser.act.${activity.kind}`, { ...about, target: activity.target ?? "" }) : undefined;
 }
 

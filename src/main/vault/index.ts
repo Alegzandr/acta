@@ -3,8 +3,11 @@ import { app, type BrowserWindow, dialog, powerMonitor, shell } from "electron";
 import type { Store } from "../../core/store/store.ts";
 import { translator } from "../../shared/i18n/index.ts";
 import { lockAfterMs } from "../../shared/vault.ts";
+import { log } from "../log.ts";
 import type { PreferencesFile } from "../preferences.ts";
 import { vaultActions } from "./actions.ts";
+import { showBadge } from "./badge.ts";
+import { VaultBroker } from "./broker.ts";
 import { openBundleApart } from "./bundle.ts";
 import { secretClipboard } from "./clipboard.ts";
 import { VaultFiles } from "./files.ts";
@@ -40,8 +43,26 @@ export function startVault(parts: {
   send: (channel: string, ...args: unknown[]) => void;
   onWrite: () => void;
   onLock: () => void;
+  /** The page and the number of a terminal of Acta's, by its token. */
+  terminal: (launch: string) => { page: string | null; n: number } | null;
+  /** An agent asks to use an entry. */
+  asked: () => void;
+  /** The user just pressed a key or clicked. */
+  byUser: () => boolean;
 }) {
   const { window, store, preferences, send, onWrite, onLock } = parts;
+  const broker = new VaultBroker({
+    ...{ store, onWrite, log, terminal: parts.terminal, asked: parts.asked },
+    vault: () => session.lend(),
+    used: () => session.touch(),
+    lock: () => session.lock(),
+    changed(state) {
+      send("vault.asks", state);
+      const waiting = state.asks.filter(({ late }) => !late).length;
+      showBadge(window, waiting, () => translator(preferences.value.language, preferences.value.providers));
+    },
+  });
+  let open = false;
   const session = new VaultSession({
     store,
     clipboard: secretClipboard(),
@@ -49,7 +70,10 @@ export function startVault(parts: {
     lockAfterMs: () => lockAfterMs(preferences.value.vaultLock),
     onState(state) {
       send("vault", state);
+      if (state.unlocked && !open) broker.unlocked();
+      open = state.unlocked;
       if (state.unlocked) return;
+      broker.locked();
       files.drop();
       onLock();
     },
@@ -58,9 +82,13 @@ export function startVault(parts: {
   const files = new VaultFiles({
     session,
     store,
-    async open() {
-      // A `.env` is hidden on macOS and Linux.
-      const { filePaths } = await dialog.showOpenDialog(window, { properties: ["openFile", "showHiddenFiles"] });
+    async open(extensions) {
+      const filters = extensions && [{ name: extensions.map((one) => `.${one}`).join(", "), extensions }];
+      const { filePaths } = await dialog.showOpenDialog(window, {
+        // A `.env` is hidden on macOS and Linux.
+        properties: ["openFile", "showHiddenFiles"],
+        ...(filters && { filters }),
+      });
       return filePaths[0] ?? null;
     },
     save: async (name) => (await dialog.showSaveDialog(window, { defaultPath: name })).filePath || null,
@@ -81,6 +109,8 @@ export function startVault(parts: {
     t: () => translator(preferences.value.language, preferences.value.providers),
     onWrite,
     files,
+    broker,
+    byUser: parts.byUser,
   });
-  return { session, actions, files };
+  return { session, actions, files, broker };
 }

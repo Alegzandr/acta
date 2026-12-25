@@ -22,6 +22,7 @@ import { useRecordMenu } from "../record/record-menu.ts";
 import { TitleEdit } from "../record/text-edit.tsx";
 import { SessionGlyph } from "../session-glyph.tsx";
 import { useSessions } from "../sessions.ts";
+import { isAsking, vaultAsks } from "../vault/requests.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { focusPage, takeFocus, useFocusAsked } from "../workbench/focus.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
@@ -102,6 +103,7 @@ export function Tree() {
   const vaults = useQuery("vault.projects", null).data;
   const unread = useQuery("seen.unread", null).data;
   const { live } = useSessions();
+  const requests = vaultAsks.use();
   const places = usePlaces();
   const records = useNewRecords();
   const item = useCommandItem();
@@ -324,7 +326,10 @@ export function Tree() {
   const mark = (row: TreeRow): ReactNode => {
     const to = routeOf(row);
     const session = ownerOf(row) && here(live, pageOf(to));
-    if (session) return <SessionGlyph {...session} />;
+    if (session) {
+      const asks = isAsking(requests, pageOf(to));
+      return <SessionGlyph {...session} state={asks ? "waiting" : session.state} />;
+    }
     if (hasNewImport(row, unread)) return <UnreadDot label={t("tree.import_unread")} />;
     if (isUnread(row, places.tree(row.projectId), unread)) return <UnreadDot label={t("tree.unread")} />;
     const late = dueMark(row, now);

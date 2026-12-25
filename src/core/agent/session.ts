@@ -270,3 +270,9 @@ function saveFocus(store: Store, { focus, sessionId, worktree }: Session): void 
     if (worktree) store.setLocalValue(WORKTREE_KEY + worktree, value);
   });
 }
+
+/** What the agent and Acta's terminal set for this session alone, and Anthropic's credentials. */
+export const isOfSession = (name: string): boolean =>
+  /^(?:CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PLUGIN_|CLAUDE_PROJECT_DIR$|CLAUDE_ENV_FILE$|ANTHROPIC_|MCP_|CODEX_(?:THREAD|SESSION)_ID$|ANTIGRAVITY_CONVERSATION_ID$)/i.test(
+    name,
+  ) || /^ACTA_(?:PROJECT|EPIC|TOPIC|TERMINAL|LAUNCH|INSTANCE|AGENT)$/i.test(name);

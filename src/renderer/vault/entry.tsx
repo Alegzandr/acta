@@ -45,6 +45,7 @@ import {
 } from "../design/index.ts";
 import { created } from "../steps.ts";
 import { pushUndo } from "../undo.ts";
+import { Access, Activity } from "./access.tsx";
 import { ask, useAsked } from "./asks.ts";
 import { edit } from "./changes.ts";
 import { FieldDialog, focus, ValueEditor } from "./editors.tsx";
@@ -200,6 +201,8 @@ export function EntryReader({ entry, onDeleted, onDiscarded, beside }: ReaderPro
     >
       <PublicFields entry={entry} start={then === "field"} />
       <Secrets entry={entry} start={then === "field"} files={files} reader={box} />
+      <Access entry={entry} />
+      <Activity entry={entry} />
       {menu}
       {files.dialog}
     </Reader>
