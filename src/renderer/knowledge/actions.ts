@@ -1,13 +1,13 @@
 /** What a person does to a document or a memory, each with what undoes it. */
 import type { WireError } from "../../core/error.ts";
-import { type KbEntry, type KbPairKind, type KbSummary, type Owner, shortId } from "../../core/model.ts";
+import { type KbEntry, type KbKind, type KbPairKind, type KbSummary, type Owner, shortId } from "../../core/model.ts";
 import type { Result } from "../../shared/ipc.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call, reload } from "../data.ts";
 import { passRowOn } from "../list-keys.ts";
 import type { Places } from "../places.ts";
-import { deleted, kbMove, kbPairChange, kbTextChange } from "../steps.ts";
+import { deleted, kbKindChange, kbMove, kbPairChange, kbTextChange } from "../steps.ts";
 import { store } from "../store.ts";
 import type { Change } from "../undo.ts";
 import { type Draft, type Filters, NO_FILTERS } from "./model.ts";
@@ -101,6 +101,17 @@ export class KbActions {
           }),
         done: () => this.#app.t(`kb.retired_toast.${kind}`),
       },
+    );
+  }
+
+  /** Its icon and its place in the list say it. */
+  async setKind(entry: Entry, kind: KbKind): Promise<void> {
+    const { id, kind: before } = entry;
+    await act(
+      this.#app,
+      "kb.setKind",
+      { id, kind },
+      { change: (now) => (now === null ? null : kbKindChange(this.projectOf(entry), id, before, kind)) },
     );
   }
 
@@ -244,8 +255,10 @@ export interface ListView {
   filters: Filters;
   query: string;
   chosen: number | null;
+  /** Groups folded, by their owner (`E-2`). */
+  folded: string[];
 }
-export const NEW_VIEW: ListView = { filters: NO_FILTERS, query: "", chosen: null };
+export const NEW_VIEW: ListView = { filters: NO_FILTERS, query: "", chosen: null, folded: [] };
 
 /** By owner (`P-1`). */
 export const listViews = store<Record<string, ListView>>({});

@@ -72,6 +72,18 @@ test("a mark is done again on the text it was made on, never on a newer one", as
   expect(said).toContain("redo.changed");
 });
 
+test("a change of kind is taken back and done again, unless the entry can no longer take it", async () => {
+  await actions.setKind(now(), "document");
+  expect(now().kind).toBe("document");
+  await step(undo);
+  expect(now().kind).toBe("memory");
+  await step(redo);
+  claude("x".repeat(801));
+  await step(undo);
+  expect(now().kind).toBe("document");
+  expect(said).toContain("undo.changed");
+});
+
 test("an entry is not retired again once Claude Code wrote it anew", async () => {
   await actions.retire(now());
   await step(undo);

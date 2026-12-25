@@ -12,14 +12,20 @@ import { tempDir } from "../helpers.ts";
 const channel = { win32: "win-x64", darwin: `osx-${process.arch}`, linux: "linux-x64" }[process.platform as string];
 const dir = path.join(import.meta.dirname, "../../.cache/whisper", channel ?? "");
 const has = fs.existsSync(path.join(dir, VAD_FILE));
+/** The first use of the library takes 15 to 20 s on CI's Macs. The app gives it as long: `LOAD_MS` of the engine. */
+const FIRST_LOAD_MS = 60_000;
 const hum = Float32Array.from({ length: 16_000 }, (_, i) => 0.1 * Math.sin((i / 16_000) * 300 * 2 * Math.PI));
 
-test.skipIf(!has)("a file that is not a model is refused, and there is no card without its library", () => {
-  const file = path.join(tempDir(), "model.bin");
-  fs.writeFileSync(file, "not a model");
-  expect(() => new Whisper({ dir, model: file, threads: 1, gpu: false })).toThrow("model");
-  expect(cardMemory(tempDir())).toBe(0);
-});
+test.skipIf(!has)(
+  "a file that is not a model is refused, and there is no card without its library",
+  () => {
+    const file = path.join(tempDir(), "model.bin");
+    fs.writeFileSync(file, "not a model");
+    expect(() => new Whisper({ dir, model: file, threads: 1, gpu: false })).toThrow("model");
+    expect(cardMemory(tempDir())).toBe(0);
+  },
+  FIRST_LOAD_MS,
+);
 
 const speech = () => {
   const wav = fs.readFileSync(path.join(dir, "test-speech.wav"));

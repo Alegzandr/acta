@@ -389,6 +389,15 @@ export type KbKind = "document" | "memory";
 /** Only live entries are listed and searched; the others are read by id. */
 export type KbState = "live" | "superseded" | "retired";
 
+/** Why an entry cannot take the other kind now. */
+export type KbKindRefusal =
+  /** A document with more characters than a memory holds. */
+  | { why: "too_long"; length: number }
+  /** A memory of a branch: a document has none. */
+  | { why: "branch" }
+  /** A memory in an open pair with this entry. */
+  | { why: "pair"; id: number };
+
 /** What a revision did; a newer build's change reads as "unknown". */
 export type KbChange =
   | "created"
@@ -403,6 +412,9 @@ export type KbChange =
   | "retired"
   | "made_live"
   | "merged"
+  /** A document made a memory, or a memory a document; the text is the same. */
+  | "to_memory"
+  | "to_document"
   /** Written by an import. */
   | "import"
   /** A task of the text, by a click where it is read. */

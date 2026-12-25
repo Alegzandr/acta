@@ -112,3 +112,41 @@
 .r-form {
   display: contents;
 }
+
+/* Under its row on a record's page: it lines up with the row's title. */
+.r-form[data-compact],
+.r-unfolded {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s2);
+}
+.r-form[data-compact] .r-summary {
+  margin-bottom: 0;
+}
+.r-form-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s1);
+}
+.r-unfolded-summary {
+  color: var(--text-muted);
+}
+.r-unfolded-text {
+  max-height: calc(12 * var(--reading-line));
+  overflow: hidden;
+}
+.r-unfolded-text + .a-button {
+  align-self: flex-start;
+  margin-left: calc(-1 * var(--s2));
+}
+.r-unfolded-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.r-unfolded-actions {
+  display: flex;
+  margin-left: auto;
+}
