@@ -232,6 +232,37 @@ export function go(route: Route, { newTab: inNew = false } = {}): void {
   set({ layout: front(layout, tab), histories: { ...histories, [tab]: { routes: kept, at: kept.length - 1 } } });
 }
 
+/** Two groups side by side keep this each. */
+const GROUP_LEAST = 400;
+
+/**
+ * As `go`, for what a view opens. A view that is itself among the pages is not
+ * covered by it: it opens in the next group, or in one split off for it. Where
+ * there is no room for two, one tab beside the view shows what it opens.
+ */
+export function goFrom(view: ViewId, route: Route, { newTab: inNew = false } = {}): void {
+  const spot = locate(bench.get().layout, viewTab(view));
+  if (spot?.place !== "page" || tabShowing(route)) return void go(route, { newTab: inNew });
+  const { groups } = bench.get().layout.page;
+  if (groups.length > 1) {
+    const next = (spot.group + 1) % groups.length;
+    focusGroup(next);
+    return void go(route, { newTab: inNew || !groups[next]?.tabs.some(isPageTab) });
+  }
+  const width = document.querySelector('[data-group="page-0"]')?.clientWidth ?? 0;
+  const viewer = groups[0]?.tabs.find(
+    (tab) => isPageTab(tab) && routeOf(tab) !== null && !isKept(routeOf(tab) as Route),
+  );
+  if (width < 2 * GROUP_LEAST && viewer && !inNew) {
+    show(viewer);
+    return void go(route);
+  }
+  go(route, { newTab: true });
+  const { layout } = bench.get();
+  const split = width >= 2 * GROUP_LEAST ? splitActive(layout, "row") : null;
+  if (split) set({ layout: split });
+}
+
 /** A view tab in front of the page steps aside. */
 function front(layout: Layout, tab: Tab): Layout {
   const spot = focusedTab(layout) === tab ? null : locate(layout, tab);

@@ -316,7 +316,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
         <PageState
           title={t("kb.empty")}
           text={t("kb.empty_body")}
-          action={<Button onClick={() => void documentFromFile(app, owner)}>{t("cmd.kb_from_file")}</Button>}
+          action={<Button onClick={() => void documentFromFile(app, owner, projectId)}>{t("cmd.kb_from_file")}</Button>}
         />
         {menu}
       </Page>

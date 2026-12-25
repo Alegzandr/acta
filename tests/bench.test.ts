@@ -10,6 +10,7 @@ import {
   currentRoute,
   cycleTab,
   go,
+  goFrom,
   hide,
   isAreaSeen,
   isShown,
@@ -328,4 +329,27 @@ test("undo shows the whole window again", () => {
   undo();
   expect(windowed.get().maximized).toBeNull();
   expect(isShown("terminal")).toBe(false);
+});
+
+test("what a view among the pages opens does not cover it", () => {
+  const file = (path: string): Route => ({ page: "file", folder: 1, path, from: null });
+  const opened = (width: number) => {
+    vi.stubGlobal("document", { querySelector: () => ({ clientWidth: width }) });
+    open();
+    go(topic(1));
+    moveViewTo("files", "page", null);
+    goFrom("files", file("a"));
+    goFrom("files", file("b"));
+    const { groups } = bench.get().layout.page;
+    return groups.map(({ tabs }) => tabs.map((tab) => (tab === "view:files" ? "files" : 1)));
+  };
+  // Beside it when there is room for two, the second one in the same place.
+  expect(opened(1_000)).toEqual([[1, "files"], [1]]);
+  expect(currentRoute()).toEqual(file("b"));
+  expect(isShown("files")).toBe(true);
+  // In one tab of its own otherwise.
+  expect(opened(700)).toEqual([[1, "files", 1]]);
+  expect(currentHistory().routes).toEqual([file("a"), file("b")]);
+  vi.unstubAllGlobals();
+  vi.stubGlobal("window", globalThis);
 });

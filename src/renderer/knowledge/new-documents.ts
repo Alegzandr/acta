@@ -2,13 +2,19 @@
 import type { Route } from "../../shared/route.ts";
 import type { Draft } from "./model.ts";
 
-const kept = new Map<number, Draft>();
+/** The project is kept beside the text: the record it is for may be deleted meanwhile. */
+export interface NewDocument {
+  text: Draft;
+  projectId: number;
+}
+
+const kept = new Map<number, NewDocument>();
 let last = 0;
 
 export const newDocuments = {
   get: (id: number) => kept.get(id),
   /** `open`: what the tabs lead to. The text of a document that none does any more is let go. */
-  add(document: Draft, open: Route[]): number {
+  add(document: NewDocument, open: Route[]): number {
     const live = new Set(open.flatMap((route) => (route.page === "newDocument" ? [route.id] : [])));
     for (const id of kept.keys()) if (!live.has(id)) kept.delete(id);
     last++;
@@ -16,8 +22,9 @@ export const newDocuments = {
     return last;
   },
   /** As typed so far: another page of the same tab was shown over it. */
-  set(id: number, document: Draft): void {
-    if (kept.has(id)) kept.set(id, document);
+  set(id: number, text: Draft): void {
+    const document = kept.get(id);
+    if (document) kept.set(id, { ...document, text });
   },
   delete: (id: number) => kept.delete(id),
 };

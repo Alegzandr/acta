@@ -33,6 +33,12 @@ export const percent = (language: Language, n: number) => (language === "fr" ? `
 export const dateText = (language: Language, d: Date) =>
   `${dayOfMonth(language, d)} ${month(language, d)} ${d.getFullYear()}`;
 
+/** "3 Nov". */
+export const dayMonth = (language: Language, at: number) =>
+  `${dayOfMonth(language, new Date(at))} ${month(language, new Date(at))}`;
+/** Whole local days from now, negative once it is past. */
+export const daysUntil = (at: number, now: number) => localDay(new Date(at)) - localDay(new Date(now));
+
 /** "3 Nov 2026, 09:12". */
 export const dateTime = (language: Language, at: number) =>
   translate(language, "time.datetime", { date: dateText(language, new Date(at)), time: clockTime(at) });
@@ -71,7 +77,7 @@ export function compactTime(language: Language, at: number, now = Date.now()): s
   if (days <= 6) return capitalize(shortWeekday(language, at));
   const text =
     then.getFullYear() === today.getFullYear()
-      ? `${dayOfMonth(language, then)} ${month(language, then)}`
+      ? dayMonth(language, at)
       : `${month(language, then)} ${then.getFullYear()}`;
   return capitalize(text);
 }

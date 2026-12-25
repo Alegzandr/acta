@@ -358,6 +358,7 @@
   font: var(--type-small);
   box-shadow: var(--shadow-pop);
   white-space: pre-line;
+  overflow-wrap: anywhere;
   pointer-events: none;
   animation: a-fade-in var(--motion-in);
 }

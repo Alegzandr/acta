@@ -11,13 +11,22 @@ import type { Store } from "../../core/store/store.ts";
 import { generatePassword } from "../../core/vault/generator.ts";
 import type { GeneratorOptions } from "../../core/vault/generator-options.ts";
 import { isSecretField, SECRET_MAX_BYTES, type SecretField } from "../../core/vault/model.ts";
-import { checkRecoveryInput, readRecoveryKey, recoveryFile, wordsOfFile } from "../../core/vault/recovery.ts";
+import {
+  checkRecoveryInput,
+  readRecoveryKey,
+  recoveryFile,
+  recoveryWords,
+  wordsOfFile,
+} from "../../core/vault/recovery.ts";
 import type { Opener } from "../../core/vault/unlocked.ts";
 import { deleteForeign } from "../../core/vault/unlocked.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import type { Preferences } from "../../shared/preferences.ts";
 import type { HelloRefusal } from "../../shared/vault.ts";
+import { writeReplacing } from "../save-as.ts";
+import type { VaultFiles } from "./files.ts";
+import { PRINTS, printPage, recoveryPage } from "./print.ts";
 import type { VaultSession } from "./session.ts";
 
 /** More than any saved recovery key holds. */
@@ -30,6 +39,7 @@ export interface ActionParts {
   preferences: () => Preferences;
   t: () => Translate;
   onWrite: () => void;
+  files: VaultFiles;
 }
 
 const number = (value: unknown): number => {
@@ -61,14 +71,17 @@ const noKey = (error: unknown): HelloRefusal => {
   throw error;
 };
 
-export function vaultActions({ session, store, window, preferences, t, onWrite }: ActionParts) {
+export function vaultActions({ session, store, window, preferences, t, onWrite, files }: ActionParts) {
   return {
     state: (_: null) => session.state,
     /** An entry was opened or chosen. */
     touch: (_: null) => session.touch(),
     lock: (_: null) => session.lock(),
     /** The dialog was closed: nothing it started goes on. */
-    cancel: (_: null) => session.cancel(),
+    cancel(_: null): void {
+      files.drop();
+      session.cancel();
+    },
     importSeen: (_: null) => session.importSeen(),
 
     // ---- ways in ----
@@ -95,13 +108,25 @@ export function vaultActions({ session, store, window, preferences, t, onWrite }
       if (!filePath) return null;
       const body = recoveryFile(session.recoveryOnScreen, heading, dateText(preferences().language, new Date()));
       try {
-        await fs.writeFile(filePath, body, { mode: 0o600 });
+        await writeReplacing(filePath, [body], 0o600);
         return { file: path.basename(filePath) };
       } catch (error) {
         return { failed: (error as NodeJS.ErrnoException).code ?? "" };
       } finally {
         body.fill(0);
       }
+    },
+    /** Null when the person changed their mind, or where Acta does not print. */
+    async printRecovery(_: null): Promise<"printed" | "failed" | null> {
+      if (!PRINTS) return null;
+      const say = t();
+      const page = recoveryPage(recoveryWords(session.recoveryOnScreen), {
+        heading: say("vault.recovery.file_name"),
+        date: dateText(preferences().language, new Date()),
+        hint: say("vault.recovery.hint"),
+      });
+      const printed = await printPage(page);
+      return printed === "cancelled" ? null : printed;
     },
     /** The words of a saved file, for the field they would be typed in. */
     async openRecovery(_: null): Promise<{ words: string } | "invalid" | null> {
@@ -132,6 +157,16 @@ export function vaultActions({ session, store, window, preferences, t, onWrite }
     generate: (a: GeneratorOptions) => generatePassword(a),
     readEnv: (a: { id: number }) => session.readEnv(number(a.id)),
     addEnv: (_: null) => session.addEnv(),
+
+    // ---- files: null when the person changed their mind ----
+    chooseFile: (a: { id: number }) => files.choose(number(a.id)),
+    openFile: (a: { password: string }) => files.unlock(secret(a.password)),
+    saveFile: (a: { id: number }) => files.saveAs(number(a.id)),
+    /** A file that was taken in, to the system's trash. */
+    trashSource: (a: { token: number }) => files.trashSource(number(a.token)),
+    chooseKey: (a: { id: number }) => files.chooseKey(number(a.id)),
+    pasteKey: (a: { id: number }) => session.pasteKey(number(a.id)),
+    importEnv: (a: { id: number }) => files.importEnv(number(a.id)),
 
     // ---- entries that came with a backup ----
     /** How many entries still hold a value the key does not open. */

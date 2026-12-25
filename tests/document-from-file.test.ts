@@ -51,12 +51,13 @@ test("a file is text of at most a megabyte", async () => {
 
 test("a document not saved is kept while a tab leads to it", () => {
   const text = (title: string) => ({ title, summary: "", body: "", base: 0 });
+  const made = (title: string) => ({ text: text(title), projectId: 4 });
   const owner = { level: "project", id: 1 } as const;
-  const first = newDocuments.add(text("First"), []);
-  const second = newDocuments.add(text("Second"), [{ page: "newDocument", id: first, owner }]);
+  const first = newDocuments.add(made("First"), []);
+  const second = newDocuments.add(made("Second"), [{ page: "newDocument", id: first, owner }]);
   newDocuments.set(first, text("Changed"));
-  expect(newDocuments.get(first)?.title).toBe("Changed");
-  newDocuments.add(text("Third"), [{ page: "newDocument", id: first, owner }]);
+  expect(newDocuments.get(first)).toEqual({ text: text("Changed"), projectId: 4 });
+  newDocuments.add(made("Third"), [{ page: "newDocument", id: first, owner }]);
   expect(newDocuments.get(second)).toBeUndefined();
   newDocuments.set(second, text("Late"));
   expect(newDocuments.get(second)).toBeUndefined();

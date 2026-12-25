@@ -26,6 +26,7 @@ import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
 import { forgetRecords, type Preferences } from "../shared/preferences.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
+import type { FileKept, FileProblem } from "../shared/vault.ts";
 import { ClaudeSetup } from "./claude-setup.ts";
 import { ExchangeDesk, handleExchange } from "./exchange.ts";
 import { FileDesk, handleFiles } from "./files.ts";
@@ -232,17 +233,26 @@ export function handleIpc(context: Context): Running | null {
     }
   }
   followNetwork();
-  handle("vault", async (name, args): Promise<Result<unknown>> => {
-    if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
-    const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
+  const vaultResult = async <T>(name: string, run: () => T | Promise<T>): Promise<Result<T>> => {
     try {
-      return { ok: await action(args) };
+      return { ok: await run() };
     } catch (error) {
       const wire = toWire(error);
       if (wire.code === "internal") log(`vault ${name}: ${errorKind(error)}`);
       return { error: wire };
     }
+  };
+  handle("vault", async (name, args): Promise<Result<unknown>> => {
+    if (!vault || typeof name !== "string" || !Object.hasOwn(vault.actions, name)) return NO_SUCH_CALL;
+    const action = vault.actions[name as keyof typeof vault.actions] as (args: unknown) => unknown;
+    return vaultResult(name, () => action(args));
   });
+  // The preload finds the path of a file dropped on the page: the page cannot name one itself.
+  handle("vault.drop", (id, file): Promise<Result<FileKept | FileProblem | null>> | Result<never> =>
+    vault && Number.isSafeInteger(id) && typeof file === "string" && file !== ""
+      ? vaultResult("drop", () => vault.files.take(id as number, file))
+      : NO_SUCH_CALL,
+  );
 
   handle("update.ready", () => context.updateReady());
   handle("update.restart", () => {

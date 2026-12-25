@@ -77,6 +77,19 @@ GitHub release.
   password. It locks itself after 30 minutes without use, when the session locks and
   when Acta quits. Reveal shows a value for 15 seconds; Copy clears the clipboard after
   30 seconds. Find it under Go › Go to vault and in the sidebar.
+- Certificates and key files in the vault: choose or drop a PEM, DER or PKCS#12 file, a VPN
+  profile or a kubeconfig. Acta reads who a certificate is for and until when, seals its
+  key, and offers to move the file left on the disk to the trash. A certificate that ends
+  within 30 days says so in the list and on its project's page. "Save as…" gives the file
+  back. A `.env` file can be imported, and a private key pasted or chosen.
+- Vault entries can be renamed, moved, changed of kind, copied and deleted from a right
+  click on their row, by keys or from the palette, which also opens any of them by name.
+  `Ctrl+Z` undoes a change to an entry, a password included. `Esc` on a new entry whose
+  title was not typed removes it.
+- Your recovery key can be printed, on Windows and macOS.
+- Files and Commits: find in a file or a diff, copy a part of it or mention it to Claude
+  Code, see an image before and after, show only the changed files, and go back and
+  forward through what you read.
 - A menu bar: File, Edit, View, Go, Page, Tools and Help hold every command with its
   key. On Windows and Linux it sits in the titlebar (press `Alt` or `F10` to reach it
   by keyboard, `Alt+F` and the other underlined letters to open a menu; on a narrow

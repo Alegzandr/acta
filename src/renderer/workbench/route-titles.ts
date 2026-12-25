@@ -51,7 +51,7 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
     case "knowledge":
       return { title: t("tree.knowledge"), icon: BookOpen };
     case "newDocument":
-      return { title: newDocuments.get(route.id)?.title ?? "", icon: BookOpen };
+      return { title: newDocuments.get(route.id)?.text.title ?? "", icon: BookOpen };
     case "trash":
       return { title: t("tree.trash"), icon: Trash2 };
     case "contacts":

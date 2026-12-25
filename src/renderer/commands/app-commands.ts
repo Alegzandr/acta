@@ -35,6 +35,7 @@ import { openQuestions } from "../questions/open.ts";
 import { startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
 import { restartToUpdate, updateReady } from "../update.ts";
+import { pickEntry } from "../vault/entry-actions.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault, vaultCall } from "../vault/state.ts";
 import {
@@ -96,7 +97,7 @@ export function useAppCommands(): void {
     "topic.new": { run: records.newTopic },
     "epic.new": records.hasProject ? { run: records.newEpic } : undefined,
     "project.new": { run: records.newProject },
-    "kb.from_file": inProject((id) => void ownerHere(route, id).then((owner) => documentFromFile(app, owner))),
+    "kb.from_file": inProject((id) => void ownerHere(route, id).then((owner) => documentFromFile(app, owner, id))),
     capture: inProject(() => openCapture()),
     "tab.close": front && {
       run() {
@@ -177,6 +178,7 @@ export function useAppCommands(): void {
     "overview.to_check": inProject((id) => showKnowledge(go, id, { chip: "to_check" })),
     "overview.questions_late": inProject((id) => openQuestions(go, { level: "project", id }, "overdue")),
     "go.vault": { run: () => go({ page: "vault", id: null }) },
+    "vault.entry_go": hasVault ? { run: () => void pickEntry(app) } : undefined,
     back: { run: () => step(-1), disabled: at === 0 },
     forward: { run: () => step(1), disabled: at >= routes.length - 1 },
     "focus.projects": { run: () => void focusView("projects") },

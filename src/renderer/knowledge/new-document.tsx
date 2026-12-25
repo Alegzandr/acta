@@ -16,7 +16,6 @@ import { created } from "../steps.ts";
 import { bench, retireRoute } from "../workbench/bench.ts";
 import { focusPage } from "../workbench/focus.ts";
 import { Form } from "./editor.tsx";
-import type { Draft } from "./model.ts";
 import { newDocuments } from "./new-documents.ts";
 
 /** Whose a document made from here is: the record of the page, else the project. */
@@ -40,7 +39,8 @@ export async function ownerHere(route: Route | null, projectId: number): Promise
 }
 
 /** Asks for the file, then opens what it gives in the tab in front. */
-export async function documentFromFile({ t, go, toast, preferences }: AppContext, owner: Owner): Promise<void> {
+export async function documentFromFile(app: AppContext, owner: Owner, projectId: number): Promise<void> {
+  const { t, go, toast, preferences } = app;
   const file = await window.acta.files.readDocument();
   if (!file) return;
   const { name } = file;
@@ -55,7 +55,7 @@ export async function documentFromFile({ t, go, toast, preferences }: AppContext
   }
   const { title, body } = file;
   const open = Object.values(bench.get().histories).flatMap((history) => history?.routes ?? []);
-  const id = newDocuments.add({ title, summary: "", body, base: 0 }, open);
+  const id = newDocuments.add({ text: { title, summary: "", body, base: 0 }, projectId }, open);
   go({ page: "newDocument", id, owner });
 }
 
@@ -64,12 +64,7 @@ export function NewDocumentPage({ route }: { route: Extract<Route, { page: "newD
   const { t } = app;
   const places = usePlaces();
   const { id, owner } = route;
-  const [start] = useState<Draft | undefined>(() => newDocuments.get(id));
-  const known = places.get(owner)?.place.projectId ?? null;
-  // The form outlives its owner: what was typed can still be copied.
-  const lastKnown = useRef(known);
-  if (known !== null) lastKnown.current = known;
-  const projectId = lastKnown.current;
+  const [start] = useState(() => newDocuments.get(id));
   const leave = (to: Route | null) => {
     newDocuments.delete(id);
     retireRoute(route, to);
@@ -82,7 +77,8 @@ export function NewDocumentPage({ route }: { route: Extract<Route, { page: "newD
   useEffect(() => {
     if (!start) leave(null);
   }, []);
-  if (!start || projectId === null) return null;
+  if (!start) return null;
+  const { projectId } = start;
   const save = async (_base: number, text: { title: string; summary: string; body: string }) => {
     const made = await act(
       app,
@@ -98,7 +94,7 @@ export function NewDocumentPage({ route }: { route: Extract<Route, { page: "newD
     <ReaderPage>
       <Form
         entry={{ ...EMPTY, kind: "document", projectId }}
-        left={start}
+        left={start.text}
         focus="summary"
         facts={<Fact label={t("prop.level")}>{places.title(owner)}</Fact>}
         onSave={save}

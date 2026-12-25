@@ -257,7 +257,7 @@ function Intro({ go, close, work }: StepProps) {
 }
 
 function Words({ why, goOn, close, work }: StepProps & { why: "create" | "replace" | "make" }) {
-  const { t } = useApp();
+  const { t, info } = useApp();
   const [words, setWords] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => {
@@ -275,15 +275,27 @@ function Words({ why, goOn, close, work }: StepProps & { why: "create" | "replac
       if (done && "file" in done) setSaved(done.file);
       else if (done) work.setError(t("vault.recovery.save_failed", { reason: done.failed }));
     });
+  const print = () =>
+    work.run(vaultCall("printRecovery", null), (done) => {
+      if (done === "failed") work.setError(t("vault.recovery.print_failed"));
+    });
   return (
     <DialogForm
       title={t(why === "create" ? "vault.recovery.title" : "vault.recovery.title_new")}
       text={t("vault.recovery.body")}
       onSubmit={kept}
       aside={
-        <Button onClick={save} disabled={work.busy || words.length === 0}>
-          {t("vault.recovery.save")}
-        </Button>
+        <>
+          <Button onClick={save} disabled={work.busy || words.length === 0}>
+            {t("vault.recovery.save")}
+          </Button>
+          {/* On Linux a printed page goes through a file in the clear. */}
+          {info.platform !== "linux" && (
+            <Button onClick={print} disabled={work.busy || words.length === 0}>
+              {t("vault.recovery.print")}
+            </Button>
+          )}
+        </>
       }
       actions={
         <>
