@@ -24,7 +24,7 @@ import { type Person, pickedOf } from "../people.ts";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { usePlaces } from "../places.ts";
 import { transcriptAdded } from "../steps.ts";
-import { type AddDraft, draftText, readDraft } from "./draft.ts";
+import { type AddDraft, draftText, draftTitle, readDraft } from "./draft.ts";
 import {
   ACCEPT,
   dayText,
@@ -69,7 +69,7 @@ async function parseFile(file: File): Promise<Parsed> {
 function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
   const place = usePlaces().get(owner)?.place ?? { projectId: 0, epicId: null };
   const { data, error } = useQuery("people.visible", place);
-  const draft = useDraft(`${ownerId(owner)}.transcript`, "", null);
+  const draft = useDraft(`${ownerId(owner)}.transcript`, "", place.projectId || null, draftTitle);
   const visible = data ?? (error ? NOBODY : undefined);
   // Once open it stays, even while the contacts are read again.
   const [left, setLeft] = useState<AddDraft | null>(null);
@@ -119,7 +119,12 @@ function AddForm({ owner, file, place, visible, draft, left, onClose }: FormProp
   const named = typed ?? (read?.file ? title : null);
   const { typed: keep } = draft;
   const kept = draftText({ title: named, day: picked, people }, visible);
-  useEffect(() => keep(kept), [keep, kept]);
+  // Not before something is typed: what could not be read now may be there the next time.
+  const last = useRef(kept);
+  useEffect(() => {
+    if (last.current !== kept) keep(kept);
+    last.current = kept;
+  }, [keep, kept]);
   const giveUp = () => {
     draft.done();
     onClose();

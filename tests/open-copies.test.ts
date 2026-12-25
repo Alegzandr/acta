@@ -102,15 +102,67 @@ describe("a file opened in another app", () => {
     if (process.platform === "win32") {
       expect(fs.readFileSync(`${file}:Zone.Identifier`, "utf8")).toContain("ZoneId=3");
     }
-    save(file, "edited anyway");
+    // Touched, with nothing new in it.
+    save(file, "first");
     expect(await twice(copies)).toEqual([]);
     expect(await copies.finish(only(copies))).toEqual({ done: true, saved: false });
-    expect([text(id), versions(id)]).toEqual(["second", 1]);
+    expect([text(id), versions(id), rows()]).toEqual(["second", 1, []]);
+  });
 
-    const agent = attach("summary.md", "# Summary", "claude");
-    save(copies.open(agent, null), "agent file edited");
-    expect(start().recover()).toEqual({ saved: 0, removed: 1, kept: 0 });
-    expect([text(agent), versions(agent)]).toEqual(["# Summary", 0]);
+  it("keeps what was written in a copy only for reading until the user deletes it", async () => {
+    const id = attach("summary.md", "# Summary", "claude");
+    const copies = start();
+    const file = copies.open(id, null);
+    save(file, "edited anyway");
+    expect(await twice(copies)).toMatchObject([{ kind: "failed", reason: { code: "copy_changed" } }]);
+    expect(await twice(copies)).toEqual([]);
+    expect(await copies.finish(only(copies))).toMatchObject({ done: false, refused: { code: "copy_changed" } });
+    expect(await copies.finishAll()).toEqual({ saved: 0, kept: 1 });
+    const next = start();
+    expect(next.recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
+    expect(next.list).toMatchObject([{ name: "summary.md", refused: true }]);
+    expect([text(id), versions(id), fs.readFileSync(file, "utf8")]).toEqual(["# Summary", 0, "edited anyway"]);
+    expect(next.discard(only(next))).toBe(true);
+    expect([fs.existsSync(path.dirname(file)), rows()]).toEqual([false, []]);
+  });
+
+  it.each(["own", "version"] as const)("never takes along a file saved beside it (%s)", async (kind) => {
+    const id = attach("plan.txt", "first");
+    attachments.replaceContent(store, { id, hash: attachments.stage(store, Buffer.from("second")).hash }, H);
+    const versionId = kind === "own" ? null : (attachments.versions(store, id)[0]?.id as number);
+    const copies = start();
+    const file = copies.open(id, versionId);
+    const beside = path.join(path.dirname(file), "plan of Alexandre.txt");
+    fs.writeFileSync(beside, "saved as");
+    // The app lets go.
+    held = 1;
+    await twice(copies);
+    held = 0;
+    const events = [];
+    for (let i = 0; i < 8; i++) events.push(...(await copies.poll()));
+    const reason = { code: "left_beside", data: { file: "plan of Alexandre.txt" } };
+    expect(events).toMatchObject([{ kind: "failed", reason }]);
+    expect(await copies.finish(only(copies))).toMatchObject({ done: false, refused: reason });
+    expect(await copies.finishAll()).toEqual({ saved: 0, kept: 1 });
+    const next = start();
+    expect(next.recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
+    expect(next.list).toMatchObject([{ name: path.basename(file), refused: true }]);
+    expect(fs.readFileSync(beside, "utf8")).toBe("saved as");
+    // Taken elsewhere, the copy can go.
+    fs.rmSync(beside);
+    expect(await next.finish(only(next))).toEqual({ done: true, saved: false });
+    expect([fs.existsSync(path.dirname(file)), rows()]).toEqual([false, []]);
+  });
+
+  it("is opened anew beside a folder that holds other work", () => {
+    const id = attach("plan.txt", "first");
+    const copies = start();
+    const file = copies.open(id, null);
+    const moved = path.join(path.dirname(file), "renamed.txt");
+    fs.renameSync(file, moved);
+    const again = copies.open(id, null);
+    expect(again).not.toBe(file);
+    expect([copies.open(id, null), copies.list.length, fs.existsSync(moved)]).toEqual([again, 2, true]);
   });
 
   it("says by its name which version it is, and goes at the next start whatever it was called", () => {

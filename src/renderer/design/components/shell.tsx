@@ -389,11 +389,10 @@ export function StatusBar({ children, end }: { children: ReactNode; end: ReactNo
     // By the attribute, which draws nothing again: the first step at which all fits.
     const settle = () => {
       let step = 0;
-      for (; step <= GIVING.length; step++) {
-        footer.dataset.given = String(step);
-        if (footer.scrollWidth <= footer.clientWidth) break;
-      }
-      setGiven(Math.min(step, GIVING.length));
+      footer.dataset.given = "0";
+      // After the last of them, the words are cut.
+      while (step <= GIVING.length && footer.scrollWidth > footer.clientWidth) footer.dataset.given = String(++step);
+      setGiven(step);
     };
     settle();
     const sizes = new ResizeObserver(settle);

@@ -40,6 +40,8 @@ export function reasonText(t: Translate, language: Language, name: string, { cod
     return t("attach.too_large", { name, size: sizeText(language, data.size) });
   }
   if (code === "file_missing") return t("attach.copy_missing");
+  if (code === "copy_changed") return t("attach.copy_changed");
+  if (code === "left_beside") return t("attach.left_beside", { file: String(data.file) });
   return message;
 }
 

@@ -49,3 +49,6 @@ export function readDraft(text: string, visible: readonly ContactSummary[]): Add
     people: people.reduce<Person[]>(withPerson, []),
   };
 }
+
+/** What of a draft reads as a note, should it have to be kept as one. */
+export const draftTitle = (text: string): string => readDraft(text, []).title ?? "";

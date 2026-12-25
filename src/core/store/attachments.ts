@@ -278,6 +278,15 @@ export function versions(store: Store, id: number): AttachmentVersion[] {
   );
 }
 
+/** The file has this content, or had it in a version that is kept. */
+export function hasContent(store: Store, { id, hash }: { id: number; hash: string }): boolean {
+  const blob = blobId(store, hash);
+  if (blob === null) return false;
+  if (blobOf(store, id) === blob) return true;
+  const sql = "SELECT 1 FROM attachment_versions WHERE attachment_id = ? AND blob_id = ?";
+  return store.value<number>(sql, id, blob) !== undefined;
+}
+
 export function versionContent(store: Store, { id, versionId }: { id: number; versionId: number }): Buffer {
   attachment(store, id);
   const blob = store.value<number>(

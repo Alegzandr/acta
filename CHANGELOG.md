@@ -26,6 +26,8 @@ GitHub release.
   Code made of it on the right.
 - In a meeting transcript, `Mod+F` finds a word or a name, and what you select is copied with
   the time and the speaker of each line.
+- A file you save from another app beside the one Acta opened for it is no longer deleted when
+  you are done: Acta keeps it and says so.
 - "Add a transcript" keeps the title, the date and the people you typed if Acta closes before
   you add it.
 - A file changed in another app keeps what it was: its menu has "Open an earlier version".

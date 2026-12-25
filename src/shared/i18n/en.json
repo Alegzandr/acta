@@ -403,6 +403,8 @@
   "attach.editing_show": "Show {file} (not saved back)",
   "attach.editing_discard": "Delete the copy of {file}",
   "attach.copy_missing": "Its file is gone. What the other app left is still in its folder.",
+  "attach.copy_changed": "It opened only for reading. What was changed is still in its copy.",
+  "attach.left_beside": "{file} was saved beside it and is not in Acta. Save it elsewhere or attach it, then delete the copy.",
   "attach.recover_kept": {
     "one": "A file edited in another app was not saved back to Acta. It is listed in the status bar.",
     "other": "{n} files edited in another app were not saved back to Acta. They are listed in the status bar."
