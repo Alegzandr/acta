@@ -383,7 +383,8 @@ async function afterStart(store: Store | null): Promise<void> {
     if (fs.existsSync(DEV_CLI)) updatePlugin(DEV_CLI);
     return;
   }
-  await exportCliInBackground();
+  // The CLI of an earlier start may still be there: the rest does not wait for a better one.
+  await exportCliInBackground().catch((error) => log(`cli: not exported (${errorKind(error)})`));
   updatePlugin(exportedCli());
   const { APPIMAGE } = process.env;
   const started = APPIMAGE ?? process.execPath;
