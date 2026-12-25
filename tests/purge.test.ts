@@ -51,7 +51,7 @@ it("takes a project with everything under it, and says how much", () => {
 
   expect(purgePreview(store)).toEqual({
     chosen: [ref("project", project), ref("topic", loose)],
-    ...{ separate: 0, projects: 1, topics: 2, notes: 1 },
+    ...{ separate: 0, projects: 1, topics: 2, notes: 1, imports: 0, importCounts: {} },
   });
   const one = [ref("project", project)];
   expect(purgePreview(store, one)).toMatchObject({ chosen: one, separate: 1 });

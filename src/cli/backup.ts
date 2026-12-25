@@ -10,14 +10,9 @@ import type { ImportCounts, ImportReport } from "../core/exchange/place.ts";
 import { parseShortId } from "../core/model.ts";
 import { refreshLinkIndex } from "../core/store/folders.ts";
 import { PASSPHRASE_MIN, strength } from "../core/strength.ts";
-import { type Command, command, FILE_EXISTS, lines, onlyTheUser, writeError } from "./cli.ts";
+import { type Command, command, FILE_EXISTS, firstLine, onlyTheUser, writeError } from "./cli.ts";
 
 // ---- the passphrase: from the terminal or stdin, never an argument or a variable ----
-
-async function firstLine(): Promise<string> {
-  for await (const line of lines(process.stdin)) return line.replace(/\r$/, "");
-  return "";
-}
 
 /** Asks on the terminal, without showing what is typed. */
 function ask(question: string): Promise<string> {

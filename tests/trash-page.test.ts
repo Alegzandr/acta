@@ -13,7 +13,9 @@ import {
   confirmTitle,
   deletable,
   heldBack,
+  isRecord,
   leavesText,
+  restoredChange,
   restoredText,
   restoreFirst,
 } from "../src/renderer/trash/model.ts";
@@ -95,6 +97,8 @@ describe("what a row says", () => {
       projects: 0,
       topics: 0,
       notes: 0,
+      imports: 0,
+      importCounts: {},
     };
     const end = t("trash.confirm_body");
     expect(confirmTitle(t, 2, false)).toBe("Delete 2 items permanently?");
@@ -124,7 +128,7 @@ describe("with the store", () => {
     );
     const all = restoreMany(store, [t1, e], "human");
     expect(restoredText(t, all, [t1, e])).toBe("2 items restored.");
-    const change = restoredMany(all.restored);
+    const change = restoredMany(all.restored.filter(isRecord));
     const kinds = () => trash(store).items.map(({ record }) => record.kind);
     expect(applyStep(store, change.undo, queries, commands)).toBe(true);
     expect(kinds().toSorted()).toEqual(["epic", "topic"]);
@@ -141,11 +145,24 @@ describe("with the store", () => {
     const into = createContact(store, { name: "Alexandre Brun", level }, "human");
     mergeContacts(store, { from, into }, "human");
     moveToTrash(store, { kind: "project", id: project }, "human");
-    const records = trash(store).items.map(({ record }) => record);
+    const records = trash(store)
+      .items.map(({ record }) => record)
+      .filter(isRecord);
     expect(trashDetails(store, records)).toEqual({
       [`P-${project}`]: { content: { topics: 2, notes: 1 } },
       [`C-${from}`]: { mergedInto: "Alexandre Brun" },
     });
     expect(purgePreview(store).projects).toBe(1);
   });
+});
+
+it("keeps an undo step for the records restored beside an import, never for the import", () => {
+  const topic = { kind: "topic", id: 4 } as const;
+  const undone = { kind: "import", id: 2 } as const;
+  expect(restoredChange([undone, topic])).toEqual(restoredChange([topic]));
+  expect(restoredChange([topic])?.undo.calls).toHaveLength(1);
+  expect(restoredChange([undone])).toBeNull();
+  expect(restoredChange([])).toBeNull();
+  const back = { restored: [undone, topic], refused: [], lifts: [], imports: [] };
+  expect(restoredText(t, back, [undone, topic])).toBe("1 item restored.");
 });

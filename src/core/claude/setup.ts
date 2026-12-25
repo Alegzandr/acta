@@ -21,6 +21,8 @@ import { dataDirDenied } from "./session-rules.ts";
 import { settingsText, writeAtomic } from "./settings.ts";
 import { isActaStatusLine, readRecord, type SetupRecord, saveRecord, statusLineCommand } from "./status-line.ts";
 
+/** Asked before every call with `--ask-fill` (ADR 0020, 8). It wins over the rule that allows the whole server. */
+export const ASK_FILL_RULE = "mcp__plugin_acta_acta__fill";
 /** Its tools never ask: they only reach Acta. The browser and the vault ask in Acta itself. */
 export const ALLOW_RULES = ["acta", "browser", "vault"].map((server) => `mcp__plugin_acta_${server}__*`);
 const [ACTA_RULE = ""] = ALLOW_RULES;
@@ -197,14 +199,14 @@ function editSettings(
   return detail;
 }
 
-type Created = "created_settings" | "created_permissions" | "created_allow" | "created_deny";
+type Created = "created_settings" | "created_permissions" | "created_allow" | "created_deny" | "created_ask";
 /** What an earlier setup made stays noted. */
 function note(record: SetupRecord, what: Created, made: boolean): void {
   if (made || record[what] === undefined) record[what] = made;
 }
 
-type List = "allow" | "deny";
-const RECORDED = { allow: "allow_rules_added", deny: "deny_rules_added" } as const;
+type List = "allow" | "deny" | "ask";
+const RECORDED = { allow: "allow_rules_added", deny: "deny_rules_added", ask: "ask_rules_added" } as const;
 
 const rulesIn = (settings: Json | null, list: List): unknown[] => {
   const { permissions } = settings ?? {};
@@ -215,7 +217,7 @@ const rulesIn = (settings: Json | null, list: List): unknown[] => {
 /** Those that setup added. */
 function recorded(record: SetupRecord, list: List): string[] {
   const rules = record[RECORDED[list]] ?? [];
-  if (list === "deny") return rules;
+  if (list !== "allow") return rules;
   const known = rules.filter((rule) => ALLOW_RULES.includes(rule));
   return record.allow_rule_added && !known.includes(ACTA_RULE) ? [ACTA_RULE, ...known] : known;
 }
@@ -317,9 +319,11 @@ export interface InstallOptions {
   /** The rules of both lists: without them the settings file is left alone. */
   rules: boolean;
   statusLine: boolean;
+  /** Claude Code asks before every `fill`. Without it, a rule that an earlier setup added stays. */
+  askFill?: boolean;
 }
 
-export async function install(setup: Setup, { rules, statusLine }: InstallOptions): Promise<Step[]> {
+export async function install(setup: Setup, { rules, statusLine, askFill = false }: InstallOptions): Promise<Step[]> {
   const files = await pluginStep(setup);
   if (!files.ok) return [files];
   const steps = [files];
@@ -368,6 +372,13 @@ export async function install(setup: Setup, { rules, statusLine }: InstallOption
   } else {
     record.statusline_opt_out = true;
     steps.push({ name: "status line", ok: true, detail: "skipped (--no-statusline)" });
+  }
+  if (askFill) {
+    const ask = edit((settings, noted) => {
+      const [added] = addRules(settings, noted, "ask", [ASK_FILL_RULE]);
+      return added ? `added ${added}` : "already present";
+    });
+    steps.push(await step("ask rule", ask));
   }
   const saved = await step("record", () => {
     saveRecord(setup.dataDir, record);
@@ -449,6 +460,9 @@ export async function remove(setup: Setup): Promise<Step[]> {
   } else steps.push({ name: "allow rule", ok: true, detail: "left as is (not added by setup)" });
   if (recorded(record, "deny").length > 0) {
     steps.push(await edit("deny rules", (settings, noted) => removeRules(settings, noted, "deny")));
+  }
+  if (recorded(record, "ask").length > 0) {
+    steps.push(await edit("ask rule", (settings, noted) => removeRules(settings, noted, "ask")));
   }
   if (record.backup_created && fs.existsSync(backupFile(setup))) {
     steps.push(

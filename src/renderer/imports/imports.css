@@ -1,0 +1,7 @@
+/* The numbers are counted when the dialog opens: the room of one is kept. */
+.i-undo-lines {
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
+  min-height: 20px;
+}

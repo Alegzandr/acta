@@ -7,12 +7,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeAtomic } from "./settings.ts";
+import init from "./skills/init/SKILL.md?raw";
 import transcript from "./skills/transcript/SKILL.md?raw";
 import triage from "./skills/triage/SKILL.md?raw";
 import usingActa from "./skills/using-acta/SKILL.md?raw";
 import wrap from "./skills/wrap/SKILL.md?raw";
 
-const SKILLS = { "using-acta": usingActa, triage, wrap, transcript };
+const SKILLS = { "using-acta": usingActa, init, triage, wrap, transcript };
 
 /** The name of the plugin and of its marketplace. */
 export const PLUGIN = "acta";

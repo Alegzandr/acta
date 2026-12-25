@@ -18,11 +18,13 @@ export interface SetupRecord {
   /** Before the agent browser there was one rule. */
   allow_rule_added?: boolean;
   deny_rules_added?: string[];
+  ask_rules_added?: string[];
   /** Whether setup made what holds them: it goes with them once empty. */
   created_settings?: boolean;
   created_permissions?: boolean;
   created_allow?: boolean;
   created_deny?: boolean;
+  created_ask?: boolean;
   backup_created?: boolean;
   statusline_added?: boolean;
   /** The user's own `statusLine`, whole. */
