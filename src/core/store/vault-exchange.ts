@@ -164,22 +164,48 @@ function adoptOrKeep(store: Store, vault: XVault, wraps: Map<string, FileWrap[]>
   return vault.uuid;
 }
 
+/** What the person allowed an entry for: where it may go, and who sees it. */
+type Terms = Record<"project_id" | "epic_id" | "kind" | "sites", SqlValue>;
+
+/**
+ * The columns of an entry's access. Only the person shares an entry with
+ * agents, in Acta, and a file may come from anyone: a new entry is not shared,
+ * whatever the file says. One that is here keeps its access, until the file
+ * sends its values elsewhere or shows it to others.
+ */
+function accessColumns(store: Store, { access }: XVaultEntry, action: Action, terms: Terms): Record<string, SqlValue> {
+  if (action.do === "insert") {
+    return {
+      access: 0,
+      use_sign_in: Number(access.sign_in),
+      use_http: Number(access.http),
+      use_run: Number(access.run),
+      http_hosts: access.http_hosts && JSON.stringify(normaliseSites(access.http_hosts)),
+      ask: oneOf("ask", access.ask as never, VAULT_ASKS),
+    };
+  }
+  const here = store.get<Terms>("SELECT project_id, epic_id, kind, sites FROM vault_entries WHERE id = ?", action.id);
+  const isSame = here && Object.entries(here).every(([name, value]) => terms[name as keyof Terms] === value);
+  return isSame ? {} : { access: 0 };
+}
+
+const isShared = (store: Store, uuid: string) =>
+  store.value<number>("SELECT access FROM vault_entries WHERE uuid = ?", uuid) === 1;
+
 /** Writes the entry's own row; null when the one here is as new. */
 function putEntry(store: Store, x: XVaultEntry, action: Action, place: Placing): number | null {
   const { projectId, epicId } = place.level("vault_entries", action, x);
-  const values: Record<string, SqlValue> = {
+  const terms: Terms = {
     project_id: projectId,
     epic_id: epicId,
-    title: titleArg(x.title),
     kind: oneOf("kind", x.kind as never, VAULT_KINDS),
-    username: usernameArg(x.username),
     sites: JSON.stringify(normaliseSites(x.sites)),
-    access: Number(x.access.on),
-    use_sign_in: Number(x.access.sign_in),
-    use_http: Number(x.access.http),
-    use_run: Number(x.access.run),
-    http_hosts: x.access.http_hosts && JSON.stringify(normaliseSites(x.access.http_hosts)),
-    ask: oneOf("ask", x.access.ask as never, VAULT_ASKS),
+  };
+  const values: Record<string, SqlValue> = {
+    ...terms,
+    title: titleArg(x.title),
+    username: usernameArg(x.username),
+    ...accessColumns(store, x, action, terms),
     updated_at: x.updated_at,
     updated_by: x.updated_by,
   };
@@ -248,7 +274,11 @@ export function mergeVault(store: Store, vault: XVault, author: Author, place: P
     checkUuid("entry", x.uuid);
     const action = decide(store, "vault_entries", x);
     count(report.vaultEntries, action);
+    const wasShared = isShared(store, x.uuid);
     const written = putEntry(store, x, action, place);
+    if (written !== null && x.deleted_at === null && (x.access.on || wasShared) && !isShared(store, x.uuid)) {
+      report.vaultUnshared++;
+    }
     if (written !== null) {
       const foreign = putFields(store, written, x, own);
       for (const keyId of foreign.difference(kept)) keepForeign(store, keyId, wraps.get(keyId));

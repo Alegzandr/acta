@@ -209,7 +209,7 @@ const total = (report: ImportReport, what: "created" | "updated") =>
 
 /** What an import did, and what is left to do by hand. */
 export function importedText(t: Translate, { report, missing, hadAutomatic }: Imported): string {
-  const { foldersRefused, filesMissing } = report;
+  const { foldersRefused, filesMissing, vaultUnshared } = report;
   return [
     t("import.done", {
       created: t("import.count.created", { n: total(report, "created") }),
@@ -219,6 +219,7 @@ export function importedText(t: Translate, { report, missing, hadAutomatic }: Im
       ["import.folders", missing],
       ["import.network_folders", foldersRefused],
       ["import.files_missing", filesMissing.length],
+      ["import.vault_unshared", vaultUnshared],
     ]),
     ...(hadAutomatic ? [t("import.recovered_manual")] : []),
   ].join(" ");

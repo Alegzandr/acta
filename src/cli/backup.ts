@@ -104,6 +104,11 @@ export function importText(report: ImportReport, { dryRun }: { dryRun: boolean }
       (n) => `${n} records back from the trash: the file adds to them`,
     ),
     ...vaultClause(report),
+    ...clause(
+      report.vaultUnshared,
+      "1 vault entry is not shared with agents: turn its access on in Acta",
+      (n) => `${n} vault entries are not shared with agents: turn their access on in Acta`,
+    ),
   ].join("; ");
 }
 
