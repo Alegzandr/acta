@@ -3,6 +3,7 @@
  * recovery key, and the entries of other vaults. What is typed lives in the
  * fields of a step and goes with it.
  */
+
 import { useEffect, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
 import { type ForeignKey, MASTER_PASSWORD_MIN, masterPasswordStrength } from "../../core/vault/model.ts";
@@ -24,6 +25,7 @@ import {
   SecretField,
   Select,
 } from "../design/index.ts";
+import { diskReason } from "../disk-reason.ts";
 import { useTrashSource } from "./files.tsx";
 import { type ForeignWith, foreignWith, otherForeign, type Step } from "./flow.ts";
 import { nextStep } from "./provider.tsx";
@@ -366,7 +368,7 @@ function Words({ why, goOn, close, work }: StepProps & { why: "create" | "replac
   const save = () =>
     work.run(vaultCall("saveRecovery", null), (done) => {
       if (done && "file" in done) setSaved(done.file);
-      else if (done) work.setError(t("vault.recovery.save_failed", { reason: done.failed }));
+      else if (done) work.setError(t("vault.recovery.save_failed", { reason: diskReason(t, done.failed) }).trim());
     });
   const print = () =>
     work.run(vaultCall("printRecovery", null), (done) => {

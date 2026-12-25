@@ -183,6 +183,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `topic.empty.heading` | No topics yet | Aucun sujet pour l'instant |
 | `error.save_entry` | Could not save the entry. The database is locked by another process. | Impossible d'enregistrer l'entrée. La base de données est verrouillée par un autre processus. |
 | `error.save` | Could not save the change. Try again. | Impossible d'enregistrer la modification. Réessayez. |
+| `error.save_full` | Could not save the change: the disk is full. | Impossible d'enregistrer la modification : le disque est plein. |
 | `undo.changed` | Not undone: it was changed since. | Non annulé : cela a été modifié depuis. |
 | `redo.changed` | Not redone: it was changed since. | Non rétabli : cela a été modifié depuis. |
 | `table.count` | {n} topic · {n} topics | {n} sujet · {n} sujets |
@@ -262,6 +263,11 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `attach.open_failed` | Could not open {name}. {reason} | Impossible d'ouvrir {name}. {reason} |
 | `attach.saved_back` | Saved back to “{note}”. | Modifications enregistrées dans « {note} ». |
 | `attach.sync_failed` | Could not save {name} back to Acta. {reason} | Impossible d'enregistrer {name} dans Acta. {reason} |
+| `disk.missing` | It is no longer there. | Il n'est plus là. |
+| `disk.denied` | Access is denied. | L'accès est refusé. |
+| `disk.in_use` | Another program is using it. | Un autre programme l'utilise. |
+| `disk.full` | The disk is full. | Le disque est plein. |
+| `disk.read_only` | The disk is read-only. | Le disque est en lecture seule. |
 | `attach.edit_prompt` | {file} saved to the note. Done? | {file} enregistré dans la note. Terminé ? |
 | `attach.edit_done` | Done | Terminé |
 | `attach.edit_keep` | Keep editing | Continuer à modifier |
@@ -1315,6 +1321,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `openfail.title` | Acta could not open its database | Acta n'a pas pu ouvrir sa base de données |
 | `openfail.body` | Something on this computer kept Acta from reading its data. Nothing was changed. Try again; if it keeps failing, the log in the data folder says what failed. | Quelque chose sur cet ordinateur empêche Acta de lire ses données. Rien n'a été modifié. Réessayez ; si l'échec se répète, le journal du dossier de données indique la cause. |
 | `openfail.nodir` | Acta could not find where to keep its data on this computer. | Acta ne trouve pas où conserver ses données sur cet ordinateur. |
+| `openfail.read_only` | Acta cannot write in its data folder, {folder}. Its disk may be read-only, or the folder may belong to someone else. | Acta ne peut pas écrire dans son dossier de données, {folder}. Son disque est peut-être en lecture seule, ou le dossier appartient à quelqu'un d'autre. |
 | `openfail.show_log` | Show the log | Afficher le journal |
 | `damaged.title` | Acta's database is damaged | La base de données d'Acta est endommagée |
 | `damaged.body` | Part of it cannot be read, so some lists may look empty. Restart Acta to check the whole file and see what can be recovered. | Une partie ne peut pas être lue : des listes peuvent paraître vides. Redémarrez Acta pour vérifier tout le fichier et voir ce qui peut être récupéré. |

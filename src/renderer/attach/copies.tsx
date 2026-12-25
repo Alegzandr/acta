@@ -21,7 +21,10 @@ function useDone() {
     const outcome = await window.acta.files.done(key);
     if (outcome === "busy") toast(t("attach.edit_busy", { file: name }), "error");
     else if (outcome !== "done") {
-      toast(t("attach.sync_failed", { name, reason: reasonText(t, preferences.language, name, outcome) }), "error");
+      toast(
+        t("attach.sync_failed", { name, reason: reasonText(t, preferences.language, name, outcome) }).trim(),
+        "error",
+      );
     }
   };
 }
@@ -45,7 +48,7 @@ export function useCopyNews(): void {
         toast(t("attach.saved_back", { note: event.to }));
       } else if (event.kind === "failed") {
         const { name } = event;
-        toast(t("attach.sync_failed", { name, reason: reasonText(t, language, name, event.reason) }), "error");
+        toast(t("attach.sync_failed", { name, reason: reasonText(t, language, name, event.reason) }).trim(), "error");
       } else if (saved.current === event.key) saved.current = null;
     });
     const back = () => {

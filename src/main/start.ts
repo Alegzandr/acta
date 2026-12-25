@@ -137,6 +137,12 @@ function restart({ check = false } = {}): void {
   app.quit();
 }
 
+/** There is no page to say it. */
+export function sayNoStart(why: "openfail.body" | "openfail.read_only"): void {
+  const t = translator(preferences.value.language, preferences.value.providers);
+  dialog.showErrorBox(t("openfail.title"), t(why, { folder: dir }));
+}
+
 /** Said once: the lists that show nothing do not say why. */
 let damageSaid = false;
 async function sayDamaged(window: BrowserWindow): Promise<void> {

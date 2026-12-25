@@ -4,6 +4,7 @@ import type { WireError } from "../core/error.ts";
 import { type Lift, refId } from "../core/model.ts";
 import type { AppContext } from "./context.ts";
 import { call } from "./data.ts";
+import { saveError } from "./disk-reason.ts";
 import { type Change, pushUndo, undoThis } from "./undo.ts";
 
 type Command = keyof typeof commands;
@@ -29,7 +30,7 @@ export async function act<N extends Command>(
 ): Promise<Written<Awaited<ReturnType<Api[N]>>>> {
   const result = await call(name, args);
   if ("error" in result) {
-    const text = failed ? failed(result.error) : app.t("error.save");
+    const text = failed ? failed(result.error) : saveError(app.t, result.error);
     if (text) app.toast(text, "error");
     return result;
   }

@@ -1,4 +1,5 @@
 /** What can be done with an attached file, from its strip, its menu and the viewer. */
+
 import { Download, ExternalLink, Eye, History, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import type { WireError } from "../../core/error.ts";
@@ -11,6 +12,7 @@ import type { Language } from "../../shared/preferences.ts";
 import { act } from "../act.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call } from "../data.ts";
+import { diskReason, readReason } from "../disk-reason.ts";
 import { pick } from "../pick.tsx";
 import { deleted } from "../steps.ts";
 import { store } from "../store.ts";
@@ -35,14 +37,15 @@ export const layer = store<Layer | null>(null);
 const VERSIONS_IN_MENU = 10;
 
 /** Why the main process refused, in words. */
-export function reasonText(t: Translate, language: Language, name: string, { code, message, data }: WireError): string {
+export function reasonText(t: Translate, language: Language, name: string, error: WireError): string {
+  const { code, data } = error;
   if (code === "too_large" && typeof data.size === "number") {
     return t("attach.too_large", { name, size: sizeText(language, data.size) });
   }
   if (code === "file_missing") return t("attach.copy_missing");
   if (code === "copy_changed") return t("attach.copy_changed");
   if (code === "left_beside") return t("attach.left_beside", { file: String(data.file) });
-  return message;
+  return readReason(t, error);
 }
 
 type App = Pick<AppContext, "t" | "toast">;
@@ -61,7 +64,7 @@ export async function saveFile(app: App, saving: Promise<SaveOutcome | null>): P
       run: () => void window.acta.files.showSaved(target),
     });
   } else {
-    toast(t("attach.save_failed", { name, reason: outcome.reason }), {
+    toast(t("attach.save_failed", { name, reason: diskReason(t, outcome.reason) }), {
       label: t("common.retry"),
       run: () => void saveFile(app, window.acta.files.saveAgain(target)),
     });
@@ -159,7 +162,7 @@ export function useFileActions(): FileActions {
           toast(
             program
               ? t("attach.open_program", { name: file.name })
-              : t("attach.open_failed", { name: file.name, reason }),
+              : t("attach.open_failed", { name: file.name, reason }).trim(),
             "error",
           );
         } else if (!opened.ok) toast(t("attach.open_failed", { name: file.name, reason: "" }).trim(), "error");

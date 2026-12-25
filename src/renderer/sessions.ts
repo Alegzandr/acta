@@ -34,10 +34,17 @@ export function select(page: PageId, key: string): void {
   selected.set({ ...selected.get(), [nameOf(page)]: key });
 }
 
+/** Sessions whose screen takes the focus as it comes: what started them had it, and is gone. */
+export const comingWithFocus = new Set<string>();
+
 async function showNew(page: PageId, started: Promise<string | null>): Promise<void> {
   focusView(viewOfPage(page));
   const key = await started;
-  if (key) select(page, key);
+  if (!key) return;
+  select(page, key);
+  // Asked again: the first time, the view had only what was there before.
+  comingWithFocus.add(key);
+  focusView(viewOfPage(page));
 }
 /** A new session on `page`, shown and focused: of the agent that starts by default, unless one is named. Nothing at the limit. */
 export const startSession = (page: PageId, prompt?: string, agent?: Provider): Promise<void> =>

@@ -331,6 +331,8 @@ export function AttachButton({ tray }: { tray: Tray }) {
       compact
       label={t("attach.button")}
       keys={info.platform === "darwin" ? "⌘ ⇧ A" : "Ctrl Shift A"}
+      // The caret stays in the text, whose keys save and cancel.
+      onMouseDown={(e) => e.preventDefault()}
       onClick={() => chooseFiles(tray)}
     />
   );

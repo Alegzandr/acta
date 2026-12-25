@@ -38,7 +38,15 @@ import {
   tip,
 } from "../design/index.ts";
 import { SessionGlyph } from "../session-glyph.tsx";
-import { select, shownInstance, startSession, useSelected, useSessions, viewOfPage } from "../sessions.ts";
+import {
+  comingWithFocus,
+  select,
+  shownInstance,
+  startSession,
+  useSelected,
+  useSessions,
+  viewOfPage,
+} from "../sessions.ts";
 import { levelWord, ownerLabel, useTitles } from "../titles.ts";
 import { isAsking, vaultAsks } from "../vault/requests.ts";
 import { useMenu } from "../vault/use-menu.tsx";
@@ -397,7 +405,7 @@ function ScreenView({ instance }: { instance: Instance }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again when the user asks for the terminal
   useEffect(() => {
-    if (goingOn.delete(key) || takeFocus(viewOfPage(page))) screens.get(key)?.focus();
+    if (comingWithFocus.delete(key) || takeFocus(viewOfPage(page))) screens.get(key)?.focus();
   }, [key, run, asked]);
 
   useEffect(() => {
@@ -407,10 +415,8 @@ function ScreenView({ instance }: { instance: Instance }) {
   return <div className="t-view" ref={box} />;
 }
 
-/** Sessions whose screen takes the focus as it comes: a button that started them had it, and is gone. */
-const goingOn = new Set<string>();
 const goOn = (key: string, answer: Promise<void>) => {
-  goingOn.add(key);
+  comingWithFocus.add(key);
   return answer;
 };
 

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { app, Menu } from "electron";
@@ -52,12 +53,36 @@ async function launch(): Promise<void> {
   await start({ updated, startedByUpdater, takesFocus, readerThread, page, letPageAsk });
 }
 
+/** Chromium keeps its lock beside the data: without it, it cannot tell that no other Acta runs. */
+function canWrite(): boolean {
+  try {
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function giveUp(why: "openfail.body" | "openfail.read_only"): Promise<void> {
+  try {
+    await app.whenReady();
+    const { sayNoStart } = await import("./start.ts");
+    sayNoStart(why);
+  } finally {
+    app.exit(1);
+  }
+}
+
 app.on("window-all-closed", () => app.quit());
 if (app.requestSingleInstanceLock()) {
   launch().catch((error) => {
     log(`start failed (${errorKind(error)})`);
-    app.exit(1);
+    return giveUp("openfail.body");
   });
-} else {
+} else if (canWrite()) {
+  // Another Acta runs, which has come forward.
   app.quit();
+} else {
+  log("start failed (the data folder is read-only)");
+  void giveUp("openfail.read_only");
 }

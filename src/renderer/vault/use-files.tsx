@@ -1,10 +1,12 @@
 /** The file and the private key of an entry: chosen, taken in, saved elsewhere and removed. */
+
 import { type ReactNode, useEffect, useState } from "react";
 import type { VaultEntry } from "../../core/vault/model.ts";
 import type { Result } from "../../shared/ipc.ts";
 import type { FileKept, FileProblem, KeyKept } from "../../shared/vault.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
+import { diskReason } from "../disk-reason.ts";
 import { edit } from "./changes.ts";
 import { FilePassword, setSource } from "./files.tsx";
 import { useVaultDoor } from "./provider.tsx";
@@ -76,7 +78,8 @@ export function useVaultFiles(entry: VaultEntry): VaultFiles {
       const result = await vaultCall("saveFile", { id });
       if (failed(result) || !("ok" in result) || !result.ok) return;
       const { ok: saved } = result;
-      if ("failed" in saved) return toast(t("vault.file.save_failed", { reason: saved.failed }).trim(), "error");
+      if ("failed" in saved)
+        return toast(t("vault.file.save_failed", { reason: diskReason(t, saved.failed) }).trim(), "error");
       toast(t(saved.key ? "vault.file.saved_key" : "vault.file.saved", { file: saved.file }));
     });
 

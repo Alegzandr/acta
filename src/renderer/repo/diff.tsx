@@ -1,4 +1,5 @@
 /** What a commit, or the work not committed, did to a file (docs/design/components-repo.md 5.R.7). */
+
 import { ChevronDown, ChevronUp, Ellipsis } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
@@ -24,6 +25,7 @@ import {
   PageState,
   Viewer,
 } from "../design/index.ts";
+import { readReason } from "../disk-reason.ts";
 import { changesIn, type DiffRow, diffRows, GAP, LINE, textOf } from "./diff-rows.ts";
 import { useFolder } from "./file.tsx";
 import { fileCommands, useFileActions, useFileMenu } from "./file-menu.tsx";
@@ -195,7 +197,7 @@ function DiffOf({ folder, route }: { folder: Folder; route: DiffRoute }) {
       ) : (
         <NotShown
           path={file.path}
-          why={t("viewer.read_failed", { name: nameOf(file.path), reason: error.message })}
+          why={t("viewer.read_failed", { name: nameOf(file.path), reason: readReason(t, error) }).trim()}
           onRetry={() => void read()}
         />
       );
