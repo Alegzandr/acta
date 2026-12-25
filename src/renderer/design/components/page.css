@@ -450,7 +450,7 @@ button.a-figure:hover {
   background: var(--surface-muted);
 }
 .a-figure[aria-pressed="true"] {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 .a-figure-value {
   display: flex;

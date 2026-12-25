@@ -85,7 +85,7 @@
   border-radius: var(--radius-xs);
 }
 .md-check[aria-checked="true"] {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -111,7 +111,7 @@
   font-weight: 600;
 }
 .md-alert:is([data-alert="tip"], [data-alert="important"]) {
-  --tone: var(--accent);
+  --tone: var(--accent-text);
 }
 .md-alert[data-alert="warning"] {
   --tone: var(--warning);
@@ -131,7 +131,7 @@
   color: inherit;
 }
 .md code[data-path]:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .md .md-image {
   display: inline-flex;
@@ -145,7 +145,7 @@
 }
 .md-note {
   padding: 0 1px;
-  color: var(--accent);
+  color: var(--accent-text);
   font: var(--type-small);
   font-variant-numeric: tabular-nums;
   vertical-align: 4px;

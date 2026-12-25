@@ -22,10 +22,10 @@
   border-radius: 50%;
 }
 .a-folder-mark:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 .a-folder-mark[aria-pressed="true"] {
-  border: 5px solid var(--accent);
+  border: 5px solid var(--accent-text);
 }
 .a-folder-text {
   flex: 1;

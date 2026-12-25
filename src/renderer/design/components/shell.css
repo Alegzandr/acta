@@ -423,7 +423,7 @@
 }
 /* The icon alone: the words say it already. */
 .a-status-item[data-tone="accent"] > svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .a-status-item[data-tone="warning"] > svg {
   color: var(--warning);

@@ -33,7 +33,7 @@
 }
 .a-badge[data-tone="accent"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .a-badge[data-tone="success"] {
   background: var(--success-soft);

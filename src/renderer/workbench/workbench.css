@@ -132,7 +132,7 @@ body[data-dragging="nowhere"] * {
 }
 .w-preview {
   position: absolute;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--accent-text);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }

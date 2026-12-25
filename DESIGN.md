@@ -16,10 +16,11 @@ Values live in `src/renderer/design/tokens.css` and are measured by `node src/re
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| `--accent` | `#1f6f5c` | `#6cc3aa` | The one accent, verdigris |
-| `--accent-hover` | `#185c4c` | `#84d1bb` | Primary button under the pointer |
-| `--accent-soft` | `#e5f2ee` | `rgb(108 195 170 / 16%)` | Active item, chosen row, accent badge |
-| `--on-accent` | `#ffffff` | `#0c1f19` | Text on the accent |
+| `--accent` | `#d9ad5c` | `#dcb468` | The one accent, the gold of the ring in the app's icon |
+| `--accent-text` | `#7d5a12` | `#dcb468` | The same gold as text, a thin line or the focus ring |
+| `--accent-hover` | `#cd9f4b` | `#e6c484` | Primary button under the pointer |
+| `--accent-soft` | `#f9f1df` | `rgb(220 180 104 / 14%)` | Active item, chosen row, accent badge |
+| `--on-accent` | `#20170a` | `#20170a` | Text on the accent |
 | `--canvas` | `#f7f8fa` | `#0e0f12` | Behind the cards |
 | `--surface` | `#ffffff` | `#16181d` | Cards, tree, bars, popovers |
 | `--surface-muted` | `#f3f4f6` | `#1d2026` | Table head, row hover, tracks |
@@ -32,8 +33,8 @@ Values live in `src/renderer/design/tokens.css` and are measured by `node src/re
 | `--success-soft` | `#e7f6ee` | `rgb(23 128 74 / 18%)` | Badge |
 | `--danger` | `#c8322b` | `#ee7d75` | Text, late dates |
 | `--danger-soft` | `#fdecea` | `rgb(200 50 43 / 18%)` | Badge |
-| `--warning` | `#925700` | `#dca24a` | Text |
-| `--warning-soft` | `#fdf3e1` | `rgb(168 100 0 / 20%)` | Badge |
+| `--warning` | `#b04510` | `#f0935f` | Text |
+| `--warning-soft` | `#fdeee6` | `rgb(190 80 20 / 20%)` | Badge |
 | `--shadow-pop` | `0 8px 24px rgb(20 22 26 / 10%)` | `0 8px 24px rgb(0 0 0 / 50%)` | Popovers and dialogs only |
 
 Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, and the code, diff and terminal colours.
@@ -115,7 +116,8 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 
 | In the original | Here | Why |
 |---|---|---|
-| Accent `#2F54D9` | Verdigris, `#1f6f5c`, lighter in dark | "The only value that changes per app": it is Acta's colour already. |
+| Accent `#2F54D9` | The gold of the icon's ring, `#d9ad5c`, with a dark text on it | "The only value that changes per app". The user asked on 2026-12-25 for the logo's colour. The verdigris before it is only that of its small moon. |
+| `--warning` amber | Orange | Amber beside a gold accent would read as the accent. |
 | `--text-subtle` `#9299A5`, `#6B717C` in dark | `#646b77` and `#878d99` | The original pair measures under 4.5:1, which its own check asks for. |
 | State colours, one set | Slightly darker in light, lighter in dark | Same reason: they are text on a soft background of their hue. |
 | Inter alone | Inter, and one mono for code and the terminal | Code needs aligned columns. |
