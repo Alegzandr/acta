@@ -433,25 +433,23 @@ const finds = new Map<string, AbortController>();
 /** Null when it is no longer the same text, or another search took its place. */
 export async function findText(folder: string, rel: string, generation: number, query: string): Promise<Found | null> {
   if (typeof query !== "string" || query.length > LINE_CUT) throw invalid("not a text to find");
+  // Before anything is waited for: the last one asked is the one that goes on.
+  const place = `${folder}\0${rel}`;
+  finds.get(place)?.abort();
+  const search = new AbortController();
+  finds.set(place, search);
   try {
     const file = await resolveInside(folder, rel);
-    finds.get(file)?.abort();
     const doc = docs.get(file);
     if (doc?.generation !== generation) return null;
-    const search = new AbortController();
-    finds.set(file, search);
-    try {
-      const { first: from, size: to } = doc.index;
-      const cut = { characters: LINE_CUT, bytes: CUT_BYTES };
-      return await withFile(file, (handle) => findIn(handle, { query, from, to, cut, signal: search.signal }));
-    } catch (error) {
-      if (search.signal.aborted) return null;
-      throw error;
-    } finally {
-      if (finds.get(file) === search) finds.delete(file);
-    }
+    const { first: from, size: to } = doc.index;
+    const cut = { characters: LINE_CUT, bytes: CUT_BYTES };
+    return await withFile(file, (handle) => findIn(handle, { query, from, to, cut, signal: search.signal }));
   } catch (error) {
+    if (search.signal.aborted) return null;
     throw diskError(error);
+  } finally {
+    if (finds.get(place) === search) finds.delete(place);
   }
 }
 
