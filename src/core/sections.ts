@@ -34,7 +34,11 @@ function headings(lines: readonly string[]): Pick<Section, "level" | "title" | "
     if (isCode(line)) continue;
     const m = /^ {0,3}(#{1,6})(?:[ \t]([\s\S]*))?$/.exec(line);
     if (m?.[1]) {
-      const title = (m[2] ?? "").trim().replace(/#+$/, "").trimEnd();
+      // Closing signs follow a space: `C#` ends in its own.
+      const title = (m[2] ?? "")
+        .trim()
+        .replace(/(^|[ \t])#+$/, "")
+        .trimEnd();
       found.push({ start, level: m[1].length, title });
     }
   }
@@ -89,10 +93,11 @@ export function replaceSection(
   if (!s) return null;
   const lines = linesOf(body);
   const title = heading?.trim() ?? s.title;
+  const line = heading === undefined ? (lines[s.start] ?? "") : `${"#".repeat(s.level)} ${title}`;
   const content = trimLines(text);
   const next = [
     ...lines.slice(0, s.start),
-    `${"#".repeat(s.level)} ${title}`,
+    line,
     "",
     ...(content ? [...linesOf(content), ""] : []),
     ...lines.slice(s.end),

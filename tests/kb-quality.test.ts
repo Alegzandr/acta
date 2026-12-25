@@ -223,6 +223,13 @@ describe("the sections of a body", () => {
     expect(replaceSection(doc, "9", "x")).toBeNull();
   });
 
+  it("keep a heading as it was written, closing signs or not", () => {
+    const titles = "## C#\n## F# ##\n## ##\n## A #b\n";
+    expect(outline(titles).map((s) => s.title)).toEqual(["C#", "F#", "", "A #b"]);
+    expect(replaceSection("## C#\nOld\n", "1", "New")).toEqual({ title: "C#", body: "## C#\n\nNew\n" });
+    expect(replaceSection("  ## F# ##\nOld\n", "1", "New")?.body).toBe("  ## F# ##\n\nNew\n");
+  });
+
   it.each([
     ["a longer fence, closed by none shorter", "````md\n```\n# no\n```\n````"],
     ["a fence that text follows", "```\n```js\n# no\n```"],
