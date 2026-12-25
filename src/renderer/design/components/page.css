@@ -89,7 +89,7 @@
   .a-head > .a-crumbs {
     flex: 0 0 100%;
   }
-  .a-head > .a-facts {
+  .a-head > :is(.a-facts, .a-links) {
     flex: 0 0 calc(100% + 2 * var(--s2));
   }
   .a-head > .a-title {
@@ -135,6 +135,17 @@ button.a-fact:active {
 }
 .a-fact > svg {
   color: var(--text-muted);
+}
+.a-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s1);
+  grid-column: 1 / -1;
+  margin: var(--s1) calc(-1 * var(--s2)) 0;
+}
+.a-links > .a-fact {
+  max-width: 200px;
 }
 /* Unset facts can be added: drawn at the end of the line, empty at rest
    unless they are all there is. */

@@ -110,6 +110,7 @@ const page = ({ offset }: Offset) => (offset === undefined ? {} : { offset });
 export const queries = {
   "records.trees": (s: Store, _: null) => records.trees(s),
   "records.project": (s: Store, a: Id) => records.project(s, a.id),
+  "records.links": (s: Store, _: null) => records.allLinks(s),
   "records.epic": (s: Store, a: Id) => records.epic(s, a.id),
   "records.topic": (s: Store, a: Id) => records.topic(s, a.id),
   "records.topics": (s: Store, a: records.TopicFilter & Offset) => records.topics(s, a, page(a)),
@@ -264,6 +265,7 @@ const plainCommands = {
   "records.updateEpic": humanPatch(records.updateEpic),
   "records.updateTopic": humanPatch(records.updateTopic),
   "records.setDue": human(records.setDue),
+  "records.setLinks": human(records.setLinks),
   "records.reorder": human(records.reorder),
   "records.saveText": human(revise.saveText),
   "tasks.tick": (s: Store, a: TickInput) =>

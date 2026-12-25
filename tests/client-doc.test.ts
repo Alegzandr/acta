@@ -29,6 +29,7 @@ function mission() {
   const store = openStore();
   const projectId = records.createProject(store, { title: "Meridel" }, H);
   const at = (day: string) => vi.setSystemTime(new Date(`${day}T10:00:00`));
+  records.setLinks(store, { projectId, links: [{ name: "Production", url: "https://prod.example.test/" }] }, H);
   const epicId = records.createEpic(store, { projectId, title: "Accounts" }, H);
   const topic = (title: string, status: "active" | "draft" | "planned", epic: number | null, description = "") =>
     records.createTopic(store, { projectId, epicId: epic, title, status, description }, H);
@@ -81,7 +82,18 @@ describe("what a client may read", () => {
       "Karim",
     ])
       expect(html).toContain(said);
-    for (const kept of ["Password", "hard to work", "Live in Dev", "214", "audit", "Steering", "March", "T-1", "Q-1"])
+    for (const kept of [
+      "Password",
+      "hard to work",
+      "Live in Dev",
+      "214",
+      "audit",
+      "Steering",
+      "March",
+      "T-1",
+      "Q-1",
+      "prod.example",
+    ])
       expect(html).not.toContain(kept);
     expect(ticks(rows)).toMatchObject({ [`T-${draft}`]: false, [`state-${twins}`]: false, "all-tasks": false });
     const more = made(store, projectId, { flip: ["all-states", "all-tasks"] }).html;

@@ -14,7 +14,7 @@ The reader has no Acta. The words are the user's and the agents', written for th
 
 **What is seen is what leaves.** The project is read once, when the dialog opens. The page makes a document of it (`ClientDoc`: headings, texts, tables, and nothing else), draws it as the sheet the client will get, and sends that object to the main process, which only writes it down. Nothing is read again between the sheet and the file.
 
-**What may be offered** is a list in one place (`src/core/store/client-doc.ts`): the titles, statuses and due dates of topics, their decisions, the open questions, their current state and the tasks left in them. Never the vault, notes, progress, discussions, knowledge, transcripts, files, folders or the trash. A new kind of record is not in the document until someone adds it there.
+**What may be offered** is a list in one place (`src/core/store/client-doc.ts`): the titles, statuses and due dates of topics, their decisions, the open questions, their current state and the tasks left in them. Never the vault, notes, progress, discussions, knowledge, transcripts, the links of the project, files, folders or the trash. A new kind of record is not in the document until someone adds it there.
 
 **Topics are the scope.** Unticking a topic takes away its decisions, its questions, its state, its tasks and its place in the counts. Drafts and dropped topics start unticked. So do states and tasks, always: agents write them for the next session, not for a client.
 

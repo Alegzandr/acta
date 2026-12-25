@@ -3,6 +3,7 @@
  * what the full-text search finds. With nothing found, Enter makes a topic.
  */
 import {
+  ExternalLink,
   File,
   FileText,
   Folder,
@@ -18,18 +19,19 @@ import { flushSync } from "react-dom";
 import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import type { SearchHit } from "../../core/store/search.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
+import { linkHost, type ProjectLink } from "../../shared/project-links.ts";
 import type { Route } from "../../shared/route.ts";
 import { useKeyNames, useKeys } from "../commands/hints.ts";
 import { iconOf } from "../commands/icons.ts";
 import { paletteLabel } from "../commands/registry.ts";
 import { type Answer, available } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { call } from "../data.ts";
+import { call, useQuery } from "../data.ts";
 import { type PaletteRow, Palette as Screen, StatusGlyph } from "../design/index.ts";
-import { type Places, usePlaces } from "../places.ts";
+import { type Places, useActiveProject, usePlaces } from "../places.ts";
 import { bench } from "../workbench/bench.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
-import { arrange, type Found, fuzzy, type Group, idleTopic, marked, type Scope } from "./model.ts";
+import { arrange, type Found, fuzzy, type Group, idleTopic, marked, namesLink, type Scope } from "./model.ts";
 import { closePalette, palette } from "./open.ts";
 
 const ROWS = 10;
@@ -38,6 +40,7 @@ const TYPING_MS = 60;
 
 const LABELS: Record<Exclude<Group, "choices">, Key> = {
   recent: "palette.recent",
+  links: "links.title",
   topics: "palette.topics",
   epics: "palette.epics",
   knowledge: "section.knowledge",
@@ -51,6 +54,8 @@ interface Target {
   row: Omit<PaletteRow, "id" | "title" | "matches">;
   route?: Route;
   answer?: Answer;
+  /** Outside the app. */
+  url?: string;
 }
 type Item = Found<Target>;
 
@@ -66,6 +71,7 @@ function Open({ scope: asked, from }: { scope: Scope | null; from: Element | nul
   const keys = useKeys();
   const keyName = useKeyNames();
   const places = usePlaces();
+  const here = useActiveProject();
   const { createTopicHere } = useNewRecords();
   const [scope, setScope] = useState(asked);
   const [query, setQuery] = useState("");
@@ -76,7 +82,9 @@ function Open({ scope: asked, from }: { scope: Scope | null; from: Element | nul
   const records = useMemo(() => recordItems(places, scope, typed), [places, scope, typed]);
   const own = useMemo(() => commandItems(commands, t, keys, typed), [commands, t, keys, typed]);
   const { hits, failed, pending } = useContent(typed, scope, places);
-  const titles = [...records, ...own];
+  const outside = useQuery("records.links", null).data;
+  const links = useMemo(() => linkItems(outside ?? [], places, here, typed), [outside, places, here, typed]);
+  const titles = [...links, ...records, ...own];
   // A record that a title already shows is not shown again for its content.
   const shown = new Set(titles.map(({ of }) => of.route && JSON.stringify(of.route)));
   const content = hits.filter(({ of }) => !of.route || !shown.has(JSON.stringify(of.route)));
@@ -87,6 +95,7 @@ function Open({ scope: asked, from }: { scope: Scope | null; from: Element | nul
     // The focus is back where the command was asked for.
     flushSync(closePalette);
     if (target?.route) go(target.route, event);
+    else if (target?.url) void window.acta.openLink(target.url);
     else target?.answer?.handler.run();
   };
   const nothing = typed !== "" && items.length === 0 && !pending;
@@ -179,6 +188,24 @@ function recordItems(places: Places, scope: Scope | null, query: string): Item[]
       ...looseTopics.flatMap(topic(project.title)),
       ...epics.flatMap(({ epic, topics }) => topics.flatMap(topic(`${project.title} / ${epic.title}`))),
     ];
+  });
+}
+
+/** Those of the project of the page first: several may have their "Production". */
+function linkItems(
+  links: (ProjectLink & { projectId: number })[],
+  places: Places,
+  here: number | null,
+  query: string,
+): Item[] {
+  if (query === "") return [];
+  return links.flatMap(({ projectId, name, url }, i): Item[] => {
+    const project = places.title({ level: "project", id: projectId });
+    if (!namesLink(query, project, name)) return [];
+    const match = fuzzy(query, name);
+    const row = { icon: ExternalLink, path: `${project} / ${linkHost(url)}` };
+    const score = (match?.score ?? 0) + (projectId === here ? 1_000 : 0);
+    return [{ group: "links", title: name, matches: match?.matches ?? [], score, of: { id: `link-${i}`, row, url } }];
   });
 }
 

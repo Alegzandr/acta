@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExportFile, X, XKind } from "../src/core/exchange/format.ts";
+import { type ExportFile, readDocument, type X, type XKind } from "../src/core/exchange/format.ts";
 import { handoverFile } from "../src/core/exchange/handover.ts";
 import { importFile, previewImport } from "../src/core/exchange/import.ts";
 import { MemoryKeyStore } from "../src/core/keys.ts";
@@ -631,6 +631,32 @@ describe("a merge", () => {
 });
 
 describe("a file from someone else", () => {
+  it("brings the links of a project, none that Acta would not open, and none by an agent", () => {
+    const { store, project } = populated();
+    const links = [{ name: "Test", url: "https://test.example.com/" }];
+    records.setLinks(store, { projectId: project, links }, H);
+    const file = exported(store);
+    const read = (s: Store) => records.projects(s).map(({ id }) => records.project(s, id).links);
+    const copy = openStore();
+    importFile(copy, file);
+    expect(read(copy)).toContainEqual(links);
+    const byAgent = openStore();
+    importFile(byAgent, file, { author: C });
+    expect(read(byAgent).flat()).toEqual([]);
+
+    for (const url of ["javascript:alert(1)", "file:///etc/passwd", "https://admin:secret@example.com/", ""]) {
+      const wrong = edited(file, "projects", () => ({ web_links: [{ name: "Test", url }] }));
+      const document = JSON.parse(JSON.stringify({ ...wrong, blobs: [] }));
+      expect(refusal(() => readDocument(document))).toMatch(/web_links/);
+    }
+    // A backup of an Acta that knew no links leaves those here.
+    later();
+    records.updateProject(copy, 1, { title: "Newer" }, H);
+    const older = edited(exported(copy), "projects", () => ({ title: "From before", web_links: null }));
+    importFile(store, older);
+    expect(records.project(store, project)).toMatchObject({ title: "From before", links });
+  });
+
   it("never grants commits", () => {
     const { store, dir } = populated();
     const pushing = edited(exported(store), "folders", () => ({

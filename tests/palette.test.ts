@@ -8,6 +8,7 @@ import {
   idleTopic,
   isExact,
   marked,
+  namesLink,
 } from "../src/renderer/palette/model.ts";
 
 const score = (query: string, text: string) => fuzzy(query, text)?.score ?? Number.NEGATIVE_INFINITY;
@@ -80,4 +81,11 @@ test("the words the search marks are placed in the text shown", () => {
       [10, 14],
     ],
   });
+});
+
+test("a link of a project is found by whole starts of words, one of them its own", () => {
+  const is = (query: string) => namesLink(query, "Contoso Sales", "Azure DevOps");
+  expect(["azu", "DevOps", "contoso dev", "dev con"].map(is)).toEqual([true, true, true, true]);
+  // Letters here and there, or the project alone, leave the first place to the records.
+  expect(["ads", "contoso", "ops", "dev fabrikam", " "].map(is)).toEqual([false, false, false, false, false]);
 });

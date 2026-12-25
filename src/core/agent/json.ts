@@ -91,9 +91,11 @@ export function briefJson(agent: Agent, args: Args["brief"]): string {
     }
     const p = projects(store).find(({ id }) => id === owner.id);
     if (!p) throw notFound(ownerId(owner));
+    const { description, links } = project(store, p.id);
     const loose = looseTopics(agent, p.id, TOPICS);
     return {
-      ...{ kind: "project", title: p.title, description: project(store, p.id).description, ...p.progress },
+      ...{ kind: "project", title: p.title, description, ...p.progress },
+      ...(links.length > 0 && { links }),
       epics: epics(store, p.id).map(epicItem),
       // Open, in no epic.
       topics: { total: loose.total, items: loose.items.map(topicItem) },

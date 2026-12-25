@@ -166,6 +166,7 @@ const ICONS: Record<string, LucideIcon> = {
   "record.report_clear": UserX,
   "record.reported": CheckCheck,
   "record.copy_id": Hash,
+  "project.link_add": Link,
 
   "view.toggle.projects": FolderKanban,
   "view.toggle.inbox": Inbox,

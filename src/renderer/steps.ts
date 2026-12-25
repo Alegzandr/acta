@@ -24,6 +24,7 @@ import type { TranscriptPatch } from "../core/store/transcripts.ts";
 import { type Tick, tickedLine } from "../core/tasks.ts";
 import type { Expect, Step } from "../core/undo.ts";
 import type { VaultAccess } from "../core/vault/model.ts";
+import type { ProjectLink } from "../shared/project-links.ts";
 import type { Change } from "./undo.ts";
 
 /** Both ways are steps of the store. */
@@ -119,6 +120,14 @@ export function orderChange(projectId: number, record: RecordRef, from: number, 
   const side = (index: number) => ({
     is: [so("records.orderIndex", record, index)],
     back: [run("records.reorder", { record, index })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
+export function linksChange(projectId: number, from: ProjectLink[], to: ProjectLink[]): DataChange {
+  const side = (links: ProjectLink[]) => ({
+    is: [so("records.project", { id: projectId }, { links })],
+    back: [run("records.setLinks", { projectId, links })],
   });
   return between(projectId, side(from), side(to));
 }

@@ -3,6 +3,7 @@
  * integer keys of the database; people and agents see them with a prefix
  * (`T-42`, `shortId`). The identity that survives export is the UUID.
  */
+import type { ProjectLink } from "../shared/project-links.ts";
 import { PROVIDERS, type Provider } from "../shared/providers.ts";
 import type { IsoDate } from "./date.ts";
 
@@ -113,9 +114,10 @@ export interface Project extends Stamp {
   position: number;
   activeFolderId: number | null;
   dueOn: IsoDate | null;
+  links: ProjectLink[];
 }
 
-export interface Epic extends Project {
+export interface Epic extends Omit<Project, "links"> {
   projectId: number;
   state: string;
   report: Report;

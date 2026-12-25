@@ -2883,5 +2883,20 @@
   "page.start_claude.several": "Start an agent",
   "knowledge.pick": "Choose an entry to read it here.",
   "outline.title": "Contents",
-  "vault.kind_hint.note": "{Agent} cannot use a secret note: it is for you to read."
+  "vault.kind_hint.note": "{Agent} cannot use a secret note: it is for you to read.",
+  "links.title": "Links",
+  "links.one": "Link",
+  "links.add": "Add link",
+  "links.edit": "Edit link",
+  "links.address": "Address",
+  "links.name": "Name",
+  "links.name_placeholder": "Production, DevOps, SharePoint…",
+  "links.invalid": "Type a web address such as https://example.com, without a user name or a password.",
+  "links.too_long": "This address is longer than {n} characters. Shorten it, or use a sharing link.",
+  "links.changed": "The links of this project changed in the meantime. Nothing was saved: save again.",
+  "links.full": "This project already has {n} links. Delete one to add another.",
+  "links.removed": "Link “{name}” deleted",
+  "links.move_left": "Move left",
+  "links.move_right": "Move right",
+  "cmd.link_add": "Add link…"
 }

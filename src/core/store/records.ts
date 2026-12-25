@@ -1,4 +1,6 @@
 /** Projects, epics and topics: create, read, update, and the tree. */
+
+import { cleanLinks, LINK_NAME_MAX, LINKS_MAX, type ProjectLink } from "../../shared/project-links.ts";
 import { type IsoDate, parseIsoDate } from "../date.ts";
 import { invalid, notFound, oneOf } from "../error.ts";
 import {
@@ -50,13 +52,48 @@ export function createProject(store: Store, input: { title: string; description?
 }
 
 export function project(store: Store, id: number): Project {
-  const row = store.get<Project>(
-    `SELECT id, title, description, position, active_folder_id AS activeFolderId, due_on AS dueOn, ${STAMP_COLS}
+  const row = store.get<Omit<Project, "links"> & { links: string }>(
+    `SELECT id, title, description, position, active_folder_id AS activeFolderId, due_on AS dueOn, links, ${STAMP_COLS}
      FROM projects WHERE id = ? AND deleted_at IS NULL`,
     id,
   );
   if (!row) throw notFound(shortId("project", id));
-  return row;
+  return { ...row, links: JSON.parse(row.links) };
+}
+
+/**
+ * All of them at once, in their order. With `base`, the list the change was
+ * made on: false, and nothing written, when it is no longer the one here.
+ */
+export function setLinks(
+  store: Store,
+  input: { projectId: number; links: ProjectLink[]; base?: ProjectLink[] },
+  author: Author,
+): boolean {
+  const links = cleanLinks(input.links);
+  if (links === null) {
+    throw invalid(
+      `links are at most ${LINKS_MAX} http or https addresses, without a password, named in ${LINK_NAME_MAX} characters`,
+    );
+  }
+  return store.write(() => {
+    const now = project(store, input.projectId).links;
+    if (input.base && JSON.stringify(cleanLinks(input.base)) !== JSON.stringify(now)) return false;
+    store.run(
+      "UPDATE projects SET links = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+      ...[JSON.stringify(links), Date.now(), author, input.projectId],
+    );
+    return true;
+  });
+}
+
+/** Those of every live project, in the order of the projects. */
+export function allLinks(store: Store): (ProjectLink & { projectId: number })[] {
+  return store
+    .all<{ id: number; links: string }>(
+      "SELECT id, links FROM projects WHERE deleted_at IS NULL AND links <> '[]' ORDER BY position, id",
+    )
+    .flatMap(({ id, links }) => (JSON.parse(links) as ProjectLink[]).map((link) => ({ projectId: id, ...link })));
 }
 
 export interface ProjectPatch {
