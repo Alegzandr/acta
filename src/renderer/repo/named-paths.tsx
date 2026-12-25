@@ -49,17 +49,25 @@ export function NamedPaths({ projectId, names, onFound }: Props) {
     const folders = data.toSorted((a, b) => Number(b.active) - Number(a.active)).map(({ folder }) => folder.id);
     if (folders.length === 0) return onFound(undefined);
     let stale = false;
+    let last = "";
     const paths = names.map(({ path }) => path);
-    void look(folders, paths).then((found) => {
-      if (stale) return;
+    const ask = async () => {
+      const found = await look(folders, paths);
+      const now = JSON.stringify(paths.map((path) => found[path]));
+      if (stale || now === last) return;
+      last = now;
       const files = names.flatMap(({ text, path, line }): [string, FileTarget][] => {
         const file = found[path];
         return file ? [[text, { ...file, line, from: page }]] : [];
       });
       onFound(files.length > 0 ? new Map(files) : undefined);
-    });
+    };
+    void ask();
+    // Files came and went meanwhile, without a word.
+    window.addEventListener("focus", ask);
     return () => {
       stale = true;
+      window.removeEventListener("focus", ask);
     };
   }, [data, names, page, onFound]);
   return null;

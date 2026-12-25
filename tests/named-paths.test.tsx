@@ -43,9 +43,48 @@ test("a file that a decision names opens at its line, and one that is not there 
   expect(calls.filter(({ name }) => name === "files.named")).toHaveLength(1);
 
   await click(links[0]);
-  expect(went).toEqual([{ page: "file", folder, path: "src/webhook.ts", from: `P-${project}` }]);
-  expect(wantedLine.get()).toEqual({ folder, path: "src/webhook.ts", line: 42 });
+  const route = { page: "file", folder, path: "src/webhook.ts", from: `P-${project}` };
+  expect(went).toEqual([route]);
+  expect(wantedLine.get()).toEqual({ route, line: 42 });
   await click(links[1]);
+  expect(wantedLine.get()).toBeNull();
+});
+
+test("a file made while the page is open becomes a link once the window is back", async () => {
+  const { store, draw, settle } = await world();
+  const project = createProject(store, { title: "Meridel" }, "human");
+  const dir = folderWith("a.ts");
+  addFolder(store, { owner: { level: "project", id: project }, path: dir }, "human");
+  const { Markdown } = await import("../src/renderer/markdown.tsx");
+  const { host } = await draw(<Markdown projectId={project} text="a.ts, then b.ts" />);
+  const links = () => [...host.querySelectorAll("[data-path]")].map(({ textContent }) => textContent);
+  expect(links()).toEqual(["a.ts"]);
+  fs.writeFileSync(path.join(dir, "b.ts"), "");
+  window.dispatchEvent(new Event("focus"));
+  await settle();
+  expect(links()).toEqual(["a.ts", "b.ts"]);
+});
+
+test("a line goes to the page that asked for it, and a file without lines leaves none waiting", async () => {
+  const { store, draw } = await world();
+  vi.stubGlobal("Highlight", class {});
+  vi.stubGlobal("CSS", { highlights: new Map(), escape: (text: string) => text });
+  const project = createProject(store, { title: "Meridel" }, "human");
+  const dir = folderWith("a.txt");
+  fs.writeFileSync(path.join(dir, "empty.txt"), "");
+  const folder = addFolder(store, { owner: { level: "project", id: project }, path: dir }, "human");
+  const { FilePage } = await import("../src/renderer/repo/file.tsx");
+  const { wantedLine } = await import("../src/renderer/repo/state.ts");
+  const at = (file: string, from: string) => ({ page: "file", folder, path: file, from }) as const;
+  wantedLine.set({ route: at("a.txt", "T-2"), line: 1 });
+  const beside = await draw(<FilePage route={at("a.txt", "T-1")} />);
+  expect(beside.host.querySelector("[data-marked]")).toBeNull();
+  const page = await draw(<FilePage route={at("a.txt", "T-2")} />);
+  expect(page.host.querySelector("[data-marked]")?.getAttribute("data-row")).toBe("0");
+  expect(beside.host.querySelector("[data-marked]")).toBeNull();
+  expect(wantedLine.get()).toBeNull();
+  wantedLine.set({ route: at("empty.txt", "T-1"), line: 3 });
+  await draw(<FilePage route={at("empty.txt", "T-1")} />);
   expect(wantedLine.get()).toBeNull();
 });
 

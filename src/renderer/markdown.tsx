@@ -12,6 +12,7 @@ import {
 import type { Attachment } from "../core/model.ts";
 import type { Tick } from "../core/tasks.ts";
 import { filesInMarkdown } from "../shared/named-files.ts";
+import type { FileRoute } from "../shared/route.ts";
 import { layer } from "./attach/actions.ts";
 import { useApp } from "./context.ts";
 import { useQuery } from "./data.ts";
@@ -25,6 +26,7 @@ import { type Drawing, filesNamed } from "./markdown/render.ts";
 import { Surface } from "./markdown/surface.ts";
 import { NamedPaths } from "./repo/named-paths.tsx";
 import { wantedLine } from "./repo/state.ts";
+import { forgetPlace } from "./workbench/kept-place.ts";
 import "./markdown/markdown.css";
 
 interface Props {
@@ -70,8 +72,11 @@ export function Markdown({ text, role, onOpenPath, projectId, onTick, keys, goTo
   const openPath = (path: string) => {
     const file = named?.get(path);
     if (!file) return onOpenPath?.(path);
-    wantedLine.set(file.line === null ? null : { folder: file.folder, path: file.path, line: file.line });
-    go({ page: "file", folder: file.folder, path: file.path, from: file.from });
+    const route: FileRoute = { page: "file", folder: file.folder, path: file.path, from: file.from };
+    // Not where it was left.
+    if (file.line !== null) forgetPlace(route);
+    wantedLine.set(file.line === null ? null : { route, line: file.line });
+    go(route);
   };
   const host = useRef<HTMLDivElement>(null);
   const surface = useRef<Surface | null>(null);

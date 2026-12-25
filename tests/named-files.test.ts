@@ -32,3 +32,12 @@ test("a word says where it stands", () => {
     "src/b.ts",
   ]);
 });
+
+test("a text made to be slow is read at once", () => {
+  const n = 100_000;
+  const start = performance.now();
+  for (const text of [`${".".repeat(n)}x`, "`".repeat(n), "~".repeat(n), "a/".repeat(n), "`a".repeat(n)]) {
+    filesInMarkdown(text);
+  }
+  expect(performance.now() - start).toBeLessThan(1_000);
+});

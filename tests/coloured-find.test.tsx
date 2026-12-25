@@ -30,3 +30,34 @@ test("find reaches a match over several colours, and never what is said after a 
   expect(found(11, 7)).toEqual(["= 8080;"]);
   expect(found(18, 3)).toEqual([]);
 });
+
+type Use = typeof import("../src/renderer/repo/colours.tsx").useFileColours;
+function File({ use: useColours, generation }: { use: Use; generation: number }) {
+  useColours(1, "a.ts", generation, 10);
+  return null;
+}
+
+test("a worker that never answers is ended, however often the file changes", async () => {
+  vi.useFakeTimers();
+  let ended = 0;
+  vi.stubGlobal(
+    "Worker",
+    class {
+      postMessage() {}
+      terminate() {
+        ended++;
+      }
+    },
+  );
+  const call = async () => ({ ok: "const a = 1;" });
+  Object.assign(window, { acta: { onChanged: () => {}, call } });
+  const { useFileColours } = await import("../src/renderer/repo/colours.tsx");
+  const root = createRoot(document.createElement("div"));
+  for (let generation = 0; generation < 8; generation++) {
+    await act(async () => root.render(<File use={useFileColours} generation={generation} />));
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+  }
+  expect(ended).toBe(1);
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+});

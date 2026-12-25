@@ -18,7 +18,7 @@ import type { ChangedFile } from "../../core/git/repo.ts";
 import { type Folder, folderName } from "../../core/model.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
 import { namedPath } from "../../shared/named-files.ts";
-import type { FileRoute } from "../../shared/route.ts";
+import { type FileRoute, sameRoute } from "../../shared/route.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -196,18 +196,32 @@ function FileOf({ folder, path, page }: FileProps) {
   const find = rendered ? pageFind : lineFind;
   const focusText = () => body.current?.querySelector<HTMLElement>(".a-code, .r-document")?.focus();
 
-  const wanted = wantedLine.use();
+  const asked = wantedLine.use();
+  const isHere = asked !== null && sameRoute(asked.route, { page: "file", folder: folder.id, path, from: page });
+  const wanted = isHere ? asked.line : null;
+  const noLines = error !== null || (view !== null && (view.kind !== "text" || view.size === 0));
   const [marked, setMarked] = useState<number | null>(null);
   useEffect(() => {
-    if (!text || wanted?.folder !== folder.id || wanted.path !== path) return;
+    if (wanted === null) return;
+    if (noLines) return wantedLine.set(null);
+    if (!text) return;
     if (rendered) return setSource(true);
     // Its lines are still being counted.
-    if (!rows.current || (text.lines < wanted.line && !text.done)) return;
-    const row = Math.min(wanted.line, text.lines) - 1;
+    if (!rows.current || (text.lines < wanted && !text.done)) return;
+    const row = Math.min(wanted, text.lines) - 1;
     rows.current.show(row, "middle");
     setMarked(row);
     wantedLine.set(null);
-  }, [wanted, text, rendered, folder.id, path]);
+  }, [wanted, text, rendered, noLines]);
+  // Closed before it could show it.
+  const waits = useRef(isHere);
+  waits.current = isHere;
+  useEffect(
+    () => () => {
+      if (waits.current) wantedLine.set(null);
+    },
+    [],
+  );
 
   const target = { path, isDir: false, changed: change !== null, gone };
   const startFind = () => {

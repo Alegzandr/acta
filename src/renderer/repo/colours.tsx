@@ -51,7 +51,8 @@ async function coloursOf(text: string | null, language: string): Promise<Colours
   const runs = await new Promise<Coloured["runs"] | null>((answer) => {
     waiting.set(id, answer);
     worker?.postMessage({ id, text: plain, language } satisfies Asked);
-    watch();
+    // Only an answer gives more time: a file that keeps changing would hold a stuck worker forever.
+    if (waiting.size === 1) watch();
   });
   return runs && runs.length > 0 ? new Colours(plain, runs) : null;
 }

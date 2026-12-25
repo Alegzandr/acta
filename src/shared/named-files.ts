@@ -14,7 +14,7 @@ const LENGTH_MAX = 300;
 const WORD = /[^\s\p{Cc}`"'<>()[\]{}|*,;«»“”‘’]+/gu;
 /** In code, a path may hold brackets: `app/[id]/page.tsx`. */
 const CODE = /(?<!`)(`+)(?!`)([^`\n]+)\1(?!`)/g;
-const FENCED = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1|$(?![\s\S]))/gm;
+const FENCED = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^ {0,3}\1|$(?![\s\S]))/gm;
 const LINE = /(?::(\d{1,9})(?:[:-]\d+)*|#L(\d{1,9})(?:-L?\d+)?)$/;
 
 /** Null for what no file is called. */
@@ -30,7 +30,9 @@ function read(start: number, text: string): NamedFile | null {
 
 /** Those among the words of a plain text. */
 export function filesInWords(text: string): NamedFile[] {
-  return [...text.matchAll(WORD)].flatMap(({ index, 0: word }) => read(index, word.replace(/[.:!?…]+$/u, "")) ?? []);
+  return [...text.matchAll(WORD)].flatMap(({ index, 0: word }) =>
+    word.length > LENGTH_MAX ? [] : (read(index, word.replace(/[.:!?…]+$/u, "")) ?? []),
+  );
 }
 
 /** Those a Markdown text may name, once each. Whether they are there is for the disk to say. */

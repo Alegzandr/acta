@@ -6,6 +6,7 @@
 import { useEffect } from "react";
 import type { LogQuery } from "../../core/git/log.ts";
 import type { Folder } from "../../core/model.ts";
+import type { FileRoute } from "../../shared/route.ts";
 import { type PageId, parsePage } from "../../shared/sessions.ts";
 import { useQuery } from "../data.ts";
 import { useSessionPage } from "../session-page.ts";
@@ -26,8 +27,8 @@ export function useFollowedPage(): PageId {
   return page ?? last;
 }
 
-/** The line a link asks for, until the file it opens shows it. */
-export const wantedLine = store<{ folder: number; path: string; line: number } | null>(null);
+/** The line a link asks for, until the page it opens shows it: the same file may be open beside it, from another page. */
+export const wantedLine = store<{ route: FileRoute; line: number } | null>(null);
 
 /** Folders chosen for one view and one page. Any other shows its page's active folder. */
 const chosen = store<Partial<Record<string, number>>>({});
