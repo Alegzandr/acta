@@ -16,6 +16,7 @@ GitHub release.
 - The Guide is in the app: press `F1`, or Help › Documentation.
 - Working folders are reordered by dragging them, and the file you were viewing comes
   back when Acta starts again.
+- The groups of Knowledge, Questions, Contacts and the topic table fold.
 - When an update is ready, "Restart to update" in the Help menu applies it at once.
 - The download grows from about 60 MB to about 180 MB. On a computer with 8 GB of memory,
   Acta draws without the graphics card to use less of it.
