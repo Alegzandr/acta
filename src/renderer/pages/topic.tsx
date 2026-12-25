@@ -129,7 +129,7 @@ function useTimeline(topic: Topic, live: boolean) {
   const row = useMemo(() => focusedRow("entry", () => pane.find(".a-page")), [pane]);
   const onEntry = (run: (id: number) => void) => ({
     run: () => {
-      const id = Number(row.current?.dataset.focus?.slice("entry:".length));
+      const id = Number(row()?.dataset.focus?.slice("entry:".length));
       if (entries.some((entry) => entry.id === id)) run(id);
     },
   });

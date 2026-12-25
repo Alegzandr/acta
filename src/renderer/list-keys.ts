@@ -1,5 +1,5 @@
 /** The keys of lists: a list with its reader beside it, and the rows of a page. */
-import { type RefObject, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { type Pane, usePane } from "./pane.ts";
 
 /** J, K and the arrows move the choice and Enter opens it, from the list, its search or nowhere in particular. */
@@ -62,17 +62,18 @@ export function useChoice({ ids, chosenId, onChoose, onOpen }: Choosing): number
   return ids[at] ?? null;
 }
 
-/** The row with the focus, when `within` holds it: from elsewhere on the page, the keys are the page's. */
-export function focusedRow(prefix: string, within: () => HTMLElement | null): RefObject<HTMLElement | null> {
-  return {
-    get current() {
-      const row = document.activeElement?.closest<HTMLElement>(`[data-focus^="${prefix}:"]`) ?? null;
-      return row && within()?.contains(row) ? row : null;
-    },
+/**
+ * The row that holds an element, the one with the focus by default, when
+ * `within` holds it: from elsewhere on the page, the keys are the page's.
+ */
+export const focusedRow =
+  (prefix: string, within: () => HTMLElement | null) =>
+  (from: Element | null = document.activeElement): HTMLElement | null => {
+    const row = from?.closest<HTMLElement>(`[data-focus^="${prefix}:"]`) ?? null;
+    return row && within()?.contains(row) ? row : null;
   };
-}
 
-const ROW = "[data-focus]";
+const ROW = "[data-focus], .a-items > .a-item";
 const nothingFocused = () => document.activeElement === document.body || document.activeElement === null;
 
 /** Before the row with the focus goes: its neighbour takes the focus once it is gone. */

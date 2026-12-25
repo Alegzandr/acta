@@ -39,7 +39,7 @@ export function EntryEditor(props: Props) {
 
 interface FormProps {
   /** As it is stored; empty for one that is not yet. */
-  entry: Pick<KbEntry, "kind" | "title" | "summary" | "body" | "rev">;
+  entry: Pick<KbEntry, "kind" | "title" | "summary" | "body" | "rev" | "projectId">;
   quiet?: boolean;
   /** Where the writing starts. */
   focus?: "summary" | "body";
@@ -100,12 +100,22 @@ export function Form({
     voice.drop();
     close();
   };
+  /** From the first press: the last words may still be on their way, and one save is enough. */
+  const busy = useRef(false);
   const save = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await saveNow();
+    } finally {
+      busy.current = false;
+    }
+  };
+  const saveNow = async () => {
     if (!(await voice.finish()) || !writing.current) return;
     // As they are now: words were awaited.
     const { title, summary, base } = latest.current;
     const text = { title: title.trim(), summary: summary.trim(), body: body.current?.value() ?? start.body };
-    if (saving) return;
     if (!text.title || !text.summary) return setRefused("doc.needs");
     // One that was longer already may stay as it is.
     if (length(text.summary) > SUMMARY_MAX && text.summary !== entry.summary) return setRefused("doc.summary_too_long");

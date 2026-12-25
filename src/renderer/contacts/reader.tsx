@@ -13,13 +13,13 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type Contact, type Question, refId, sameLevel, shortId } from "../../core/model.ts";
 import type { ToReport } from "../../core/store/contact-page.ts";
 import { dateText, longTime } from "../../shared/i18n/time.ts";
 import { act } from "../act.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
-import { useCommands } from "../commands/use-commands.ts";
+import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
@@ -59,6 +59,9 @@ interface Props {
 }
 
 const FIELDS = Object.keys(DRAFT_FIELDS) as ContactField[];
+
+/** What was asked of a contact whose page had to open first. */
+let onItsPage: { id: number; command: string } | null = null;
 
 export function ContactReader({ contact, onGone, onHidden }: Props) {
   const app = useApp();
@@ -133,20 +136,35 @@ export function ContactReader({ contact, onGone, onHidden }: Props) {
   };
 
   /** A narrow list hides its reader: the contact opens on its page, where the same can be done. */
-  const there = (run: () => void) => ({ run: () => (onHidden?.() ? undefined : run()) });
+  const command = (name: string, run: () => void) => ({
+    [name]: {
+      run: () => {
+        if (onHidden?.()) onItsPage = { id, command: name };
+        else run();
+      },
+    },
+  });
   useCommands(
     live
       ? {
-          "contact.rename": there(() => edit("name")),
-          "contact.move": there(() => void chooseLevel()),
+          ...command("contact.rename", () => edit("name")),
+          ...command("contact.move", () => void chooseLevel()),
           "contact.delete": { run: () => void remove(), keyless: !onHidden },
-          "contact.job_title": there(() => edit("jobTitle")),
-          "contact.company": there(() => edit("company")),
-          "contact.address": there(() => edit("addressNote")),
-          "contact.merge": there(() => void chooseMerge()),
+          ...command("contact.job_title", () => edit("jobTitle")),
+          ...command("contact.company", () => edit("company")),
+          ...command("contact.address", () => edit("addressNote")),
+          ...command("contact.merge", () => void chooseMerge()),
         }
       : {},
   );
+  // Asked for in a list too narrow for its reader.
+  const beside = onHidden !== undefined;
+  useEffect(() => {
+    if (beside || onItsPage?.id !== id) return;
+    const { command } = onItsPage;
+    onItsPage = null;
+    runCommand(command, null);
+  }, [beside, id]);
 
   const row = (which: "jobTitle" | "company", label: string) =>
     open[which] && live ? (

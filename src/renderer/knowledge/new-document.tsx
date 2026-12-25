@@ -78,7 +78,7 @@ export function NewDocumentPage({ route }: { route: Extract<Route, { page: "newD
   useEffect(() => {
     if (!start) leave(null);
   }, []);
-  if (!start) return null;
+  if (!start || projectId === null) return null;
   const save = async (_base: number, text: { title: string; summary: string; body: string }) => {
     const made = await act(
       app,
@@ -93,7 +93,7 @@ export function NewDocumentPage({ route }: { route: Extract<Route, { page: "newD
   return (
     <ReaderPage>
       <Form
-        entry={{ ...EMPTY, kind: "document" }}
+        entry={{ ...EMPTY, kind: "document", projectId }}
         left={start}
         focus="summary"
         facts={<Fact label={t("prop.level")}>{places.title(owner)}</Fact>}

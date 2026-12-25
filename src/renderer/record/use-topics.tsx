@@ -129,7 +129,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   // With the focus on a row, the keys are for it.
   const onRow = (run: (topic: TopicSummary, row: HTMLElement) => void) => ({
     run: () => {
-      const focused = row.current?.dataset.focus;
+      const focused = row()?.dataset.focus;
       const topic = topics.find(({ id }) => `topic:${id}` === focused);
       if (topic) run(topic, rowAt(topic.id));
     },

@@ -79,12 +79,14 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     onOpen: openPage,
   });
   const chosen = shown.find(({ id }) => id === at);
+  const inFront = useRef(at);
+  inFront.current = at;
   useCommands({ "contact.new": { run: () => setNaming(true) } });
 
   /** The reader beside the list does it, once it shows this one. */
   const rowMenu = (contact: ContactSummary["contact"], from: Parameters<MenuOpener>[0]) => {
     setView({ chosen: contact.id });
-    const inReader = (id: string) => item(id, { run: () => runCommand(id, null) });
+    const inReader = (id: string) => item(id, { run: () => inFront.current === contact.id && runCommand(id, null) });
     openMenu(from, contact.name, [
       { label: t("common.open"), icon: iconOf("tab.open"), run: () => openPage(contact.id) },
       item("record.open_new_tab", {
