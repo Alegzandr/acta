@@ -1811,6 +1811,8 @@
   "keyloss.limit": "Without the key or a backup, the content cannot be read. You can start empty; the file is kept as {file}.",
   "keyloss.limit.snapshot": "Acta can still read its snapshot from {datetime}. Going back to it loses what was written since. You can also start empty. Either way, the file is kept as {file}.",
   "keyloss.snapshot": "Go back to the snapshot",
+  "keyloss.in_use": "A {agent} session still uses Acta’s data. Close {agent}, then try again.",
+  "keyloss.in_use.several": "An agent session still uses Acta’s data. Close it, then try again.",
   "keyloss.start_empty": "Start empty",
   "openfail.title": "Acta could not open its database",
   "openfail.body": "Something on this computer kept Acta from reading its data. Nothing was changed. Try again; if it keeps failing, the log in the data folder says what failed.",

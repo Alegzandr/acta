@@ -1,5 +1,6 @@
 /** The database could not be opened. Nothing was changed on the disk. */
 import { dateTime } from "../../shared/i18n/time.ts";
+import { ABOUT, defaultAgent } from "../../shared/providers.ts";
 import { useApp } from "../context.ts";
 import { KeyLoss, OpenFailed } from "../design/index.ts";
 import { exchangeDialog, startImport } from "../exchange/state.ts";
@@ -20,7 +21,15 @@ export function OpenError() {
         : t("keyloss.body", { keychain });
   const start = async (how: "startFromSnapshot" | "startEmpty") => {
     const result = await exchange[how]();
-    if ("error" in result) toast(t("error.save"), "error");
+    if ("error" in result) {
+      const { problem } = result.error.data;
+      toast(
+        problem === "busy"
+          ? t("keyloss.in_use", { agent: ABOUT[defaultAgent(preferences.providers)].name })
+          : t("error.save"),
+        "error",
+      );
+    }
   };
   return (
     <KeyLoss

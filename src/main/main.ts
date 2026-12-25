@@ -60,7 +60,10 @@ async function launch(): Promise<void> {
 /** Chromium keeps its lock beside the data: without it, it cannot tell that no other Acta runs. */
 function canWrite(): boolean {
   try {
-    fs.accessSync(dir, fs.constants.W_OK);
+    // Asked of the disk: Windows does not say who may write.
+    const probe = path.join(dir, `.write-${process.pid}`);
+    fs.writeFileSync(probe, "");
+    fs.rmSync(probe, { force: true });
     return true;
   } catch {
     return false;

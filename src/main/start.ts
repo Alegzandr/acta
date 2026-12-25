@@ -259,8 +259,9 @@ export async function start({
       showLog: () => shell.showItemInFolder(logFile(currentOs, base)),
       reopen(next, said) {
         if (next === "empty") empty = true;
+        // Tried again after the look for damage: what can still be read is worth having.
         const given = next instanceof Store ? next : null;
-        const again = given ? { store: given, openError: null, lost: null } : openStore({ empty, whole });
+        const again = given ? { store: given, openError: null, lost: null } : openStore({ empty });
         const begun = begin(again, said ?? null, next !== undefined);
         window.webContents.reload();
         if (begun) void begun.agents.check();

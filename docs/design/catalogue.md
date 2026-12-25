@@ -1317,6 +1317,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `keyloss.limit` | Without the key or a backup, the content cannot be read. You can start empty; the file is kept as {file}. | Sans la clé ni sauvegarde, le contenu ne peut pas être lu. Vous pouvez repartir de zéro ; le fichier est conservé sous le nom {file}. |
 | `keyloss.limit.snapshot` | Acta can still read its snapshot from {datetime}. Going back to it loses what was written since. You can also start empty. Either way, the file is kept as {file}. | Acta peut encore lire son instantané du {datetime}. Y revenir fait perdre ce qui a été écrit depuis. Vous pouvez aussi repartir de zéro. Dans les deux cas, le fichier est conservé sous le nom {file}. |
 | `keyloss.snapshot` | Go back to the snapshot | Revenir à l'instantané |
+| `keyloss.in_use` | A {agent} session still uses Acta's data. Close {agent}, then try again. | Une session {agent} utilise encore les données d'Acta. Fermez {agent}, puis réessayez. |
+| `keyloss.in_use.several` | An agent session still uses Acta's data. Close it, then try again. | Une session d'agent utilise encore les données d'Acta. Fermez-la, puis réessayez. |
 | `keyloss.start_empty` | Start empty | Repartir de zéro |
 | `openfail.title` | Acta could not open its database | Acta n'a pas pu ouvrir sa base de données |
 | `openfail.body` | Something on this computer kept Acta from reading its data. Nothing was changed. Try again; if it keeps failing, the log in the data folder says what failed. | Quelque chose sur cet ordinateur empêche Acta de lire ses données. Rien n'a été modifié. Réessayez ; si l'échec se répète, le journal du dossier de données indique la cause. |

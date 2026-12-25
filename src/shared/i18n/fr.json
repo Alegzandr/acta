@@ -1863,6 +1863,8 @@
   "keyloss.limit": "Sans la clé ni sauvegarde, le contenu ne peut pas être lu. Vous pouvez repartir de zéro ; le fichier est conservé sous le nom {file}.",
   "keyloss.limit.snapshot": "Acta peut encore lire son instantané du {datetime}. Y revenir fait perdre ce qui a été écrit depuis. Vous pouvez aussi repartir de zéro. Dans les deux cas, le fichier est conservé sous le nom {file}.",
   "keyloss.snapshot": "Revenir à l’instantané",
+  "keyloss.in_use": "Une session {agent} utilise encore les données d’Acta. Fermez {agent}, puis réessayez.",
+  "keyloss.in_use.several": "Une session d’agent utilise encore les données d’Acta. Fermez-la, puis réessayez.",
   "keyloss.start_empty": "Repartir de zéro",
   "openfail.title": "Acta n’a pas pu ouvrir sa base de données",
   "openfail.body": "Quelque chose sur cet ordinateur empêche Acta de lire ses données. Rien n’a été modifié. Réessayez ; si l’échec se répète, le journal du dossier de données indique la cause.",

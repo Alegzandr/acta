@@ -7,7 +7,7 @@
 import { type Provider, promptFor } from "../shared/providers.ts";
 import { type Instance, instancesOf, isRunning, type PageId, type Sessions } from "../shared/sessions.ts";
 import { store } from "./store.ts";
-import { focusView } from "./workbench/focus.ts";
+import { focusView, viewElement } from "./workbench/focus.ts";
 
 export const sessions = store<Sessions>({ instances: [], live: [], usage: {}, skipped: false });
 window.acta.sessions.onChanged(sessions.set);
@@ -34,16 +34,31 @@ export function select(page: PageId, key: string): void {
   selected.set({ ...selected.get(), [nameOf(page)]: key });
 }
 
-/** Sessions whose screen takes the focus as it comes: what started them had it, and is gone. */
-export const comingWithFocus = new Set<string>();
+/** Sessions whose screen takes the focus as it comes, by what had it then: a button that started them, and is gone. */
+const coming = new Map<string, Element | null>();
+export const comeWithFocus = (key: string): void => void coming.set(key, document.activeElement);
+
+/** False once the user has gone to write elsewhere. */
+const isStillFrom = (from: Element | null, page: PageId): boolean => {
+  const at = document.activeElement;
+  return !at || at === document.body || at === from || Boolean(viewElement(viewOfPage(page))?.contains(at));
+};
+
+/** True once for a session that comes with the focus, unless it was moved since. */
+export function takesFocus(key: string, page: PageId): boolean {
+  const from = coming.get(key);
+  return from !== undefined && coming.delete(key) && isStillFrom(from, page);
+}
 
 async function showNew(page: PageId, started: Promise<string | null>): Promise<void> {
+  const from = document.activeElement;
   focusView(viewOfPage(page));
   const key = await started;
   if (!key) return;
   select(page, key);
+  if (!isStillFrom(from, page)) return;
   // Asked again: the first time, the view had only what was there before.
-  comingWithFocus.add(key);
+  comeWithFocus(key);
   focusView(viewOfPage(page));
 }
 /** A new session on `page`, shown and focused: of the agent that starts by default, unless one is named. Nothing at the limit. */

@@ -33,7 +33,7 @@ export interface ConnectOptions {
 }
 
 /** What SQLite says of a file it cannot make sense of: another key, or damage. */
-export const saysDamaged = (kind: unknown): boolean => kind === "SQLITE_NOTADB" || kind === "SQLITE_CORRUPT";
+export const saysDamaged = (kind: unknown): boolean => /^SQLITE_(NOTADB|CORRUPT)/.test(String(kind));
 
 const unreadable = () => new ActaError("key_wrong", "the key does not open the database (wrong key or damaged file)");
 

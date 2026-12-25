@@ -1,7 +1,7 @@
 /** The screens of the sessions shown so far. Each leaves with its session. */
 
 import type { Instance } from "../../shared/sessions.ts";
-import { comingWithFocus, sessions } from "../sessions.ts";
+import { comeWithFocus, sessions } from "../sessions.ts";
 import { Screen, type ScreenOptions } from "./screen.ts";
 
 export const screens = new Map<string, Screen>();
@@ -26,7 +26,7 @@ sessions.subscribe(() => {
     const instance = instances.find((i) => i.key === key);
     if (!instance || instance.run !== screen.run) {
       // Started again from the terminal itself: the next screen goes on.
-      if (instance && screen.focused) comingWithFocus.add(key);
+      if (instance && screen.focused) comeWithFocus(key);
       screen.dispose();
       screens.delete(key);
     } else if (instance.state.phase === "ended") screen.end();

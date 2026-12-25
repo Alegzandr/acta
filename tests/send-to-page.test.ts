@@ -6,6 +6,7 @@ const world = vi.hoisted(() => ({
   restart: vi.fn(async () => {}),
   send: vi.fn(),
   paste: vi.fn(),
+  document: { body: {}, activeElement: {} },
 }));
 vi.mock("../src/renderer/terminal/screens.ts", () => ({
   screens: { get: () => ({ idle: true, send: world.send, paste: world.paste }) },
@@ -13,22 +14,24 @@ vi.mock("../src/renderer/terminal/screens.ts", () => ({
 vi.hoisted(() => {
   const nothing = async () => null;
   const sessions = { state: nothing, onChanged: () => {}, start: world.start, restart: world.restart };
-  Object.assign(globalThis, { window: globalThis, acta: { sessions } });
+  Object.assign(globalThis, { window: globalThis, acta: { sessions }, document: world.document });
 });
 // The hooks are called outside of a component: they read their value.
 vi.mock("react", () => ({ useSyncExternalStore: (_: unknown, read: () => unknown) => read() }));
 vi.mock("../src/renderer/context.ts", () => ({
   useApp: () => ({ t: (key: string) => key, info: { platform: "linux" }, toast: () => {} }),
 }));
-vi.mock("../src/renderer/workbench/focus.ts", () => ({ focusView: () => {} }));
+vi.mock("../src/renderer/workbench/focus.ts", () => ({
+  focusView: () => {},
+  viewElement: () => null,
+}));
 vi.mock("../src/renderer/workbench/bench.ts", () => ({
   currentRoute: () => ({ page: "topic", id: 1 }),
   go: () => {},
 }));
 const { useMention } = await import("../src/renderer/repo/mention.ts");
-const { conversationOn, select, sendToPage, sessions, shownInstance, useSelected } = await import(
-  "../src/renderer/sessions.ts"
-);
+const { conversationOn, select, startSession, takesFocus, sendToPage, sessions, shownInstance, useSelected } =
+  await import("../src/renderer/sessions.ts");
 
 const PAGE = "T-1";
 const instance = (n: number, more: Partial<Instance>) =>
@@ -60,4 +63,22 @@ test("a file mentioned while a review is in view brings the conversation back", 
   await useMention()(PAGE, { commit: "abc1234" });
   expect(inView()).toBe(running.key);
   expect(world.paste).toHaveBeenCalledWith("commit abc1234 ");
+});
+
+test("a session started takes the focus once, unless the user went to write elsewhere", async () => {
+  const { document } = world;
+  const [button, note] = [{}, {}];
+  document.activeElement = button;
+  await startSession(PAGE);
+  // Its button is gone.
+  document.activeElement = document.body;
+  expect(takesFocus("T-1#3", PAGE)).toBe(true);
+  expect(takesFocus("T-1#3", PAGE)).toBe(false);
+
+  document.activeElement = button;
+  await startSession(PAGE);
+  document.activeElement = note;
+  expect(takesFocus("T-1#3", PAGE)).toBe(false);
+  document.activeElement = document.body;
+  expect(takesFocus("T-1#3", PAGE)).toBe(false);
 });

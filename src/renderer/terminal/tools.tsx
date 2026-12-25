@@ -39,10 +39,11 @@ import {
 } from "../design/index.ts";
 import { SessionGlyph } from "../session-glyph.tsx";
 import {
-  comingWithFocus,
+  comeWithFocus,
   select,
   shownInstance,
   startSession,
+  takesFocus,
   useSelected,
   useSessions,
   viewOfPage,
@@ -405,7 +406,7 @@ function ScreenView({ instance }: { instance: Instance }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again when the user asks for the terminal
   useEffect(() => {
-    if (comingWithFocus.delete(key) || takeFocus(viewOfPage(page))) screens.get(key)?.focus();
+    if (takesFocus(key, page) || takeFocus(viewOfPage(page))) screens.get(key)?.focus();
   }, [key, run, asked]);
 
   useEffect(() => {
@@ -416,7 +417,7 @@ function ScreenView({ instance }: { instance: Instance }) {
 }
 
 const goOn = (key: string, answer: Promise<void>) => {
-  comingWithFocus.add(key);
+  comeWithFocus(key);
   return answer;
 };
 

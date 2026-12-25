@@ -4,7 +4,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DB_FILE } from "../src/core/db.ts";
 import { MemoryKeyStore } from "../src/core/keys.ts";
-import { readableSnapshot, startFromSnapshot, unreadableName } from "../src/core/recover.ts";
+import { readableSnapshot, startEmpty, startFromSnapshot, unreadableName } from "../src/core/recover.ts";
 import { createProject, projects } from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
 import { openStore, refusal, tempDir } from "./helpers.ts";
@@ -65,6 +65,21 @@ describe("a damaged database", () => {
     store.close();
     expect(fs.existsSync(path.join(dir, KEPT))).toBe(true);
     expect(fs.existsSync(snapshot.path)).toBe(true);
+  });
+
+  it("stays where it is while another process has it open", () => {
+    const config = { dir, keys: [keys] };
+    const agent = Store.open(config);
+    const [snapshot] = agent.snapshots();
+    if (!snapshot) throw new Error("no snapshot");
+    expect(refusal(() => startFromSnapshot(config, KEPT, snapshot))).toMatch(/^disk: the data is in use/);
+    expect(refusal(() => startEmpty(config, KEPT))).toMatch(/^disk: the data is in use/);
+    createProject(agent, { title: "Still there" }, "claude");
+    agent.close();
+    const store = Store.open(config);
+    expect(titles(store)).toContain("Still there");
+    store.close();
+    expect(fs.readdirSync(dir).filter((name) => /unreadable|restoring/.test(name))).toEqual([]);
   });
 
   it("stays where it is when the snapshot cannot take its place", () => {
