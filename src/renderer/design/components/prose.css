@@ -11,15 +11,8 @@
   cursor: text;
   overflow-wrap: break-word;
 }
-.a-prose[data-role="lead"] {
-  font-size: var(--lead-size);
-  line-height: var(--lead-line);
-}
 .a-prose[data-role="document"] {
   --gap: 16px;
-  --item-gap: 6px;
-  font-size: var(--document-size);
-  line-height: var(--document-line);
 }
 .a-prose[data-tone="secondary"] {
   color: var(--text-muted);
@@ -34,8 +27,8 @@
 .a-prose :is(h1, h2, h3, h4, h5, h6) {
   max-width: calc(var(--measure) / 1.15);
   font-weight: 600;
-  font-size: calc(1em + 1px);
-  line-height: 1.4;
+  font-size: 1em;
+  line-height: 1.5;
 }
 .a-prose > :is(h1, h2, h3, h4, h5, h6) + * {
   margin-top: var(--s2);
@@ -44,10 +37,10 @@
   margin-top: var(--s5);
 }
 .a-prose[data-role="document"] h1 {
-  font-size: calc(1em + 6px);
+  font-size: calc(1em + 4px);
 }
 .a-prose[data-role="document"] h2 {
-  font-size: calc(1em + 3px);
+  font-size: calc(1em + 2px);
 }
 .a-prose[data-role="document"] > * + :is(h1, h2) {
   margin-top: var(--s6);

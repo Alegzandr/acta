@@ -5,6 +5,7 @@ import type { FileState } from "../../core/claude/settings.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, ownerId, type VisibleFolder } from "../../core/model.ts";
 import { samePlace } from "../../shared/path-text.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
@@ -189,14 +190,18 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
               ...(behind > 0 && { keys: t("folders.git.behind", { n: behind }) }),
               run: () => pull(folder, branch),
             },
-            { label: t("folders.git.fetch"), run: () => void git("git.fetch", folder, branch) },
+            {
+              label: t("folders.git.fetch"),
+              icon: iconOf("folder.fetch"),
+              run: () => void git("git.fetch", folder, branch),
+            },
             "line",
           ] satisfies MenuAction[])
         : []),
       ...local.map((one) => to(one, false)),
       ...(remote.length > 0 ? ["line" as const, ...remote.map((one) => to(one, true))] : []),
       "line",
-      { label: t("folders.git.new_branch"), run: () => setNaming(folder.id) },
+      { label: t("folders.git.new_branch"), icon: iconOf("folder.branch"), run: () => setNaming(folder.id) },
     ]);
   };
 
@@ -222,18 +227,32 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
       onClose();
     };
     openMenu(at, folderName(folder), [
-      { label: t("cmd.folder_active"), disabled: active, run: () => void activate(app, projectId, owner, id) },
-      ...(mine ? [{ label: t("folders.settings"), run: () => void settings(folder) }] : []),
+      {
+        label: t("cmd.folder_active"),
+        icon: iconOf("folder.switch"),
+        disabled: active,
+        run: () => void activate(app, projectId, owner, id),
+      },
+      ...(mine
+        ? [{ label: t("folders.settings"), icon: iconOf("folder.settings"), run: () => void settings(folder) }]
+        : []),
       "line",
-      { label: t("folders.browse_files"), disabled: missing, run: view(show.files) },
-      { label: t("folders.show_commits"), disabled: !disk.get(id)?.git, run: view(show.commits) },
+      { label: t("folders.browse_files"), icon: iconOf("go.file"), disabled: missing, run: view(show.files) },
+      {
+        label: t("folders.show_commits"),
+        icon: iconOf("view.toggle.commits"),
+        disabled: !disk.get(id)?.git,
+        run: view(show.commits),
+      },
       {
         label: t(`folders.show.${platform as "w"}`),
+        icon: iconOf("folders"),
         disabled: missing,
         run: () => void window.acta.showFile(id, ""),
       },
       {
         label: t("folders.copy_path"),
+        icon: iconOf("edit.copy"),
         run: () => {
           void window.acta.copyText(path);
           app.toast(t("common.copied"));
@@ -242,18 +261,36 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
       "line",
       ...(mine
         ? ([
-            { label: t("folders.move_up"), disabled: index === 0, run: () => void moveInList(app, folder, -1) },
+            {
+              label: t("folders.move_up"),
+              icon: iconOf("record.reorder_up"),
+              disabled: index === 0,
+              run: () => void moveInList(app, folder, -1),
+            },
             {
               label: t("folders.move_down"),
+              icon: iconOf("record.reorder_down"),
               disabled: index === own.length - 1,
               run: () => void moveInList(app, folder, 1),
             },
-            { label: t("folders.choose_other"), run: () => void locate(seen) },
+            { label: t("folders.choose_other"), icon: iconOf("folder.set"), run: () => void locate(seen) },
             "line",
-            { label: t(`folders.remove.${owner.level}`), run: () => removeFolder(app, folder) },
+            {
+              label: t(`folders.remove.${owner.level}`),
+              icon: iconOf("tab.close"),
+              run: () => removeFolder(app, folder),
+            },
           ] satisfies MenuAction[])
         : [
-            ...(disk.get(id)?.git ? [{ label: t("folders.for_page.menu"), run: () => setEditing({ id }) }] : []),
+            ...(disk.get(id)?.git
+              ? [
+                  {
+                    label: t("folders.for_page.menu"),
+                    icon: iconOf("folder.commit_mode"),
+                    run: () => setEditing({ id }),
+                  },
+                ]
+              : []),
             {
               label:
                 origin.level === "epic"

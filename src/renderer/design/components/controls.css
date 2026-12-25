@@ -70,9 +70,7 @@
 
 /* In a bar, a header or a row. */
 .a-button[data-compact] {
-  height: var(--height-control-compact);
   padding: 0 var(--s2);
-  border-radius: var(--radius-sm);
 }
 
 .a-icon-button {
@@ -80,11 +78,12 @@
   place-items: center;
   width: var(--height-control);
   height: var(--height-control);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--text-muted);
   flex: none;
 }
 .a-icon-button[data-compact] {
+  border-radius: var(--radius-sm);
   width: var(--height-control-compact);
   height: var(--height-control-compact);
 }
@@ -127,9 +126,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
-  height: var(--height-control-compact);
+  height: var(--height-control);
   padding: 0 var(--s2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--text-muted);
   white-space: nowrap;
   max-width: 100%;
@@ -151,14 +150,14 @@
   align-items: center;
 }
 .a-chip-group .a-chip[data-set] {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  border-radius: var(--radius) 0 0 var(--radius);
 }
 .a-chip-clear {
   display: grid;
   place-items: center;
   width: var(--height-control-compact);
-  height: var(--height-control-compact);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  height: var(--height-control);
+  border-radius: 0 var(--radius) var(--radius) 0;
   background: var(--fill-selected);
   color: var(--text-muted);
 }
@@ -171,15 +170,15 @@
 .a-segmented {
   display: inline-flex;
   max-width: 100%;
-  padding: 2px;
+  padding: var(--s1);
   overflow: auto hidden;
   scrollbar-width: none;
   border-radius: var(--radius);
   background: var(--surface-muted);
 }
 .a-segment {
-  height: 24px;
-  padding: 0 var(--s2);
+  height: var(--height-control-compact);
+  padding: 0 var(--s3);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   font: var(--type-label);

@@ -1,6 +1,7 @@
 /** What a file or a folder of a linked folder can do: its row in Files, and the viewer. */
 import { useState } from "react";
 import type { Folder } from "../../core/model.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Menu, type MenuEntry } from "../design/index.ts";
@@ -69,17 +70,29 @@ export function useFileMenu(folder: Folder, page: string | null, inRepo: boolean
   const { path, isDir, changed, program } = opened;
   const runs: Record<string, (path: string) => unknown> = actions;
   const items: MenuEntry[] = [
-    ...(isDir || inViewer ? [] : [{ id: "open", label: t("common.open") }]),
+    ...(isDir || inViewer ? [] : [{ id: "open", label: t("common.open"), icon: iconOf("tab.open") }]),
     ...(isDir
       ? []
-      : [{ id: "openDefault", label: t("files.open_default"), disabled: program, why: t("files.no_run") }]),
-    { id: "show", label: t(showKey(info.platform)) },
+      : [
+          {
+            id: "openDefault",
+            label: t("files.open_default"),
+            icon: iconOf("file.open"),
+            disabled: program,
+            why: t("files.no_run"),
+          },
+        ]),
+    { id: "show", label: t(showKey(info.platform)), icon: iconOf("folders") },
     ...(changed || inRepo ? (["line"] as const) : []),
-    ...(changed && !isDir ? [{ id: "showChanges", label: t("files.show_changes") }] : []),
-    ...(inRepo ? [{ id: "history", label: t(isDir ? "files.folder_history" : "files.history") }] : []),
+    ...(changed && !isDir
+      ? [{ id: "showChanges", label: t("files.show_changes"), icon: iconOf("view.toggle.commits") }]
+      : []),
+    ...(inRepo
+      ? [{ id: "history", label: t(isDir ? "files.folder_history" : "files.history"), icon: iconOf("kb.history") }]
+      : []),
     "line",
-    { id: "copy", label: t("folders.copy_path") },
-    { id: "copyRelative", label: t("files.copy_relative") },
+    { id: "copy", label: t("folders.copy_path"), icon: iconOf("edit.copy") },
+    { id: "copyRelative", label: t("files.copy_relative"), icon: iconOf("edit.copy") },
   ];
   const menu = (
     <Menu

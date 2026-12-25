@@ -15,6 +15,7 @@ import { type Attachment, type AttachOwner, refId } from "../../core/model.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
 import type { Language } from "../../shared/preferences.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -173,7 +174,9 @@ function Draft({ file, tile, tray }: { file: DraftFile; tile: boolean; tray: Tra
   const size = sizeText(preferences.language, file.size);
   const end = slow && !file.staged ? t("attach.adding", { percent: "" }).trim() : size;
   const open = (at: HTMLElement | { x: number; y: number }) =>
-    openMenu(at, file.name, [{ label: t("attach.remove"), danger: true, run: () => tray.remove(file.key) }]);
+    openMenu(at, file.name, [
+      { label: t("attach.remove"), icon: iconOf("file.delete"), danger: true, run: () => tray.remove(file.key) },
+    ]);
   return (
     <>
       <button
@@ -277,7 +280,7 @@ export function TrayFiles({ tray, files = NONE }: { tray: Tray; files?: readonly
       <Refusals refusals={shown.refusals} />
       {shown.notice && (
         <p className="f-line">
-          <Icon of={Info} size={14} />
+          <Icon of={Info} />
           {t("attach.large_notice")}
         </p>
       )}
@@ -303,7 +306,7 @@ function Refusals({ refusals }: { refusals: readonly Refusal[] }) {
   const text = (refusal: Refusal) => refusalText(t, preferences.language, refusal);
   return refusals.map((refusal) => (
     <p key={text(refusal)} className="f-line" data-tone="danger" role="alert">
-      <Icon of={TriangleAlert} size={14} />
+      <Icon of={TriangleAlert} />
       {text(refusal)}
     </p>
   ));

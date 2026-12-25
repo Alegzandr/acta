@@ -77,7 +77,7 @@ export type Target =
   | { area: Side };
 
 const DIRECTION: Record<Side, Direction> = { left: "column", right: "column", bottom: "row" };
-export const SIZES: Record<Side, number> = { left: 256, right: 648, bottom: 320 };
+export const SIZES: Record<Side, number> = { left: 220, right: 648, bottom: 320 };
 const SIZE = { min: 120, max: 4000 };
 export const maxGroups = (place: Place) => (place === "page" ? 3 : 2);
 

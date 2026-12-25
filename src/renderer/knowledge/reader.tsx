@@ -6,6 +6,7 @@ import { type KbEntry, shortId } from "../../core/model.ts";
 import type { KbReading, KbSourceView } from "../../core/store/kb-page.ts";
 import { clockTime, dateText, longTime } from "../../shared/i18n/time.ts";
 import type { Route } from "../../shared/route.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
@@ -201,7 +202,12 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
     openMenu(at, t("common.more"), [
       ...(outline.headings.length > 1 && mode.kind === "read"
         ? [
-            { label: t("doc.go_heading"), keys: info.platform === "darwin" ? "⇧⌘O" : "Ctrl+Shift+O", run: goHeading },
+            {
+              label: t("doc.go_heading"),
+              icon: iconOf("kb.go_heading"),
+              keys: info.platform === "darwin" ? "⇧⌘O" : "Ctrl+Shift+O",
+              run: goHeading,
+            },
             "line" as const,
           ]
         : []),
@@ -442,7 +448,7 @@ function Origin({ entry, reading, around, reasons, provenance }: OriginProps) {
           className="r-aside r-also"
           {...tip(t(wrote ? "kb.also_open.wrote" : "kb.also_open.read", { when: longTime(language, alsoOpen.at) }))}
         >
-          <Icon of={Bot} size={14} />
+          <Icon of={Bot} />
           {alsoOpen.worksOn === null
             ? t(`kb.also_open.${kind}_any`)
             : t(`kb.also_open.${kind}`, { topic: alsoOpen.worksOn })}

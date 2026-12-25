@@ -73,7 +73,7 @@
   height: 6px;
   margin: 5px;
   border-radius: 3px;
-  background: var(--accent);
+  background: var(--text);
   flex: none;
 }
 

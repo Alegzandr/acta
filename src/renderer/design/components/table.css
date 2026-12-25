@@ -39,28 +39,28 @@
   justify-content: flex-start;
 }
 .a-table-cell[data-column="status"] {
-  flex-basis: 96px;
+  flex-basis: 80px;
   justify-content: flex-start;
 }
 .a-table-cell[data-column="entries"],
 .a-table-cell[data-column="questions"] {
-  flex-basis: 72px;
+  flex-basis: 64px;
 }
 /* "Overdue by 12 days", whole. */
 .a-table-cell[data-column="due"] {
-  flex-basis: 136px;
+  flex-basis: 128px;
 }
 .a-table-cell[data-column="person"] {
-  flex-basis: 104px;
+  flex-basis: 96px;
   justify-content: flex-start;
   padding-left: var(--s3);
 }
-@container table (width < 1040px) {
+@container table (width < 1160px) {
   .a-table-cell[data-column="entries"] {
     display: none;
   }
 }
-@container table (width < 820px) {
+@container table (width < 1000px) {
   .a-table-cell[data-column="state"] {
     display: none;
   }
@@ -106,7 +106,7 @@
 }
 .a-table-row[data-head] {
   position: sticky;
-  top: 44px;
+  top: 48px;
   z-index: 1;
   height: 36px;
   background: var(--surface-muted);
@@ -118,10 +118,10 @@
   align-items: center;
   gap: var(--s2);
   width: 100%;
-  height: var(--height-row-table);
+  height: var(--height-row-table-compact);
   padding: 0 var(--s4);
   border-top: 1px solid var(--border);
-  font: var(--type-ui-strong);
+  font: var(--type-ui-medium);
 }
 .a-table-group .a-progress {
   justify-content: space-between;

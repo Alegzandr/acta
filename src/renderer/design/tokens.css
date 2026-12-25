@@ -27,15 +27,20 @@
 
   /* Fixed heights. Rows are virtualised by the app: they never grow. */
   --height-titlebar: 40px;
-  --height-tabbar: 36px;
+  --height-tabbar: 40px;
   --height-status: 26px;
   --height-control: 36px;
-  /* Controls inside a bar, a card header or a row. */
+  /* Square buttons and marks inside a bar, a card header or a row. */
   --height-control-compact: 28px;
   --height-row: 28px;
-  --height-row-tree: 30px;
-  --height-row-table: 40px;
+  --height-row-tree: 36px;
+  --height-row-table: 48px;
+  --height-row-table-compact: 40px;
   --height-row-palette: 40px;
+
+  /* A page, centred, and the column beside its main one. */
+  --width-page: 1280px;
+  --width-side: 320px;
 
   /* The gap between two panes, and the handle that resizes them. */
   --gutter: 8px;
@@ -56,15 +61,12 @@
   --type-code: 400 12.5px / 20px var(--font-mono);
   --type-code-small: 400 11.5px / 16px var(--font-mono);
 
-  /* Reading roles: the only ones the Text size setting moves. */
-  --reading-size: 14px;
-  --reading-line: 22px;
-  --lead-size: 16px;
-  --lead-line: 26px;
-  --document-size: 15px;
-  --document-line: 25px;
+  /* What people and Claude Code write: the body of the page, and the only text
+     the Text size setting moves. */
+  --reading-size: 13px;
+  --reading-line: 20px;
   /* Running prose never runs wider than this, in em of its own size. */
-  --measure: 38em;
+  --measure: 46em;
 
   /* Motion: colour and opacity only. */
   --motion-in: 120ms ease-out;
@@ -76,21 +78,13 @@
 }
 
 :root[data-text-size="small"] {
-  --reading-size: 13px;
-  --reading-line: 20px;
-  --lead-size: 15px;
-  --lead-line: 24px;
-  --document-size: 14px;
-  --document-line: 23px;
+  --reading-size: 12px;
+  --reading-line: 18px;
 }
 
 :root[data-text-size="large"] {
-  --reading-size: 16px;
-  --reading-line: 26px;
-  --lead-size: 18px;
-  --lead-line: 29px;
-  --document-size: 17px;
-  --document-line: 28px;
+  --reading-size: 15px;
+  --reading-line: 24px;
 }
 
 :root[data-theme="light"] {

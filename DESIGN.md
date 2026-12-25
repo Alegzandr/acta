@@ -2,7 +2,7 @@
 
 Calm, dense, readable. UI recedes, data stands out. When unsure: go plainer.
 
-The user's own design system, given on 2026-12-24 as the base of the Electron app, with its tokens adjusted to Acta. Every place where Acta departs from the original is listed in "Adjusted for Acta", with its reason. What each screen does is in [docs/design/](docs/design/gpui.md), its journeys and page layouts in [electron.md](docs/design/electron.md). The code is `src/renderer/design/`.
+The user's own design system, given on 2026-12-24 as the base of the Electron app. Every place where Acta departs from the original is listed in "Adjusted for Acta", with its reason. What each screen does is in [docs/design/](docs/design/gpui.md), its journeys and page layouts in [electron.md](docs/design/electron.md). The code is `src/renderer/design/`.
 
 ## Core rules
 1. Neutrals everywhere, ONE accent. Accent only on: primary action, active item, key figure.
@@ -46,7 +46,7 @@ Inter, single family. Numbers: `tabular-nums`.
 - Page title: 20/28, 600
 - Section/card title: 15/22, 600
 - Body, table cells: 13/20, 400
-- Reading: notes and timeline 14/22, current state 16/26, documents 15/25, never wider than 38em. The Text size setting moves these only.
+- What people and Claude Code write (state, timeline, notes, documents): body too, never wider than 46em. The Text size setting moves it, 12 to 15px, and nothing else.
 - Code, hashes, terminal: JetBrains Mono, 12.5/20
 - Label (KPI, field, column head): 12/16, 500, `--text-muted`
 - KPI figure: 24/32, 700, `--text` or `--accent`
@@ -55,28 +55,30 @@ Inter, single family. Numbers: `tabular-nums`.
 Max size 20px outside KPI figures. No italics but the ones a person or Claude Code wrote. No uppercase (optional exception: KPI labels, 11px, tracking .04em).
 
 ## Layout
-- Shell: titlebar 40, tree 256, content, status bar 26. Bars and tree are `--surface` with a `--border` line. Page bg `--canvas`, content in `--surface` cards with `--border`.
-- Content: padding 24px, 16px between cards. A page fills its window in one, two or three columns ([electron.md](docs/design/electron.md)), each scrolling on its own.
-- Order, fixed: title and facts, KPIs (max 4, project page), then the cards. A table card holds its own filters and "New" in its header.
+- Shell: sidebar 220px from top to bottom + content. Page bg `--canvas`, title bar and status line included; content in `--surface` cards with `--border`. The status line is there only while it has something to say.
+- Content: padding 32px, max-width 1280px and centred, 16px between cards, 24px between sections ([electron.md](docs/design/electron.md)).
+- Page order, fixed: title, facts, KPIs (max 4), then the table, whose card header is its toolbar. What is around it is one card at the right, 320px, its sections separated by a line.
 - One primary action per screen, top right or toolbar end.
-- Tree: 16px icon + 13px label, 30px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar at the left edge. "Capture a note" on top, contacts, trash and settings at the bottom.
+- Sidebar: `--surface`, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 13px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
+- The app's menus are behind one button of the title bar; macOS draws its own.
 - Tool windows (terminal, chat, files, commits) are cards too, 8px apart, and the gap is the resize handle.
 
 ## Components
 - KPI card: muted label, bold figure below, 16px padding. Optional delta badge right of figure. No icon, no colored bg.
-- Table: head 12px/500 muted, 36px high. Rows 40px, horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, filters right. A column no row fills is not drawn.
-- Button: 36px high (28px inside a bar or a row), `--radius`, 13px/500, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal.
+- Table: head 12px/500 muted, 36px high. Rows 48px (40px for a group's head), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, filters right. A column no row fills is not drawn.
+- Button: 36px high, `--radius`, 13px/500, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal. An icon alone in a bar, a card header or a row: 28px.
 - Input: 36px high, `--border-strong`, `--radius`, 12px label above. Focus: accent border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
 - Filters: row of quiet selects (label + chevron) under search. A few fixed views: segmented control. Active filter: removable tag.
 - Badge: 20px high, `--radius-sm`, 11px/500, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.
-- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: 32px, 16px icon, label, its shortcut at the right.
+- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: icon in a 24px muted square, 13px/500 title, 12px muted description when the title is not enough, its shortcut at the right. A menu of values has a check and no icons.
 - Charts: accent + two grays (#4B4F58, #B4B8C0). No rainbow, faint or no grid, direct value labels, square-dot legend on top.
+- Unread: a dot in `--text`, never the accent.
 - Statuses: Draft, Planned, Dropped neutral, Active accent, Blocked warning, Done success. In the tree, where a word does not fit, the shape of the glyph says it, uncoloured.
-- Icons: Lucide only, 1.5px stroke, 14 or 16px, `--text-muted`.
+- Icons: Lucide only, 1.5px stroke, 16px, 18px in the sidebar, `--text-muted`.
 
 ## States
 Every screen handles all four:
-- Loading: nothing before 400 ms, since data is local. Then one quiet line, never a full-page spinner.
+- Loading: content-shaped skeletons, no full-page spinner. They show after 200 ms: data is local, and most answers come before.
 - Empty: one sentence on what to do + primary action.
 - Error: plain language, no technical code, retry button.
 - Success: toast bottom right, 4s.
@@ -105,19 +107,18 @@ Transitions: 120-150ms ease-out, color and opacity only.
 - Numeric columns right-aligned, `tabular-nums`.
 - Four states implemented.
 - Text contrast >= 4.5:1, visible keyboard focus.
-- Readable at 1280px; table scrolls horizontally below.
+- Readable at 1280px.
 
 ## Adjusted for Acta
+
+Kept to what the original leaves open, what its own checks ask for and what Acta has that it does not speak of. Anything else follows it to the letter: the user said on 2026-12-25 that the first version, which departed on sizes and layout, did not feel like this file.
 
 | In the original | Here | Why |
 |---|---|---|
 | Accent `#2F54D9` | Verdigris, `#1f6f5c`, lighter in dark | "The only value that changes per app": it is Acta's colour already. |
 | `--text-subtle` `#9299A5`, `#6B717C` in dark | `#646b77` and `#878d99` | The original pair measures under 4.5:1, which its own check asks for. |
 | State colours, one set | Slightly darker in light, lighter in dark | Same reason: they are text on a soft background of their hue. |
-| Sidebar 220, items 36 | Tree of 256, rows of 30 | The tree has three levels and dozens of topics, not eight modules. |
-| Max width 1280, padding 32 | Pages fill the window, padding 24 | Decided by the user on 2026-12-15: use the width and the height. Text keeps its own measure. |
-| Table rows 48 | 40, the compact form | A project shows its topics without scrolling. |
-| Menu item with a description | One line with its shortcut | Acta has a menu bar of some hundred commands. |
-| Skeletons while loading | Nothing, then one line after 400 ms | Data is on this computer: a skeleton would only flash. |
 | Inter alone | Inter, and one mono for code and the terminal | Code needs aligned columns. |
-| Profile and logout in the sidebar | Settings, contacts and trash | Acta has no account. |
+| Profile and logout at the bottom of the sidebar | Contacts, vault, trash and settings | Acta has no account. |
+| Table scrolls horizontally below 1280 | Its least useful columns go first | The page stands beside a terminal: the title and the due date stay in sight without scrolling sideways. |
+| Not said | Rows of a tree nest by 12px, a split page keeps its list and its reader on one card | Acta has projects, epics and topics, and lists that are read in place. |

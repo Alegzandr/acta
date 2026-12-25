@@ -22,7 +22,7 @@ export type Crumb = { label: string; onOpen: () => void };
 
 type PageHeadProps = {
   crumbs?: Crumb[];
-  /** At the right of the breadcrumb: a count, an update time. */
+  /** Under the title, at the end of the facts: a count, an update time. */
   meta?: ReactNode;
   /** The record's short id. */
   id?: string;
@@ -34,9 +34,9 @@ type PageHeadProps = {
 export function PageHead({ crumbs, meta, id, title, actions, facts }: PageHeadProps) {
   return (
     <header className="a-head">
-      {(crumbs || meta || id) && (
+      {crumbs && crumbs.length > 0 && (
         <div className="a-crumbs">
-          {crumbs?.map((crumb, i) => (
+          {crumbs.map((crumb, i) => (
             <Fragment key={crumb.label}>
               {i > 0 && <span aria-hidden>/</span>}
               <button type="button" className="a-truncate" onClick={crumb.onOpen}>
@@ -44,15 +44,21 @@ export function PageHead({ crumbs, meta, id, title, actions, facts }: PageHeadPr
               </button>
             </Fragment>
           ))}
-          <span className="a-crumbs-end">
-            {meta}
-            {id && <span className="a-crumbs-id">{id}</span>}
-          </span>
         </div>
       )}
       <h1 className="a-title a-truncate">{title}</h1>
       {actions && <div className="a-head-actions">{actions}</div>}
-      {facts && <div className="a-facts">{facts}</div>}
+      {(facts || meta || id) && (
+        <div className="a-facts">
+          {facts}
+          {(meta || id) && (
+            <span className="a-head-meta">
+              {meta}
+              {id && <span className="a-crumbs-id">{id}</span>}
+            </span>
+          )}
+        </div>
+      )}
     </header>
   );
 }
@@ -79,7 +85,7 @@ type FactProps = {
 export function Fact({ icon, label, tooltip, keys, onEdit, children }: FactProps) {
   const inside = (
     <>
-      {icon && <Icon of={icon} size={14} />}
+      {icon && <Icon of={icon} />}
       {label && <span className="a-fact-label">{label}</span>}
       <span className="a-truncate">{children}</span>
     </>
@@ -103,7 +109,7 @@ export function Fact({ icon, label, tooltip, keys, onEdit, children }: FactProps
 export function AddFact({ label, keys, onAdd }: { label: string; keys?: string; onAdd: () => void }) {
   return (
     <button type="button" className="a-fact" data-add onClick={onAdd} {...(keys ? tip(label, keys) : {})}>
-      <Icon of={Plus} size={14} />
+      <Icon of={Plus} />
       {label}
     </button>
   );
@@ -287,6 +293,23 @@ export function Figures({ items }: { items: Figure[] }) {
         );
       })}
     </div>
+  );
+}
+
+/** The shape of a page while its first answer is on the way. It shows late: most answers come before it. */
+export function PageSkeleton() {
+  return (
+    <main className="a-page" aria-busy>
+      <div className="a-page-frame a-skeleton">
+        <div className="a-head">
+          <span className="a-bone" data-line="title" />
+        </div>
+        <div className="a-columns">
+          <span className="a-bone" data-card="small" />
+          <span className="a-bone" data-card />
+        </div>
+      </div>
+    </main>
   );
 }
 

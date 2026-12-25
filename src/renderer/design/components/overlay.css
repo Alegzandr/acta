@@ -23,9 +23,10 @@
   align-items: center;
   gap: var(--s2);
   width: 100%;
-  height: 32px;
-  padding: 0 var(--s2);
+  min-height: var(--height-control);
+  padding: var(--s1) var(--s2);
   border-radius: var(--radius-sm);
+  font: var(--type-ui-medium);
   outline: 0;
 }
 .a-menu-item:focus,
@@ -44,11 +45,28 @@
 .a-menu-lead {
   display: grid;
   place-items: center;
-  width: 16px;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
   color: var(--text-muted);
+  flex: none;
+}
+.a-menu-lead[data-empty] {
+  background: none;
+}
+.a-menu-item[data-tone="danger"] .a-menu-lead,
+.a-menu-item[aria-disabled="true"] .a-menu-lead {
+  color: inherit;
 }
 .a-menu-label {
+  display: grid;
   flex: 1;
+  min-width: 0;
+}
+.a-menu-detail {
+  color: var(--text-muted);
+  font: var(--type-small);
 }
 .a-menu-keys {
   margin-left: var(--s5);
@@ -273,7 +291,7 @@
   display: flex;
   align-items: center;
   gap: var(--s3);
-  min-height: 40px;
+  min-height: 48px;
   max-width: 400px;
   padding: var(--s1) var(--s2) var(--s1) var(--s4);
   border-radius: var(--radius);

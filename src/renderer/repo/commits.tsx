@@ -395,9 +395,9 @@ function Tools({ folder, log, onLeave }: ToolsProps) {
   return (
     <>
       <button type="button" className="a-chip r-branch" aria-haspopup="menu" onClick={(e) => setMenu(e.currentTarget)}>
-        <Icon of={GitBranch} size={14} />
+        <Icon of={GitBranch} />
         <span className="a-truncate">{chosen}</span>
-        <Icon of={ChevronDown} size={14} />
+        <Icon of={ChevronDown} />
       </button>
       <TextField
         icon={Search}
@@ -422,7 +422,7 @@ function Tools({ folder, log, onLeave }: ToolsProps) {
             {...tip(t("commits.clear_path"))}
             onClick={() => kept.set({ ...filters, path: null })}
           >
-            <Icon of={X} size={14} />
+            <Icon of={X} />
           </button>
         </span>
       )}

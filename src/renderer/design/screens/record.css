@@ -1,109 +1,50 @@
-/* Topic, epic and project pages: where the regions go at each size. */
-
-/* --- Topic: where it stands, what happened, what it draws on --- */
+/* Topic, epic and project pages: one page that scrolls, the matter at the left,
+   what is around it in one card at the right. Narrow, that card goes under. */
 .a-topic-main {
-  container: topic-main / inline-size;
-}
-.a-brief {
-  display: grid;
   gap: var(--s4);
-  flex: none;
 }
-.a-topic-asks:empty {
-  display: none;
-}
-.a-topic-asks:not(:empty),
-.a-topic-shelf {
+/* Sections that belong together share one card, a line between them. */
+.a-brief,
+.a-topic-side,
+.a-project-side {
   display: flex;
   flex-direction: column;
-  gap: var(--s4);
-}
-
-@container page (width >= 960px) and (height >= 560px) {
-  .a-topic {
-    grid-template-columns: minmax(0, 1fr) clamp(320px, 30cqw, 400px);
-  }
-  /* What it is stays in view while the logbook scrolls in its own card. */
-  .a-brief {
-    max-height: 45%;
-    overflow: hidden auto;
-  }
-  .a-topic-log {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-  }
-  .a-topic-log > .a-region {
-    flex: 0 1 auto;
-    overflow: hidden auto;
-  }
-}
-/* State and description side by side as soon as two texts fit. */
-@container topic-main (width >= 720px) {
-  .a-brief:has(> :nth-child(2)) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-/* Three columns: what it is and what it waits on, the logbook, the shelf. */
-@container page (width >= 1400px) and (height >= 560px) {
-  .a-topic {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) clamp(300px, 22cqw, 400px);
-    grid-template-rows: fit-content(60%) minmax(0, 1fr);
-    grid-template-areas:
-      "brief log shelf"
-      "asks log shelf";
-  }
-  .a-topic-main,
-  .a-topic-side {
-    display: contents;
-  }
-  .a-brief,
-  .a-brief:has(> :nth-child(2)) {
-    grid-area: brief;
-    grid-template-columns: minmax(0, 1fr);
-    max-height: none;
-  }
-  .a-topic-asks {
-    grid-area: asks;
-    overflow: hidden auto;
-  }
-  .a-topic-shelf {
-    grid-area: shelf;
-    overflow: hidden auto;
-  }
-  .a-topic-log {
-    grid-area: log;
-  }
-}
-
-/* --- Project and epic: what needs you, then every topic --- */
-.a-project-side > .a-column {
+  gap: 0;
   flex: none;
+  align-self: start;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: clip;
 }
-@container page (width >= 960px) and (height >= 560px) {
+:is(.a-brief, .a-topic-side, .a-project-side) .a-region {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  /* The first one's is cut by the card's own edge. */
+  box-shadow: 0 -1px 0 var(--border);
+}
+:is(.a-brief, .a-topic-side, .a-project-side) .a-region-header {
+  position: static;
+  background: none;
+}
+.a-topic-asks,
+.a-topic-shelf,
+.a-project-side > .a-column {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+@container page (width >= 960px) {
+  .a-topic,
   .a-project {
-    grid-template-columns: clamp(300px, 28cqw, 400px) minmax(0, 1fr);
-  }
-  .a-project-topics > .a-region {
-    flex: 0 1 auto;
-    min-height: 0;
-    overflow: hidden auto;
+    grid-template-columns: minmax(0, 1fr) var(--width-side);
   }
 }
-@container page (width >= 1400px) and (height >= 560px) {
-  .a-project {
-    grid-template-columns: clamp(300px, 20cqw, 400px) minmax(0, 1fr) clamp(300px, 20cqw, 400px);
-  }
-  .a-project-side {
-    display: contents;
-  }
-  .a-project-side > .a-column {
-    overflow: hidden auto;
-  }
-  .a-project-shelf {
-    order: 3;
-  }
+/* The table comes first at every width: figures, then what they count. */
+.a-project-side {
+  order: 1;
 }
 
 /* --- Questions on a page and on theirs --- */

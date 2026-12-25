@@ -4,6 +4,7 @@ import { type ReactNode, type RefObject, useState } from "react";
 import { type Owner, ownerId, type Question, topicsOf } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import { useKeyNames } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { DueText, type MenuOpener } from "../design/index.ts";
@@ -109,22 +110,47 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
   const actions = (): MenuAction[] =>
     open
       ? [
-          { label: t("question.mark_answered"), keys: "A", run: () => void markAnswered(app, question) },
-          { label: t("common.edit"), keys: "E", run: () => onEdit(true) },
-          { label: t("question.set_date"), keys: "D", run: openDate },
+          {
+            label: t("question.mark_answered"),
+            icon: iconOf("question.answer"),
+            keys: "A",
+            run: () => void markAnswered(app, question),
+          },
+          { label: t("common.edit"), icon: iconOf("record.edit"), keys: "E", run: () => onEdit(true) },
+          { label: t("question.set_date"), icon: iconOf("question.date"), keys: "D", run: openDate },
           ...(expectedOn
-            ? [{ label: t("question.clear_date"), run: () => void setExpected(app, question, null) }]
+            ? [
+                {
+                  label: t("question.clear_date"),
+                  icon: iconOf("question.date_clear"),
+                  run: () => void setExpected(app, question, null),
+                },
+              ]
             : []),
-          { label: t("question.drop"), run: () => void drop(app, question) },
-          { label: t("question.move"), keys: "M", run: openMove },
+          { label: t("question.drop"), icon: iconOf("question.drop"), run: () => void drop(app, question) },
+          { label: t("question.move"), icon: iconOf("question.move"), keys: "M", run: openMove },
           "line",
-          { label: t("common.delete"), keys: keyName("Delete"), danger: true, run: () => remove(app, question) },
+          {
+            label: t("common.delete"),
+            icon: iconOf("record.delete"),
+            keys: keyName("Delete"),
+            danger: true,
+            run: () => remove(app, question),
+          },
         ]
       : [
-          { label: t("question.reopen"), run: () => void reopen(app, question) },
-          ...(status === "answered" ? [{ label: t("question.edit_answer"), keys: "E", run: () => onEdit(true) }] : []),
+          { label: t("question.reopen"), icon: iconOf("question.reopen"), run: () => void reopen(app, question) },
+          ...(status === "answered"
+            ? [{ label: t("question.edit_answer"), icon: iconOf("question.edit"), keys: "E", run: () => onEdit(true) }]
+            : []),
           "line",
-          { label: t("common.delete"), keys: keyName("Delete"), danger: true, run: () => remove(app, question) },
+          {
+            label: t("common.delete"),
+            icon: iconOf("record.delete"),
+            keys: keyName("Delete"),
+            danger: true,
+            run: () => remove(app, question),
+          },
         ];
 
   const asked = askedTo && (

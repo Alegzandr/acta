@@ -20,6 +20,7 @@ import type { SearchHit } from "../../core/store/search.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { type Route, sameRoute } from "../../shared/route.ts";
 import { useKeyNames, useKeys } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { paletteLabel } from "../commands/registry.ts";
 import { type Answer, available } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -189,7 +190,11 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
     if (!match) return [];
     const hint = handler.keyless ? "" : keys(command.id);
     const home = command.home === "row" || command.home === "settings" ? "" : t(`menu.${command.home}`);
-    const of: Target = { id: command.id, row: { path: home, ...(hint && { keys: hint }) }, answer };
+    const of: Target = {
+      id: command.id,
+      row: { icon: iconOf(command.id), path: home, ...(hint && { keys: hint }) },
+      answer,
+    };
     return [{ group: "commands" as const, title, ...match, of }];
   });
 }

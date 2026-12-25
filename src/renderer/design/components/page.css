@@ -14,13 +14,19 @@
   min-width: 0;
   overflow: hidden auto;
 }
+/* One measure for every page, in the middle of the room there is. */
+.a-page-frame > * {
+  width: 100%;
+  max-width: calc(var(--width-page) + 2 * var(--s6));
+  margin-inline: auto;
+}
 
 /* --- Head --- */
 .a-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--s5);
-  padding: var(--s4) var(--s5);
+  padding: var(--s4) var(--s6) var(--s5);
   flex: none;
 }
 .a-crumbs {
@@ -39,13 +45,23 @@
 .a-crumbs button:hover {
   color: var(--text);
 }
-.a-crumbs-end {
-  display: flex;
-  gap: var(--s2);
-  margin-left: auto;
-}
 .a-crumbs-id {
   font: var(--type-code-small);
+}
+.a-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  order: 2;
+  margin-left: auto;
+  min-height: 20px;
+  padding: 0 var(--s2);
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+/* With no fact before it, it is the line under the title. */
+.a-head-meta:first-child {
+  margin-left: 0;
 }
 .a-title {
   font: var(--type-title);
@@ -147,7 +163,7 @@ button.a-fact:active {
 .a-columns {
   display: grid;
   gap: var(--s4);
-  padding: 0 var(--s5) var(--s5);
+  padding: 0 var(--s6) var(--s6);
 }
 .a-column {
   display: flex;
@@ -157,7 +173,7 @@ button.a-fact:active {
 }
 /* A page of one column. */
 .a-page-frame > .a-column {
-  padding: 0 var(--s5) var(--s5);
+  padding: 0 var(--s6) var(--s6);
 }
 /* A section of a page is a card. Nothing inside it is boxed again. */
 .a-region {
@@ -182,13 +198,13 @@ button.a-fact:active {
   gap: var(--s2);
   /* What does not fit beside the title goes under it. */
   flex-wrap: wrap;
-  min-height: 44px;
+  min-height: 48px;
   flex: none;
   border-radius: var(--radius) var(--radius) 0 0;
   background: var(--surface);
 }
 .a-region-title {
-  padding: 11px 0;
+  padding: 13px 0;
   font: var(--type-heading);
   color: var(--text);
 }
@@ -199,7 +215,7 @@ button.a-fact:active {
 }
 .a-region-chevron {
   position: absolute;
-  top: 4px;
+  top: 3px;
   left: -16px;
   color: var(--text-subtle);
   opacity: 0;
@@ -226,12 +242,13 @@ button.a-fact:active {
   color: var(--text-subtle);
 }
 
-/* Room for two columns, each scrolling on its own under its own header. */
+/* A list and what is chosen in it scroll apart, in a page that does not. A
+   record's page is one text: it scrolls whole. */
 @container page (width >= 960px) and (height >= 560px) {
-  .a-page-frame {
+  .a-page-frame:not(:has(> :is(.a-topic, .a-project))) {
     overflow: hidden;
   }
-  .a-columns {
+  .a-columns:not(.a-topic, .a-project) {
     flex: 1;
     min-height: 0;
   }
@@ -239,7 +256,7 @@ button.a-fact:active {
     min-width: 0;
     min-height: 0;
   }
-  .a-column[data-scroll] {
+  .a-columns:not(.a-topic, .a-project) > .a-column[data-scroll] {
     overflow: hidden auto;
   }
 }
@@ -255,7 +272,7 @@ button.a-fact:active {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   column-gap: var(--s2);
-  padding: var(--s1) var(--s2);
+  padding: var(--s2);
   border-radius: var(--radius-sm);
   width: 100%;
 }
@@ -309,7 +326,7 @@ button.a-fact:active {
 /* Drawn over the row's end, never pushing it. */
 .a-item-actions {
   position: absolute;
-  top: 2px;
+  top: var(--s1);
   right: var(--s1);
   display: flex;
   opacity: 0;
@@ -345,6 +362,28 @@ button.a-fact:active {
 }
 .a-quiet {
   color: var(--text-subtle);
+}
+
+/* The shape of what is coming. Late, so that a quick answer shows nothing. */
+.a-skeleton {
+  animation: a-fade-in var(--motion-in) 200ms backwards;
+}
+.a-skeleton > .a-columns {
+  gap: var(--s5);
+}
+.a-bone {
+  display: block;
+  height: 320px;
+  border-radius: var(--radius);
+  background: var(--fill-hover);
+}
+.a-bone[data-line] {
+  width: 240px;
+  height: 20px;
+  margin: var(--s2) 0;
+}
+.a-bone[data-card="small"] {
+  height: 88px;
 }
 
 /* --- Notice --- */
@@ -385,7 +424,7 @@ button.a-fact:active {
 
 .a-page-notice {
   flex: none;
-  padding: 0 var(--s5) var(--s4);
+  padding: 0 var(--s6) var(--s4);
 }
 
 /* --- Figures: at most four, the first thing read on a project --- */
@@ -393,14 +432,14 @@ button.a-fact:active {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s4);
-  padding: 0 var(--s5) var(--s4);
+  padding: 0 var(--s6) var(--s5);
   flex: none;
 }
 .a-figure {
   display: flex;
   flex-direction: column;
   gap: var(--s1);
-  padding: var(--s3) var(--s4);
+  padding: var(--s4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -447,4 +486,17 @@ button.a-figure:hover {
   display: flex;
   flex-direction: column;
   gap: var(--s2);
+}
+
+/* Under the 640 px where the padding is worth more than the air. */
+@container page (width < 640px) {
+  .a-head {
+    padding-inline: var(--s4);
+  }
+  .a-columns,
+  .a-figures,
+  .a-page-notice,
+  .a-page-frame > .a-column {
+    padding-inline: var(--s4);
+  }
 }

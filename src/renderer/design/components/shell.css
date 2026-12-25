@@ -1,25 +1,57 @@
-/* The window: bars and the tree on the surface, records on the canvas as cards,
-   tool windows as cards of their own with a gutter around them. */
+/* The window: the sidebar from top to bottom, with the mark above it, and the
+   canvas beside it, which holds the title bar, the page and the status line. */
 .a-shell {
   display: grid;
-  grid-template-rows: var(--height-titlebar) minmax(0, 1fr) var(--height-status);
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: var(--height-titlebar) minmax(0, 1fr) auto;
   height: 100%;
+}
+.a-shell > * {
+  grid-column: 2;
+}
+.a-shell-side {
+  display: flex;
+  flex-direction: column;
+  grid-row: 1 / -1;
+  grid-column: 1;
+  min-height: 0;
+}
+.a-shell-side-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.a-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--height-titlebar);
+  /* Over the sidebar alone, not over the handle that resizes it. */
+  margin-right: calc(var(--gutter) - 1px);
+  /* The traffic lights of macOS keep their place. */
+  padding-left: calc(env(titlebar-area-x, 0px) + var(--s4));
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  font: var(--type-heading);
+  flex: none;
+  -webkit-app-region: drag;
 }
 
 /* --- Titlebar --- */
 .a-titlebar {
   display: grid;
-  /* The field is in the middle, as long as the menus leave it there. */
+  /* The field is in the middle, as long as the buttons leave it there. */
   grid-template-columns: minmax(max-content, 1fr) minmax(200px, 400px) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--s4);
-  /* What the system draws (traffic lights, caption buttons) keeps its place. */
   padding-left: calc(env(titlebar-area-x, 0px) + var(--s2));
+  /* The caption buttons too. */
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + var(--s2));
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
   color: var(--text-muted);
   -webkit-app-region: drag;
+}
+.a-shell-side ~ .a-titlebar {
+  padding-left: var(--s2);
 }
 .a-titlebar .a-icon-button {
   width: var(--height-control-compact);
@@ -41,38 +73,14 @@
   display: block;
   width: 20px;
   height: 20px;
-  margin: 0 var(--s1);
   border-radius: var(--radius-sm);
 }
 
-.a-menubar {
-  display: flex;
-  margin-right: var(--s2);
+.a-titlebar .a-titlebar-mark {
+  margin: 0 var(--s1);
 }
-.a-menubar button {
-  height: var(--height-control-compact);
-  padding: 0 var(--s2);
-  border-radius: var(--radius-sm);
-}
-.a-menubar button:hover,
-.a-menubar button[aria-expanded="true"] {
-  background: var(--fill-selected);
-  color: var(--text);
-}
-.a-menubar button[aria-disabled="true"] {
-  background: none;
-  color: var(--text-disabled);
-}
-.a-menubar-folded {
+.a-shell-side ~ .a-titlebar .a-titlebar-mark {
   display: none;
-}
-@media (width < 1200px) {
-  .a-menubar[data-foldable] {
-    display: none;
-  }
-  .a-menubar-folded {
-    display: grid;
-  }
 }
 
 /* One field reaches everything. It is a button that opens the palette. */
@@ -83,10 +91,12 @@
   height: var(--height-control-compact);
   padding: 0 var(--s1) 0 var(--s2);
   border-radius: var(--radius);
-  background: var(--surface-muted);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
   color: var(--text-subtle);
 }
 .a-command:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   color: var(--text);
 }
 .a-command .a-truncate {
@@ -101,7 +111,7 @@
 .a-sidebar {
   display: flex;
   flex-direction: column;
-  width: 256px;
+  width: 220px;
   flex: none;
   min-width: 0;
   border-right: 1px solid var(--border);
@@ -297,13 +307,13 @@
   width: 100%;
   height: var(--height-row-tree);
   padding-right: var(--s1);
-  padding-left: calc(var(--s2) + var(--depth, 0) * 16px);
+  padding-left: calc(var(--s2) + var(--depth, 0) * 12px);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
 }
-.a-tree-row[data-kind="project"],
-.a-tree-row[data-kind="epic"] {
-  font: var(--type-ui-strong);
+.a-tree-row[data-kind="project"] {
+  color: var(--text);
+  font: var(--type-ui-medium);
 }
 .a-tree-row[data-path] {
   color: var(--text);
@@ -311,9 +321,6 @@
 .a-tree-row[data-closed],
 .a-tree-row[data-kind="ghost"] {
   color: var(--text-subtle);
-}
-.a-tree-row[data-kind="ghost"] {
-  font: var(--type-small);
 }
 .a-tree-row:hover {
   background: var(--fill-hover);
@@ -350,8 +357,8 @@
 .a-tree-lead {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
 }
 .a-tree-title {
@@ -396,11 +403,14 @@
   display: flex;
   align-items: center;
   gap: var(--s1);
+  height: var(--height-status);
   padding: 0 var(--s2);
-  border-top: 1px solid var(--border);
-  background: var(--surface);
   color: var(--text-subtle);
   font: var(--type-small);
+}
+/* Nothing to say, no line. */
+.a-statusbar:not(:has(.a-status-item)) {
+  display: none;
 }
 .a-status-item {
   display: inline-flex;

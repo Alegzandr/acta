@@ -128,7 +128,7 @@ export function PersonField({ label, place, value, onChange, error, without = []
                 const range = typed ? matchedRange(contact.name, typed) : null;
                 return (
                   <Row key={contact.id} id={`${id}-${index}`} selected={index === current} onTake={() => take(index)}>
-                    <Icon of={UserRound} size={14} />
+                    <Icon of={UserRound} />
                     <span className="a-truncate">
                       {range ? (
                         <>
@@ -148,7 +148,7 @@ export function PersonField({ label, place, value, onChange, error, without = []
           ))}
           {create && (
             <Row id={`${id}-${people.length}`} selected={current === people.length} onTake={() => take(people.length)}>
-              <Icon of={UserRoundPlus} size={14} />
+              <Icon of={UserRoundPlus} />
               <span className="a-truncate">{t("contact.new_named", { name: create })}</span>
               <span className="a-person-detail a-truncate">
                 {t("contact.new_in", {
