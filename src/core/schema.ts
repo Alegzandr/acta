@@ -20,8 +20,25 @@ import v11 from "./migrations/11.sql?raw";
 import v12 from "./migrations/12.sql?raw";
 import v13 from "./migrations/13.sql?raw";
 import v14 from "./migrations/14.sql?raw";
+import v15 from "./migrations/15.sql?raw";
 
 /** Step `i` takes `user_version` from `i` to `i + 1`. */
-export const MIGRATIONS: readonly string[] = [v01, v02, v03, v04, v05, v06, v07, v08, v09, v10, v11, v12, v13, v14];
+export const MIGRATIONS: readonly string[] = [
+  v01,
+  v02,
+  v03,
+  v04,
+  v05,
+  v06,
+  v07,
+  v08,
+  v09,
+  v10,
+  v11,
+  v12,
+  v13,
+  v14,
+  v15,
+];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

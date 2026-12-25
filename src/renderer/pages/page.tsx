@@ -3,6 +3,7 @@ import { ownerId } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
 import { ContactPage, ContactsPage } from "./contacts.tsx";
 import { NoPage } from "./first-run.tsx";
+import { ImportsPage } from "./imports.tsx";
 import { InboxPage } from "./inbox.tsx";
 import { KbPage, KnowledgePage } from "./knowledge.tsx";
 import { EpicPage, ProjectPage } from "./project.tsx";
@@ -46,6 +47,8 @@ export function Page({ route }: { route: Route | null }) {
       return <TranscriptPage key={route.id} id={route.id} />;
     case "trash":
       return <TrashPage />;
+    case "imports":
+      return <ImportsPage />;
     case "settings":
       return <SettingsPage />;
     case "shortcuts":

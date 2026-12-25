@@ -1,4 +1,5 @@
 /** A document or a memory: read, corrected, and what is known of where it comes from. */
+
 import { Bot, Ellipsis, History, Pencil } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KbAround } from "../../core/kb-around.ts";
@@ -24,6 +25,7 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
+import { FromImport } from "../imports/from.tsx";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { pick } from "../pick.tsx";
@@ -248,6 +250,7 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
               {places.title(owner)}
             </Fact>
             <Fact label={shortId("kb", id)}>{updated}</Fact>
+            <FromImport record={{ kind: "kb", id }} fact />
           </>
         }
         notice={

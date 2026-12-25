@@ -5,6 +5,7 @@ import { serveBrowser } from "./browser.ts";
 import { type Cli, type Command, command, Failed, runCommand, Usage } from "./cli.ts";
 import { FOLDER_COMMANDS } from "./folders.ts";
 import { runHook } from "./hook.ts";
+import { IMPORT_COMMANDS } from "./imports.ts";
 import { KB_COMMANDS } from "./knowledge.ts";
 import { RECORD_COMMANDS } from "./records.ts";
 import { serveAgent } from "./server.ts";
@@ -19,6 +20,7 @@ const COMMANDS: Record<string, Command> = {
   ...RECORD_COMMANDS,
   ...KB_COMMANDS,
   ...TRANSCRIPT_COMMANDS,
+  ...IMPORT_COMMANDS,
   ...BACKUP_COMMANDS,
   mcp: command({ about: "Run the MCP server on stdio (started by Claude Code)", run: serveAgent }),
   "mcp browser": command({
