@@ -212,6 +212,7 @@ function linksLine(links: ProjectLink[], max: number): string {
     used += length(said) + 3;
     shown.push(said);
   }
+  if (shown.length === 0) return `links: ${links.length} on its page in Acta`;
   const more = links.length - shown.length;
   return `links: ${[...shown, ...(more > 0 ? [`+${more} more on its page in Acta`] : [])].join(" · ")}`;
 }

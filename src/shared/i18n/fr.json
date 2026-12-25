@@ -2973,6 +2973,7 @@
   "links.invalid": "Tapez une adresse web comme https://example.com, sans nom d’utilisateur ni mot de passe.",
   "links.too_long": "Cette adresse dépasse {n} caractères. Raccourcissez-la, ou utilisez un lien de partage.",
   "links.changed": "Les liens de ce projet ont changé entre-temps. Rien n’a été enregistré : enregistrez à nouveau.",
+  "links.full": "Ce projet a déjà {n} liens. Supprimez-en un pour en ajouter un autre.",
   "links.removed": "Lien « {name} » supprimé",
   "links.move_left": "Déplacer à gauche",
   "links.move_right": "Déplacer à droite",

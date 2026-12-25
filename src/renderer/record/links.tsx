@@ -20,8 +20,8 @@ import { linksChange } from "../steps.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { addressTip } from "./link-tip.ts";
 
-/** `changed`: another change came first, nothing is written. `failed`: `act` has said why. */
-type Saved = "saved" | "changed" | "failed";
+/** `changed`: another change came first. `full`: no room for one more. `failed`: `act` has said why. */
+type Saved = "saved" | "changed" | "full" | "failed";
 
 /** Kept as the store keeps them, so that undo finds what it expects. */
 async function save(
@@ -31,8 +31,9 @@ async function save(
   to: ProjectLink[],
   done?: string,
 ): Promise<Saved> {
+  // Each was checked before: only their number can be wrong.
   const links = cleanLinks(to);
-  if (!links) return "failed";
+  if (!links) return "full";
   const written = await act(
     app,
     "records.setLinks",
@@ -187,7 +188,7 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
     link && link.name !== linkHost(link.url).slice(0, LINK_NAME_MAX) ? link.name : "",
   );
   const [wrong, setWrong] = useState(false);
-  const [changed, setChanged] = useState(false);
+  const [refused, setRefused] = useState<Saved | null>(null);
   const saving = useRef(false);
   const url = linkAddress(address);
   const submit = async () => {
@@ -196,7 +197,7 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
     saving.current = true;
     const saved = await onSave({ name, url });
     saving.current = false;
-    setChanged(saved === "changed");
+    setRefused(saved);
     if (saved === "saved") onClose();
   };
   const title = t(link ? "links.edit" : "links.add");
@@ -232,7 +233,8 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
             {t(webAddress(address) !== null ? "links.too_long" : "links.invalid", { n: LINK_URL_MAX })}
           </FieldNote>
         )}
-        {changed && <FieldNote tone="danger">{t("links.changed")}</FieldNote>}
+        {refused === "changed" && <FieldNote tone="danger">{t("links.changed")}</FieldNote>}
+        {refused === "full" && <FieldNote tone="danger">{t("links.full", { n: LINKS_MAX })}</FieldNote>}
         <Labelled label={t("links.name")}>
           <TextField
             aria-label={t("links.name")}

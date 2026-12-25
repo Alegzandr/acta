@@ -2894,6 +2894,7 @@
   "links.invalid": "Type a web address such as https://example.com, without a user name or a password.",
   "links.too_long": "This address is longer than {n} characters. Shorten it, or use a sharing link.",
   "links.changed": "The links of this project changed in the meantime. Nothing was saved: save again.",
+  "links.full": "This project already has {n} links. Delete one to add another.",
   "links.removed": "Link “{name}” deleted",
   "links.move_left": "Move left",
   "links.move_right": "Move right",

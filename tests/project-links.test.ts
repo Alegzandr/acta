@@ -89,6 +89,8 @@ test("an agent reads whole addresses, and how to have the others", async () => {
   expect(said).toContain(`links: Site 0 ${links[0]?.url} · Site 1 ${links[1]?.url}`);
   expect(said).toMatch(/· \+\d more on its page in Acta/);
   const long = { name: "Long", url: `https://long.example.com/${"x".repeat(500)}` };
+  records.setLinks(desk.store, { projectId: project, links: [long] }, "human");
+  expect(await session.call("brief")).toContain("links: 1 on its page in Acta");
   records.setLinks(desk.store, { projectId: project, links: [long, DEV] }, "human");
   expect(await session.call("brief")).toContain(`links: Dev ${DEV.url} · +1 more`);
   records.setLinks(desk.store, { projectId: project, links }, "human");

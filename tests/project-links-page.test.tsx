@@ -151,4 +151,11 @@ test("a dialog left open while the links change loses none of them", async () =>
   await submit();
   expect(document.querySelector("dialog")).toBeNull();
   expect(names()).toEqual(["Test", "Prod", "Extra", "Dev"]);
+
+  await run("project.link_add");
+  await fill(0, "https://one-more.example.com/");
+  await page.agent(() => set(Array.from({ length: 30 }, (_, i) => ({ ...DEV, name: `Site ${i}` }))));
+  await submit();
+  expect(document.querySelector("dialog [role=alert]")?.textContent).toMatch(/already has 30 links/);
+  expect(names()).toHaveLength(30);
 });
