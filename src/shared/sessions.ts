@@ -51,6 +51,8 @@ export interface Instance {
   rules: "applied" | "changed" | "off" | null;
   /** Its presence row carries it. */
   token: string | null;
+  /** The command it runs first, until its process has started: kept while a folder or its program is missing. */
+  waiting: string | null;
   state: InstanceState;
 }
 

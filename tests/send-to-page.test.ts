@@ -55,15 +55,22 @@ test("a finished review is not the conversation of its page", async () => {
 });
 
 test("a command never takes the place of one that has not run yet", async () => {
-  const at = (phase: "starting" | "ready" | "ask") => show(instance(1, { state: { phase } }));
-  show();
-  await sendToPage(PAGE, "/acta:transcript R-1");
-  for (const phase of ["starting", "ready", "ask"] as const) {
+  const waiting = "/acta:transcript R-1";
+  const at = (phase: "starting" | "ready" | "ask" | "not_found" | "failed", more: Partial<Instance> = { waiting }) =>
+    show(instance(1, { state: { phase }, ...more }));
+  for (const phase of ["starting", "ready", "ask", "not_found", "failed"] as const) {
     at(phase);
     expect(await sendToPage(PAGE, "/acta:transcript R-2"), phase).toBe("busy");
   }
+  show(instance(1, { waiting, state: { phase: "missing", path: "/gone" } }));
+  expect(await sendToPage(PAGE, "/acta:transcript R-2")).toBe("busy");
   expect(world.restart).not.toHaveBeenCalled();
-  expect(await sendToPage(PAGE, "/acta:transcript R-1")).toBe("sent");
+  expect(await sendToPage(PAGE, waiting)).toBe("sent");
+
+  // A session that asks for its folder with nothing to run takes the command.
+  at("ask", { waiting: null });
+  expect(await sendToPage(PAGE, "/acta:transcript R-2")).toBe("sent");
+  expect(world.restart).toHaveBeenLastCalledWith(`${PAGE}#1`, "/acta:transcript R-2");
 });
 
 test("a file mentioned while a review is in view brings the conversation back", async () => {

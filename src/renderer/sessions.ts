@@ -78,9 +78,6 @@ export const conversationOn = (
     page,
   );
 
-/** The last command sent to each page. */
-const asked = new Map<PageId, string>();
-
 /**
  * Has the agent of `page` run `command`: typed for the user when its session
  * sits idle at its prompt, its first message when it is not running. "busy"
@@ -91,10 +88,9 @@ export async function sendToPage(page: PageId, command: string): Promise<"sent" 
   const instance = conversationOn(page);
   if (instance) select(page, instance.key);
   const phase = instance?.state.phase;
-  // Where to start is asked before the command runs: another would take its place.
-  const waits = phase === "ask" && (asked.get(page) ?? command) !== command;
+  // One waits for a folder or a program: another would take its place.
+  const waits = (instance?.waiting ?? command) !== command;
   if (phase === "starting" || phase === "ready" || waits) return "busy";
-  asked.set(page, command);
   if (!instance) await startSession(page, command);
   else if (!isRunning(instance)) await window.acta.sessions.restart(instance.key, command);
   else {

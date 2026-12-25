@@ -103,8 +103,6 @@ interface Entry {
   ruled: string | null;
   /** It holds its page's last conversation with its agent; the others there record nothing. */
   first: boolean;
-  /** Kept while a folder is asked for, so the session still starts on it. */
-  prompt: string | null;
   once: Once | null;
   review: boolean;
 }
@@ -189,7 +187,7 @@ export class SessionManager {
   /** Ends the session and starts it again, with its page's folders as they are now. */
   restart(key: string, prompt: string | null): void {
     const entry = this.#entries.get(key);
-    if (entry) void this.#launch(entry, prompt ?? entry.prompt);
+    if (entry) void this.#launch(entry, prompt ?? entry.shown.waiting);
   }
 
   /** The view is ready: its process starts, at the size it will be drawn. */
@@ -209,7 +207,7 @@ export class SessionManager {
           this.#set(entry, { rules: null, state: { phase: "ended", code } });
         },
       });
-      this.#set(entry, { state: { phase: "running" } });
+      this.#set(entry, { waiting: null, state: { phase: "running" } });
     } catch (error) {
       log(`sessions: not started (${errorKind(error)})`);
       this.#set(entry, { state: { phase: "failed" } });
@@ -332,6 +330,7 @@ export class SessionManager {
       leftOut: [],
       rules: null,
       token: null,
+      waiting: null,
       state,
     };
     const entry: Entry = {
@@ -342,7 +341,6 @@ export class SessionManager {
       conversation: null,
       ruled: null,
       first: false,
-      prompt: null,
       once: null,
       review: false,
     };
@@ -365,8 +363,11 @@ export class SessionManager {
     this.#endRules(entry);
     // The exit of what it ran is no longer listened to, and its token goes below.
     if (entry.shown.token) this.#endPresence([entry]);
-    Object.assign(entry, { pty: null, spec: null, prompt: null });
-    this.#set(entry, { run, cwd: null, leftOut: [], rules: null, token: null, state: { phase: "starting" } });
+    Object.assign(entry, { pty: null, spec: null });
+    this.#set(entry, {
+      ...{ run, cwd: null, leftOut: [], rules: null, token: null, waiting: prompt },
+      state: { phase: "starting" },
+    });
     const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
     try {
       const [searchPath, environment] = await Promise.all([freshPath(), this.#host.environment()]);
@@ -376,8 +377,6 @@ export class SessionManager {
           : await this.#resolve(entry, { prompt, kept, searchPath, current });
       if (!resolved || !current()) return;
       if ("phase" in resolved) {
-        // Once a folder is chosen or the program is there, it still runs.
-        entry.prompt = prompt;
         this.#set(entry, { state: resolved });
         return;
       }
