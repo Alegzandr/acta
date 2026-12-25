@@ -98,3 +98,13 @@ Built as specified on 2026-12-16 (components-app.md 5, Import). No change to the
 
 ## Amendment (2026-12-24): a reset that could not be done is given up
 A database still in use at the start after "Reset Acta" is tried for five seconds, then the request is deleted: the toast says that Acta could not reset and to reset again, so a later start must not erase what was written since. Reset Acta and "Restore from snapshot..." are refused while an install runs, before anything is written, as quitting then asks and may be cancelled.
+
+## Amendment (2026-12-25): the numbers in texts follow their records
+
+A text names records by their numbers: "unblocks T-2". A number belongs to one installation, so after an import into an Acta that had other records, `T-2` named another topic, or none.
+
+- **In the file**, `names` gives the UUID of each record that a text names, `T-3#14` included, when that record is in the file too. A handover so says nothing of what was not ticked. Records still carry no number of their own.
+- **The import** writes the number each of them has here in the texts it writes: titles, descriptions, current states, entries, notes, questions and answers, knowledge and its revisions. What is skipped is not touched, and `updated_at` does not move, so both sides still hold the same version.
+- **What stays as written**: transcripts, which are what was said, code (unless it is a number alone), addresses, countdowns (`T-3 days`), the project's own numbers ("requirement R-1") and the kinds that look like a client's words (`A-4`, `F-16`, `V-2`, `P-1`). The rules are those of the client's document (`src/shared/record-names.ts`).
+- **No new version**: a file without `names` imports as before, and an Acta that does not know it leaves the texts alone.
+- **Accepted**: the number of a record that is not in the file cannot be translated and keeps the sender's. If the colleague then hands that text back, it is read with the colleague's numbers.

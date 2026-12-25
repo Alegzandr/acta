@@ -212,6 +212,8 @@ GitHub release.
   words are no longer proposed.
 - An answer you noted is read on its question while it waits in the inbox, and the note
   says which question it answers.
+- After an import, a `T-2` written in a text still names the same topic, whatever number
+  it has here.
 - An import lists the questions, contacts, transcripts and files it brings, and a whole
   project imported after a handover of it brings its links.
 - The terminal's button hides it again, and its sidebar with it, as its key does.

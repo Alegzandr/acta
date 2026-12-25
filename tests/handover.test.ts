@@ -540,3 +540,73 @@ describe("a note of a project that both have", () => {
     expect(store.value("SELECT position FROM projects WHERE id = ?", own)).toBe(7);
   });
 });
+
+describe("numbers in texts", () => {
+  const second = () => {
+    const store = openStore();
+    records.createTopic(store, { projectId: records.createProject(store, { title: "Mine" }, H), title: "Other" }, H);
+    return store;
+  };
+  const texts = (store: Store) =>
+    store
+      .all<{ id: number; title: string; state: string }>("SELECT id, title, state FROM topics ORDER BY id")
+      .map(({ id, title, state }) => [`T-${id}`, title, state]);
+
+  /** Tiles is T-1, Sink T-2; `Pipes` K-1 says both. */
+  function kitchen() {
+    const store = openStore();
+    const project = records.createProject(store, { title: "Renovation" }, H);
+    const topic = (title: string) => {
+      later();
+      return records.createTopic(store, { projectId: project, title }, H);
+    };
+    const [tiles, sink] = [topic("Tiles"), topic("Sink")];
+    const first = progress(store, sink, "Measured");
+    const state = "Waits for T-2 and `T-2#1`. Not requirement T-2, `rm T-2 x`, a/T-2 nor T-2 days. T-99 is nobody.";
+    log(store, { topicId: tiles, kind: "progress", text: "See T-2#1, then K-1.", state }, H);
+    const owner: Owner = { level: "project", id: project };
+    kb.create(store, { owner, kind: "memory", title: "Pipes", summary: "Order", body: "T-1 before T-2" }, H);
+    return { store, project, tiles, sink, first };
+  }
+
+  it("name the same records in an Acta that has others", () => {
+    const { store, project } = kitchen();
+    const there = second();
+    const file = exportFile(store, project);
+    importFile(there, file);
+    const state = "Waits for T-3 and `T-3#1`. Not requirement T-2, `rm T-2 x`, a/T-2 nor T-2 days. T-99 is nobody.";
+    expect(texts(there)).toEqual([
+      ["T-1", "Other", ""],
+      ["T-2", "Tiles", state],
+      ["T-3", "Sink", ""],
+    ]);
+    expect(there.value("SELECT text FROM entries WHERE text LIKE 'See%'")).toBe("See T-3#1, then K-1.");
+    expect(there.value("SELECT body FROM kb_entries")).toBe("T-2 before T-3");
+    // The search finds the new words, and no revision was made of the change.
+    expect(there.all("SELECT rev, body FROM kb_revisions")).toEqual([{ rev: 1, body: "T-2 before T-3" }]);
+    importFile(there, file);
+    expect(there.value("SELECT count(*) FROM kb_revisions")).toBe(1);
+
+    // What the colleague changes comes back in the first one's numbers.
+    later();
+    records.updateTopic(there, 3, { title: "Sink, after T-2" }, H);
+    importFile(
+      store,
+      exportFile(there, there.value<number>("SELECT id FROM projects WHERE title = 'Renovation'") ?? 0),
+    );
+    expect(records.topic(store, 2).title).toBe("Sink, after T-1");
+  });
+
+  it("only what goes with a handover is said, and what an older file does not say stays", () => {
+    const { store, project, tiles, sink } = kitchen();
+    const names = handoverFile(store, { projectId: project, epics: [], topics: [tiles] }).names;
+    const uuid = (table: string, id: number) => store.value<string>(`SELECT uuid FROM ${table} WHERE id = ?`, id);
+    expect(names).toEqual([]);
+    const both = handoverFile(store, { projectId: project, epics: [], topics: [tiles, sink] }).names;
+    expect(both).toContainEqual({ name: "T-2", uuid: uuid("topics", sink) });
+    expect(both).not.toContainEqual(expect.objectContaining({ name: "T-99" }));
+    const there = second();
+    importFile(there, { ...exportFile(store, project), names: [] });
+    expect(texts(there)[1]?.[2]).toMatch(/^Waits for T-2 /);
+  });
+});

@@ -19,7 +19,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Electron rewrite
-- [ ] Numbers written in a text (`T-2`, `R-1`) after an import into an Acta that has other records: they keep the number of the computer they come from, so they name another record here, or none. The file would have to carry each record's number (format 11), and the import translate the texts it writes
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process
 
 ## Release

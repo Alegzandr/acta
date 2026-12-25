@@ -12,6 +12,7 @@ import { invalid } from "../error.ts";
 import type { Store } from "../store/store.ts";
 import { exportFile, versionOf } from "./export.ts";
 import type { ExportFile, XStamp } from "./format.ts";
+import { namesIn } from "./named.ts";
 
 /** The topics are exactly those listed, even of a whole epic: one created since is not taken. */
 export interface Handover {
@@ -47,7 +48,7 @@ export function handoverFile(store: Store, selection: Handover): ExportFile {
     const topicIds = chosen(store, "topics", projectId, selection.topics);
     if (wholeEpics.size + topicIds.size === 0) throw invalid("nothing is selected to hand over");
     const file = cut(exportFile(store, projectId), wholeEpics, topicIds);
-    return { ...file, version: versionOf(file) };
+    return { ...file, names: namesIn(store, file), version: versionOf(file) };
   });
 }
 

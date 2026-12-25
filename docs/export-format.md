@@ -34,7 +34,7 @@ Every record carries:
 | `deleted_at` | integer or null | Set when the record is in the trash. Trashed records are exported. |
 | `deleted_by` | `"human"`, `"claude"` or null | |
 
-Records refer to each other by UUID. Short ids (`T-42`) are per-installation and never exported.
+Records refer to each other by UUID. Short ids (`T-42`) are per-installation: no record carries its own. Where a text names a record by its short id, `names` says which one it is.
 
 - **projects**: `title`, `description`, `position`.
 - **epics**: `project`, `title`, `description`, `state` (current state), `position`.
@@ -59,6 +59,8 @@ Also:
 - **notes**: `filed_entry`, the entry a note was filed as (optional).
 - **knowledge**: `verified_at`, `verified_by`, `state` (`live`, `superseded`, `retired`), `superseded_by` (entry UUID), `context_branch`, `context_folder` (folder UUID), `created_topic` (topic UUID), and `links`, its sources: each with `uuid`, `kind`, `target_uuid` (a record) or `target_text` (a commit or a path), `folder` (a path's folder UUID), `blob`, `created_at`, `created_by`. Each revision has `branch`, the branch of the session that wrote it.
 - **kb_pairs**: duplicate and conflict pairs the checker found: `a`, `b` (entry UUIDs), `kind`, `state`, `score`, `created_at`, `created_by`, `resolved_at`, `resolved_by`.
+
+- **names**: what the short ids written in the texts mean on the installation that made the file, sorted by `name`: `name` (`T-42`, or `T-42#14` for an entry) and `uuid` of a record of the same file. Absent before 0.8.0. A reader that ignores it leaves the texts as they are, so it does not raise the version.
 
 Claude Code session ids and the quality log are local and never exported. A contact reference is always a UUID.
 

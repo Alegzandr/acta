@@ -182,7 +182,8 @@ describe("export and import", () => {
     const { store } = populated();
     const first = exported(store);
     for (const [name, list] of Object.entries(first)) {
-      if (Array.isArray(list)) expect(list.length, name).toBeGreaterThan(0);
+      // Its texts name no record: see handover.test.ts.
+      if (Array.isArray(list) && name !== "names") expect(list.length, name).toBeGreaterThan(0);
     }
     const text = JSON.stringify(first);
     for (const local of ["local-only", "name_key", "commit_settings"]) expect(text).not.toContain(local);

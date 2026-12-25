@@ -5,6 +5,7 @@
  */
 import type { Block, Run } from "../../shared/client-doc.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { hasCountdown, isCount, isTheirs, isYear, NEAR, RECORD_NAME } from "../../shared/record-names.ts";
 import { bareAddress } from "./blocks.ts";
 
 export interface Naming {
@@ -15,10 +16,7 @@ export interface Naming {
   t: Translate;
 }
 
-const NUMBER = String.raw`(?:TE|[TEQRKACFNPV])-[1-9]\d{0,14}(?:#\d{1,9})?`;
-/** A slash between two of them parts them; any other is an address or a path. */
-const BEFORE = String.raw`(?:(?<![\p{L}\p{N}_/.\-#@=?&])|(?<=(?<![\p{L}\p{N}_/.\-#@=?&])${NUMBER}/))`;
-const REF = String.raw`${BEFORE}${NUMBER}(?![\p{L}\p{N}_\-]|\.\d|/(?!${NUMBER}))`;
+const REF = RECORD_NAME;
 const AND = String.raw`\s{0,3}(?:,|&|\+|/|et|and)\s{0,3}`;
 const REFS = String.raw`${REF}(?:${AND}${REF}){0,20}`;
 /** What leads to a source: it goes with it. */
@@ -49,17 +47,8 @@ const SAID_BEFORE = {
   document: /(?<!\p{L})(?:document|mémoire|memory)s?\s{1,3}$/iu,
   decision: /(?<!\p{L})(?:décision|decision)s?\s{1,3}$/iu,
 };
-/** Numbers that a project gives to its own things. */
-const THEIRS =
-  /(?<!\p{L})(?:requirement|exigence|risk|risque|rule|règle|ticket|bug|incident|test|step|étape|lot|phase|type|version|release)s?\s{1,3}$/iu;
-/** The days before a go-live: `T-3 days`, or any `T-3` where there is a `T0`. */
-const UNIT = /^\s{0,3}(?:days?|weeks?|hours?|months?|jours?|semaines?|heures?|mois|d|w|h|j)(?!\p{L})/iu;
-const COUNTDOWN = /(?<![\p{L}\p{N}])T(?:-?0|\s?\+\s?\d+)(?!\p{N})/u;
-
 /** The kinds that a text names as words of its sentence. The others look like words of the client: `A-4`, `C-19`. */
 const NAMED = { T: "topic", E: "topic", Q: "question", R: "meeting", K: "document", TE: "decision" } as const;
-/** "Exercice N-1" is last year, whatever the notes. */
-const YEAR_BEFORE = /^N-[1-3]$/;
 const kindOf = (id: string) =>
   NAMED[id.slice(0, id.indexOf("-")) as keyof typeof NAMED] as (typeof NAMED)[keyof typeof NAMED] | undefined;
 const recordOf = (ref: string) => ref.replace(/#.*/, "");
@@ -96,7 +85,7 @@ function edit(line: Line, edits: Edit[]): Line {
 
 /** Whether all the numbers of a citation are ours to take away. */
 const ours = (text: string, { known }: Naming) =>
-  [...text.matchAll(ONE)].every(([ref]) => known.has(recordOf(ref)) && !YEAR_BEFORE.test(ref));
+  [...text.matchAll(ONE)].every(([ref]) => known.has(recordOf(ref)) && !isYear(ref));
 
 /** `(Inès, kickoff, R-1)` loses its last part, `(see T-3, R-1)` all of it. */
 function brackets(line: Line, naming: Naming): Line {
@@ -141,23 +130,20 @@ function closing(line: Line, naming: Naming): Line {
   return isListed && !LEADS.test(found[0]) ? line : cut(line, CLOSING, naming);
 }
 
-/** Enough of the text before a number to know what leads to it. */
-const NEAR = 60;
-
 /** In a sentence, numbers give way to titles that the client reads too, or to what they are. */
 function words(line: Line, naming: Naming): Line {
   const { known, titleOf, t } = naming;
   const edits: Edit[] = [];
-  const counts = COUNTDOWN.test(line.text);
+  const counts = hasCountdown(line.text);
   for (const { 0: group, index } of line.text.matchAll(GROUP)) {
     const before = line.text.slice(Math.max(0, index - NEAR), index);
-    if (THEIRS.test(before)) continue;
+    if (isTheirs(before)) continue;
     const named = [...group.matchAll(ONE)].flatMap(({ 0: ref, index: at }) => {
       const id = recordOf(ref);
       const kind = kindOf(id);
       const [start, end] = [index + at, index + at + ref.length];
-      const isCount = /^T-\d+$/.test(ref) && (counts || UNIT.test(line.text.slice(end, end + 12)));
-      return kind && known.has(id) && !isCount ? [{ kind, start, end, title: titleOf(id) }] : [];
+      const isDays = isCount(ref, line.text.slice(end, end + 12), counts);
+      return kind && known.has(id) && !isDays ? [{ kind, start, end, title: titleOf(id) }] : [];
     });
     const [first] = named;
     const isAll = named.length === [...group.matchAll(ONE)].length;
