@@ -3,7 +3,7 @@
  * one installation's: the file says which record each one means, and the import
  * writes the number that the record has here (ADR 0006).
  */
-import { hasCountdown, isCount, isTheirs, isYear, NEAR, RECORD_NAME, RECORD_NAMES } from "../../shared/record-names.ts";
+import { hasCountdown, isCount, isTheirs, isYear, LIST_AND, NEAR, RECORD_NAME } from "../../shared/record-names.ts";
 import { ID_PREFIX } from "../model.ts";
 import type { Store } from "../store/store.ts";
 import { type ExportFile, TABLE, type XKind, type XName } from "./format.ts";
@@ -34,9 +34,20 @@ const FOLLOWED: Readonly<Record<string, string>> = {
 };
 
 const NAME = new RegExp(RECORD_NAME, "gu");
-const NAMES = new RegExp(RECORD_NAMES, "gu");
+/** A list may have each number as code: "`R-1`, `R-2`". */
+const NAMES = new RegExp(
+  String.raw`${RECORD_NAME}(?:` + "`" + String.raw`?${LIST_AND}` + "`" + String.raw`?${RECORD_NAME}){0,20}`,
+  "gu",
+);
 /** Code is left as it is, unless it is nothing but a number. */
-const CODE = /^[ \t]*(?:```[\s\S]*?(?:^[ \t]*```|(?![\s\S]))|~~~[\s\S]*?(?:^[ \t]*~~~|(?![\s\S])))|`[^`\n]+`/gm;
+const CODE = new RegExp(
+  [
+    // A fence, in a list or a quote too.
+    "^(?:[ \\t>]|[-*+] |\\d{1,9}[.)] ){0,12}(?:```[^`\\n]*\\n[^]*?(?:^[ \\t>]*```|(?![^]))|~~~[^]*?(?:^[ \\t>]*~~~|(?![^])))",
+    "`[^`\\n]+`",
+  ].join("|"),
+  "gm",
+);
 const ONLY_A_NUMBER = /^`[A-Z]{1,2}-\d+(?:#\d+)?`$/;
 
 /** `text` with each number that names a record replaced by what `put` answers. */
@@ -49,8 +60,6 @@ export function rename(text: string, put: (name: string) => string): string {
   // A countdown is said in its paragraph.
   let line = { end: -1, counts: false };
   for (const { 0: group, index } of text.matchAll(NAMES)) {
-    while (next < code.length && endOf(code[next] as RegExpExecArray) <= index) next++;
-    if ((code[next]?.index ?? text.length) <= index) continue;
     // `requirement `R-1``: the mark of the code is not a word.
     if (isTheirs(text.slice(Math.max(0, index - NEAR), index).replace(/`$/, ""))) continue;
     if (index > line.end) {
@@ -60,6 +69,8 @@ export function rename(text: string, put: (name: string) => string): string {
     }
     for (const { 0: name, index: within } of group.matchAll(NAME)) {
       const [start, end] = [index + within, index + within + name.length];
+      while (next < code.length && endOf(code[next] as RegExpExecArray) <= start) next++;
+      if ((code[next]?.index ?? text.length) <= start) continue;
       if (isYear(name) || isCount(name, text.slice(end, end + 12), line.counts)) continue;
       out += text.slice(from, start) + put(name);
       from = end;

@@ -6,9 +6,10 @@ const BEFORE = String.raw`(?:(?<![\p{L}\p{N}_/.\-#@=?&])|(?<=(?<![\p{L}\p{N}_/.\
 /** One, as the source of a pattern with the `u` flag. */
 export const RECORD_NAME = String.raw`${BEFORE}${NUMBER}(?![\p{L}\p{N}_\-]|\.\d|/(?!${NUMBER}))`;
 
-const AND = String.raw`\s{0,3}(?:,|&|\+|/|et|and)\s{0,3}`;
+/** What stands between two of a list. */
+export const LIST_AND = String.raw`\s{0,3}(?:,|&|\+|/|et|and)\s{0,3}`;
 /** One or a list of them: what is said before it is said of them all. */
-export const RECORD_NAMES = String.raw`${RECORD_NAME}(?:${AND}${RECORD_NAME}){0,20}`;
+export const RECORD_NAMES = String.raw`${RECORD_NAME}(?:${LIST_AND}${RECORD_NAME}){0,20}`;
 
 /** Numbers that a project gives to its own things. */
 const THEIRS =

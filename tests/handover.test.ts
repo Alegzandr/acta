@@ -639,6 +639,12 @@ describe("numbers in texts", () => {
     ],
     ["T-1/T-2, T-3.", "T-101/T-102, T-103."],
     ["T-1\n```\nT-2\n```\nT-3 ~~~ T-4\n~~~\nT-5", "T-101\n```\nT-2\n```\nT-103 ~~~ T-104\n~~~\nT-5"],
+    ["requirements `R-1`, `R-2`; R-3, `x R-4`", "requirements `R-1`, `R-2`; R-103, `x R-4`"],
+    [
+      "- ```sh\n  T-1\n  ```\n- T-2\n> ```\n> T-3\n> ```\nT-4",
+      "- ```sh\n  T-1\n  ```\n- T-102\n> ```\n> T-3\n> ```\nT-104",
+    ],
+    ["```x T-1``` then T-2", "```x T-1``` then T-102"],
     ["Exercice N-1, N-12", "Exercice N-1, N-112"],
   ])("%s", (text, expected) => {
     expect(rename(text, (name) => name.replace(/\d+/, (n) => String(Number(n) + 100)))).toBe(expected);
