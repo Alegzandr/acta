@@ -2,9 +2,10 @@
 import { act, createElement, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { commandsAt, runCommand, useCommands } from "../src/renderer/commands/use-commands.ts";
+import { commandsAt, listenToKeys, runCommand, useCommands } from "../src/renderer/commands/use-commands.ts";
 import { focusedRow, passRowOn } from "../src/renderer/list-keys.ts";
 import { nearest } from "../src/renderer/menus/model.ts";
+import { NO_NAME } from "../src/renderer/tree/model.ts";
 
 beforeAll(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -63,4 +64,25 @@ test("a row of a list that goes leaves the focus to its neighbour", async () => 
   passRowOn();
   two?.remove();
   await vi.waitFor(() => expect(document.activeElement).toBe(one));
+});
+
+/** A memory on the page of its topic. */
+function Row() {
+  const box = useRef<HTMLDivElement>(null);
+  useCommands({ "record.rename": says("page") });
+  useCommands({ "kb.edit": says("entry"), ...NO_NAME }, box);
+  return createElement("div", { ref: box, id: "memory", tabIndex: 0 });
+}
+
+test("E edits a row that has no name of its own, and Rename is not for the page", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(() => root.render(createElement(Row)));
+  const stop = listenToKeys({ mac: false, linux: false, passes: () => false });
+  const row = document.getElementById("memory");
+  row?.dispatchEvent(new KeyboardEvent("keydown", { key: "e", code: "KeyE", bubbles: true }));
+  expect(ran.splice(0)).toEqual(["entry"]);
+  runCommand("record.rename", row);
+  expect(ran).toEqual([]);
+  stop();
+  await act(() => root.unmount());
 });

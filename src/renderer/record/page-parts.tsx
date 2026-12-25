@@ -5,6 +5,7 @@ import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { call, type Query, reload } from "../data.ts";
 import { Button, LoadError, Notice, Page, PageState } from "../design/index.ts";
+import { useMark } from "../marks.ts";
 
 /** Puts a record back from the page that still shows it. */
 export function Restore({ record }: { record: RecordRef }) {
@@ -29,6 +30,7 @@ export function RecordPage<T>({ owner, query, children }: RecordPageProps<T>) {
   const { t } = useApp();
   const last = useRef<T>(undefined);
   if (query.data !== undefined) last.current = query.data;
+  useMark("page", last.current !== undefined);
   const gone = query.error?.code === "not_found";
   const title = t(`deleted.notice.${owner.level}`);
   if (query.error && !gone) return <LoadError onRetry={reload} />;

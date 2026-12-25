@@ -12,7 +12,7 @@ import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { useUnfold } from "../record/folds.tsx";
 import { useView } from "../record/views.ts";
-import { NOT_THE_PAGE } from "../tree/model.ts";
+import { NO_NAME } from "../tree/model.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { openNext } from "./actions.ts";
 import { refusalOf, rowMenu, useEntryCommands } from "./menu.ts";
@@ -159,8 +159,7 @@ export function KnowledgeSection({ owner, live, more }: Props) {
           "kb.verify": onRow((entry) => void actions.verify(entry)),
           "kb.move": onRow((entry) => commands.moveTo(entry)),
           "kb.delete": onRow(remove),
-          // It has no name to change from here, and the page is not what was meant.
-          "record.rename": NOT_THE_PAGE["record.rename"],
+          ...NO_NAME,
           "kb.to_memory": toKind("memory"),
           "kb.to_document": toKind("document"),
         }

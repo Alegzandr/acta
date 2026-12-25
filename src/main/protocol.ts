@@ -30,7 +30,7 @@ const CSP = [
 /** Before the app is ready. */
 export function registerScheme(): void {
   protocol.registerSchemesAsPrivileged([
-    { scheme: "acta", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    { scheme: "acta", privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
   ]);
 }
 

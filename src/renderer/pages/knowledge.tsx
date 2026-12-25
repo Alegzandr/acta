@@ -18,7 +18,7 @@ import { iconOf } from "../commands/icons.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
 import { isTyping, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
-import { call, useQuery } from "../data.ts";
+import { call, useQuery, useRevision } from "../data.ts";
 import {
   Button,
   Filter,
@@ -127,10 +127,11 @@ export function KnowledgePage({ owner }: { owner: Owner }) {
 function useGitFlags(owner: Owner, rows: KbRows): Record<number, GitFlag[]> {
   const [flags, setFlags] = useState<Record<number, GitFlag[]>>({});
   const id = ownerId(owner);
+  const revision = useRevision();
   const asked = useRef(0);
   const shown = useRef(0);
   // An answer of before the last change is still shown: while Claude Code writes, there would be none.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `id` stands for the owner, and new rows ask again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `id` stands for the owner, and each change asks again
   useEffect(() => {
     const mine = ++asked.current;
     void call("kb.gitFlags", { owner }).then((found) => {
@@ -138,7 +139,7 @@ function useGitFlags(owner: Owner, rows: KbRows): Record<number, GitFlag[]> {
       shown.current = mine;
       setFlags(found.ok);
     });
-  }, [id, rows]);
+  }, [id, rows, revision]);
   return flags;
 }
 

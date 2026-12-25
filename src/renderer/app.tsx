@@ -20,6 +20,7 @@ import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
 import { ReadyDialog } from "./settings/ready.tsx";
 import { SetupDialog } from "./settings/setup-dialog.tsx";
+import { share } from "./share.ts";
 import { Shell } from "./shell.tsx";
 import { keptByApp } from "./terminal/keys.ts";
 import { AddTranscriptLayer } from "./transcripts/add.tsx";
@@ -45,8 +46,10 @@ export function App({ info }: { info: AppInfo }) {
   useEffect(
     () =>
       window.acta.onPreferences((kept) => {
-        latest.current = kept;
-        setShown(kept);
+        // The bench and the window have their own: where the tabs are is no reason to draw the page again.
+        const { layout, places, window } = latest.current;
+        latest.current = share(latest.current, { ...kept, layout, places, window });
+        setShown(latest.current);
       }),
     [],
   );
