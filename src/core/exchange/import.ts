@@ -404,6 +404,11 @@ function mergeEntries({ store, file, report }: Merge): void {
     const { text, kind, author, event, old_value, new_value } = x;
     const once = { topic_id: topicId, seq: next ?? null, author, event, old_value, new_value };
     put(store, "entries", action, x, { text, kind }, once);
+    // The one event that changes: it names the other contact once two are merged, or come apart.
+    if (action.do === "update" && (event === "report" || event === "reported")) {
+      const sql = "UPDATE entries SET old_value = ?, new_value = ? WHERE id = ? AND event = ?";
+      store.run(sql, old_value, new_value, action.id, event);
+    }
   }
 }
 

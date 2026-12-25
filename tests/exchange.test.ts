@@ -404,6 +404,28 @@ describe("a merge", () => {
     expect(records.topic(copy, topicThere).report.to?.id).toBe(into);
   });
 
+  it("carries a merge of contacts, and its undo, to the events that name them", () => {
+    const { store, marie } = populated();
+    const copy = copyOf(store);
+    const dubois = people.createContact(store, { name: "Marie Dubois", level: { projectId: null, epicId: null } }, H);
+    const [a, b] = [marie, dubois].map((id) => people.contact(store, id).uuid);
+    const before = people.contact(store, dubois);
+    const uses = people.contactUses(store, marie).map((use) => use.record);
+    const named = () =>
+      all<{ value: string }>(copy, "SELECT new_value AS value FROM entries WHERE event IN ('report', 'reported')").map(
+        ({ value }) => value,
+      );
+    expect(named()).toEqual([a, a]);
+    later();
+    const trace = people.mergeContacts(store, { from: marie, into: dubois }, H);
+    importFile(copy, exported(store));
+    expect(named()).toEqual([b, b]);
+    later();
+    people.unmergeContacts(store, { from: marie, before, uses, trace }, H);
+    importFile(copy, exported(store));
+    expect(named()).toEqual([a, a]);
+  });
+
   it("carries the undo of a merge, with what named each one", () => {
     const { store, topic, marie } = populated();
     const dubois = people.createContact(store, { name: "Marie Dubois", level: { projectId: null, epicId: null } }, H);
