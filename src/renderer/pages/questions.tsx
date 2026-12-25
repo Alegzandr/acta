@@ -31,6 +31,7 @@ import { FILTERS, isOverdue, pageOf, type QuestionFilter } from "../questions/mo
 import { type QuestionsView, questionsView } from "../questions/open.ts";
 import { type Editing, useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { GLYPHS, Joined, useQuestion } from "../questions/use-question.tsx";
+import { useGroupFolds } from "../record/group-folds.ts";
 import { useSeen } from "../record/page-parts.tsx";
 import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
@@ -89,7 +90,15 @@ function Questions({ owner, projectId, places, all }: Props) {
   // The last late one was answered: there is nothing left to filter by.
   const filter: QuestionFilter = view.filter === "overdue" && !anyLate ? "open" : view.filter;
   const groups = pageOf(all, filter, now, (one) => places.get(one)?.order ?? 0);
-  const shown = groups.flatMap(({ questions }) => questions);
+  const listed = groups.flatMap(({ questions }) => questions);
+  const folds = useGroupFolds(
+    questionsView(owner),
+    groups.flatMap(({ owner: group }) => (group ? [ownerId(group)] : [])),
+    () => chosen && choose(chosen.id),
+  );
+  const isFolded = (group: Owner | null) => group !== null && folds.isFolded(ownerId(group));
+  const shown = groups.flatMap(({ owner: group, questions }) => (isFolded(group) ? [] : questions));
+  const isUnread = (question: Question) => unread?.some(({ id }) => id === question.id) ?? false;
   const choose = (chosen: number) => setView({ chosen });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
@@ -101,7 +110,8 @@ function Questions({ owner, projectId, places, all }: Props) {
       if (question) go(ownerRoute(question.owner));
     },
   });
-  const chosen = shown.find(({ id }) => id === at);
+  // Folding a group leaves the one being read where it is.
+  const chosen = listed.find(({ id }) => id === (view.chosen ?? at)) ?? shown.find(({ id }) => id === at);
   const open = all.filter(({ status }) => status === "open").length;
   const name = places.title(owner);
   const counts = [t("count.questions_open", { n: open }), t("count.questions_closed", { n: all.length - open })].join(
@@ -175,31 +185,39 @@ function Questions({ owner, projectId, places, all }: Props) {
         )
       }
     >
-      {shown.length === 0 && <p className="a-quiet">{none}</p>}
+      {listed.length === 0 && <p className="a-quiet">{none}</p>}
       {groups.map(({ owner: group, questions }) => (
         <section key={group ? ownerId(group) : "late"}>
-          {group && <ListGroup title={places.label(t, group)} count={questions.length} />}
-          <div className="a-items">
-            {questions.map((question) => (
-              <Row
-                key={question.id}
-                question={question}
-                where={group ? undefined : t("question.in", { level: places.label(t, question.owner) })}
-                unread={unread?.some(({ id }) => id === question.id) ?? false}
-                selected={question.id === at}
-                onChoose={() => choose(question.id)}
-                onOpen={() => {
-                  choose(question.id);
-                  if (!pane.hasReader()) setReading(true);
-                }}
-                onEdit={() => {
-                  choose(question.id);
-                  editing.set(question.id, true);
-                  if (!pane.hasReader()) setReading(true);
-                }}
-              />
-            ))}
-          </div>
+          {group && (
+            <ListGroup
+              title={places.label(t, group)}
+              count={questions.length}
+              fold={folds.fold(ownerId(group), questions.some(isUnread))}
+            />
+          )}
+          {!isFolded(group) && (
+            <div className="a-items">
+              {questions.map((question) => (
+                <Row
+                  key={question.id}
+                  question={question}
+                  where={group ? undefined : t("question.in", { level: places.label(t, question.owner) })}
+                  unread={isUnread(question)}
+                  selected={question.id === chosen?.id}
+                  onChoose={() => choose(question.id)}
+                  onOpen={() => {
+                    choose(question.id);
+                    if (!pane.hasReader()) setReading(true);
+                  }}
+                  onEdit={() => {
+                    choose(question.id);
+                    editing.set(question.id, true);
+                    if (!pane.hasReader()) setReading(true);
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </section>
       ))}
     </ListPage>

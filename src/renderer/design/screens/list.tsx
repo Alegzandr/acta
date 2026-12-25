@@ -1,6 +1,7 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
 import type { CSSProperties, ReactNode, TextareaHTMLAttributes } from "react";
-import { Button, tip } from "../components/controls";
+import { Button, Icon, tip } from "../components/controls";
+import { UnreadDot } from "../components/marks";
 import { Column, Page } from "../components/page";
 import { useStrings } from "../strings";
 
@@ -54,11 +55,34 @@ export function ToolLine({ end, children }: { end?: ReactNode; children?: ReactN
   );
 }
 
-export function ListGroup({ title, count, end }: { title: string; count?: number; end?: ReactNode }) {
-  return (
-    <h2 className="a-list-group">
+type ListGroupProps = {
+  title: string;
+  count?: number;
+  end?: ReactNode;
+  /** `unread`: something was written among the rows that are folded away. */
+  fold?: { folded: boolean; unread?: boolean; onToggle: () => void };
+};
+
+/** The head of a group of rows. One that folds shows its chevron under the pointer or the focus, and while folded. */
+export function ListGroup({ title, count, end, fold }: ListGroupProps) {
+  const t = useStrings();
+  const words = (
+    <>
       <span className="a-truncate">{title}</span>
       {count !== undefined && <span className="a-num">{count}</span>}
+    </>
+  );
+  return (
+    <h2 className="a-list-group">
+      {fold ? (
+        <button type="button" className="a-list-group-fold" aria-expanded={!fold.folded} onClick={fold.onToggle}>
+          {words}
+          {fold.folded && fold.unread && <UnreadDot label={t("tree.unread")} />}
+          <Icon of={fold.folded ? ChevronRight : ChevronDown} />
+        </button>
+      ) : (
+        words
+      )}
       {end && <span className="a-list-group-end">{end}</span>}
     </h2>
   );

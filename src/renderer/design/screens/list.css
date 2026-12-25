@@ -44,8 +44,25 @@
 .a-list-group:not(:first-child) {
   margin-top: var(--s2);
 }
-.a-list-group > span + span {
+.a-list-group span + span {
   font: var(--type-small);
+}
+.a-list-group-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  height: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.a-list-group-fold:hover {
+  color: var(--text);
+}
+.a-list-group-fold[aria-expanded="true"]:not(:hover, :focus-visible) > svg {
+  visibility: hidden;
 }
 .a-list-group-end {
   display: flex;

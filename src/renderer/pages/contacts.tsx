@@ -27,6 +27,7 @@ import { useChoice } from "../list-keys.ts";
 import { usePane } from "../pane.ts";
 import { details, pageGroups } from "../people.ts";
 import { useActiveProject, usePlaces } from "../places.ts";
+import { useGroupFolds } from "../record/group-folds.ts";
 import { useView } from "../record/views.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
@@ -51,6 +52,8 @@ export function ContactsPage() {
   return <Loaded query={useQuery("people.contacts", null)}>{(all) => <Contacts all={all} />}</Loaded>;
 }
 
+const keyOf = ({ projectId, epicId }: ContactLevel) => `${projectId} ${epicId}`;
+
 interface View {
   scope: "project" | "all";
   chosen: number | null;
@@ -70,7 +73,16 @@ function Contacts({ all }: { all: ContactSummary[] }) {
 
   const scope = project === null ? "all" : view.scope;
   const groups = pageGroups(all, places.trees, scope === "all" ? null : project, query);
-  const shown = groups.flatMap(({ people }) => people.map(({ contact }) => contact));
+  const listed = groups.flatMap(({ people }) => people.map(({ contact }) => contact));
+  const folds = useGroupFolds(
+    "contacts",
+    groups.map(({ level }) => keyOf(level)),
+    () => chosen && setView({ chosen: chosen.id }),
+    query.trim() !== "",
+  );
+  const shown = groups.flatMap(({ level, people }) =>
+    folds.isFolded(keyOf(level)) ? [] : people.map(({ contact }) => contact),
+  );
   const openPage = (id: number) => go({ page: "contact", id });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
@@ -78,9 +90,10 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     onChoose: (chosen) => setView({ chosen }),
     onOpen: openPage,
   });
-  const chosen = shown.find(({ id }) => id === at);
-  const inFront = useRef(at);
-  inFront.current = at;
+  // Folding a group leaves the one being read where it is.
+  const chosen = listed.find(({ id }) => id === (view.chosen ?? at)) ?? shown.find(({ id }) => id === at);
+  const inFront = useRef(chosen?.id);
+  inFront.current = chosen?.id;
   useCommands({ "contact.new": { run: () => setNaming(true) } });
 
   /** The reader beside the list does it, once it shows this one. */
@@ -109,6 +122,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     if (id === null) return;
     setNaming(false);
     setQuery("");
+    folds.open(keyOf(level));
     setView({ chosen: id });
     if (!pane.hasReader()) openPage(id);
   };
@@ -179,7 +193,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
         )
       }
     >
-      {shown.length === 0 && (
+      {listed.length === 0 && (
         <p className="a-quiet">
           {query.trim()
             ? t("contacts.no_match", { query: query.trim() })
@@ -187,25 +201,27 @@ function Contacts({ all }: { all: ContactSummary[] }) {
         </p>
       )}
       {groups.map(({ level: group, people }) => (
-        <section key={`${group.projectId} ${group.epicId}`}>
-          <ListGroup title={places.levelLabel(t, group)} count={people.length} />
-          <div className="a-items">
-            {people.map(({ contact, open }) => (
-              <Item
-                key={contact.id}
-                icon={UserRound}
-                text={contact.name}
-                detail={details(contact)}
-                selected={contact.id === at}
-                onMenu={(from) => rowMenu(contact, from)}
-                end={open > 0 && t("contact.open_count", { n: open })}
-                onOpen={() => {
-                  setView({ chosen: contact.id });
-                  if (!pane.hasReader()) openPage(contact.id);
-                }}
-              />
-            ))}
-          </div>
+        <section key={keyOf(group)}>
+          <ListGroup title={places.levelLabel(t, group)} count={people.length} fold={folds.fold(keyOf(group))} />
+          {!folds.isFolded(keyOf(group)) && (
+            <div className="a-items">
+              {people.map(({ contact, open }) => (
+                <Item
+                  key={contact.id}
+                  icon={UserRound}
+                  text={contact.name}
+                  detail={details(contact)}
+                  selected={contact.id === chosen?.id}
+                  onMenu={(from) => rowMenu(contact, from)}
+                  end={open > 0 && t("contact.open_count", { n: open })}
+                  onOpen={() => {
+                    setView({ chosen: contact.id });
+                    if (!pane.hasReader()) openPage(contact.id);
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </section>
       ))}
       {menu}
