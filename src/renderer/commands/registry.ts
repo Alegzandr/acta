@@ -110,6 +110,8 @@ export const COMMANDS: readonly Command[] = [
     keys: "Delete",
     macKeys: ["Delete", "Mod+Backspace"],
     danger: true,
+    // Cmd+Backspace in a field erases to the start of the line.
+    fields: true,
   }),
 
   ...VIEWS.map((view) =>
