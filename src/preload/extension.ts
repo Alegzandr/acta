@@ -39,7 +39,9 @@ function tellSize(): void {
     const { marginLeft, marginRight, marginTop, marginBottom } = getComputedStyle(body);
     const [left, right, top, bottom] = [marginLeft, marginRight, marginTop, marginBottom].map(Number.parseFloat);
     // Its scroll bar, once it is higher than a popup may be.
-    const width = offsetWidth + (left || 0) + (right || 0) + (innerWidth - root.clientWidth);
+    const bar = innerWidth - root.clientWidth;
+    // What is wider than the page counts too, even where the page hides it.
+    const width = Math.max(offsetWidth + (left || 0) + (right || 0), root.scrollWidth) + bar;
     const height = offsetHeight + (top || 0) + (bottom || 0);
     const size = [Math.ceil(width), Math.ceil(height)];
     if (String(size) === sent) return;

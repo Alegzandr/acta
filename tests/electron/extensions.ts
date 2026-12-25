@@ -278,12 +278,16 @@ async function main(): Promise<void> {
   await run(popup, `chrome.storage.local.set({ theme: "dark" })`);
   const setting = (contents: WebContents) => run(contents, `chrome.storage.local.get().then(({ theme }) => theme)`);
   await until(() => book.kept(id).settings?.local.theme === "dark", "the setting in Acta");
+  await run(popup, `chrome.storage.local.set({ "https://contoso.example/": "Alexandre" })`);
   popup.close();
   await until(() => !pageOf("popup"), "the popup's end");
   const second = profile("second");
   const two = await second.browser(`${site}/main.aspx?second`);
   const other = await openPopup(two.view);
   await until(async () => (await setting(other)) === "dark", "the setting in the new profile");
+  // What is about a site is this profile's own, here and there.
+  const ofSite = `chrome.storage.local.get().then((all) => all["https://contoso.example/"])`;
+  assert.equal(await run(other, ofSite), undefined);
   // Once it has settled, what is chosen there goes back.
   await sleep(3_500);
   await run(other, `chrome.storage.local.set({ theme: "light" })`);
@@ -292,6 +296,7 @@ async function main(): Promise<void> {
   await sleep(500);
   const again = await openPopup(one.view);
   await until(async () => (await setting(again)) === "light", "the setting back in the first");
+  assert.equal(await run(again, ofSite), "Alexandre");
   assert.ok(!opened.includes("second https://welcome.example/"));
   ok("settings are the same in every profile, and a new one shows no welcome page");
 

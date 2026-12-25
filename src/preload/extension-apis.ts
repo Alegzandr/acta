@@ -337,6 +337,13 @@ export function installApis(bridge: ExtensionBridge): void {
   const areas = { local: chrome.storage?.local as Any, sync: chrome.storage?.sync as Any };
   type Area = keyof typeof areas;
   type Kept = Record<Area, Any>;
+  /**
+   * What it keeps under the address of a site is about that site as this profile
+   * sees it, not a setting: Level up says there whom it works as, which goes
+   * with request rules that each profile has of its own.
+   */
+  const isOfSite = (key: string) => /^https?:\/\//.test(key);
+  const settingsOf = (all: Any) => Object.fromEntries(Object.entries(all).filter(([key]) => !isOfSite(key)));
   const SETTLE_MS = 3_000;
   /** Until then what it writes is what it starts with, not what the user chose. */
   let settled = false;
@@ -366,7 +373,7 @@ export function installApis(bridge: ExtensionBridge): void {
       await put(
         area,
         Object.fromEntries(Object.entries(kept[area]).filter(differs)),
-        Object.keys(now).filter((key) => !(key in kept[area])),
+        Object.keys(now).filter((key) => !(key in kept[area] || isOfSite(key))),
       );
     }
   };
@@ -393,7 +400,9 @@ export function installApis(bridge: ExtensionBridge): void {
     let waiting: unknown[][] = [];
     chrome.storage.onChanged.addListener((changes: Record<string, Any>, area: Area) => {
       if (!(area in areas)) return;
-      const entries = Object.entries(changes).filter(([key, { newValue }]) => !isOwn(area, key, newValue));
+      const entries = Object.entries(changes).filter(
+        ([key, { newValue }]) => !isOfSite(key) && !isOwn(area, key, newValue),
+      );
       if (entries.length === 0) return;
       const values = Object.fromEntries(
         entries.flatMap(([key, { newValue }]) => (newValue === undefined ? [] : [[key, newValue]])),
@@ -411,7 +420,7 @@ export function installApis(bridge: ExtensionBridge): void {
     }
     if (isFirst) {
       waiting = [];
-      const all = { local: await areas.local.get(null), sync: await areas.sync.get(null) };
+      const all = { local: settingsOf(await areas.local.get(null)), sync: settingsOf(await areas.sync.get(null)) };
       const others = (await ask("settings.first", all)) as Kept | undefined;
       if (others) await replace(others);
     }
