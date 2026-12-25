@@ -32,6 +32,7 @@ import {
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
+import { FromImport } from "../imports/from.tsx";
 import { editNote, file, removeNote, reportNote, unfile } from "../inbox/actions.ts";
 import { destinations, outcome, reportPeople } from "../inbox/model.ts";
 import { useChoice } from "../list-keys.ts";
@@ -302,6 +303,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
               <span>
                 {t("common.by", { when: longTime(language, note.createdAt), author: authorInline(t, note.author) })}
                 {note.reportTo && ` · ${t("report.to", { name: note.reportTo.name })}`}
+                <FromImport record={{ kind: "note", id: note.id }} before=" · " />
               </span>
             ),
             actions: filed && (

@@ -13,6 +13,7 @@ import type { RestoredMany } from "../../core/store/trash.ts";
 import type { TrashDetail } from "../../core/store/trash-details.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { countsText } from "../imports/model.ts";
+import { restoredMany } from "../steps.ts";
 
 const DAY = 86_400_000;
 
@@ -126,4 +127,10 @@ export function confirmLines(t: Translate, goes: PurgePreview, all: boolean): st
     goes.separate > 0 ? t("trash.confirm_separate", { n: goes.separate }) : "",
     t("trash.confirm_body"),
   ].filter(Boolean);
+}
+
+/** The step of a restore: an import goes again only by its own undo, the records beside it do with `Mod+Z`. */
+export function restoredChange(restored: readonly TrashRef[]) {
+  const records = restored.filter(isRecord);
+  return records.length > 0 ? restoredMany(records) : null;
 }

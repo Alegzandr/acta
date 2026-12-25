@@ -1565,6 +1565,7 @@
   "imports.undo.failed": "Could not undo the import. Nothing was changed. Try again.",
   "imports.undo.unreachable": "The folder could not be reached; it keeps Acta’s settings for Claude Code.",
   "imports.undone": "Import {id} undone.",
+  "imports.restoring": "Restoring…",
   "imports.restored": "Import {id} restored.",
   "imports.restored.unlinked": "The folder stays unlinked: it now belongs to {project}.",
   "imports.restored.unlinked_gone": "The folder stays unlinked.",

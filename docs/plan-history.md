@@ -394,4 +394,4 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] The guard of automatic commits (`guard.ts`, `shell.ts`): besides the Rust rules, scripts that come by the input, expanded options, and a branch or a setting changed earlier in the same command are refused
 
 ## First fill in bulk in Electron
-- [x] `/acta:init`, the `fill` tool, `acta fill` and `acta imports`, undo, the undone import in the trash, and the app side (2026-12-25, ADR 0020 and its amendment): `src/core/fill/`, `src/core/store/imports*.ts`, `src/renderer/imports/`, schema 15. The random-order tests of the Rust branch are ported and were run over 600 seeds on topics and 400 on people
+- [x] `/acta:init`, the `fill` tool, `acta fill` and `acta imports`, undo, the undone import in the trash, and the app side (2026-12-25, ADR 0020 and its amendment): `src/core/agent/fill/`, `src/core/store/imports*.ts`, `src/renderer/imports/`, schema 15. The random-order tests of the Rust branch are ported and were run over 600 seeds on topics and 400 on people

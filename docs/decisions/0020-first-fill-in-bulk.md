@@ -218,7 +218,7 @@ The undone import in the trash (`store/trash.rs`, `store/imports_restore.rs`, `s
 ## Amendment 2026-12-25: Electron (ADR 0021)
 Built in `src/core/` with the behaviour above; the file names above are those of the Rust branch. What is particular to this build:
 
-- **Schema 15** holds the six tables. `src/core/fill/` reads the outline and runs the dry run and the write, `src/core/store/imports*.ts` keeps, undoes, restores and lists the imports, `src/core/agent/` answers for the tool.
+- **Schema 15** holds the six tables. `src/core/agent/fill/` reads the outline and runs the dry run and the write, `src/core/store/imports*.ts` keeps, undoes, restores and lists the imports, `src/core/agent/` answers for the tool.
 - **Long writes are asynchronous.** Undo and restore touch the settings of a working folder after their transaction, so they are `slowCommands` of `api.ts`: they cannot be a step of `Mod+Z`.
 - **The app side** follows components-app.md 5 (Imports by Claude Code), arranged as docs/design/electron.md says. The dialog also says what the counts of "Changed since" are, when a folder stays linked elsewhere, and when nothing goes to the trash, so that the values it puts back cannot be brought back.
 - **Not verified**: `/acta:init` in a signed-in Claude Code (PLAN.md, "By hand, with the user").

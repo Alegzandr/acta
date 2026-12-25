@@ -1234,6 +1234,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.wrong_passphrase` | Wrong passphrase. | Phrase secrète incorrecte. |
 | `import.damaged` | This backup is damaged or incomplete. Nothing was imported. | Cette sauvegarde est endommagée ou incomplète. Rien n'a été importé. |
 | `import.open` | Open | Ouvrir |
+| `imports.restoring` | Restoring… | Restauration… |
 | `imports.restored` | Import {id} restored. | Import {id} restauré. |
 | `imports.restored.unlinked` | The folder stays unlinked: it now belongs to {project}. | Le dossier reste détaché : il appartient désormais au projet {project}. |
 | `imports.restored.unlinked_gone` | The folder stays unlinked. | Le dossier reste détaché. |

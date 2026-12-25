@@ -15,6 +15,7 @@ import {
   heldBack,
   isRecord,
   leavesText,
+  restoredChange,
   restoredText,
   restoreFirst,
 } from "../src/renderer/trash/model.ts";
@@ -153,4 +154,13 @@ describe("with the store", () => {
     });
     expect(purgePreview(store).projects).toBe(1);
   });
+});
+
+it("keeps an undo step for the records restored beside an import, never for the import", () => {
+  const topic = { kind: "topic", id: 4 } as const;
+  const undone = { kind: "import", id: 2 } as const;
+  expect(restoredChange([undone, topic])).toEqual(restoredChange([topic]));
+  expect(restoredChange([topic])?.undo.calls).toHaveLength(1);
+  expect(restoredChange([undone])).toBeNull();
+  expect(restoredChange([])).toBeNull();
 });

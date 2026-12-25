@@ -45,7 +45,9 @@ function parseRule(line: string, fold: boolean): Rule | null {
   const anchored = pattern.includes("/");
   const parts = pattern.replace(/^\//, "").split("/");
   if (parts.length === 1 && !parts[0]) return null;
-  const segments = parts.map((part) => (part === "**" ? part : segmentTest(part, fold)));
+  const segments: Rule["segments"] = parts.map((part) => (part === "**" ? part : segmentTest(part, fold)));
+  // `logs/**` is what is in `logs`, not `logs`; `**` elsewhere may stand for nothing.
+  if (segments.at(-1) === "**") segments.push(() => true);
   return { ignores, dirOnly, segments: anchored ? segments : ["**", ...segments] };
 }
 
@@ -155,8 +157,6 @@ function matches<T, I>(
 
 function ruleMatches({ dirOnly, segments }: Rule, parts: string[], isDir: boolean): boolean {
   if (dirOnly && !isDir) return false;
-  // `logs/**` is what is in `logs`, not `logs`.
-  if (segments.at(-1) === "**" && segments.length > parts.length) return false;
   return matches<Test, string>(segments, parts, "**", (test, name) => test(name));
 }
 

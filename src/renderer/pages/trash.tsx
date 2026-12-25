@@ -30,7 +30,7 @@ import { openImport, wantedInTrash } from "../imports/state.ts";
 import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { RECORD_ICONS } from "../record/icons.ts";
-import { restoredMany } from "../steps.ts";
+import { useSlow } from "../repo/frame.tsx";
 import {
   confirmLines,
   confirmTitle,
@@ -41,6 +41,7 @@ import {
   importHolds,
   isRecord,
   leavesText,
+  restoredChange,
   restoredText,
   selectable,
   titleOf,
@@ -79,26 +80,30 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
   const chosenItems = items.filter(({ record }) => chosen.includes(refId(record)));
   const why = (item: TrashItem) =>
     heldBack(t, item, { items, chosen: [...chosen, refId(item.record)], detail: details[refId(item.record)] });
-  const canRestore = chosenItems.some((item) => why(item) === null);
+  // An import may wait for git and for the settings of its folder.
+  const [restoring, setRestoring] = useState(false);
+  const slow = useSlow(restoring);
+  const canRestore = !restoring && chosenItems.some((item) => why(item) === null);
   const holds = importHolds(t, chosenItems, chosen);
-  const canDelete = holds === null && chosenItems.some(deletable);
-  const canEmpty = total > items.length || items.some(deletable);
+  const canDelete = !restoring && holds === null && chosenItems.some(deletable);
+  const canEmpty = !restoring && (total > items.length || items.some(deletable));
   const only = chosenItems.length === 1 ? chosenItems[0] : undefined;
 
   const restore = async () => {
     if (!canRestore) return;
     const records = chosenItems.map(({ record }) => record);
+    setRestoring(true);
     const result = await act(
       app,
       "trash.restoreRows",
       { records },
       {
         // An import comes back whole, and goes again only by its own undo.
-        change: ({ restored }) =>
-          restored.length > 0 && restored.every(isRecord) ? restoredMany(restored.filter(isRecord)) : null,
+        change: ({ restored }) => restoredChange(restored),
         done: (all) => restoredText(t, all, records) || null,
       },
     );
+    setRestoring(false);
     if ("ok" in result) {
       for (const { record, why: refused } of result.ok.refused) {
         const item = refused === "rebound" && chosenItems.find((one) => refId(one.record) === refId(record));
@@ -255,7 +260,9 @@ function Trash({ items, total, onAll }: { items: TrashItem[]; total: number; onA
         tools={
           <ToolLine end={buttons}>
             <span className="a-quiet a-num">
-              {[chosen.length > 0 && t("trash.selected", { n: chosen.length }), reason].filter(Boolean).join(". ")}
+              {slow
+                ? t("imports.restoring")
+                : [chosen.length > 0 && t("trash.selected", { n: chosen.length }), reason].filter(Boolean).join(". ")}
             </span>
           </ToolLine>
         }

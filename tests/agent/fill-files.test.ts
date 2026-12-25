@@ -50,6 +50,11 @@ describe("deny rules", () => {
     // One directory before /** matches at any depth.
     ["Read(private/**)", "docs/private/a.md"],
     ["Read(**/private/**)", "docs/private/a.md"],
+    // `**/` stands for no directory too.
+    ["Read(**/docs/**)", "docs/a.md"],
+    ["Read(./**/docs/**)", "docs/a.md"],
+    ["Read(docs/**/private/**)", "docs/private/a.md"],
+    ["Read(**/**/**)", "a.md"],
     ["Read(/docs/*/a.md)", "docs/x/a.md"],
     ["Read(DOCS/a.md)", "docs/a.md"],
     // Letters beyond ASCII, in any case and form.

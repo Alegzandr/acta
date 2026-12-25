@@ -1614,6 +1614,7 @@
   "imports.undo.failed": "Impossible d’annuler l’import. Rien n’a été modifié. Réessayez.",
   "imports.undo.unreachable": "Le dossier est injoignable ; il garde les réglages d’Acta pour Claude Code.",
   "imports.undone": "Import {id} annulé.",
+  "imports.restoring": "Restauration…",
   "imports.restored": "Import {id} restauré.",
   "imports.restored.unlinked": "Le dossier reste détaché : il appartient désormais au projet {project}.",
   "imports.restored.unlinked_gone": "Le dossier reste détaché.",
