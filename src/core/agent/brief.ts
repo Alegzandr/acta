@@ -199,17 +199,17 @@ function briefEpic(agent: Agent, owner: Owner, out: Text): void {
 export const looseTopics = (agent: Agent, projectId: number, limit: number): Page<TopicSummary> =>
   topics(agent.store, { projectId, epicId: null, statuses: OPEN_STATUSES }, { limit });
 
-/** Of a brief of 1,200: the lists under them matter more. */
+/** Of a brief of 1,200. */
 const LINKS_CHARS = 400;
 
 /** Whole addresses only: one cut in the middle would lead elsewhere. */
-function linksLine(links: ProjectLink[]): string {
+function linksLine(links: ProjectLink[], max: number): string {
   const shown: string[] = [];
   let used = 0;
   for (const { name, url } of links) {
     const said = `${name} ${url}`;
-    if (used + said.length + 3 > LINKS_CHARS) continue;
-    used += said.length + 3;
+    if (used + length(said) + 3 > max) continue;
+    used += length(said) + 3;
     shown.push(said);
   }
   const more = links.length - shown.length;
@@ -228,7 +228,6 @@ function briefProject(agent: Agent, owner: Owner, out: Text): void {
   // Before the lists: those are what gives way when room is short.
   const needs = attention(agent, { level: "project", id });
   if (needs) out.line(needs);
-  if (links.length > 0) out.line(linksLine(links));
   const transcripts = transcriptsLine(agent, owner);
   if (transcripts) out.line(transcripts);
   const all = epics(store, id);
@@ -243,6 +242,11 @@ function briefProject(agent: Agent, owner: Owner, out: Text): void {
       return title + shortDueSegment(t.dueOn, today, isOpen(t.status));
     }),
   ];
+  if (links.length > 0) {
+    // What the lists leave, or a quarter: a session starts on the work, not on addresses.
+    const spare = out.left - 200 - lines.reduce((sum, line) => sum + length(line) + 1, 0);
+    out.line(linksLine(links, Math.min(LINKS_CHARS, Math.max(spare, Math.floor(out.left / 4)))));
+  }
   const shown = fitting(lines, out.left - 120);
   for (const line of lines.slice(0, shown)) out.line(line);
   const more = all.length + loose.total - shown;

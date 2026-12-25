@@ -2893,6 +2893,7 @@
   "links.name_placeholder": "Production, DevOps, SharePoint…",
   "links.invalid": "Type a web address such as https://example.com, without a user name or a password.",
   "links.too_long": "This address is longer than {n} characters. Shorten it, or use a sharing link.",
+  "links.changed": "The links of this project changed in the meantime. Nothing was saved: save again.",
   "links.removed": "Link “{name}” deleted",
   "links.move_left": "Move left",
   "links.move_right": "Move right",

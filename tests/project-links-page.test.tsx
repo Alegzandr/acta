@@ -110,3 +110,45 @@ test("on the page: added, opened, renamed, moved and deleted, each undone", asyn
   await page.agent(() => {});
   expect(await back()).toEqual([]);
 });
+
+test("a dialog left open while the links change loses none of them", async () => {
+  const page = await world();
+  const { store } = page;
+  const { project } = levels(store);
+  const PROD = { name: "Prod", url: "https://prod.example.com/" };
+  const set = (links: (typeof DEV)[]) => records.setLinks(store, { projectId: project, links }, "human");
+  set([DEV, TEST, PROD]);
+  const { ProjectPage } = await import("../src/renderer/pages/project.tsx");
+  const commands = await import("../src/renderer/commands/use-commands.ts");
+  await page.draw(<ProjectPage id={project} />);
+  const names = () => records.project(store, project).links.map(({ name }) => name);
+  const run = async (id: string) => {
+    await act(async () => commands.commandsAt(document.activeElement).get(id)?.run());
+    await page.settle();
+  };
+  const fill = (at: number, text: string) => type(document.querySelectorAll("dialog input")[at] ?? null, text);
+  const submit = async () => {
+    await act(async () => document.querySelector<HTMLFormElement>("dialog form")?.requestSubmit());
+    await page.settle();
+  };
+
+  await act(async () => document.querySelector<HTMLElement>('[data-link="1"]')?.focus());
+  await run("record.rename");
+  await page.agent(() => set([TEST, PROD]));
+  await fill(1, "Test 2");
+  await submit();
+  expect(names()).toEqual(["Test 2", "Prod"]);
+
+  // The page does not know yet: refused, said, and kept by the second try.
+  await run("project.link_add");
+  await fill(0, DEV.url);
+  await fill(1, "Dev");
+  set([TEST, PROD, { ...DEV, name: "Extra" }]);
+  await submit();
+  expect(names()).toEqual(["Test", "Prod", "Extra"]);
+  expect(document.querySelector("dialog [role=alert]")?.textContent).toMatch(/changed in the meantime/);
+  await page.agent(() => {});
+  await submit();
+  expect(document.querySelector("dialog")).toBeNull();
+  expect(names()).toEqual(["Test", "Prod", "Extra", "Dev"]);
+});

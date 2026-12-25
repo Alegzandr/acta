@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import * as records from "../src/core/store/records.ts";
+import { addTranscript } from "../src/core/store/transcripts.ts";
 import { addressTip } from "../src/renderer/record/link-tip.ts";
 import { cleanLinks, LINKS_MAX, linkAddress } from "../src/shared/project-links.ts";
 import { Desk, quietDesk } from "./agent/desk.ts";
@@ -94,6 +95,38 @@ test("an agent reads whole addresses, and how to have the others", async () => {
   expect(await desk.run(["brief", "--json"], { env: { ACTA_PROJECT: `P-${project}` } })).toContain(
     JSON.stringify(links),
   );
+});
+
+test("a session starts on the work: links take what it leaves, or a quarter", async () => {
+  const desk = new Desk();
+  const { store } = desk;
+  const projectId = records.createProject(store, { title: "Contoso" }, "human");
+  const owner = { level: "project", id: projectId } as const;
+  addTranscript(store, { owner, title: "Kick-off", text: "Alexandre: hello" }, "human");
+  const links = Array.from({ length: 9 }, (_, i) => ({
+    name: `Site ${i}`,
+    url: `https://site-${i}.example.com/${"p".repeat(30)}`,
+  }));
+  records.setLinks(store, { projectId, links }, "human");
+  const add = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      records.createTopic(store, { projectId, epicId: null, title: `Topic ${i} ${"x".repeat(45)}` }, "human");
+    }
+  };
+  const start = async () => {
+    const said = await desk.run(["hook", "session-start"], {
+      env: { ACTA_PROJECT: `P-${projectId}` },
+      input: JSON.stringify({ session_id: "s1", source: "compact" }),
+    });
+    const text: string = JSON.parse(said).hookSpecificOutput.additionalContext;
+    expect(text).toContain("Transcripts to process: R-1");
+    expect(text).toContain("links: ");
+    return text.match(/T-\d+ draft/g)?.length ?? 0;
+  };
+  add(4);
+  expect(await start()).toBe(4);
+  add(20);
+  expect(await start()).toBeGreaterThanOrEqual(5);
 });
 
 test("the host of a long address is never cut", () => {

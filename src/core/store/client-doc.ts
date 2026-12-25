@@ -2,7 +2,8 @@
  * What a project can tell its client (ADR 0024): the state of its topics, the
  * decisions, the open questions. Read once, when the export opens: the person
  * chooses among this and nothing else. It never reads the vault, notes,
- * progress, discussions, knowledge, transcripts, files, folders nor the trash.
+ * progress, discussions, knowledge, transcripts, links, files, folders nor the
+ * trash.
  */
 import { addDays, type IsoDate, midnight } from "../date.ts";
 import { invalid } from "../error.ts";

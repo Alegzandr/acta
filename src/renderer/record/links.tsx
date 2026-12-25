@@ -20,6 +20,9 @@ import { linksChange } from "../steps.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { addressTip } from "./link-tip.ts";
 
+/** `changed`: another change came first, nothing is written. `failed`: `act` has said why. */
+type Saved = "saved" | "changed" | "failed";
+
 /** Kept as the store keeps them, so that undo finds what it expects. */
 async function save(
   app: AppContext,
@@ -27,20 +30,21 @@ async function save(
   from: ProjectLink[],
   to: ProjectLink[],
   done?: string,
-): Promise<boolean> {
+): Promise<Saved> {
   const links = cleanLinks(to);
-  if (!links) return false;
+  if (!links) return "failed";
   const written = await act(
     app,
     "records.setLinks",
     { projectId, links, base: from },
     {
-      // Another change came first, and the page is about to show it.
+      // Refused: the page is about to show the change that came first.
       change: (written) => (written ? linksChange(projectId, from, links) : null),
       done: (written) => (written && done) || null,
     },
   );
-  return "ok" in written && written.ok;
+  if (!("ok" in written)) return "failed";
+  return written.ok ? "saved" : "changed";
 }
 
 interface Links {
@@ -56,12 +60,13 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
   const { t } = app;
   const item = useCommandItem();
   const [menu, openMenu] = useMenu();
-  /** The place of the one being changed; the end of the list for a new one. */
-  const [editing, setEditing] = useState<number | null>(null);
+  /** The one being changed, itself and not its place: the list may change while the dialog is open. */
+  const [editing, setEditing] = useState<ProjectLink | "new" | null>(null);
   const row = useRef<HTMLDivElement>(null);
   /** The button that adds the first one. */
   const first = useRef<HTMLSpanElement>(null);
-  const add = () => setEditing(links.length);
+  const add = () => setEditing("new");
+  const edit = (at: number) => setEditing(links[at] ?? null);
   const full = links.length >= LINKS_MAX;
 
   /** Where the keyboard goes once the row holds `count` links: to the neighbour of one that left, to one that moved. */
@@ -78,27 +83,30 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
   const remove = async (at: number) => {
     const name = links[at]?.name ?? "";
     const count = links.length - 1;
-    if (await write(links.toSpliced(at, 1), t("links.removed", { name }))) {
+    if ((await write(links.toSpliced(at, 1), t("links.removed", { name }))) === "saved") {
       setNext({ at: Math.max(0, Math.min(at, count - 1)), count });
     }
   };
   const move = async (at: number, to: number) => {
     const one = links[at];
-    if (one && (await write(links.toSpliced(at, 1).toSpliced(to, 0, one)))) {
+    if (one && (await write(links.toSpliced(at, 1).toSpliced(to, 0, one))) === "saved") {
       setNext({ at: to, count: links.length });
     }
   };
-  const keep = async (at: number, link: ProjectLink) => {
+  const keep = async (from: ProjectLink | "new", link: ProjectLink) => {
+    const found = from === "new" ? -1 : links.findIndex(({ name, url }) => name === from.name && url === from.url);
+    // Deleted since, or new: at the end.
+    const at = found < 0 ? links.length : found;
     const saved = await write(links.toSpliced(at, 1, link));
     // The button that adds goes with the first one and with the last there may be. Else it stays, for the next.
-    if (saved && at === links.length && (at === 0 || at === LINKS_MAX - 1)) setNext({ at, count: at + 1 });
+    if (saved === "saved" && at === links.length && (at === 0 || at === LINKS_MAX - 1)) setNext({ at, count: at + 1 });
     return saved;
   };
 
   useCommands(
     (focused) => {
       const at = Number(focused.dataset.link);
-      return { "record.rename": { run: () => setEditing(at) }, "record.delete": { run: () => void remove(at) } };
+      return { "record.rename": { run: () => edit(at) }, "record.delete": { run: () => void remove(at) } };
     },
     (focus) => {
       const link = focus.closest<HTMLElement>("[data-link]");
@@ -132,7 +140,7 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
               },
             },
             "line",
-            item("record.rename", { label: t("links.edit"), run: () => setEditing(at) }),
+            item("record.rename", { label: t("links.edit"), run: () => edit(at) }),
             {
               ...{ label: t("links.move_left"), icon: ArrowLeft, disabled: at === 0 },
               run: () => void move(at, at - 1),
@@ -153,7 +161,11 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
       <>
         {menu}
         {editing !== null && (
-          <LinkDialog link={links[editing]} onSave={(link) => keep(editing, link)} onClose={() => setEditing(null)} />
+          <LinkDialog
+            link={editing === "new" ? undefined : editing}
+            onSave={(link) => keep(editing, link)}
+            onClose={() => setEditing(null)}
+          />
         )}
       </>
     ),
@@ -163,7 +175,7 @@ export function useLinks(projectId: number, links: ProjectLink[]): Links {
 interface DialogProps {
   /** Absent for a new one. */
   link: ProjectLink | undefined;
-  onSave(link: ProjectLink): Promise<boolean>;
+  onSave(link: ProjectLink): Promise<Saved>;
   onClose(): void;
 }
 
@@ -175,6 +187,7 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
     link && link.name !== linkHost(link.url).slice(0, LINK_NAME_MAX) ? link.name : "",
   );
   const [wrong, setWrong] = useState(false);
+  const [changed, setChanged] = useState(false);
   const saving = useRef(false);
   const url = linkAddress(address);
   const submit = async () => {
@@ -183,7 +196,8 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
     saving.current = true;
     const saved = await onSave({ name, url });
     saving.current = false;
-    if (saved) onClose();
+    setChanged(saved === "changed");
+    if (saved === "saved") onClose();
   };
   const title = t(link ? "links.edit" : "links.add");
   return (
@@ -218,6 +232,7 @@ function LinkDialog({ link, onSave, onClose }: DialogProps) {
             {t(webAddress(address) !== null ? "links.too_long" : "links.invalid", { n: LINK_URL_MAX })}
           </FieldNote>
         )}
+        {changed && <FieldNote tone="danger">{t("links.changed")}</FieldNote>}
         <Labelled label={t("links.name")}>
           <TextField
             aria-label={t("links.name")}
