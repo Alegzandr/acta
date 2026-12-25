@@ -11,7 +11,7 @@ Acta does not record meetings. It takes the text that another tool made, such as
 1. Open the topic or the epic the meeting was about, or the project for a meeting about all of it.
 2. Use File › Add a transcript.
 3. Paste the text, drop a file, or choose one: `.vtt`, `.srt`, `.txt`, `.md` or `.docx`.
-4. Check the title, the date and the people. Acta offers the speakers it finds in the text.
+4. Check the title, the date and the people. Acta offers the day written at the top of the text or in the name of the file, and the speakers it finds.
 5. Choose "Add".
 
 A transcript can have up to 20,000 lines, and its file up to 10 MB.
@@ -28,6 +28,8 @@ Choose "Process with Claude Code" on its page. Claude Code starts in the termina
 - questions put to someone, with the person and the date;
 - actions, as new topics or next steps;
 - facts worth keeping, as memories.
+
+While a project has no topic, "Getting started" on its page takes you to the meeting to process.
 
 The transcript's page then lists everything that came out of it. If the result is not right, use Page › Mark as not processed and process it again.
 

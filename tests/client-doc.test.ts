@@ -15,6 +15,7 @@ import { moveToTrash, restore } from "../src/core/store/trash.ts";
 import { clientDocx } from "../src/main/client-doc/docx.ts";
 import { Texts, textOf } from "../src/renderer/client-doc/blocks.ts";
 import { leftOut, makeDoc, pickRows, preticked, type Span, toggled } from "../src/renderer/client-doc/model.ts";
+import { cleanRuns } from "../src/renderer/client-doc/refs.ts";
 import { type Block, type ClientDoc, isClientDoc } from "../src/shared/client-doc.ts";
 import { docBody, docPage } from "../src/shared/client-doc-html.ts";
 import { translator } from "../src/shared/i18n/index.ts";
@@ -190,6 +191,48 @@ describe("what a client may read", () => {
     vi.useRealTimers();
   });
 
+  it("tells what moved in a week before what is only open", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { store, projectId, price, twins } = mission();
+    const titles = () => {
+      const { doc } = made(store, projectId, { span: "week" });
+      return (doc?.blocks ?? []).flatMap((block) => {
+        if (block.kind === "heading" && block.level === 2) return [`# ${textOf(block.runs)}`];
+        if (block.kind !== "table") return [];
+        return block.rows.map(([cell]) => {
+          const [first] = cell ?? [];
+          return first?.kind === "text" ? textOf(first.runs) : "";
+        });
+      });
+    };
+    expect(titles().slice(0, 6)).toEqual([
+      "# Topics this week",
+      "My rate",
+      "Remove duplicates",
+      "# Other topics",
+      "Load contacts",
+      "# Decisions this week",
+    ]);
+    trash(store, "topics", price);
+    trash(store, "topics", twins);
+    expect(titles().slice(0, 2)).toEqual(["# Where the topics stand", "Load contacts"]);
+    vi.useRealTimers();
+  });
+
+  it("names no record by its number", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { store, projectId, twins, load, price } = mission();
+    const said = `**SIRET** kept (Alexandre, kickoff, R-1). Waits for T-${load} and T-${price}.`;
+    log(store, { topicId: twins, kind: "decision", text: said }, "claude");
+    ask(store, { owner: { level: "project", id: projectId }, text: `Is T-${load} for exercice N-1?` }, H);
+    const { html, source } = made(store, projectId, { flip: [`T-${price}`] });
+    expect([...source.known].sort()).toEqual(["N-1", "R-1", `T-${load}`, `T-${price}`].sort());
+    expect(html).toContain("kept (Alexandre, kickoff). Waits for “Load contacts” and another topic.");
+    expect(html).toContain("Is “Load contacts” for exercice N-1?");
+    expect(html).not.toMatch(/\b[TR]-\d/);
+    vi.useRealTimers();
+  });
+
   it("has nothing of the trash, and is no document when nothing is ticked", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { store, projectId, epicId, twins, who, karim } = mission();
@@ -252,6 +295,48 @@ describe("a text in the document", () => {
     const html = docPage(doc(blocks('Say `<script>` & <img src=x onerror="a()"> [x](https://e.test/"><b>)')), "");
     expect(html).not.toMatch(/<script|<img|<b>/);
     expect(html).toContain("<title>A &amp; &lt;B&gt;</title>");
+  });
+});
+
+describe("the numbers of records", () => {
+  const known = new Set(["T-3", "T-5", "E-1", "Q-2", "R-1", "K-4", "A-4", "N-1", "V-2"]);
+  const titleOf = (id: string) => (id === "T-3" ? "Load contacts" : undefined);
+  const cleaned = (text: string, language: "en" | "fr" = "en") =>
+    textOf(cleanRuns(new Texts().tasks(`- [ ] ${text}`)[0] ?? [], { known, titleOf, t: translator(language) }));
+
+  it.each([
+    ["Kept (Inès, kickoff, R-1).", "Kept (Inès, kickoff)."],
+    ["Kept (R-1).", "Kept."],
+    ["Kept (R-1, Inès) today", "Kept (Inès) today"],
+    ["Kept [see T-3#1, T-9 and R-1] today", "Kept today"],
+    ["Kept (**R-1**) today", "Kept today"],
+    ["Kept (T-5, R-1, Inès)", "Kept (Inès)"],
+    ["R-1: the key is X", "the key is X"],
+    ["The key is X. See R-1.", "The key is X."],
+    ["The key is X, R-1", "The key is X"],
+    ["Waits for T-3.", "Waits for “Load contacts”."],
+    ["T-3 Load contacts is late", "Load contacts is late"],
+    ["The topic T-5 is late", "The topic is late"],
+    ["T-5 is late", "Another topic is late"],
+    ["Decided in R-1, then K-4", "Decided in the meeting, then a document"],
+  ])("leave: %s", (text, expected) => expect(cleaned(text)).toBe(expected));
+
+  it("speak French", () => {
+    expect(cleaned("Retenu (Inès Morel, réunion de lancement, R-1).", "fr")).toBe(
+      "Retenu (Inès Morel, réunion de lancement).",
+    );
+    expect(cleaned("Attend T-3 et T-5", "fr")).toBe("Attend « Load contacts » et un autre sujet");
+  });
+
+  it.each([
+    "Exercice N-1 (N-1), format A-4, V-2 of the API, C-19",
+    "T-99 and visa E-3, MT-3, T-3.5, T-3-x, x/T-3",
+    "`T-3` and `(R-1)`",
+    "[T-3](https://example.test/T-3) (year 2026)",
+    "- (a, b)",
+  ])("are not: %s", (text) => {
+    const [runs = []] = new Texts().tasks(`- [ ] ${text}`);
+    expect(cleaned(text)).toBe(textOf(runs));
   });
 });
 

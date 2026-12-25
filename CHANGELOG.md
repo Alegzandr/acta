@@ -202,7 +202,11 @@ GitHub release.
 - "Export for the client…", in the File menu and in the menu of a project, writes a Word or
   PDF document that anyone can read: the state of the topics, decisions, open questions and
   what is left to do, for the whole project or the last 7 days. You see the sheet and choose
-  what goes in; the vault, notes and files never do.
+  what goes in; the vault, notes and files never do. The numbers of your records, such as
+  `T-12`, are taken out, and the last 7 days start with the topics that moved.
+- "Add a transcript" proposes the day of the meeting written at the top of the text or in
+  the name of the file, instead of today.
+- While a project has no topic, "Getting started" has the meeting to process.
 
 ## 0.7.0 (2026-12-16)
 

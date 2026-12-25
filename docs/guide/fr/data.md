@@ -47,7 +47,9 @@ Pour dire à un client où en est un projet, sans lui donner Acta :
 3. Décochez ce que le client ne doit pas lire. La page à côté de la liste montre exactement ce que dira le fichier : relisez-la.
 4. Enregistrez le fichier, et envoyez-le comme vous voulez.
 
-Il contient l’état des sujets, les décisions, les questions en suspens et ce qui reste à faire. Décocher un sujet retire aussi ses décisions et ses questions. L’état actuel et les tâches d’un sujet sont décochés au départ, car Claude Code les écrit pour lui-même. Acta retient ce que vous avez laissé de côté pour la fois suivante.
+Il contient l’état des sujets, les décisions, les questions en suspens et ce qui reste à faire. Décocher un sujet retire aussi ses décisions et ses questions. L’état actuel et les tâches d’un sujet sont décochés au départ, car Claude Code les écrit pour lui-même. Acta retient ce que vous avez laissé de côté pour la fois suivante. Pour les 7 derniers jours, les sujets qui ont bougé viennent en premier et les autres sujets ouverts ensuite.
+
+Les numéros qu’Acta donne à vos éléments, comme `T-12` ou `R-1`, sont retirés des textes : un sujet présent dans le document y est nommé par son titre.
 
 Les accès, les notes, l’avancement, les connaissances, les transcriptions, les liens et les fichiers n’y sont jamais. Le fichier n’est pas chiffré : quiconque l’a peut le lire.
 

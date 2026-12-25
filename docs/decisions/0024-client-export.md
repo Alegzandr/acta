@@ -20,7 +20,11 @@ The reader has no Acta. The words are the user's and the agents', written for th
 
 **What was left out stays out.** What the user unticked is kept for each project (`clientdoc.P-<n>` in `meta`, ids only, on this computer only) and is unticked the next time. A question answered meanwhile, or a topic back from the trash, is still left out. What is new since then is ticked, and on the sheet.
 
-**A text loses what does not show.** HTML comments go, a picture is its words in brackets, the address of a link is written beside it, and a link that is not to the web is its text only. References such as `T-12` that Acta adds itself are left out.
+**A text loses what does not show.** HTML comments go, a picture is its words in brackets, the address of a link is written beside it, and a link that is not to the web is its text only.
+
+**No record is named by its number** (`src/renderer/client-doc/refs.ts`, amendment 2026-12-25). `R-1` or `T-12` means nothing to the reader, and tells that there is something behind it. As a source, in brackets, at the start or at the end of a text, it goes with its punctuation: "(kickoff, R-1)" is "(kickoff)". In a sentence, a topic or an epic that is in the document gives its title, another record what it is ("another topic", "the meeting"). A topic left out never gives its title. In a sentence only topics, epics, questions, meetings, documents and decisions that exist are replaced: `N-1`, `A-4` or `C-19` are more often the client's own words, and stay. Code, links and addresses are not changed. It is done on the finished document, so the sheet and the file agree.
+
+**A week starts with what moved in it**: "Topics this week" has the topics with something new on their timeline, "Other topics" those that are only open.
 
 **The file is not encrypted**, since its reader has nothing to open it with. It is the user's explicit choice of place, as a document saved from the knowledge base, and the dialog says so. Acta writes no other copy.
 

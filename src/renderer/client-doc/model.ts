@@ -13,6 +13,7 @@ import { dateText } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
 import type { PickRow } from "../design/index.ts";
 import { type Texts, textOf } from "./blocks.ts";
+import { cleanBlocks } from "./refs.ts";
 
 /** The whole project, or its last 7 days. */
 export type Span = "all" | "week";
@@ -209,6 +210,8 @@ export function makeDoc({ source, span, ticked, texts, t, language }: Making): C
     due: [t("client.col.due"), 20, due] as [string, number, typeof due],
   };
 
+  const topicTable = (rows: DocTopic[]) => table(rows, [columns.topic, columns.status, columns.due]);
+
   const { name, jobTitle } = source.author;
   const { from, to } = source.week;
   const week = span === "week";
@@ -234,9 +237,12 @@ export function makeDoc({ source, span, ticked, texts, t, language }: Making): C
       : []),
   ];
 
-  /** By epic for a project; a week is one table, what is done first. */
+  /** By epic for a project; a week tells what moved in it first, and what is done before the rest. */
+  const told = TOLD.flatMap((one) => gone.filter((topic) => topic.status === one));
+  const hasMoved = ({ movedThisWeek, doneThisWeek }: DocTopic) => movedThisWeek || doneThisWeek;
+  const still = week ? told.filter((topic) => !hasMoved(topic)) : [];
   const groups = week
-    ? [{ title: "", topics: TOLD.flatMap((one) => gone.filter((topic) => topic.status === one)) }]
+    ? [{ title: "", topics: told.filter(hasMoved) }]
     : [
         ...source.epics.map((epic) => ({ title: epic.title, topics: gone.filter(({ epicId }) => epicId === epic.id) })),
         { title: t("client.other_topics"), topics: gone.filter(({ epicId }) => epicId === null) },
@@ -244,10 +250,7 @@ export function makeDoc({ source, span, ticked, texts, t, language }: Making): C
   const titled = !week && gone.some(({ epicId }) => epicId !== null);
   const topics = groups
     .filter((group) => group.topics.length > 0)
-    .flatMap((group) => [
-      ...(titled ? [heading(3, group.title)] : []),
-      ...table(group.topics, [columns.topic, columns.status, columns.due]),
-    ]);
+    .flatMap((group) => [...(titled ? [heading(3, group.title)] : []), ...topicTable(group.topics)]);
 
   const open = gone.filter((topic) => isOpen(topic.status));
   const tasksOf = ({ id }: DocTopic) => (tasks.get(id) ?? []).filter(({ key }) => ticked.has(key));
@@ -262,31 +265,37 @@ export function makeDoc({ source, span, ticked, texts, t, language }: Making): C
   ];
 
   const section = (title: Key, blocks: Block[]) => (blocks.length > 0 ? [heading(2, t(title)), ...blocks] : []);
-  return {
-    ...{ title: source.title, author: name, language },
-    blocks: [
-      ...head,
-      ...section(week ? "client.topics.week" : "client.topics", topics),
-      ...section(
-        week ? "client.decisions.week" : "client.decisions",
-        table(decisions, [
-          [t("client.col.date"), 20, ({ at }) => [text(plain(dateText(language, new Date(at))))]],
-          [
-            t("client.col.decision"),
-            80,
-            (one) => [text(strong(going.get(one.topicId)?.title ?? "")), ...texts.blocks(one.text)],
-          ],
-        ]),
-      ),
-      ...section(
-        "client.questions",
-        table(questions, [
-          [t("client.col.question"), 56, (one) => [text(plain(one.text))]],
-          [t("client.col.asked"), 22, ({ askedTo }) => (askedTo ? [text(plain(askedTo))] : [])],
-          [t("client.col.expected"), 22, ({ expectedOn }) => (expectedOn ? [text(plain(day(expectedOn)))] : [])],
-        ]),
-      ),
-      ...section("client.todo", table(left, [[t("client.col.topic"), 78, leftCell], columns.due])),
-    ],
-  };
+  const titles = new Map([
+    ...gone.map(({ id, title }) => [topicKey(id), title] as const),
+    ...source.epics
+      .filter(({ id }) => titled && gone.some(({ epicId }) => epicId === id))
+      .map(({ id, title }) => [shortId("epic", id), title] as const),
+  ]);
+  const naming = { known: new Set(source.known), titleOf: (id: string) => titles.get(id), t };
+  const blocks = [
+    ...head,
+    ...section(week ? "client.topics.week" : "client.topics", topics),
+    ...section(topics.length > 0 ? "client.other_topics" : "client.topics", topicTable(still)),
+    ...section(
+      week ? "client.decisions.week" : "client.decisions",
+      table(decisions, [
+        [t("client.col.date"), 20, ({ at }) => [text(plain(dateText(language, new Date(at))))]],
+        [
+          t("client.col.decision"),
+          80,
+          (one) => [text(strong(going.get(one.topicId)?.title ?? "")), ...texts.blocks(one.text)],
+        ],
+      ]),
+    ),
+    ...section(
+      "client.questions",
+      table(questions, [
+        [t("client.col.question"), 56, (one) => [text(plain(one.text))]],
+        [t("client.col.asked"), 22, ({ askedTo }) => (askedTo ? [text(plain(askedTo))] : [])],
+        [t("client.col.expected"), 22, ({ expectedOn }) => (expectedOn ? [text(plain(day(expectedOn)))] : [])],
+      ]),
+    ),
+    ...section("client.todo", table(left, [[t("client.col.topic"), 78, leftCell], columns.due])),
+  ];
+  return { title: source.title, author: name, language, blocks: cleanBlocks(blocks, naming) };
 }
