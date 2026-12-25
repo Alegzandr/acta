@@ -272,6 +272,7 @@ async function start(): Promise<void> {
     running?.sessions.dispose();
     running?.voice.dispose();
     preferences.flush();
+    running?.reader.dispose();
     store?.close();
   });
   // Out of the way of the first frame.

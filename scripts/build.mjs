@@ -48,6 +48,7 @@ export const nodeOptions = (dev) => ({
 export const mainBuilds = (dev) => [
   { ...nodeOptions(dev), entryPoints: ["src/main/main.ts"], outfile: "dist/main/main.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/maintenance.ts"], outfile: "dist/main/maintenance.cjs" },
+  { ...nodeOptions(dev), entryPoints: ["src/main/reader-thread.ts"], outfile: "dist/main/reader.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/voice/worker.ts"], outfile: "dist/main/voice.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/certs.ts"], outfile: "dist/main/certs.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/preload/preload.ts"], outfile: "dist/preload/preload.cjs" },
@@ -67,9 +68,10 @@ export const pageConfig = (dev) => ({
       input: ["index.html", "updater.html"].map((page) => path.join(root, "src/renderer", page)),
     },
     target: "chrome146",
-    // Every file is served by our own scheme: nothing is inlined, no preload shim.
+    // Every file is served by our own scheme: nothing is inlined. What a file imports is
+    // named beside it, and asked for with it rather than once it is read.
     assetsInlineLimit: 0,
-    modulePreload: false,
+    modulePreload: { polyfill: false },
     minify: !dev,
     sourcemap: dev ? "inline" : false,
   },
