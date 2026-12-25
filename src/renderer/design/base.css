@@ -137,6 +137,18 @@ svg {
   }
 }
 
+@keyframes a-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+body > .a-menu-gone,
+body > .a-tooltip-gone,
+body > .md-popover-gone {
+  animation: a-fade-out var(--motion-out) forwards;
+  pointer-events: none;
+}
+
 @keyframes a-arrived {
   from {
     background-color: var(--accent-soft);

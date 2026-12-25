@@ -1,4 +1,5 @@
 /** The Files view (docs/design/components-repo.md 5.R.3): the working folder as it is on the disk, read-only. */
+
 import { FileSymlink, FolderSymlink, Search, TriangleAlert } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { Match, Matches } from "../../core/files/tree.ts";
@@ -10,6 +11,7 @@ import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, FileNote, FileRow, type GitMark, Icon, PageState, TextField, ToolView, tip } from "../design/index.ts";
+import { NOT_THE_PAGE } from "../tree/model.ts";
 import type { MenuAction } from "../vault/use-menu.tsx";
 import { claimFocus } from "../workbench/focus.ts";
 import { fileCommands, type Target, useFileActions, useFileMenu } from "./file-menu.tsx";
@@ -235,7 +237,7 @@ function FolderFiles({ folder, page, commands }: FolderFilesProps) {
     const isDir = rows[i]?.open !== undefined;
     return { path, isDir, changed: tree.marks?.[path] !== undefined, gone: isGone(path) };
   };
-  useCommands(fileCommands(actions, targetAt(at), inRepo, "files"), list);
+  useCommands({ ...NOT_THE_PAGE, ...fileCommands(actions, targetAt(at), inRepo, "files") }, list);
   const menuOf = (i: number, anchor: HTMLElement | { x: number; y: number }) => {
     const target = targetAt(i);
     if (target) void openMenu(target, anchor);

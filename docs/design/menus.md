@@ -353,8 +353,8 @@ Changes this brings:
 
 | Menu | Becomes |
 |---|---|
-| Tree, topic row | Open, Open in new tab; — ; Set status › `S`, Set due date… `D`, Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2`, Move to… `M`; — ; Delete. Built 2026-12-16 without Set Report to… and Start Claude Code here (PLAN.md) |
-| Tree, project and epic rows | Open, Open in new tab; — ; New topic `Mod+T` (in that project or epic), Set due date… `D`, (epic) Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2` (and Move to… for an epic, if moving epics between projects exists; not today); — ; Delete. Built without New topic, Set Report to… and Start Claude Code here |
+| Tree, topic row | Open, Open in new tab; — ; Set status › `S`, Set due date… `D`, Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2`, Move to… `M`; — ; Delete. |
+| Tree, project and epic rows | Open, Open in new tab; — ; New topic `Mod+T` (in that project or epic), Set due date… `D`, (epic) Set Report to… `R`; — ; Start Claude Code here; — ; Hand over topics…; — ; Rename `F2` (and Move to… for an epic, if moving epics between projects exists; not today); — ; Delete. |
 | Tree, pinned rows (Contacts, Vault, Trash, Settings) | Open, Open in new tab (**new**: today none) |
 | Page tab (every page, **new**) | Close tab `Mod+W`, Close other tabs; — ; Split right `Mod+\`, Move tab to next group, Move tab to previous group; then for Inbox and Knowledge the four Move to (as today) |
 | Inbox note (**new**, replacing the five unlabelled hover icons as the complete path; the icons stay on hover, each with a tooltip) | Make topic, File…, Unfile (filed only), Edit `E`; — ; Delete (the labels of `inbox.make_topic`, `inbox.file_to` and the hover buttons). Each a new registry entry, row-only |
@@ -509,9 +509,11 @@ Decided by the user on 2026-12-16, each as recommended in the proposal; the two 
 4. **The menu bar is always visible on Windows and Linux**, folding into one menu button on narrow windows (4.10.4); there is no hidden-until-`Alt` mode and no setting for it.
 5. **Two new keys**: `Mod+Shift+T` reopens the closed tab; `Ctrl+Q` quits on Linux (Windows keeps `Alt+F4`).
 
-#### 4.10.13 Commands still to build (backlog specs, 2026-12-16)
+#### 4.10.13 Commands specified after the menu bar (2026-12-16, built in Electron 2026-12-25)
 
-The menu items of 4.10.5 whose command does not exist yet, and the context menus of 4.10.6 not built, each with the spec it runs and its label key, so each can be built without a design question. A command whose behaviour already exists in a page (an `ellipsis` menu, a button) gets a registry entry that runs that same code path; nothing below changes what it does.
+Built, except the File viewer rows, in the palette only for now, and Change kind, which comes with the knowledge base in place. The commands' ids and words are in `src/renderer/commands/registry.ts`, where they differ from the keys below.
+
+The menu items of 4.10.5 whose command did not exist with the menu bar, and the context menus of 4.10.6 left then, each with the spec it runs and its label key, so each can be built without a design question. A command whose behaviour already exists in a page (an `ellipsis` menu, a button) gets a registry entry that runs that same code path; nothing below changes what it does.
 
 | Command | Home | Label key | What it does, and where it is specified |
 |---|---|---|---|
@@ -536,7 +538,7 @@ The menu items of 4.10.5 whose command does not exist yet, and the context menus
 | Undo import {id}… | Page (Imports) | `cmd.import_undo` | Opens the undo confirmation for the row under the cursor, else the active project's newest import; off when that one cannot be undone, and absent from the palette then |
 | Fill from this folder with Claude Code | Row-only (Getting started, palette) | `cmd.fill` | Runs `/acta:init` in the project page's session, as File with Claude Code runs triage; only on a project page with a working folder |
 
-Context menus of 4.10.6 still to build, with what each item runs:
+Context menus of 4.10.6 built with them, and what each item runs:
 - **Page tab** (right click on a tab, `Shift+F10` on a focused tab): Close tab, Close other tabs, Split right, Move tab to next group, Move tab to previous group: the registry's commands, acting on that tab, not on the active one (the target captured at open, 4.10.7); for Inbox and Knowledge the four "Move to" items of workbench.md 4.8.6, as today. Close other tabs is off with one tab; the two Move tab items are off unless the area is split (or, for Split right, off at three groups).
 - **Pinned tree rows** (Contacts, Vault, Trash, Settings): Open, Open in new tab `Mod+Enter`. Nothing else: these pages have no Page-menu commands that apply from the tree.
 - **Inbox note**: Make topic, File…, Unfile (filed notes only), Edit `E`; separator; Delete. Each runs the hover button of the same name (components-records.md 5, Note card; Filing a note by hand), on that note; `Delete` is `danger`, last, and its toast and undo are the card's.

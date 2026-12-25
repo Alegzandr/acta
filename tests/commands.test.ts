@@ -91,7 +91,7 @@ test("in the terminal, Claude Code keeps what is its own", () => {
 
 test("the shortcuts page lists every key of the menus, and is filtered by name", () => {
   const t = translator("en");
-  const groups = shortcutGroups(t, false);
+  const groups = shortcutGroups(t, { mac: false });
   const rows = groups.flatMap((group) => group.rows);
   expect(rows.every(({ keys }) => keys.length > 0)).toBe(true);
   const keys = (label: string) => rows.find((row) => row.label === label)?.keys;
@@ -106,4 +106,12 @@ test("the shortcuts page lists every key of the menus, and is filtered by name",
   expect(hits).toContain("Terminal");
   expect(hits).not.toContain("New topic");
   expect(matching(groups, "zzz")).toEqual([]);
+  // The keys of the menu bar itself, which macOS draws, and those of Linux alone.
+  expect(keys("Menu bar")).toEqual(["Alt", "F10"]);
+  const keysOn = (platform: { mac: boolean; linux?: boolean }, label: string) =>
+    shortcutGroups(t, platform).flatMap((group) => group.rows.filter((row) => row.label === label))[0]?.keys;
+  expect(keysOn({ mac: true }, "Menu bar")).toBeUndefined();
+  expect(keysOn({ mac: false, linux: true }, "Quit Acta")).toEqual(["Mod+Q"]);
+  expect(keysOn({ mac: false }, "Quit Acta")).toBeUndefined();
+  expect(keys("Mark question answered")).toEqual(["A"]);
 });

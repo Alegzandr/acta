@@ -18,7 +18,7 @@ import { flushSync } from "react-dom";
 import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import type { SearchHit } from "../../core/store/search.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
-import { type Route, sameRoute } from "../../shared/route.ts";
+import type { Route } from "../../shared/route.ts";
 import { useKeyNames, useKeys } from "../commands/hints.ts";
 import { iconOf } from "../commands/icons.ts";
 import { paletteLabel } from "../commands/registry.ts";
@@ -78,7 +78,8 @@ function Open({ scope: asked, from }: { scope: Scope | null; from: Element | nul
   const { hits, failed, pending } = useContent(typed, scope, places);
   const titles = [...records, ...own];
   // A record that a title already shows is not shown again for its content.
-  const content = hits.filter(({ of }) => !titles.some((one) => sameRoute(one.of.route ?? null, of.route ?? null)));
+  const shown = new Set(titles.map(({ of }) => of.route && JSON.stringify(of.route)));
+  const content = hits.filter(({ of }) => !of.route || !shown.has(JSON.stringify(of.route)));
   const items = arrange([...titles, ...content], scope, scope ? ROWS : PER_GROUP, typed).slice(0, ROWS);
 
   const run = (id: string, event: { newTab: boolean }) => {

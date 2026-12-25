@@ -9,7 +9,7 @@ function subscribe<T extends unknown[]>(channel: string, listener: (...values: T
 
 const bridge: Bridge = {
   info: () => ipcRenderer.invoke("info"),
-  call: (name, args) => ipcRenderer.invoke("call", name, args),
+  call: (name, args, tag) => ipcRenderer.invoke("call", name, args, tag),
   vault: (name, args) => ipcRenderer.invoke("vault", name, args),
   vaultDrop: (id, file) => ipcRenderer.invoke("vault.drop", id, webUtils.getPathForFile(file)),
   onVault: (listener) => subscribe("vault", listener),
@@ -68,6 +68,7 @@ const bridge: Bridge = {
     saveAs: (what) => ipcRenderer.invoke("files.saveAs", what),
     saveAgain: (target) => ipcRenderer.invoke("files.saveAgain", target),
     showSaved: (target) => ipcRenderer.invoke("files.showSaved", target),
+    readDocument: () => ipcRenderer.invoke("files.readDocument"),
   },
   voice: {
     state: (computer) => ipcRenderer.invoke("voice.state", computer),
@@ -103,6 +104,11 @@ const bridge: Bridge = {
     cancelReset: () => ipcRenderer.invoke("exchange.cancelReset"),
     retry: () => ipcRenderer.invoke("exchange.retry"),
     startEmpty: () => ipcRenderer.invoke("exchange.startEmpty"),
+  },
+  update: {
+    ready: () => ipcRenderer.invoke("update.ready"),
+    onReady: (listener) => subscribe("update.ready", listener),
+    restart: () => ipcRenderer.invoke("update.restart"),
   },
   network: {
     route: () => ipcRenderer.invoke("network.route"),

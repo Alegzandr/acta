@@ -23,6 +23,7 @@ import type { Translate } from "../../shared/i18n/index.ts";
 import { type Route, routeKey } from "../../shared/route.ts";
 import { useApp } from "../context.ts";
 import { call, useRevision } from "../data.ts";
+import { newDocuments } from "../knowledge/new-documents.ts";
 import { type Places, usePlaces } from "../places.ts";
 
 export interface RouteTitle {
@@ -50,6 +51,8 @@ function known(t: Translate, places: Places, route: Route): RouteTitle | undefin
       return { title: t("section.questions"), icon: CircleQuestionMark };
     case "knowledge":
       return { title: t("tree.knowledge"), icon: BookOpen };
+    case "newDocument":
+      return { title: newDocuments.get(route.id)?.text.title ?? "", icon: BookOpen };
     case "trash":
       return { title: t("tree.trash"), icon: Trash2 };
     case "imports":

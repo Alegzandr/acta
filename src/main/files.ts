@@ -2,11 +2,14 @@
 import path from "node:path";
 import { app, type BrowserWindow, dialog, shell } from "electron";
 import { toWire, type WireError } from "../core/error.ts";
+import { type FromFile, readDocument } from "../core/files/document.ts";
 import { attachment, content } from "../core/store/attachments.ts";
 import { entry } from "../core/store/kb.ts";
 import type { Store } from "../core/store/store.ts";
 import type { CopyEvent, OpenCopyState, Savable, SaveOutcome } from "../shared/files.ts";
+import { translate } from "../shared/i18n/index.ts";
 import type { Result } from "../shared/ipc.ts";
+import type { Language } from "../shared/preferences.ts";
 import { safeFileName } from "./copy-name.ts";
 import { holders } from "./holders.ts";
 import type { Register } from "./ipc.ts";
@@ -19,6 +22,7 @@ const POLL_MS = 1_000;
 interface Options {
   window: BrowserWindow;
   store: Store;
+  language: () => Language;
   /** `<data dir>/open`. */
   root: string;
   copiesChanged: (copies: OpenCopyState[]) => void;
@@ -157,6 +161,19 @@ export class FileDesk {
     }
   }
 
+  async readDocument(): Promise<FromFile | null> {
+    const { window, language } = this.#options;
+    const { filePaths } = await dialog.showOpenDialog(window, {
+      title: translate(language(), "cmd.kb_from_file").replace("…", ""),
+      properties: ["openFile"],
+      filters: [
+        { name: translate(language(), "kb.file_kinds"), extensions: ["md", "markdown", "txt"] },
+        { name: translate(language(), "kb.file_any"), extensions: ["*"] },
+      ],
+    });
+    return filePaths[0] ? readDocument(filePaths[0]) : null;
+  }
+
   showSaved(target: number): void {
     const file = this.#targets[target]?.file;
     if (file) shell.showItemInFolder(file);
@@ -180,5 +197,6 @@ export function handleFiles(desk: FileDesk, handle: Register, asked: () => boole
     return valid && asked() ? desk.saveAs(valid) : null;
   });
   handle("files.saveAgain", (target) => (id(target) && asked() ? desk.saveAgain(target) : null));
+  handle("files.readDocument", () => (asked() ? desk.readDocument() : null));
   handle("files.showSaved", (target) => id(target) && asked() && desk.showSaved(target));
 }
