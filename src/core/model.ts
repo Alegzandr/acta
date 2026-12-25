@@ -530,6 +530,8 @@ export interface Attachment extends Stamp {
   /** The note a filing took it from. */
   movedFromNoteId: number | null;
   createdBy: Author;
+  /** Contents it had before are kept. */
+  versioned: boolean;
 }
 
 /** Content a file had before a change. */

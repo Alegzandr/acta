@@ -9,6 +9,15 @@
   font-size: var(--reading-size);
   line-height: var(--reading-line);
   user-select: text;
+  /* Shown with a line around it, and not under the header. */
+  scroll-margin: 80px 0 32px;
+}
+/* A selection that starts on the time starts at the first word. */
+.a-line-time::selection {
+  background: none;
+}
+.a-lines > :focus-visible {
+  outline-offset: 2px;
 }
 .a-line[data-timed] {
   grid-template-columns: 48px 120px minmax(0, var(--measure));

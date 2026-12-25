@@ -8,7 +8,7 @@ import { MAX_FILE_BYTES } from "../src/core/store/blobs.ts";
 import { addNote } from "../src/core/store/notes.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { moveToTrash, restore } from "../src/core/store/trash.ts";
-import { nameBudget, safeFileName } from "../src/main/copy-name.ts";
+import { nameBudget, safeFileName, versionFileName } from "../src/main/copy-name.ts";
 import { holders } from "../src/main/holders.ts";
 import { OpenCopies, ownerLabel } from "../src/main/open-copies.ts";
 import { documentFileName, documentFileText, writeReplacing } from "../src/main/save-as.ts";
@@ -28,7 +28,7 @@ beforeEach(() => {
   held = null;
 });
 
-const start = () => new OpenCopies({ store, root, holders: async () => held });
+const start = () => new OpenCopies({ store, root, holders: async () => held, language: () => "en" });
 function attach(name: string, text: string, by: Author = H): number {
   const { hash } = attachments.stage(store, Buffer.from(text));
   return attachments.attach(store, { owner: { kind: "note", id: note }, name, hash }, by).id;
@@ -111,6 +111,29 @@ describe("a file opened in another app", () => {
     save(copies.open(agent, null), "agent file edited");
     expect(start().recover()).toEqual({ saved: 0, removed: 1, kept: 0 });
     expect([text(agent), versions(agent)]).toEqual(["# Summary", 0]);
+  });
+
+  it("says by its name which version it is, and goes at the next start whatever it was called", () => {
+    const id = attach("plan de Alexandre.txt", "first");
+    attachments.replaceContent(store, { id, hash: attachments.stage(store, Buffer.from("second")).hash }, H);
+    const [version] = attachments.versions(store, id);
+    if (!version) return expect.unreachable();
+    const file = start().open(id, version.id);
+    expect(path.basename(file)).toMatch(/^plan de Alexandre \(version \d{4}-\d\d-\d\d \d\d\.\d\d\)\.txt$/);
+    // Beside it, what the other app left.
+    fs.writeFileSync(path.join(path.dirname(file), "~lock"), "");
+    const french = new OpenCopies({ store, root, holders: async () => held, language: () => "fr" });
+    expect(french.recover()).toEqual({ saved: 0, removed: 1, kept: 0 });
+    expect([fs.existsSync(path.dirname(file)), rows()]).toEqual([false, []]);
+    expect(path.basename(french.open(id, version.id))).toContain("(version du ");
+  });
+
+  it("keeps the version and the extension of a long name", () => {
+    const at = new Date(2026, 10, 21, 14, 5).getTime();
+    const name = versionFileName(`${"é".repeat(300)}.docx`, at, "en", 120);
+    expect(name).toMatch(/^é+ \(version 2026-11-21 14\.05\)\.docx$/);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(120);
+    expect(versionFileName(".env", at, "fr")).toBe(".env (version du 2026-11-21 14.05)");
   });
 
   it("is written again when its copy was deleted", () => {

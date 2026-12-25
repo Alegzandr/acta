@@ -308,6 +308,7 @@ export function handleIpc(context: Context): Running | null {
     window,
     store,
     root: openDir,
+    language: () => preferences.value.language,
     copiesChanged: (copies) => send("files.copies", copies),
     event: (event) => send("files.event", event),
     dataChanged: dataChanged,

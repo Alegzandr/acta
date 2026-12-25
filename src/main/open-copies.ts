@@ -21,7 +21,8 @@ import { epic, topic } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
 import { entry } from "../core/store/timeline.ts";
 import type { CopyEvent, OpenCopyState } from "../shared/files.ts";
-import { nameBudget, safeFileName } from "./copy-name.ts";
+import type { Language } from "../shared/preferences.ts";
+import { nameBudget, safeFileName, versionFileName } from "./copy-name.ts";
 
 /** An app that opened the copy held it for at least this many looks. */
 const HELD_POLLS = 2;
@@ -65,6 +66,8 @@ type Saved = "new" | "same" | "changed" | "retry" | WireError;
 interface Options {
   store: Store;
   root: string;
+  /** What the name of an old version is written in. */
+  language: () => Language;
   /** How many other programs hold a file open; null when that cannot be told. */
   holders: (file: string) => Promise<number | null>;
 }
@@ -73,15 +76,17 @@ export class OpenCopies {
   readonly #store: Store;
   readonly #root: string;
   readonly #holders: Options["holders"];
+  readonly #language: Options["language"];
   #list: Copy[] = [];
   #next = 1;
   /** The database was too busy to tell all that the last run left. */
   #waiting = false;
 
-  constructor({ store, root, holders }: Options) {
+  constructor({ store, root, holders, language }: Options) {
     this.#store = store;
     this.#root = root;
     this.#holders = holders;
+    this.#language = language;
   }
 
   get list(): OpenCopyState[] {
@@ -110,7 +115,11 @@ export class OpenCopies {
     if (this.#waiting) this.recover();
     const store = this.#store;
     const { name: stored, createdBy, uuid } = files.attachment(store, attachmentId);
-    const name = safeFileName(stored, nameBudget(this.#root));
+    const version = versionId === null ? null : files.versions(store, attachmentId).find(({ id }) => id === versionId);
+    const budget = nameBudget(this.#root);
+    const name = version
+      ? versionFileName(stored, version.replacedAt, this.#language(), budget)
+      : safeFileName(stored, budget);
     if (runsAsProgram(name)) throw new ActaError("runs_as_program", "the file would run as a program");
     const open = this.#list.find((copy) => copy.uuid === uuid && copy.versionId === versionId);
     if (open) {
@@ -261,7 +270,9 @@ export class OpenCopies {
         this.#waiting = true;
         continue;
       }
-      const file = stored ? path.join(folder, safeFileName(stored.name, nameBudget(this.#root))) : onlyFile(folder);
+      // An old version is named by its time, in the language of that day.
+      const known = stored && versionId === null;
+      const file = known ? path.join(folder, safeFileName(stored.name, nameBudget(this.#root))) : onlyFile(folder);
       const uuid = stored?.uuid ?? null;
       const kept = file ?? folder;
       const copy = { attachmentId, uuid, versionId, name: path.basename(kept), readOnly, refused, folder, file: kept };
@@ -270,13 +281,14 @@ export class OpenCopies {
         this.#add(copy, known);
         if (nowRefused) this.#refuse(this.#list.at(-1) as Copy, true);
       };
-      if (!isEmpty(folder)) {
+      // An old version has nothing to save.
+      if (versionId === null && !isEmpty(folder)) {
         // Purged since: there is nowhere to save it. Or only something else is there.
         if (!stored || !file || !isFile(file)) {
           keep(false, true);
           continue;
         }
-        if (!readOnly && versionId === null && stored.createdBy === "human") {
+        if (!readOnly && stored.createdBy === "human") {
           const saved = this.#saveBack(copy);
           if (saved !== "new" && saved !== "same") {
             keep(typeof saved === "object", typeof saved === "object");

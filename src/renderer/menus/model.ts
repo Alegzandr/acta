@@ -122,7 +122,10 @@ const PAGE: Partial<Record<string, Item[]>> = {
   knowledge: ["kb.review", "overview.to_check", "kb.inactive", "kb.find_duplicates"],
   questions: ["overview.questions_late"],
   contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
-  transcript: ["transcript.date", "transcript.person", "transcript.copy_command", "transcript.not_processed"],
+  transcript: [
+    ...["transcript.find", "line", "transcript.date", "transcript.person"],
+    ...["transcript.copy_command", "transcript.not_processed"],
+  ],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],
 };
 

@@ -253,17 +253,19 @@ async function start(): Promise<void> {
   });
   askBeforeQuitting(window, () => running?.ready.installing ?? null);
   let copiesLeft = false;
+  // Not before Electron is done with the event: until then it takes itself to be quitting, and does nothing.
+  const quitAgain = () => setImmediate(() => app.quit());
   app.on("will-quit", (event) => {
     if (running?.vault?.holdsClipboard) {
       // The clipboard is emptied first, which takes a moment.
       event.preventDefault();
-      void running.vault.close().finally(() => app.quit());
+      void running.vault.close().finally(quitAgain);
       return;
     }
     if (!copiesLeft && running && running.files.copies.length > 0) {
       event.preventDefault();
       copiesLeft = true;
-      void running.files.close().finally(() => app.quit());
+      void running.files.close().finally(quitAgain);
       return;
     }
     running?.vault?.lock();

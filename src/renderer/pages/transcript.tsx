@@ -40,9 +40,10 @@ import type { Anchor } from "../markdown/popover.tsx";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { ownerRoute, type Places, usePageProject, usePlaces } from "../places.ts";
 import { TitleEdit } from "../record/text-edit.tsx";
+import { fromRow, type Searched, useFind } from "../repo/find.tsx";
 import { addPerson, copyCommand, markNotProcessed, remove, rename, setDay, takeOff } from "../transcripts/actions.ts";
-import { Lines } from "../transcripts/lines.tsx";
-import { dayText, linesOf, processCommand, TITLE_MAX } from "../transcripts/model.ts";
+import { Lines, type LinesHandle } from "../transcripts/lines.tsx";
+import { dayText, findLines, linesOf, processCommand, TITLE_MAX, type TranscriptMatch } from "../transcripts/model.ts";
 import { PeoplePopover } from "../transcripts/people.tsx";
 import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
@@ -74,7 +75,20 @@ function View({ transcript }: { transcript: Transcript }) {
   const places = usePlaces();
   const text = useQuery("transcripts.text", { id }).data;
   const outputs = useQuery("transcripts.outputs", { id }).data ?? [];
-  const { lines, timed } = useMemo(() => linesOf(text ?? ""), [text]);
+  const read = useMemo(() => linesOf(text ?? ""), [text]);
+  const lines = useRef<LinesHandle>(null);
+  const searched = useMemo(
+    (): Searched<TranscriptMatch> => ({
+      // Its words never change.
+      version: String(id),
+      find: (query) => findLines(read.lines, query),
+      near: (matches) => fromRow(matches, lines.current?.seen() ?? 0) % Math.max(1, matches.length),
+      show: ([row]) => lines.current?.show(row),
+      drawn: (matches, at, length) => lines.current?.drawn(matches, at, length) ?? { all: [], current: undefined },
+    }),
+    [id, read],
+  );
+  const find = useFind(text ? searched : null);
   const [renaming, setRenaming] = useState(false);
   const [open, setOpen] = useState<{ kind: "day" | "people"; at: Anchor } | null>(null);
   const [menu, openMenu] = useMenu();
@@ -94,6 +108,7 @@ function View({ transcript }: { transcript: Transcript }) {
   const unmark = () => markNotProcessed(app, transcript);
   const drop = () => remove(app, transcript, leave);
   useCommands({
+    "transcript.find": { run: find.start, disabled: !text },
     "transcript.rename": { run: () => setRenaming(true) },
     "transcript.date": { run: () => showFrom("day") },
     "transcript.person": { run: () => showFrom("people") },
@@ -154,6 +169,7 @@ function View({ transcript }: { transcript: Transcript }) {
             }
           />
         }
+        find={find.open && find.bar(() => lines.current?.focus())}
         side={
           <>
             <TranscriptOutcome
@@ -179,7 +195,7 @@ function View({ transcript }: { transcript: Transcript }) {
           </>
         }
       >
-        <Lines lines={lines} timed={timed} />
+        <Lines ref={lines} text={read} label={title} onDrawn={find.paint} />
       </TranscriptScreen>
       {open?.kind === "day" && (
         <DatePicker

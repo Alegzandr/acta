@@ -30,8 +30,8 @@ export interface FilesBridge {
   copies(): Promise<OpenCopyState[]>;
   onCopies(listener: (copies: OpenCopyState[]) => void): () => void;
   onCopyEvent(listener: (event: CopyEvent) => void): () => void;
-  /** Opens an attached file in the system's app for it, as a copy. False when no app took it. */
-  open(id: number): Promise<Result<boolean>>;
+  /** Opens an attached file, or a version it had, in the system's app for it, as a copy. False when no app took it. */
+  open(id: number, versionId: number | null): Promise<Result<boolean>>;
   /** The last save comes back and the copy goes. "busy": the other app still has it. */
   done(key: number): Promise<"done" | "busy" | WireError>;
   discard(key: number): Promise<void>;

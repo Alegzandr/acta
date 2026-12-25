@@ -349,6 +349,8 @@ type PaletteProps = {
   onClearScope?: () => void;
   /** Tab: narrows the list to the kind of the current row. */
   onNarrow?: (id: string) => void;
+  /** The end of the list is near: there may be more to draw. */
+  onEnd?: () => void;
   /** Enter with no row to pick. */
   onNothing?: () => void;
   onPick: (id: string, event: { newTab: boolean }) => void;
@@ -408,7 +410,16 @@ export function Palette(props: PaletteProps) {
           onKeyDown={onKeyDown}
         />
       </div>
-      <div className="a-palette-list" id="a-palette-list" role="listbox" aria-label={props.label} ref={list}>
+      <div
+        className="a-palette-list"
+        id="a-palette-list"
+        role="listbox"
+        aria-label={props.label}
+        ref={list}
+        onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+          if (scrollHeight - scrollTop < 2 * clientHeight) props.onEnd?.();
+        }}
+      >
         {props.message && <div className="a-palette-group">{props.message}</div>}
         {props.groups.map((group) => (
           // biome-ignore lint/a11y/useSemanticElements: a group of options is not a fieldset

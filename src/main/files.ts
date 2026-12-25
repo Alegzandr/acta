@@ -7,6 +7,7 @@ import { entry } from "../core/store/kb.ts";
 import type { Store } from "../core/store/store.ts";
 import type { CopyEvent, OpenCopyState, Savable, SaveOutcome } from "../shared/files.ts";
 import type { Result } from "../shared/ipc.ts";
+import type { Language } from "../shared/preferences.ts";
 import { safeFileName } from "./copy-name.ts";
 import { holders } from "./holders.ts";
 import type { Register } from "./ipc.ts";
@@ -21,6 +22,7 @@ interface Options {
   store: Store;
   /** `<data dir>/open`. */
   root: string;
+  language: () => Language;
   copiesChanged: (copies: OpenCopyState[]) => void;
   event: (event: CopyEvent) => void;
   dataChanged: () => void;
@@ -36,7 +38,7 @@ export class FileDesk {
 
   constructor(options: Options) {
     this.#options = options;
-    this.#copies = new OpenCopies({ store: options.store, root: options.root, holders });
+    this.#copies = new OpenCopies({ store: options.store, root: options.root, language: options.language, holders });
     try {
       const { saved, removed, kept } = this.#copies.recover();
       if (saved + removed + kept > 0) {
@@ -52,12 +54,13 @@ export class FileDesk {
     return this.#copies.list;
   }
 
-  async open(id: number): Promise<Result<boolean>> {
+  /** The file as it is, or as it was in one of its versions. */
+  async open(id: number, versionId: number | null): Promise<Result<boolean>> {
     const late = this.#copies.waiting;
     try {
       let file: string;
       try {
-        file = this.#copies.open(id, null);
+        file = this.#copies.open(id, versionId);
       } finally {
         if (late) this.#options.dataChanged();
         this.#told();
@@ -171,7 +174,9 @@ export function handleFiles(desk: FileDesk, handle: Register, asked: () => boole
     return (kind === "attachment" || kind === "knowledge") && id(record) ? { kind, id: record } : null;
   };
   handle("files.copies", () => desk.copies);
-  handle("files.open", (file) => (id(file) && asked() ? desk.open(file) : { ok: true }));
+  handle("files.open", (file, version) =>
+    id(file) && (version === null || id(version)) && asked() ? desk.open(file, version) : { ok: true },
+  );
   handle("files.done", (key) => (id(key) ? desk.done(key) : "done"));
   handle("files.discard", (key) => id(key) && desk.discard(key));
   handle("files.showCopy", (key) => id(key) && asked() && desk.showCopy(key));

@@ -102,7 +102,7 @@ export function Shell() {
             <>
               <ZoomStatus />
               {info.updated && (
-                <StatusItem onClick={() => runCommand("release_notes")}>
+                <StatusItem gives="version" onClick={() => runCommand("release_notes")}>
                   {t("update.done", { version: info.version })}
                 </StatusItem>
               )}

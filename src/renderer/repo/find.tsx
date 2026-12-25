@@ -4,9 +4,11 @@
  */
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { placesOf } from "../../core/files/find.ts";
 import { useApp } from "../context.ts";
 import { IconButton, TextField } from "../design/index.ts";
+import "./find.css";
 
 const TYPING_MS = 120;
 
@@ -99,10 +101,13 @@ export function useFind<M>(searched: Searched<M> | null) {
     if (match !== undefined) searched?.show(match);
   };
   const start = () => {
-    setOpen(true);
     const selected = window.getSelection()?.toString() ?? "";
-    if (selected && !selected.includes("\n") && selected.length <= 200) setQuery(selected);
-    requestAnimationFrame(() => field.current?.querySelector("input")?.select());
+    // The field is there at once: the next key pressed is for it.
+    flushSync(() => {
+      setOpen(true);
+      if (selected && !selected.includes("\n") && selected.length <= 200) setQuery(selected);
+    });
+    field.current?.querySelector("input")?.select();
   };
 
   return {
@@ -182,7 +187,7 @@ function FindBar({ ref, query, found, onQuery, onStep, onClose }: FindBarProps):
 export type LineMatch = readonly [row: number, column: number];
 
 /** The first match on `row` or after it. */
-export function fromRow(matches: LineMatch[], row: number): number {
+export function fromRow(matches: readonly (readonly [row: number, ...rest: unknown[]])[], row: number): number {
   let [low, high] = [0, matches.length];
   while (low < high) {
     const middle = (low + high) >> 1;

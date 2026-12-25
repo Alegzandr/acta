@@ -197,8 +197,10 @@ describe("versions", () => {
     const { store, owner } = setup();
     const file = add(store, owner, "plan.txt", "first");
     const { hash } = attachments.stage(store, Buffer.from("second"));
+    expect(file.versioned).toBe(false);
     expect(attachments.replaceContent(store, { id: file.id, hash }, H)).toBe(true);
     expect(attachments.replaceContent(store, { id: file.id, hash }, H)).toBe(false);
+    expect(attachments.attachment(store, file.id).versioned).toBe(true);
     expect(text(store, file.id)).toBe("second");
     const [version] = attachments.versions(store, file.id);
     expect(version).toMatchObject({ size: 5, replacedBy: H });

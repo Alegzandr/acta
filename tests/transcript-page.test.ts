@@ -12,8 +12,11 @@ import { moveToTrash } from "../src/core/store/trash.ts";
 import { parseTranscriptFile } from "../src/core/transcript.ts";
 import { applyStep } from "../src/core/undo.ts";
 import { processedCleared, transcriptAdded, transcriptChange } from "../src/renderer/steps.ts";
+import { type AddDraft, draftText, readDraft } from "../src/renderer/transcripts/draft.ts";
 import {
   defaultTitle,
+  excerpt,
+  findLines,
   linesOf,
   matchSpeakers,
   readable,
@@ -86,7 +89,81 @@ describe("the dialog", () => {
   });
 });
 
+describe("the dialog's draft", () => {
+  const one = (id: number, uuid: string, name: string, deletedAt: number | null = null) =>
+    ({ contact: { id, uuid, name, deletedAt } }) as ContactSummary;
+  const visible = [one(1, "u1", "Alexandre Martin"), one(2, "u2", "Marie Dubois")];
+  const nothing: AddDraft = { title: null, day: null, people: [] };
+
+  it("keeps what was typed and chosen, and nothing of an untouched dialog", () => {
+    expect(draftText(nothing, visible)).toBe("");
+    expect(draftText({ ...nothing, title: "  " }, visible)).toBe("");
+    const people = [
+      { id: 1, name: "Alexandre Martin" },
+      { id: null, name: "Léa" },
+    ];
+    const draft = { title: "Weekly sync", day: DAY, people };
+    expect(readDraft(draftText(draft, visible), visible)).toEqual(draft);
+    expect(readDraft(draftText({ ...nothing, day: DAY }, visible), visible)).toEqual({ ...nothing, day: DAY });
+  });
+
+  it("never names another contact, nor makes one again", () => {
+    const people = [
+      { id: 1, name: "Alexandre Martin" },
+      { id: 2, name: "Marie Dubois" },
+      { id: 9, name: "Not seen from here" },
+    ];
+    const text = draftText({ ...nothing, people }, visible);
+    // The first was purged and its id used again, the second renamed.
+    const later = [one(1, "u7", "Hugo"), one(2, "u2", "Marie Lefèvre")];
+    expect(readDraft(text, later).people).toEqual([{ id: 2, name: "Marie Lefèvre" }]);
+    expect(readDraft(text, [one(2, "u2", "Marie", 1)]).people).toEqual([]);
+  });
+
+  it.each(["", "{", "null", "[]", '{"title":3,"day":"tomorrow","people":[null,{}]}'])("reads %j as nothing", (text) =>
+    expect(readDraft(text, visible)).toEqual(nothing),
+  );
+});
+
 describe("the page", () => {
+  const talk = linesOf(
+    [
+      "[00:00:01] Alexandre Martin: Hello, shall we start?",
+      "[00:00:04] Alexandre Martin: The start of the plan.",
+      "[00:00:09] Marie Dubois: Yes, Alexandre.",
+      "[00:00:12] no speaker here",
+    ].join("\n"),
+  );
+
+  it("finds in the words and in the names shown, in the order they are read", () => {
+    const find = (query: string) => findLines(talk.lines, query).matches;
+    expect(find("START")).toEqual([
+      [0, 16, "words"],
+      [1, 4, "words"],
+    ]);
+    expect(find("alexandre")).toEqual([
+      [0, 0, "speaker"],
+      [2, 5, "words"],
+    ]);
+    expect([find("0:04"), find("")]).toEqual([[], []]);
+    const many = findLines(linesOf("aaaa\n".repeat(3_000)).lines, "a");
+    expect([many.matches.length, many.capped]).toEqual([10_000, true]);
+  });
+
+  it("copies who said each line and when, and a part of one line alone", () => {
+    const copy = (from: [number, number], to: [number, number]) =>
+      excerpt(talk, { row: from[0], column: from[1] }, { row: to[0], column: to[1] });
+    expect(copy([0, 7], [2, 3])).toBe(
+      "0:01 Alexandre Martin: shall we start?\n0:04 Alexandre Martin: The start of the plan.\n0:09 Marie Dubois: Yes",
+    );
+    expect(copy([0, 0], [0, 5])).toBe("Hello");
+    // Three clicks: the selection ends at the start of the next line.
+    expect(copy([1, 0], [2, 0])).toBe("0:04 Alexandre Martin: The start of the plan.");
+    expect(copy([1, 22], [2, 3])).toBe("Yes");
+    expect(copy([3, 0], [4, 0])).toBe("0:12 no speaker here");
+    expect(excerpt(linesOf("Hello.\nBye."), { row: 0, column: 0 }, { row: 1, column: 4 })).toBe("Hello.\nBye.");
+  });
+
   it("shows the speaker only when it changes, and times in one form", () => {
     const { lines, timed } = linesOf(
       [

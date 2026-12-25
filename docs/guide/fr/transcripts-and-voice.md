@@ -16,6 +16,10 @@ Acta n’enregistre pas les réunions. Il prend le texte produit par un autre ou
 
 Une transcription peut avoir jusqu’à 20 000 lignes, et son fichier peser jusqu’à 10 Mo.
 
+### La lire
+
+Appuyez sur `Mod+F` sur sa page pour trouver un mot ou un nom. Sélectionnez des lignes pour les copier : chacune garde son heure et la personne qui parle.
+
 ### La traiter
 
 Lancez Claude Code sur ce sujet ou cet epic, et tapez `/acta:transcript`. Il lit tout le texte, puis classe ce qui en ressort :

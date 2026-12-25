@@ -1,6 +1,7 @@
 /** "Add a transcript": a text pasted, or a file dropped or chosen, then its title, its day and who was there. */
 import { useEffect, useRef, useState } from "react";
 import type { ActaError, WireError } from "../../core/error.ts";
+import { type ContactSummary, ownerId, type Place } from "../../core/model.ts";
 import type { ParsedTranscript } from "../../core/transcript.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
@@ -16,12 +17,14 @@ import {
   TextField,
   TextPreview,
 } from "../design/index.ts";
+import { type Draft, useDraft } from "../drafts.ts";
 import { today } from "../format.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import { type Person, pickedOf } from "../people.ts";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { usePlaces } from "../places.ts";
 import { transcriptAdded } from "../steps.ts";
+import { type AddDraft, draftText, readDraft } from "./draft.ts";
 import {
   ACCEPT,
   dayText,
@@ -46,6 +49,7 @@ export function AddTranscriptLayer() {
 }
 
 const PREVIEW_LINES = 8;
+const NOBODY: ContactSummary[] = [];
 type Parsed = { ok: ParsedTranscript } | { error: Pick<WireError, "data"> };
 const refused = (data: ActaError["data"]): Parsed => ({ error: { data } });
 
@@ -61,18 +65,40 @@ async function parseFile(file: File): Promise<Parsed> {
   }
 }
 
+/** Opens on what was typed the last time and neither added nor given up. */
 function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
+  const place = usePlaces().get(owner)?.place ?? { projectId: 0, epicId: null };
+  const { data, error } = useQuery("people.visible", place);
+  const draft = useDraft(`${ownerId(owner)}.transcript`, "", null);
+  const visible = data ?? (error ? NOBODY : undefined);
+  // Once open it stays, even while the contacts are read again.
+  const [left, setLeft] = useState<AddDraft | null>(null);
+  if (left === null) {
+    if (draft.initial !== undefined && visible !== undefined) setLeft(readDraft(draft.initial, visible));
+    return null;
+  }
+  return <AddForm {...{ owner, place, visible: visible ?? NOBODY, draft, left, onClose }} {...(file && { file })} />;
+}
+
+interface FormProps extends Adding {
+  place: Place;
+  visible: ContactSummary[];
+  draft: Draft;
+  /** What the draft held as the dialog opened. */
+  left: AddDraft;
+  onClose(): void;
+}
+
+function AddForm({ owner, file, place, visible, draft, left, onClose }: FormProps) {
   const app = useApp();
   const { t, go, preferences } = app;
   const { language } = preferences;
-  const place = usePlaces().get(owner)?.place ?? { projectId: 0, epicId: null };
-  const visible = useQuery("people.visible", place).data;
   const [read, setRead] = useState<{ parsed: ParsedTranscript; file: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [typed, setTyped] = useState<string | null>(null);
-  const [day, setDay] = useState(today());
+  const [typed, setTyped] = useState(left.title);
+  const [picked, setPicked] = useState(left.day);
   /** Chosen by hand. */
-  const [people, setPeople] = useState<Person[]>([]);
+  const [people, setPeople] = useState(left.people);
   /** Speakers of this text whom the person took off. */
   const [takenOff, setTakenOff] = useState<Person[]>([]);
   const [open, setOpen] = useState<{ kind: "day" | "people"; at: Anchor } | null>(null);
@@ -80,14 +106,24 @@ function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
   const titleBox = useRef<HTMLDivElement>(null);
   const reading = useRef(0);
 
+  const day = picked ?? today();
   const title = typed ?? (read ? defaultTitle(t, language, read.file, day) : "");
-  const speakers = matchSpeakers(read?.parsed.speakers ?? [], visible ?? []);
+  const speakers = matchSpeakers(read?.parsed.speakers ?? [], visible);
   const has = (list: readonly Person[], person: Person) => list.some((one) => samePerson(one, person));
   const present = speakers
     .flatMap(({ contact }) => contact ?? [])
     .filter((contact) => !has(takenOff, contact))
     .reduce<Person[]>(withPerson, []);
   const all = people.reduce(withPerson, present);
+  // A title taken from a file is worth keeping, as the file is not.
+  const named = typed ?? (read?.file ? title : null);
+  const { typed: keep } = draft;
+  const kept = draftText({ title: named, day: picked, people }, visible);
+  useEffect(() => keep(kept), [keep, kept]);
+  const giveUp = () => {
+    draft.done();
+    onClose();
+  };
   const ready = read !== null && title.trim() !== "" && !saving;
 
   /** The last one asked for wins; a refusal keeps the text there is. */
@@ -144,7 +180,7 @@ function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
     });
     setSaving(false);
     if (!("ok" in result)) return;
-    onClose();
+    giveUp();
     go({ page: "transcript", id: result.ok.id });
   };
   const put = (person: Person) => {
@@ -153,7 +189,7 @@ function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
   };
 
   return (
-    <Dialog label={t("transcript.add")} onClose={() => (open ? setOpen(null) : onClose())}>
+    <Dialog label={t("transcript.add")} onClose={() => (open ? setOpen(null) : giveUp())}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a file can be dropped anywhere on the dialog */}
       <div
         className="r-over"
@@ -171,7 +207,7 @@ function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
           onSubmit={() => void add()}
           actions={
             <>
-              <Button onClick={onClose}>{t("common.cancel")}</Button>
+              <Button onClick={giveUp}>{t("common.cancel")}</Button>
               <Button type="submit" variant="primary" disabled={!ready}>
                 {t("transcript.add_button")}
               </Button>
@@ -229,7 +265,7 @@ function AddTranscript({ owner, file, onClose }: Adding & { onClose(): void }) {
             label={t("transcript.date")}
             at={open.at}
             current={day}
-            onPick={(next) => next && setDay(next)}
+            onPick={(next) => next && setPicked(next)}
             onClose={() => setOpen(null)}
           />
         )}

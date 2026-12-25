@@ -25,6 +25,7 @@ export function ClaudeStatus() {
   return (
     <StatusItem
       icon={Bot}
+      gives="words"
       tone={waiting ? "warning" : working ? "accent" : undefined}
       tooltip={[first, ...others].join(", ")}
       onClick={() => focusView("sessions")}
@@ -53,7 +54,11 @@ function SetupStatus({ project, last }: { project?: { id: number; hasFolder: boo
   const tools = readiness(ready.use());
   if (tools === "missing" || tools === "signed_out") {
     return (
-      <StatusItem icon={tools === "missing" ? CircleSlash : CircleDashed} onClick={() => openSettings(app, "claude")}>
+      <StatusItem
+        icon={tools === "missing" ? CircleSlash : CircleDashed}
+        gives="words"
+        onClick={() => openSettings(app, "claude")}
+      >
         {t(`status.claude.${tools}`)}
       </StatusItem>
     );
@@ -67,7 +72,12 @@ function SetupStatus({ project, last }: { project?: { id: number; hasFolder: boo
     if (path) await addFolder(app, project.id, { level: "project", id: project.id }, path);
   };
   return (
-    <StatusItem icon={ICONS[status]} tooltip={status === "ready" ? last : undefined} onClick={() => void run()}>
+    <StatusItem
+      icon={ICONS[status]}
+      gives="words"
+      tooltip={status === "ready" ? last : undefined}
+      onClick={() => void run()}
+    >
       {t(`statusbar.${status}`)}
     </StatusItem>
   );
