@@ -20,12 +20,16 @@ import {
   customFields,
   FIELD_NAME_MAX,
   FIELD_VALUE_MAX,
+  FILE_MAX_BYTES,
+  type FileField,
   type ForeignKey,
   fieldNameProblem,
   fieldsMax,
   isBuiltinName,
+  isFileField,
   isSecretField,
   PUBLIC_KEY_MAX,
+  type SecretField,
   TITLE_MAX,
   USERNAME_MAX,
   VAULT_ASKS,
@@ -58,7 +62,7 @@ type EntryRow = Omit<VaultEntry, "level" | "sites" | "access" | "fields" | "secr
     ask: VaultAccess["ask"];
   };
 
-/** The rows with their fields and which secrets they hold. */
+/** The rows with their fields, but for the text of a certificate, and which secrets they hold. */
 function entriesOf(store: Store, where: string, ...params: number[]): VaultEntry[] {
   const rows = store.all<EntryRow>(
     `SELECT ${ENTRY_COLS} FROM vault_entries x WHERE ${where} ORDER BY title COLLATE NOCASE, id`,
@@ -82,7 +86,8 @@ function entriesOf(store: Store, where: string, ...params: number[]): VaultEntry
   const byId = new Map(entries.map((e) => [e.id, e]));
   const among = `entry_id IN (SELECT id FROM vault_entries x WHERE ${where})`;
   for (const { entryId, secret, ...field } of store.all<VaultField & { entryId: number }>(
-    `SELECT entry_id AS entryId, uuid, name, secret, value FROM vault_fields WHERE ${among} ORDER BY position, id`,
+    `SELECT entry_id AS entryId, uuid, name, secret, value FROM vault_fields
+     WHERE ${among} AND name <> '@chain' ORDER BY position, id`,
     ...params,
   )) {
     byId.get(entryId)?.fields.push({ ...field, secret: Boolean(secret) });
@@ -182,8 +187,17 @@ export function limited(what: string, text: string, max: number): string {
 export const titleArg = (title: string) => limited("a title", required("a title", title), TITLE_MAX);
 export const usernameArg = (name: string | null) => limited("a username", name?.trim() ?? "", USERNAME_MAX) || null;
 export const fieldNameArg = (name: string) => limited("a field name", required("a field name", name), FIELD_NAME_MAX);
-export const fieldValueArg = (name: string, value: string) =>
-  limited("a field value", value, name === "ssh_public_key" ? PUBLIC_KEY_MAX : FIELD_VALUE_MAX);
+export function fieldValueArg(name: string, value: string): string {
+  // In PEM, the certificates of a file take a third more than its bytes.
+  if (name === "@chain") return limited("a certificate", value, FILE_MAX_BYTES * 2);
+  const max = name === "ssh_public_key" || isFileField(name) ? PUBLIC_KEY_MAX : FIELD_VALUE_MAX;
+  return limited("a field value", value, max);
+}
+/** What a file says of itself is written with the file only. */
+function typedNameArg(name: string): string {
+  if (isFileField(name.trim())) throw invalid(`${name.trim()} is a built-in field name; choose another`);
+  return fieldNameArg(name);
+}
 
 /** Marks an entry changed, inside the caller's `write`. */
 export function touchEntry(store: Store, id: number, author: Author): void {
@@ -304,7 +318,7 @@ export function insertField(store: Store, id: number, name: string, value: strin
 
 /** Adds a public field and returns its uuid. */
 export function addField(store: Store, input: { id: number; name: string; value: string }, author: Author): string {
-  const name = fieldNameArg(input.name);
+  const name = typedNameArg(input.name);
   const value = fieldValueArg(name, input.value);
   return store.write(() => {
     const uuid = insertField(store, input.id, name, value);
@@ -324,7 +338,7 @@ export function updateField(
     if (now.secret && value !== undefined) throw invalid("a secret field's value is changed with the vault unlocked");
     store.run(
       "UPDATE vault_fields SET name = ?, value = ? WHERE uuid = ?",
-      name === undefined ? now.name : fieldNameArg(name),
+      name === undefined ? now.name : typedNameArg(name),
       value === undefined ? now.value : fieldValueArg(now.name, value),
       uuid,
     );
@@ -349,7 +363,7 @@ export function setProp(
   { id, name, value }: { id: number; name: string; value: string },
   author: Author,
 ): boolean {
-  if (!isBuiltinName(name)) throw invalid("not a row of a template");
+  if (!isBuiltinName(name) || isFileField(name)) throw invalid("not a row of a template");
   const text = value.trim();
   const now = entry(store, id).fields.find((f) => !f.secret && f.name === name);
   if (now) {
@@ -357,6 +371,60 @@ export function setProp(
     else deleteField(store, { id, uuid: now.uuid }, author);
   } else if (text) addField(store, { id, name, value: text }, author);
   return Boolean(now || text);
+}
+
+/** An entry's file and all it brought: its fields, its key and its password. Inside the caller's `write`. */
+export function removeFile(store: Store, id: number): void {
+  const has = (name: FileField) => entry(store, id).fields.some((f) => f.name === name);
+  const sealed: SecretField[] = has("@file_name") ? ["file", "private_key"] : ["file"];
+  if (has("@file_password")) sealed.push("password");
+  for (const field of sealed) store.run("DELETE FROM vault_secrets WHERE entry_id = ? AND field = ?", id, field);
+  store.run("DELETE FROM vault_fields WHERE entry_id = ? AND name LIKE '@%'", id);
+  dropUnusedForeignKeys(store);
+}
+
+/** Needs no unlock: it destroys, it reads nothing. */
+export function deleteFile(store: Store, { id }: { id: number }, author: Author): void {
+  store.write(() => {
+    removeFile(store, id);
+    touchEntry(store, id, author);
+  });
+}
+
+export const chainOf = (store: Store, id: number) =>
+  store.value<string>("SELECT value FROM vault_fields WHERE entry_id = ? AND name = '@chain'", id) ?? null;
+
+/** A new entry left before anything was typed. False, and nothing done, once it holds something. */
+export function discardEntry(store: Store, { id }: { id: number }): boolean {
+  return store.write(() => {
+    const { username, sites, fields, secrets, createdAt, updatedAt } = entry(store, id);
+    if (username || sites.length + fields.length + secrets.length > 0 || createdAt !== updatedAt) return false;
+    eraseEntries(store, [id]);
+    return true;
+  });
+}
+
+export interface CertificateEnd {
+  id: number;
+  title: string;
+  level: ContactLevel;
+  validUntil: number;
+}
+/** The certificates a project sees, the soonest to end first. */
+export function certificateEnds(store: Store, projectId: number): CertificateEnd[] {
+  return store
+    .all<ContactLevel & { id: number; title: string; validUntil: string }>(
+      `SELECT x.id, x.title, x.project_id AS projectId, x.epic_id AS epicId, f.value AS validUntil
+       FROM vault_entries x JOIN vault_fields f ON f.entry_id = x.id AND f.name = '@valid_until'
+       WHERE x.kind = 'certificate' AND x.deleted_at IS NULL AND (x.project_id IS NULL OR x.project_id = ?)`,
+      projectId,
+    )
+    .map(({ projectId, epicId, validUntil, ...rest }) => ({
+      ...rest,
+      level: { projectId, epicId },
+      validUntil: Number(validUntil),
+    }))
+    .sort((a, b) => a.validUntil - b.validUntil);
 }
 
 /** Another vault's key goes with the last value it seals. Inside the caller's `write`. */

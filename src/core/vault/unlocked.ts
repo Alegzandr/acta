@@ -13,6 +13,7 @@ import { invalid, notFound, type VaultErrorCode, vaultError } from "../error.ts"
 import type { Author } from "../model.ts";
 import type { Store } from "../store/store.ts";
 import {
+  chainOf,
   dropUnusedForeignKeys,
   entry,
   eraseEntries,
@@ -20,12 +21,23 @@ import {
   field as fieldOf,
   fieldValueArg,
   insertField,
+  removeFile,
   touchEntry,
   vaultUuid,
 } from "../store/vault.ts";
 import { newUuid } from "../time.ts";
 import { KEY_BYTES, seal, unseal, unwrap, unwrapWithHello, type WrapKind, wrap, wrapForHello } from "./crypto.ts";
-import { customSecret, isBuiltinName, MASTER_PASSWORD_MIN, SECRET_MAX_BYTES, type SecretField } from "./model.ts";
+import { derOfChain, type VaultFile } from "./file.ts";
+import {
+  customSecret,
+  FILE_MAX_BYTES,
+  type FileField,
+  fileOf,
+  isBuiltinName,
+  MASTER_PASSWORD_MIN,
+  SECRET_MAX_BYTES,
+  type SecretField,
+} from "./model.ts";
 import { recoveryPassphrase } from "./recovery.ts";
 import { parseTotp, totpCode, totpUri } from "./totp.ts";
 
@@ -193,7 +205,8 @@ export class UnlockedVault {
   }
 
   #put(store: Store, id: number, entryUuid: string, field: SecretField, value: Buffer): void {
-    if (value.length > SECRET_MAX_BYTES) throw invalid(`a secret holds at most ${SECRET_MAX_BYTES / 1024} KiB`);
+    const max = field === "file" ? FILE_MAX_BYTES : SECRET_MAX_BYTES;
+    if (value.length > max) throw invalid(`a secret holds at most ${max / 1024} KiB`);
     const sealed = seal(this.#checkVault(store), entryUuid, field, value);
     store.run(
       `INSERT INTO vault_secrets (entry_id, field, key_id, sealed) VALUES (?, ?, ?, ?)
@@ -237,6 +250,53 @@ export class UnlockedVault {
     } finally {
       if (plain !== value) plain?.fill(0);
     }
+  }
+
+  // ---- the file of a certificate ----
+
+  /** Keeps a file in the place of the one before and of all that one brought. */
+  setFile(store: Store, id: number, file: VaultFile, author: Author): void {
+    const { cert } = file;
+    const fields: Partial<Record<FileField, string | null>> = {
+      "@file_name": file.name,
+      "@file_type": file.type,
+      "@file_size": String(file.size),
+      "@file_text": file.sealed && file.text ? "1" : null,
+      "@file_password": file.password && "1",
+      "@chain": file.chain,
+      ...(cert && {
+        "@subject": cert.subject,
+        "@issuer": cert.issuer,
+        "@serial": cert.serial,
+        "@fingerprint": cert.fingerprint,
+        "@valid_from": String(cert.validFrom),
+        "@valid_until": String(cert.validUntil),
+      }),
+    };
+    const sealed = { file: file.sealed, private_key: file.privateKey, password: file.password };
+    store.write(() => {
+      const entryUuid = this.#sealable(store, id);
+      removeFile(store, id);
+      for (const [name, value] of Object.entries(fields)) {
+        if (value) insertField(store, id, name, fieldValueArg(name, value));
+      }
+      for (const [field, value] of Object.entries(sealed)) {
+        if (value) this.#put(store, id, entryUuid, field as SecretField, value);
+      }
+      touchEntry(store, id, author);
+    });
+  }
+
+  /** The file as it is saved: what was sealed, or its certificates and its key put back together. Null without one. */
+  fileBytes(store: Store, id: number): Buffer | null {
+    const file = fileOf(entry(store, id));
+    const chain = chainOf(store, id);
+    if (!file || chain === null) return this.secret(store, id, "file");
+    if (file.type === "der_cert") return derOfChain(chain);
+    const key = this.secret(store, id, "private_key") ?? Buffer.alloc(0);
+    const bytes = Buffer.concat([Buffer.from(chain), key]);
+    key.fill(0);
+    return bytes;
   }
 
   /** Adds a secret field with its value and returns its uuid. */
