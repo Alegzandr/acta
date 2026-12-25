@@ -308,9 +308,12 @@ describe("the stored drafts", () => {
     const id = ask(store, { owner: onTopic, text: "When?" }, "human");
     const settle = (place: string) => settleDrafts(store, { place, projectId: project }, "human");
     setDraft(store, { key: `T-${topic}.question_${id}`, value: "When exactly?", base: "When?" });
+    setDraft(store, { key: `T-${topic}.asked_${id}`, value: "{}" });
     const before = question(store, id);
     moveQuestion(store, { id, to: onProject }, "human");
     expect(drafts(store, `T-${topic}`)).toEqual({});
+    expect(draft(store, `P-${project}.asked_${id}`)?.text).toBe("{}");
+    setDraft(store, { key: `P-${project}.asked_${id}`, value: null });
     expect(draft(store, `P-${project}.question_${id}`)).toEqual({ text: "When exactly?", base: "When?" });
     expect(settle(`P-${project}`)).toBe(false);
     putQuestion(store, before, "human");

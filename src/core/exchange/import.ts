@@ -274,6 +274,10 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
   mergeTopics(m, wrote);
   mergeEntries(m);
   const notes = mergeNotes(m);
+  const sameVersion = file.knowledge.flatMap((x) => {
+    const id = store.value<number>("SELECT id FROM kb_entries WHERE uuid = ? AND updated_at = ?", x.uuid, x.updated_at);
+    return id === undefined ? [] : [{ x, id }];
+  });
   const knowledge = mergeKnowledge(m);
   mergeFolders(m);
   mergeQuestions(m);
@@ -297,7 +301,7 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
     if (folderId !== null) store.run(`UPDATE ${table} SET active_folder_id = ? WHERE id = ?`, folderId, id);
   }
   nameKnowledge(m, knowledge);
-  mergeLinks(m, knowledge);
+  mergeLinks(m, knowledge, sameVersion);
   mergePairs(m);
   return report;
 }
@@ -598,22 +602,29 @@ function nameKnowledge(m: Merge, written: KnowledgeWritten[]): void {
 }
 
 /**
- * The sources of the entries written that they do not name yet: one kept as it
- * is here may have replaced its own. A file in a folder that is not here is left out.
+ * The sources that the entries written, and those of the same version here (a
+ * source alone makes no new one), do not name yet. A newer one here may have
+ * replaced its own. A file in a folder that is not here is left out.
  */
-function mergeLinks(m: Merge, written: KnowledgeWritten[]): void {
+function mergeLinks(m: Merge, written: KnowledgeWritten[], same: KnowledgeWritten[]): void {
   const { store } = m;
-  for (const { x, id: entryId } of written) {
+  for (const { x, id: entryId } of [...written, ...same]) {
     for (const l of x.links) {
       const folderId = folderHere(m, l.folder);
       const oneTarget = (l.target_uuid === null) !== (l.target_text === null);
       if (!knownSource(l.kind) || !oneTarget || (l.kind === "file" && folderId === null)) continue;
-      const known = store.get(
-        `SELECT 1 FROM kb_links
+      const known = store.get<{ id: number }>(
+        `SELECT id FROM kb_links
          WHERE entry_id = ? AND kind = ? AND target_uuid IS ? AND target_text IS ? AND folder_id IS ?`,
         ...[entryId, l.kind, l.target_uuid, l.target_text, folderId],
       );
-      if (known) continue;
+      if (known) {
+        // As the entry was last checked, where it is taken from the file.
+        if (written.some(({ id }) => id === entryId)) {
+          store.run("UPDATE kb_links SET blob = ? WHERE id = ?", l.blob, known.id);
+        }
+        continue;
+      }
       store.run(
         `INSERT INTO kb_links (uuid, entry_id, kind, target_uuid, target_text, folder_id, blob, created_at, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uuid) DO NOTHING`,

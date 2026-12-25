@@ -213,30 +213,13 @@ export function update(store: Store, id: number, patch: KbPatch, author: Author,
     const summary = patch.summary === undefined ? current.summary : required("summary", patch.summary);
     const { body, change, section } = applyEdit(current, patch.edit);
     const now = Date.now();
-    const named = sourcesOf(store, id);
     if (context.replaceSources) store.run("DELETE FROM kb_links WHERE entry_id = ?", id);
     addSources(store, id, context.sources ?? [], author, now);
     const newBody = body !== current.body;
-    if (!newBody && title === current.title && summary === current.summary) {
-      // No revision, but stamped: an export carries the sources to another machine.
-      if (sourcesOf(store, id) !== named) {
-        store.run("UPDATE kb_entries SET updated_at = ?, updated_by = ? WHERE id = ?", now, author, id);
-      }
-      return current.rev;
-    }
+    if (!newBody && title === current.title && summary === current.summary) return current.rev;
     return revise(store, id, { title, summary, body }, { change, note: section, author, now, from: context }, newBody);
   });
 }
-
-/** What an entry names as its sources, to tell whether they changed. */
-const sourcesOf = (store: Store, id: number) =>
-  JSON.stringify(
-    store.all(
-      `SELECT kind, target_uuid, target_text, folder_id, blob FROM kb_links WHERE entry_id = ?
-       ORDER BY kind, target_uuid, target_text, folder_id`,
-      id,
-    ),
-  );
 
 /** Files an entry at another level. */
 export function move(store: Store, id: number, owner: Owner, author: Author): number {

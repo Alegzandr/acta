@@ -547,13 +547,16 @@ describe("a merge", () => {
     const copy = openStore();
     importFile(copy, exported(store));
     later();
-    const { rev, updatedAt } = kb.entry(store, fact);
-    kb.update(store, fact, {}, C, commit("aaaaaaa"));
-    expect(kb.entry(store, fact).updatedAt).toBe(updatedAt);
     kb.update(store, fact, {}, C, commit("bbbbbbb"));
-    expect(kb.entry(store, fact).rev).toBe(rev);
     importFile(copy, exported(store));
     expect(links(copy, 1).map(({ text }) => text)).toContain("bbbbbbb");
+    // A source checked again since goes with the version that says so.
+    sql(store, "UPDATE kb_links SET blob = 'new' WHERE entry_id = ?", fact);
+    kb.update(store, fact, { title: "Fact again" }, C);
+    importFile(copy, exported(store));
+    expect(all<{ blob: string }>(copy, "SELECT blob FROM kb_links WHERE target_text = 'bbbbbbb'")).toEqual([
+      { blob: "new" },
+    ]);
   });
 
   it("adds the sources of the knowledge it writes, each once", () => {
