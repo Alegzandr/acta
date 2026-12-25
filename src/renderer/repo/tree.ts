@@ -84,24 +84,3 @@ export const isUnder = (path: string, folders: string[]) =>
 export function openDirs(dirs: Dirs, open: ReadonlySet<string>): string[] {
   return ["", ...visibleRows(dirs, open).flatMap((row) => (row.open ? row.path : []))];
 }
-
-/**
- * The file a text names, by its path in the folder; null when it leads out of
- * it, to the web, or to an alternate stream of Windows. `base`: the directory
- * the text itself is in.
- */
-export function namedPath(folder: string, base: string, named: string): string | null {
-  const plain = named.trim().split(/[#?]/)[0] ?? "";
-  if (!plain || plain.includes("://")) return null;
-  const root = folder.replace(/[\\/]+$/, "");
-  const absolute = /^([\\/]|[a-z]:[\\/])/i.test(plain);
-  if (absolute && !(plain.startsWith(root) && /^[\\/]/.test(plain.slice(root.length)))) return null;
-  const parts = absolute ? [] : base.split("/").filter(Boolean);
-  for (const part of (absolute ? plain.slice(root.length) : plain).split(/[\\/]/)) {
-    if (part.includes(":")) return null;
-    if (part === "..") {
-      if (parts.pop() === undefined) return null;
-    } else if (part && part !== ".") parts.push(part);
-  }
-  return parts.join("/") || null;
-}

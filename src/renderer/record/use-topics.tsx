@@ -1,29 +1,18 @@
 /** The table of topics of a project or an epic: what it lists, and what is done to a row. */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import type { ProjectTree, Status, TopicSummary } from "../../core/model.ts";
+import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
-import { type AppContext, useApp } from "../context.ts";
+import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, Chip, type MenuOpener, PageState, type TopicGroupData, type TopicSort } from "../design/index.ts";
 import { today, topicRow } from "../format.ts";
 import { toggled } from "../group-folds.ts";
 import { focusedRow } from "../list-keys.ts";
-import { usePlaces } from "../places.ts";
 import { NO_RECORD, placeBeside } from "../tree/model.ts";
-import { useMenu } from "../vault/use-menu.tsx";
-import { createTopic, remove, rename, reorderTo } from "./actions.ts";
-import {
-  epicActions,
-  ownerOfTopic,
-  type RecordFacts,
-  recordCommands,
-  statusActions,
-  topicClosed,
-  useRecordPickers,
-} from "./facts.tsx";
+import { createTopic, reorderTo } from "./actions.ts";
 import { useUnfold } from "./folds.tsx";
-import { useRecordMenu } from "./record-menu.ts";
+import { topicRecord, useRecordRows } from "./record-rows.tsx";
 import { TitleEdit } from "./text-edit.tsx";
 import {
   type Counts,
@@ -65,7 +54,6 @@ interface Props {
 
 export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const app = useApp();
-  const recordMenu = useRecordMenu();
   const { t, preferences, go } = app;
   const { language } = preferences;
   const epicId = owner.level === "epic" ? owner.id : null;
@@ -73,10 +61,9 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const row = useMemo(() => focusedRow("topic", () => table.current), []);
   const unfold = useUnfold(owner.level);
   const [adding, setAdding] = useState(false);
-  const [naming, setNaming] = useState<number | null>(null);
-  const [menu, openMenu] = useMenu();
-  const [pickers, pick] = useRecordPickers();
-  const places = usePlaces();
+  const rowAt = (id: number) =>
+    table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`) ?? table.current;
+  const records = useRecordRows(({ id }) => rowAt(id));
   const unread = useQuery("seen.unread", null).data?.topics;
 
   const groups = tree ? groupsOf(tree, epicId) : [];
@@ -94,20 +81,6 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const focusRow = (id: number) =>
     requestAnimationFrame(() => table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`)?.focus());
 
-  const nameField = (topic: TopicSummary) => (
-    <TitleEdit
-      label={t("tree.rename")}
-      value={topic.title}
-      needed={t("topic.needs_title")}
-      onSave={(title, gone) => rename(app, { owner: ownerOfTopic(topic.id), projectId }, topic.title, title, gone)}
-      onClose={() => {
-        setNaming(null);
-        // Left by a click elsewhere, the focus is there.
-        requestAnimationFrame(() => document.activeElement === document.body && focusRow(topic.id));
-      }}
-    />
-  );
-
   const rows: TopicGroupData[] = shown.map(({ id, title, progress: { done, total }, topics: listed }) => ({
     ...(title !== undefined && { title: title ?? t("tree.no_epic") }),
     ...{ id, done, total, progress: t("table.group_progress", { done, total }) },
@@ -118,55 +91,30 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       entries: counts.entries[topic.id],
       questions: counts.questions.get(topic.id),
       unread: unread?.includes(topic.id) ?? false,
-      naming: naming === topic.id && nameField(topic),
+      naming: records.naming(topicRecord(topic)),
     })),
   }));
 
-  const acts = (topic: TopicSummary) => rowActs(app, topic, () => setNaming(topic.id), pick);
   const rowMenu = (id: string, at: Parameters<MenuOpener>[0]) => {
     const topic = topics.find((one) => one.id === Number(id));
-    if (!topic) return;
-    const act = acts(topic);
-    openMenu(
-      at,
-      topic.title,
-      recordMenu(ownerOfTopic(topic.id), {
-        status: statusActions(app, topic),
-        due: () => act.due(rowAt(topic.id)),
-        report: () => act.report(rowAt(topic.id)),
-        copyId: () => act.commands["record.copy_id"]?.run(),
-        rename: act.rename,
-        epics: epicActions(app, places, topic),
-        remove: act.remove,
-      }),
-    );
+    if (topic) records.openMenu(topicRecord(topic), at);
   };
-  const rowAt = (id: number) =>
-    table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`) ?? (table.current as HTMLElement);
 
   const grouped = shown.every(({ id }) => id !== "all");
   const handlersOf = (topic: TopicSummary): CommandHandlers => {
-    const act = acts(topic);
-    const at = () => rowAt(topic.id);
+    const record = topicRecord(topic);
     const idsIn = (all: typeof shown) =>
       all.map((group) => group.topics.map(({ id }) => id)).find((ids) => ids.includes(topic.id)) ?? [];
     const move = (by: -1 | 1) => {
       // Past those that the filter hides. Sorted or filtered by date, the rows are not in the order one arranges.
       const index = grouped ? placeBeside(idsIn(groups), idsIn(shown), topic.id, by) : null;
       return {
-        run: () => index !== null && void reorderTo(app, act.record, index).then(() => focusRow(topic.id)),
+        run: () => index !== null && void reorderTo(app, record, index).then(() => focusRow(topic.id)),
         disabled: index === null,
       };
     };
     return {
-      ...act.commands,
-      "record.open_new_tab": { run: () => go({ page: "topic", id: topic.id }, { newTab: true }) },
-      "record.rename": { run: act.rename },
-      "record.status": { run: () => openMenu(at(), t("tree.set_status"), statusActions(app, topic)) },
-      "record.due": { run: () => act.due(at()) },
-      "record.report": { run: () => act.report(at()) },
-      "record.move": { run: () => openMenu(at(), t("tree.move_epic"), epicActions(app, places, topic)) },
-      "record.delete": { run: act.remove },
+      ...records.commands(record),
       "record.reorder_up": move(-1),
       "record.reorder_down": move(1),
     };
@@ -212,12 +160,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       unfold("topics");
       setWanted((n) => n + 1);
     },
-    layer: (
-      <>
-        {menu}
-        {pickers}
-      </>
-    ),
+    layer: records.layer,
     props: {
       groups: rows,
       topicCount: shown.reduce((n, group) => n + group.topics.length, 0),
@@ -262,29 +205,5 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       onTopic: (id: string) => go({ page: "topic", id: Number(id) }),
       onTopicMenu: rowMenu,
     },
-  };
-}
-
-function rowActs(
-  app: AppContext,
-  topic: TopicSummary,
-  naming: () => void,
-  pick: ReturnType<typeof useRecordPickers>[1],
-) {
-  const { id, projectId, epicId, dueOn, reportTo, reported } = topic;
-  const status: Status = topic.status;
-  const owner = ownerOfTopic(id);
-  const record: RecordFacts = {
-    ...{ owner, projectId, epicId, status, dueOn, closed: topicClosed(status) },
-    report: { to: reportTo, at: reported ? topic.updatedAt : null, by: null },
-  };
-  const at = (row: HTMLElement) => row.getBoundingClientRect();
-  return {
-    rename: naming,
-    due: (row: HTMLElement) => pick({ kind: "due", at: at(row), record }),
-    report: (row: HTMLElement) => pick({ kind: "report", at: at(row), record }),
-    remove: () => remove(app, { owner, projectId }, () => {}),
-    record,
-    commands: recordCommands(app, record),
   };
 }

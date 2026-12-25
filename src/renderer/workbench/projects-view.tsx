@@ -1,5 +1,5 @@
 /** The Projects view: capture, the tree, and the pages of no project under it. */
-import { ChevronsDownUp, KeyRound, Plus, Settings, Trash2, Users } from "lucide-react";
+import { CalendarDays, ChevronsDownUp, KeyRound, Plus, Settings, Trash2, Users } from "lucide-react";
 import { type MouseEvent, use, useRef } from "react";
 import { type Route, sameRoute } from "../../shared/route.ts";
 import { openCapture } from "../capture/open.ts";
@@ -75,6 +75,7 @@ export function ProjectsView() {
         pinned={
           // biome-ignore lint/a11y/noStaticElementInteractions: the rows in it are what is operated
           <div ref={pinnedBox} onKeyDown={onPinnedKeyDown} onContextMenu={onPinnedMenu}>
+            {places.trees.length > 0 && pinned({ page: "week" }, CalendarDays, t("week.title"))}
             {contacts > 0 && pinned({ page: "contacts" }, Users, t("contacts.title"), route?.page === "contact")}
             {pinned({ page: "vault", id: null }, KeyRound, t("vault.title"), route?.page === "vaultEntry")}
             {pinned({ page: "trash" }, Trash2, t("tree.trash"))}

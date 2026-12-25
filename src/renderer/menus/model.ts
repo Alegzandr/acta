@@ -89,7 +89,8 @@ const GO: Item[] = [
     "kb.go_heading",
     "line",
   ],
-  ...["go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.imports", "go.trash", "line"],
+  ...["go.week", "go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.imports", "go.trash"],
+  "line",
   ...["back", "forward", "line", "tab.next", "tab.previous", "line"],
   ...["focus.projects", "focus.page", "focus.terminal", "focus.chat", "area.next", "area.previous"],
 ];

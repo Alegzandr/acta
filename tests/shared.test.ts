@@ -146,8 +146,9 @@ test("a page has a key without its title or its path, and is found again from it
     { page: "vault", id: 2 },
     { page: "questions", owner: { level: "epic", id: 3 } },
     { page: "settings" },
+    { page: "week" },
   ];
-  expect(routes.map(routeKey)).toEqual(["topic:42", "vault:all", "vault:2", "questions:epic:3", "settings"]);
+  expect(routes.map(routeKey)).toEqual(["topic:42", "vault:all", "vault:2", "questions:epic:3", "settings", "week"]);
   expect(routes.map((route) => parseRoute(routeKey(route) ?? ""))).toEqual(routes);
   expect(routeKey({ page: "file", folder: 1, path: "/home/alexandre/plan.md", from: null })).toBeNull();
   for (const wrong of ["", "topic", "topic:0", "topic:1:2", "settings:1", "questions:4", "file:1", "topic:all"]) {

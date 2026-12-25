@@ -310,3 +310,21 @@ describe("copying", () => {
     expect(copied(surface, host, range)).toBeNull();
   });
 });
+
+test("a file named in a text becomes a link without a change to what is copied", () => {
+  const file = { folder: 1, path: "src/a.ts", line: null, from: "P-1" };
+  const text = "- One\n- See *all* of\n  src/a.ts &amp; `src/a.ts` now";
+  show(text);
+  const [first] = host.querySelectorAll("li");
+  show(text, { named: new Map([["src/a.ts", file]]) });
+  const links = [...host.querySelectorAll<HTMLElement>("[data-path]")];
+  expect(links.map(({ tagName, dataset }) => [tagName, dataset.path, dataset.tip])).toEqual([
+    ["A", "src/a.ts", "src/a.ts"],
+    ["CODE", "src/a.ts", "src/a.ts"],
+  ]);
+  expect(first?.isConnected).toBe(false);
+  const range = document.createRange();
+  range.setStart(links[0]?.firstChild as Node, 4);
+  range.setEnd(host.querySelectorAll("li")[1]?.lastChild as Node, 4);
+  expect(copied(surface, host, range)?.source).toBe("a.ts &amp; `src/a.ts` now");
+});

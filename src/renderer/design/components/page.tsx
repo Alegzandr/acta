@@ -163,11 +163,23 @@ export function AddFact({ label, keys, onAdd }: { label: string; keys?: string; 
  * One column of a page. `scroll` when it moves as one, header by header: a
  * name keeps where it was for when the page comes back.
  */
-type ColumnProps = { className?: string; scroll?: boolean | string; ref?: Ref<HTMLDivElement>; children: ReactNode };
+type ColumnProps = {
+  className?: string;
+  scroll?: boolean | string;
+  /** The arrows go from the rows of a section to those of the next. */
+  oneList?: boolean;
+  ref?: Ref<HTMLDivElement>;
+  children: ReactNode;
+};
 
-export function Column({ className, scroll, ref, children }: ColumnProps) {
+export function Column({ className, scroll, oneList, ref, children }: ColumnProps) {
   return (
-    <div ref={ref} className={className ? `a-column ${className}` : "a-column"} data-scroll={scroll || undefined}>
+    <div
+      ref={ref}
+      className={className ? `a-column ${className}` : "a-column"}
+      data-scroll={scroll || undefined}
+      data-one-list={oneList || undefined}
+    >
       {children}
     </div>
   );
@@ -248,6 +260,8 @@ type ItemProps = {
   icon?: LucideIcon;
   lead?: ReactNode;
   text: ReactNode;
+  /** Being renamed: the field, in place of the text and of what the row does. */
+  naming?: ReactNode;
   /** Up to three lines instead of one. */
   wrap?: boolean;
   detail?: ReactNode;
@@ -268,6 +282,18 @@ type ItemProps = {
 export function Item(props: ItemProps) {
   const { icon, lead, text, wrap, detail, detailWraps, end, actions, selected, expanded, focusKey, onOpen, onMenu } =
     props;
+  const glyph = (lead || icon) && <span className="a-item-lead">{lead ?? (icon && <Icon of={icon} />)}</span>;
+  if (props.naming) {
+    return (
+      <div className="a-item" data-plain={!glyph || undefined}>
+        {glyph}
+        <div className="a-item-body">
+          {props.naming}
+          {detail && <div className="a-item-detail a-truncate">{detail}</div>}
+        </div>
+      </div>
+    );
+  }
   return (
     // biome-ignore lint/a11y/useSemanticElements: the row holds its own action buttons, which a button cannot
     <div
@@ -287,7 +313,7 @@ export function Item(props: ItemProps) {
         if (e.target === e.currentTarget && e.key === "Enter") onOpen();
       }}
     >
-      {(lead || icon) && <span className="a-item-lead">{lead ?? (icon && <Icon of={icon} />)}</span>}
+      {glyph}
       <div className="a-item-body">
         <div className={wrap ? "a-item-text" : "a-item-text a-truncate"} data-clamp={wrap || undefined}>
           {text}

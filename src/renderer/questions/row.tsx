@@ -1,5 +1,5 @@
 import { Check, Ellipsis } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import type { Question } from "../../core/model.ts";
 import { useApp } from "../context.ts";
 import { IconButton, Item, UnreadDot } from "../design/index.ts";
@@ -13,7 +13,9 @@ interface Props {
   /** Its place among the open questions of its owner, and how many they are. */
   at?: { index: number; count: number } | undefined;
   /** Said when the list mixes owners: "in Topic Embed the terminal". */
-  where?: string;
+  where?: ReactNode;
+  /** In a list by date, where its own is: at the end of the row, in place of its detail. */
+  date?: ReactNode;
   /** On the page of the person asked: not said again. */
   known?: boolean;
   editing: boolean;
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** A question with its menu, its keys and its editor. */
-export function QuestionRow({ question, unread, at, where, known, editing, quiet, onEdit }: Props) {
+export function QuestionRow({ question, unread, at, where, date, known, editing, quiet, onEdit }: Props) {
   const { t } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const { facts, editor, canEdit, answer, openMenu, layer } = useQuestion(question, { at, box, onEdit });
@@ -39,9 +41,20 @@ export function QuestionRow({ question, unread, at, where, known, editing, quiet
           text={question.text}
           wrap
           focusKey={`question:${id}`}
-          detail={<Joined parts={[where, !known && facts.asked, facts.byDate, facts.closedText, facts.logged]} />}
+          detail={
+            <Joined
+              parts={[where, !known && facts.asked, date === undefined && facts.byDate, facts.closedText, facts.logged]}
+            />
+          }
           detailWraps
-          end={unread && <UnreadDot label={t("tree.unread")} />}
+          end={
+            (unread || date) && (
+              <>
+                {unread && <UnreadDot label={t("tree.unread")} />}
+                {date}
+              </>
+            )
+          }
           actions={
             <>
               {status === "open" && (

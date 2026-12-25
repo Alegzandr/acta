@@ -182,6 +182,8 @@ export const focusedRow =
   };
 
 const ROW = "[data-focus]";
+/** Where a row has its neighbours: its section, or the whole of a page whose sections are one list. */
+const around = (row: Element) => row.closest("[data-one-list]") ?? row.closest(".a-region, .a-page");
 const nothingFocused = () => document.activeElement === document.body || document.activeElement === null;
 
 /** Before the row with the focus goes: its neighbour takes the focus once it is gone. */
@@ -192,7 +194,7 @@ export function passRowOn(): void {
   const rowsAre = list ? ".a-item" : ROW;
   const row = focused?.closest<HTMLElement>(rowsAre);
   if (!row) return;
-  const rows = [...((list ?? row.closest(".a-region, .a-page"))?.querySelectorAll<HTMLElement>(rowsAre) ?? [])];
+  const rows = [...((list ?? around(row))?.querySelectorAll<HTMLElement>(rowsAre) ?? [])];
   const at = rows.indexOf(row);
   const near = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()];
   const look = (tries: number) => {
@@ -222,15 +224,15 @@ export function returnFocus(
 ): void {
   if (!from?.contains(document.activeElement)) return;
   const reader = from.closest(".a-reader");
-  const around: Element[] = [];
-  for (let at = from.parentElement; at && !at.matches(".a-page"); at = at.parentElement) around.push(at);
+  const above: Element[] = [];
+  for (let at = from.parentElement; at && !at.matches(".a-page"); at = at.parentElement) above.push(at);
   setTimeout(() => {
     if (!nothingFocused()) return;
     if (inReader) {
       const found = inReader.map((selector) => reader?.querySelector<HTMLElement>(selector)).find(Boolean);
       return found?.focus();
     }
-    for (const at of around) {
+    for (const at of above) {
       if (!at.isConnected) continue;
       const to = at.matches(ROW) ? at : at.querySelector(`${ROW}, .a-region-end button`);
       if (to instanceof HTMLElement) return to.focus();
@@ -247,7 +249,7 @@ export function useRowKeys(): void {
       const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
       const row = e.target instanceof HTMLElement && e.target.dataset.focus !== undefined ? e.target : null;
       if (by === 0 || !row) return;
-      const rows = [...(row.closest(".a-region, .a-page")?.querySelectorAll<HTMLElement>("[data-focus]") ?? [])];
+      const rows = [...(around(row)?.querySelectorAll<HTMLElement>("[data-focus]") ?? [])];
       const next = rows[rows.indexOf(row) + by];
       if (!next) return;
       e.preventDefault();

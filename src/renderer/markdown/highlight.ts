@@ -11,11 +11,15 @@ export interface Run {
   role: Role;
 }
 
-/** A block over any of these draws plain. */
-const MAX_LINES = 2_000;
-const MAX_LENGTH = 200_000;
-const MAX_LINE = 8 * 1024;
-const BUDGET_MS = 300;
+/** A code over any of these draws plain. */
+export interface Limits {
+  lines: number;
+  length: number;
+  line: number;
+  ms: number;
+}
+/** For a block of a page, read where the page is drawn. */
+const BLOCK: Limits = { lines: 2_000, length: 200_000, line: 8 * 1024, ms: 300 };
 
 /** Names a fence may give, and the module that reads it, with the languages it embeds. */
 const LANGUAGES: [names: string, load: () => Promise<{ default: LanguageFn }>, embeds?: string[]][] = [
@@ -80,6 +84,36 @@ export function languageOf(info: string | null | undefined): string | null {
   return /^(|text|plaintext|plain|txt|mermaid|math)$/.test(word) ? null : word;
 }
 
+/** Files whose ending does not say what they are, or says it in a way no fence does. */
+const NAMES = new Map(
+  Object.entries({
+    ...{ dockerfile: "docker", containerfile: "docker", makefile: "make", gnumakefile: "make" },
+    ...{ jenkinsfile: "groovy", gemfile: "ruby", rakefile: "ruby", "cmakelists.txt": "cmake", "nginx.conf": "nginx" },
+    ...{ ".bashrc": "bash", ".bash_profile": "bash", ".profile": "bash", ".zshrc": "bash", ".env": "env" },
+    ...{ ".editorconfig": "ini", ".gitconfig": "ini", ".gitmodules": "ini", ".npmrc": "ini" },
+    ...{ "cargo.lock": "toml", "poetry.lock": "toml", "uv.lock": "toml", ".prettierrc": "json", ".babelrc": "json" },
+  }),
+);
+const ENDINGS = new Map(
+  Object.entries({
+    ...{ htm: "html", csproj: "xml", vbproj: "xml", fsproj: "xml", props: "xml", targets: "xml", config: "xml" },
+    ...{ resx: "xml", xaml: "xml", nuspec: "xml", xsd: "xml", wsdl: "xml", cshtml: "xml", razor: "xml" },
+    ...{ psd1: "powershell", gemspec: "ruby", rake: "ruby", pyi: "python", pyw: "python", ipynb: "json" },
+    ...{ geojson: "json", webmanifest: "json", cmake: "cmake", ino: "cpp", hxx: "cpp", csx: "cs", kts: "kotlin" },
+  }),
+);
+
+/** The language of a file, by its name; `null` for one that draws plain. */
+export function languageOfFile(path: string): string | null {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  // `Dockerfile.dev`, `.env.local`.
+  const known = NAMES.get(name) ?? /^(dockerfile|\.env)\./.exec(name)?.[1];
+  if (known) return NAMES.get(known) ?? known;
+  const ending = /\.([^.]+)$/.exec(name)?.[1];
+  const language = languageOf(ending && (ENDINGS.get(ending) ?? ending));
+  return language !== null && (isDiff(language) || entryOf(language)) ? language : null;
+}
+
 /** Tabs to spaces, stopping every 4 columns. */
 export function expandTabs(code: string): string {
   if (!code.includes("\t")) return code;
@@ -95,16 +129,16 @@ export function expandTabs(code: string): string {
   });
 }
 
-/** The coloured runs of `code`, in order and apart; none when it draws plain. */
-export async function highlight(code: string, language: string): Promise<Run[]> {
-  if (code.length > MAX_LENGTH) return [];
+/** The coloured runs of `code`, in order and apart; none when it draws plain. One at a time. */
+export async function highlight(code: string, language: string, limits = BLOCK): Promise<Run[]> {
+  if (code.length > limits.length) return [];
   const lines = code.split("\n");
-  if (lines.length > MAX_LINES || lines.some((line) => line.length > MAX_LINE)) return [];
-  if (language === "diff" || language === "patch") return diff(lines);
+  if (lines.length > limits.lines || lines.some((line) => line.length > limits.line)) return [];
+  if (isDiff(language)) return diff(lines);
   const name = await load(language);
   if (!name) return [];
   const hljs = await core();
-  deadline = performance.now() + BUDGET_MS;
+  deadline = performance.now() + limits.ms;
   // A failure, running out of time included, comes back in the result.
   const { _emitter, errorRaised } = hljs.highlight(code, { language: name, ignoreIllegals: true });
   return _emitter instanceof Roles && !errorRaised ? _emitter.runs : [];
@@ -125,6 +159,8 @@ export function paint(element: HTMLElement, code: string, coloured: Run[]): void
   nodes.push(code.slice(at));
   element.replaceChildren(...nodes);
 }
+
+const isDiff = (language: string) => language === "diff" || language === "patch";
 
 function diff(lines: string[]): Run[] {
   const found: Run[] = [];
@@ -225,10 +261,12 @@ function core(): Promise<HLJSApi> {
   return hljs;
 }
 
+const entryOf = (language: string) => LANGUAGES.find(([names]) => names.split(" ").includes(language));
+
 const loaded = new Map<string, Promise<unknown>>();
 /** Loads what reads `language`; its registered name, `null` when nothing does. */
 async function load(language: string): Promise<string | null> {
-  const entry = LANGUAGES.find(([names]) => names.split(" ").includes(language));
+  const entry = entryOf(language);
   if (!entry) return null;
   const [names, module, embeds = []] = entry;
   const [name = language, ...aliases] = names.split(" ");

@@ -15,6 +15,7 @@ import { TopicPage } from "./topic.tsx";
 import { TranscriptPage } from "./transcript.tsx";
 import { TrashPage } from "./trash.tsx";
 import { VaultEntryPage, VaultPage } from "./vault.tsx";
+import { WeekPage } from "./week.tsx";
 
 /** Loaded when a file is first opened. */
 const FilePage = lazy(() => import("../repo/file.tsx").then((module) => ({ default: module.FilePage })));
@@ -34,6 +35,8 @@ export function Page({ route }: { route: Route | null }) {
       return <InboxPage key={route.id} id={route.id} />;
     case "questions":
       return <QuestionsPage key={ownerId(route.owner)} owner={route.owner} />;
+    case "week":
+      return <WeekPage />;
     case "contacts":
       return <ContactsPage />;
     case "contact":

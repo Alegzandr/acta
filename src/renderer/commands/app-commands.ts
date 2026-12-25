@@ -187,6 +187,7 @@ export function useAppCommands(): void {
     palette: { run: () => openPalette() },
     "go.topic": { run: () => openPalette("topics") },
     "go.project": noProject ? start : { run: () => openPalette("projects") },
+    "go.week": places.trees.length > 0 ? { run: () => go({ page: "week" }) } : undefined,
     "go.inbox": inProject((id) => go({ page: "inbox", id })),
     "go.knowledge": inProject((id) => go(pageRoute("knowledge", id))),
     "kb.review": inProject((id) => reviewMemories(go, id)),
