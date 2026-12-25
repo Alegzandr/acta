@@ -449,6 +449,22 @@
   height: 20px;
   padding: 0 var(--s1);
   border-radius: var(--radius-sm);
+  flex: none;
+}
+/* What gives way when the bar is short, step by step (StatusBar). */
+.a-status-count,
+.a-statusbar:not([data-given="0"]) [data-gives="version"],
+.a-statusbar:is([data-given="2"], [data-given="3"], [data-given="4"], [data-given="5"]) [data-gives="usage"],
+.a-statusbar:is([data-given="3"], [data-given="4"], [data-given="5"]) [data-gives="words"] .a-status-words,
+.a-statusbar:is([data-given="4"], [data-given="5"]) [data-gives="count"] .a-status-words {
+  display: none;
+}
+.a-statusbar:is([data-given="4"], [data-given="5"]) [data-gives="count"] .a-status-count {
+  display: inline;
+}
+/* Nothing is left to give: the words are cut. */
+.a-statusbar[data-given="5"] .a-status-item {
+  flex: 0 1 auto;
   min-width: 0;
 }
 /* The icon alone: the words say it already. */
@@ -464,5 +480,6 @@ button.a-status-item:hover {
 }
 .a-statusbar-end {
   display: flex;
+  flex: none;
   margin-left: auto;
 }

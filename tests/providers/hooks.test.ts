@@ -83,7 +83,7 @@ test("Gemini is told yes, no, or nothing before a command and a tool", async () 
   const tool = (ServerName: string) =>
     hook("gemini", "acta-tool", { workspacePaths: [dir], toolCall: { name: "call_mcp_tool", args: { ServerName } } });
   expect(await tool("acta_acta")).toEqual({ decision: "auto_approve" });
-  expect(await tool("another")).toEqual({});
+  for (const name of ["another", "acta_vaults"]) expect(await tool(name)).toEqual({});
 });
 
 test("both are silent in a folder that is not linked", async () => {

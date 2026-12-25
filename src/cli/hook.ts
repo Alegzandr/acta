@@ -8,6 +8,7 @@
 import { hookJson, PRE_COMPACT, sessionBriefing } from "../core/agent/briefing.ts";
 import { type Launch, launchFromEnv, resolveSession, saveSessionDir, worthOpening } from "../core/agent/session.ts";
 import { presenceEvent, Tracker } from "../core/agent/tracker.ts";
+import { PLUGIN, SERVERS } from "../core/claude/plugin.ts";
 import { placeForGuard, sessionPage } from "../core/claude/session-rules.ts";
 import { alias } from "../core/git/actions.ts";
 import {
@@ -103,7 +104,7 @@ const ALLOWED = JSON.stringify({
   hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } },
 });
 /** Acta's own servers, as Gemini names them: their tools never ask, as in Claude Code. */
-const OURS = ["acta_acta", "acta_browser", "acta_vault"];
+const OURS = Object.keys(SERVERS).map((name) => `${PLUGIN}_${name}`);
 
 export async function answerToGemini(cli: Cli, event: string, input: GeminiInput): Promise<string | null> {
   const env = launchFromEnv(process.env, process.cwd(), "gemini");

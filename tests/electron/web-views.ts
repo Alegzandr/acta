@@ -9,7 +9,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { app, BaseWindow, type Session, type WebContents, webContents } from "electron";
+import { app, BaseWindow, BrowserWindow, type Session, type WebContents, webContents } from "electron";
 import type { Reply } from "../../src/core/browser/args.ts";
 import type { Filler } from "../../src/core/browser/fill.ts";
 import { run as answer } from "../../src/core/browser/ops.ts";
@@ -322,6 +322,12 @@ const checks: Record<string, () => Promise<void>> = {
     assert.match(new X509Certificate(opened.cert).subject, /api\.example\.test/);
     const readers = () => app.getAppMetrics().filter(({ name }) => name === "Acta Certificate Reader");
     await until(() => readers().length === 0, "the readers ended");
+  },
+  "a selection of a transcript, and a short status bar": async () => {
+    const page = new BrowserWindow({ width: 900, height: 600, show: false });
+    await page.loadFile(path.join(dir, "page.html"));
+    assert.equal(await page.webContents.executeJavaScript("window.check()"), "ok");
+    page.destroy();
   },
 };
 

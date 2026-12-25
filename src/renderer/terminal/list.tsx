@@ -56,7 +56,7 @@ function SessionList() {
         return (
           <Item
             key={session.id}
-            lead={<SessionGlyph state={state} />}
+            lead={<SessionGlyph state={state} agent={session.provider} />}
             text={n === null ? name : `${name}, ${t("tool.claude_n", { agent: ABOUT[session.provider].short, n })}`}
             detail={[several && n === null && ABOUT[session.provider].name, detail(t, preferences.language, session)]
               .filter(Boolean)

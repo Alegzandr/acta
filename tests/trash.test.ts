@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AttachOwner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import * as people from "../src/core/store/people.ts";
@@ -14,8 +14,11 @@ const ref = (kind: RecordRef["kind"], id: number): RecordRef => ({ kind, id });
 const live = (store: Store, table: string) =>
   store.value<number>(`SELECT count(*) FROM ${table} WHERE deleted_at IS NULL`);
 
+afterEach(() => void vi.useRealTimers());
+
 describe("deleting and restoring", () => {
   it("takes everything under a record and brings exactly that back", () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 24, 12), toFake: ["Date"] });
     const store = openStore();
     const { project, epic, topic, loose } = levels(store);
     log(store, { topicId: topic, kind: "progress", text: "Compared three terminals" }, H);
@@ -26,6 +29,8 @@ describe("deleting and restoring", () => {
     // On its own first: the epic's restore leaves it in the trash.
     const entry = log(store, { topicId: topic, kind: "discussion", text: "Gone before" }, H).id;
     moveToTrash(store, ref("entry", entry), H);
+    // Rows deleted within the same millisecond come in another order.
+    vi.setSystemTime(Date.now() + 1000);
     moveToTrash(store, ref("epic", epic), "claude");
 
     expect(

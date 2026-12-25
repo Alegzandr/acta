@@ -93,6 +93,7 @@ Claude Code can open web pages in Acta: your local site, or a site you signed in
 
 This browser has its own sign-ins, separate from the chat's and from your usual browser. "Clear browser data…", in the view's menu, removes them.
 
+<!-- only with: codex gemini -->
 ## Codex and Gemini
 
 Acta also works with Codex, on a ChatGPT subscription, and with Gemini, on a Google account (its program is the Antigravity CLI). Both are off, and Acta does not show them until you turn them on: Settings › Claude Code › Other agents.

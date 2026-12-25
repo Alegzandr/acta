@@ -1,5 +1,5 @@
 /**
- * What is left of a ChatGPT plan (ADR 0022): Codex gives it to whoever drives
+ * What is left of a ChatGPT plan (ADR 0023): Codex gives it to whoever drives
  * its own server, by its documented `account/rateLimits/read`. Codex asks
  * OpenAI, Acta reads no file or token of its. Gemini says it for a person only.
  */
@@ -32,8 +32,11 @@ export function codexUsage(result: unknown, now = Date.now()): Usage | null {
 
 /** Null when it is not signed in to a plan, or gives no answer. */
 export async function askCodexUsage(version: string, env: Record<string, string>): Promise<Usage | null> {
-  const program = await resolveAgent("codex", await freshPath());
-  return program && codexUsage(await ask(program, version, env));
+  const PATH = await freshPath();
+  const program = await resolveAgent("codex", PATH);
+  // Windows names it `Path`: one of the two must not hide the other.
+  const others = Object.fromEntries(Object.entries(env).filter(([name]) => name.toUpperCase() !== "PATH"));
+  return program && codexUsage(await ask(program, version, { ...others, PATH }));
 }
 
 function ask(program: AgentProgram, version: string, env: Record<string, string>): Promise<unknown> {

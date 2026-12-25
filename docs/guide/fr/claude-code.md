@@ -93,6 +93,7 @@ Claude Code peut ouvrir des pages web dans Acta : votre site local, ou un site 
 
 Ce navigateur a ses propres connexions, séparées de celles du chat et de votre navigateur habituel. « Effacer les données du navigateur… », dans le menu de la vue, les supprime.
 
+<!-- only with: codex gemini -->
 ## Codex et Gemini
 
 Acta fonctionne aussi avec Codex, sur un abonnement ChatGPT, et avec Gemini, sur un compte Google (son programme est Antigravity CLI). Les deux sont désactivés, et Acta ne les montre pas tant que vous ne les activez pas : Paramètres › Claude Code › Autres agents.
@@ -101,7 +102,7 @@ Avec plusieurs agents activés :
 
 - « Démarre par défaut » choisit celui que lancent les boutons. Le `+` du terminal lance n’importe lequel.
 - Ils partagent tout dans Acta. Lancez-en un autre sur le même sujet, et il reçoit en résumé ce que le premier a écrit.
-- Avec Codex, le même `+` propose « Relire les changements avec Codex » : un second regard sur ce qu’un autre agent a fait.
+- Avec Codex, le même `+` propose « Relire avec Codex les changements non commités » : un second regard sur ce qu’un autre agent a fait.
 - Codex demande une fois si vous approuvez les hooks d’Acta. Sans eux, Acta ne peut ni l’informer au démarrage ni voir quand il vous attend.
 - Le chat de ChatGPT s’ouvre dans le panneau. Celui de Gemini s’ouvre dans votre navigateur, car Google ne permet pas de se connecter dans une autre application.
 

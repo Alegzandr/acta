@@ -1,5 +1,5 @@
 /**
- * Acta in Codex and in Gemini (ADR 0022): their own commands install the
+ * Acta in Codex and in Gemini (ADR 0023): their own commands install the
  * plugin and take it out, so no settings file of theirs is touched here. Every
  * step looks before it acts, as `../claude/setup.ts` does.
  */
@@ -8,7 +8,7 @@ import type { SetupCheck } from "../../shared/agent-setup.ts";
 import { ABOUT } from "../../shared/providers.ts";
 import { PLUGIN, type PluginSource } from "../claude/plugin.ts";
 import { isFile } from "../claude/program.ts";
-import { type Step, step } from "../claude/setup.ts";
+import { NotInstalled, type Step, step } from "../claude/setup.ts";
 import { invalid } from "../error.ts";
 import { areOtherFilesCurrent, type Other, otherRoot, writeOtherPlugin } from "./plugin.ts";
 
@@ -20,24 +20,27 @@ export interface OtherSetup extends PluginSource {
 
 const PLUGIN_ID = `${PLUGIN}@${PLUGIN}`;
 
-const COMMANDS: Record<Other, { list: string[]; add(root: string): string[][]; remove: string[][] }> = {
+const COMMANDS: Record<Other, { list: string[]; add(root: string): string[][]; remove: string[] }> = {
   codex: {
     list: ["plugin", "list", "--json"],
     add: (root) => [
       ["plugin", "marketplace", "add", root, "--json"],
       ["plugin", "add", PLUGIN_ID, "--json"],
     ],
-    remove: [
-      ["plugin", "remove", PLUGIN_ID, "--json"],
-      ["plugin", "marketplace", "remove", PLUGIN, "--json"],
-    ],
+    remove: ["plugin", "remove", PLUGIN_ID, "--json"],
   },
   gemini: {
     list: ["plugin", "list", "--json"],
     add: (root) => [["plugin", "install", root]],
-    remove: [["plugin", "uninstall", PLUGIN]],
+    remove: ["plugin", "uninstall", PLUGIN],
   },
 };
+
+const MARKET_REMOVE = ["plugin", "marketplace", "remove", PLUGIN, "--json"];
+/** Codex says it at any depth of its list. */
+const hasMarket = async ({ agent, run }: OtherSetup): Promise<boolean> =>
+  agent === "codex" &&
+  new RegExp(`"name"\\s*:\\s*"${PLUGIN}"`).test(await run(["plugin", "marketplace", "list", "--json"]));
 
 type State = "absent" | "current" | "outdated";
 
@@ -79,7 +82,7 @@ export async function installOther(setup: OtherSetup): Promise<Step[]> {
     // Refused when the marketplace is there already, from an older place maybe: the last one tells.
     for (const args of before) {
       await run(args).catch(async () => {
-        await run(["plugin", "marketplace", "remove", PLUGIN, "--json"]);
+        await run(MARKET_REMOVE);
         await run(args);
       });
     }
@@ -114,9 +117,17 @@ export async function refreshOther(setup: OtherSetup): Promise<boolean> {
 export async function removeOther(setup: OtherSetup): Promise<Step[]> {
   const { agent, dataDir, run } = setup;
   const plugin = await step("plugin", async () => {
-    if ((await pluginState(setup).catch(() => "current" as const)) === "absent") return "not installed";
-    for (const args of COMMANDS[agent].remove) await run(args);
-    return "uninstalled";
+    const state = await pluginState(setup).catch((error) =>
+      error instanceof NotInstalled ? ("no program" as const) : ("current" as const),
+    );
+    // Without the agent there is nothing to take the plugin out of.
+    if (state === "no program") return "not installed";
+    const installed = state !== "absent";
+    if (installed) await run(COMMANDS[agent].remove);
+    // Asked even without the plugin: an earlier removal may have stopped between the two.
+    const market = await hasMarket(setup);
+    if (market) await run(MARKET_REMOVE);
+    return installed || market ? "uninstalled" : "not installed";
   });
   const files = await step("plugin files", () => {
     if (!plugin.ok) throw invalid(`kept until ${ABOUT[agent].name} lets go of them`);

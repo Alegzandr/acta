@@ -24,6 +24,9 @@ export interface Group {
   topics: TopicSummary[];
 }
 
+/** The group of the topics outside any epic. */
+export const LOOSE = "loose";
+
 const progressOf = (topics: TopicSummary[]): Progress => {
   const counted = topics.filter(({ status }) => status !== "dropped");
   return { done: counted.filter(({ status }) => status === "done").length, total: counted.length };
@@ -36,7 +39,7 @@ export function groupsOf({ looseTopics, epics }: ProjectTree, epicId: number | n
     return [{ id: `E-${epicId}`, title: undefined, progress: progressOf(topics), topics }];
   }
   const title = epics.length > 0 ? null : undefined;
-  const loose: Group = { id: "loose", title, progress: progressOf(looseTopics), topics: looseTopics };
+  const loose: Group = { id: LOOSE, title, progress: progressOf(looseTopics), topics: looseTopics };
   const rest = epics.map(({ epic, topics }) => ({
     ...{ id: `E-${epic.id}`, title: epic.title },
     ...{ progress: epic.progress, topics },

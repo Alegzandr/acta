@@ -85,7 +85,7 @@ function AddDialog({ agent }: { agent: Provider }) {
 }
 
 function OffDialog({ agent }: { agent: Provider }) {
-  const { t, setPreferences } = useApp();
+  const { t, toast, setPreferences } = useApp();
   const about = aboutOf(agent);
   return (
     <Confirm
@@ -96,7 +96,7 @@ function OffDialog({ agent }: { agent: Provider }) {
       cancelLabel={t("common.cancel")}
       onConfirm={() => {
         close();
-        void window.acta.agents.remove(agent);
+        void window.acta.agents.remove(agent).then((done) => done || toast(t("settings.agent_off.left", about)));
         setPreferences(({ providers }) => ({ providers: providers.filter((one) => one !== agent) }));
       }}
       onClose={close}

@@ -26,7 +26,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## M2 - Data model and core UI
 - [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
-- [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)
@@ -43,9 +42,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Documentation: the Guide is written (`docs/guide/`, `docs/guide/fr/`); left: show it in the app with Help › Documentation (gpui-engineer; components-app.md 5, Guide), and update its chapters as the queue lands
 - [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)
 
-## Attachments: Open with (ADR 0012)
-- [ ] "Open an earlier version" (components-attachments.md 5, Earlier versions); the status item's give-way (layout.md 4.6 and 4.9, settled); deny rules for sessions started outside Acta
-
 ## Memory quality (ADR 0015)
 - [ ] `acta kb quality` on P-1 before and after, numbers into ADR 0015 Evidence, then the ADR to accepted (lead)
 - Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
@@ -55,7 +51,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] The resize handle of the details pane in Commits (components-repo.md 5)
 
 ## Zoom and section folds
-- [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)
 - [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer; needs Windows and a signed-in Claude Code)
 - [ ] Left from the build: the window minimum while zoomed, moving the window on growth, live zoom of web views on macOS and Linux, AZERTY `-` in the web views, captures at 200%
 
@@ -64,9 +59,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Markdown rendering and the editor
 - [ ] Electron: a timeline entry written by hand has no place on the page
-
-## Meeting transcripts (ADR 0016)
-- [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups)
 
 ## Fitted page layout
 - [ ] Regions by keyboard and memory (layout.md 4.2.2, Build order 4 and 5, never built): `F6` stopping at each region, each region's scroll and focus in `pages` (4.7), a region anchored on its first visible item when a write adds rows above it, the head's "New: Transcripts" slot
@@ -100,7 +92,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] First fill in bulk (ADR 0020), with a signed-in Claude Code: "Fill from this folder" on an empty project, `/acta:init` in a folder with no project, a second run over changed records, the notice, Undo import and Restore; the page and the dialog on Windows and macOS
 - [ ] Chat panel, Electron app, on Windows and macOS: a real sign-in by e-mail (then Google and Apple), still there after a restart; typing, IME, copy and paste (`Cmd+C`, `Cmd+V` on macOS); Acta's keys while the page has the focus; a dialog, a menu and the palette over it; Sign out and clear; memory with a real conversation (`npm run memory` measures without it)
 - [ ] Agent browser, Electron app, with a signed-in Claude Code: open a local site, a hand-over for a real sign-in then Done, Stop and Resume, DevTools (`F12`), a browser in a page that is not shown; Acta closed, then started by the tools from an installed package
-- [ ] Codex and Gemini (ADR 0022), signed in, on Windows and macOS: install and sign-in from Settings, `acta setup --for codex` and `--for gemini`, Codex's question about the hooks, briefing, presence, a commit allowed and one refused, resume after a restart, Codex's review, the ChatGPT chat's sign-in, Codex's usage in the status bar
+- [ ] Codex and Gemini (ADR 0023), signed in, on Windows and macOS: install and sign-in from Settings, `acta setup --for codex` and `--for gemini`, Codex's question about the hooks, briefing, presence, a commit allowed and one refused, resume after a restart, Codex's review, the ChatGPT chat's sign-in, Codex's usage in the status bar
 - [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
 - [ ] Electron, on Windows and macOS: first run on a clean account, an install that goes on after Acta quits, the question before quitting, macOS's own window for Git; key loss and Reset Acta on a copy of the data
 - [ ] Settings in Electron: Set up Claude Code and Remove in your own Claude Code; behind a company proxy, "Test connection", an update, and Claude Code in the terminal with a proxy password from the vault
@@ -114,6 +106,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Dictation in Electron, with a real microphone on Windows and macOS: French and English with Small, push to talk, blocked microphone, the system's permission prompt on macOS, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Transcripts: real Teams, Zoom and Meet exports
+- [ ] Attachments, Electron app: an earlier version opened in Word or a PDF reader is read-only and carries the mark of a downloaded file (Windows and macOS)
 - [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential` (tried on Linux on a made-up site), the approval bar while typing elsewhere, the mark on the taskbar button while an agent waits
 - [ ] Vault in Electron, on Windows: a vault enrolled by 0.7.0 unlocks with Windows Hello and no re-enrolment; the prompt comes in front of Acta; a copied password is not in the clipboard history (`Win+V`) nor on another device; the vault locks at `Win+L`, at sleep, and the clipboard is emptied when Acta quits
 - [ ] Vault in Electron, on Windows and macOS: "Print..." of a recovery key shows the system's dialog and prints one page with the 24 words, and leaves no job file behind; a certificate dropped from the desktop on its entry; "Move it to the trash" of a file just taken in

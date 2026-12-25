@@ -1,6 +1,6 @@
 # Acta
 
-Local-first desktop app that complements Claude Code, and Codex or Gemini for whoever turns them on (ADR 0022): a project tracker for the human and a structured, scoped memory for the agent. Electron + React + TypeScript, Windows / macOS / Linux. No Rust: the earlier Rust + GPUI app (0.7.0 and before) was rewritten in December 2026 (ADR 0021).
+Local-first desktop app that complements Claude Code, and Codex or Gemini for whoever turns them on (ADR 0023): a project tracker for the human and a structured, scoped memory for the agent. Electron + React + TypeScript, Windows / macOS / Linux. No Rust: the earlier Rust + GPUI app (0.7.0 and before) was rewritten in December 2026 (ADR 0021).
 
 ## Where things are
 - `src/core/` - everything about the data, no Electron and no DOM: the encrypted store, migrations, keys, import of 0.7 data. `store/store.ts` holds the SQL helpers, each domain is a module of functions that take the `Store` first. `api.ts` lists what the page may call, and is the only door.

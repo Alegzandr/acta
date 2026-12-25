@@ -43,6 +43,22 @@ export const daysUntil = (at: number, now: number) => localDay(new Date(at)) - l
 export const dateTime = (language: Language, at: number) =>
   translate(language, "time.datetime", { date: dateText(language, new Date(at)), time: clockTime(at) });
 
+/** Always with its time, to tell apart what changed twice a day: "Today, 14:05", "Mon 09:12", "3 Nov 2026, 09:12". */
+export function momentTime(language: Language, at: number, now = Date.now()): string {
+  const days = localDay(new Date(now)) - localDay(new Date(at));
+  if (days === 0) return capitalize(translate(language, "time.today", { time: clockTime(at) }));
+  return days >= 1 && days <= 6 ? capitalize(longTime(language, at, now)) : dateTime(language, at);
+}
+
+/** In the name of a file, never localised: "2026-11-21" and "14.05", as Windows refuses ":". */
+export function fileMoment(at: Date): { date: string; time: string } {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return {
+    date: `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`,
+    time: `${two(at.getHours())}.${two(at.getMinutes())}`,
+  };
+}
+
 /** The heading of a day in the timeline: "Today", "Yesterday", then the date. */
 export function dayTitle(language: Language, at: number, now = Date.now()): string {
   const days = localDay(new Date(now)) - localDay(new Date(at));

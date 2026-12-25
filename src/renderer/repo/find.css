@@ -1,0 +1,14 @@
+.r-find {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  flex: none;
+}
+.r-find .a-field {
+  width: 200px;
+  height: var(--height-control-compact);
+}
+.r-find-place {
+  min-width: 64px;
+  white-space: nowrap;
+}

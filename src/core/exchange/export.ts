@@ -3,12 +3,14 @@
  * of one project, the trash included. The contents of files are not in it:
  * `backup.ts` reads each one when it writes it, so that none waits in memory.
  */
+import { isProvider } from "../../shared/providers.ts";
 import { ActaError, notFound } from "../error.ts";
 import { shortId } from "../model.ts";
 import { profile } from "../store/people.ts";
 import type { SqlValue, Store } from "../store/store.ts";
 import { exportVault } from "../store/vault-exchange.ts";
 import {
+  CLAUDE_ONLY_VERSION,
   type ExportFile,
   FORMAT_NAME,
   FORMAT_VERSION,
@@ -133,6 +135,16 @@ const blobs = (store: Store, projectId: number | null): XBlob[] =>
     )
     .map((blob) => ({ ...blob, content: null }));
 
+/** Whether an agent other than Claude wrote any of it. The names of the fields that say who. */
+function namesOthers(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || value instanceof Uint8Array) return false;
+  return Object.entries(value).some(([name, one]) =>
+    typeof one === "string"
+      ? /(?:^author|^actor|_by)$/.test(name) && one !== "claude" && isProvider(one)
+      : namesOthers(one),
+  );
+}
+
 /** Everything, or one project. */
 export function exportFile(store: Store, projectId: number | null): ExportFile {
   return store.read(() => {
@@ -141,7 +153,7 @@ export function exportFile(store: Store, projectId: number | null): ExportFile {
     const lists = Object.fromEntries(XKINDS.map((kind) => [kind, [] as unknown[]]));
     for (const kind of XKINDS) lists[kind] = kind === "knowledge" ? [] : records(store, kind, projectId);
     const own = projectId === null ? profile(store) : null;
-    return {
+    const file: ExportFile = {
       ...(lists as { [K in XKind]: X<K>[] }),
       knowledge: knowledge(store, projectId),
       transcripts: transcripts(store, projectId),
@@ -155,6 +167,7 @@ export function exportFile(store: Store, projectId: number | null): ExportFile {
       kb_pairs: pairs(store, projectId),
       vault: exportVault(store, projectId),
     };
+    return namesOthers(file) ? file : { ...file, version: CLAUDE_ONLY_VERSION };
   });
 }
 

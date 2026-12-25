@@ -1,5 +1,5 @@
 /**
- * The coding agents Acta works with (ADR 0022): each is one provider's command
+ * The coding agents Acta works with (ADR 0023): each is one provider's command
  * line, with the user's own subscription to it. Settings says which are on, and
  * one that is off is not shown anywhere.
  */
@@ -46,6 +46,9 @@ export function parseProviders(value: unknown): Provider[] {
   const on = Array.isArray(value) ? [...new Set(value.filter(isProvider))] : [];
   return on.length > 0 ? on : ["claude"];
 }
+
+/** Gemini tells its limits to nobody but the person who asks it. */
+export const tellsUsage = (agent: Provider): boolean => agent !== "gemini";
 
 /** Null when there is a choice. */
 export const onlyAgent = (on: readonly Provider[]): Provider | null => (on.length === 1 ? (on[0] ?? null) : null);

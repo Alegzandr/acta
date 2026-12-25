@@ -43,6 +43,11 @@ export function drafts(store: Store, place: string): Record<string, string> {
   return found;
 }
 
+/** Which of these documents and memories were left while they were written. */
+export function draftedEntries(store: Store, ids: number[]): number[] {
+  return ids.filter((id) => store.localValue(draftKey(`K-${id}.doc`)) !== null);
+}
+
 export interface Draft {
   text: string;
   /** The version it was typed over; null when the draft does not say. */

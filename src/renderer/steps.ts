@@ -7,6 +7,7 @@ import type {
   Contact,
   Entry,
   Folder,
+  KbKind,
   KbPairKind,
   KbPairState,
   Note,
@@ -465,6 +466,11 @@ export function processedCleared(
 
 export function kbMove(projectId: number, id: number, from: Owner, to: Owner): DataChange {
   const side = (owner: Owner) => ({ is: [so("kb.entry", { id }, { owner })], back: [run("kb.move", { id, owner })] });
+  return between(projectId, side(from), side(to));
+}
+
+export function kbKindChange(projectId: number, id: number, from: KbKind, to: KbKind): DataChange {
+  const side = (kind: KbKind) => ({ is: [so("kb.entry", { id }, { kind })], back: [run("kb.setKind", { id, kind })] });
   return between(projectId, side(from), side(to));
 }
 

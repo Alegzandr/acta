@@ -7,6 +7,7 @@ import { Column, Item, Page, Region } from "../components/page";
 import { useStrings } from "../strings";
 
 export type TranscriptLine = {
+  /** Its place in the text, from 0. */
   id: number;
   /** "14:05", in the shortest form that holds the last time. */
   time?: string;
@@ -18,7 +19,12 @@ export type TranscriptLine = {
 /** The words are what is read: who and when stay quiet. */
 export function TranscriptRow({ line, timed }: { line: TranscriptLine; timed: boolean }) {
   return (
-    <div className="a-line" data-timed={timed || undefined} data-turn={line.speaker ? "" : undefined}>
+    <div
+      className="a-line"
+      data-row={line.id}
+      data-timed={timed || undefined}
+      data-turn={line.speaker ? "" : undefined}
+    >
       {timed && <span className="a-line-time">{line.time}</span>}
       <span className="a-line-speaker a-truncate" title={line.speaker}>
         {line.speaker}

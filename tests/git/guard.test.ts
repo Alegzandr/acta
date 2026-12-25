@@ -1,7 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "vitest";
-import { judge, needsCheck, type Place, REASONS, type Session, verdictJson, walk } from "../../src/core/git/guard.ts";
+import {
+  isPermitted,
+  judge,
+  needsCheck,
+  type Place,
+  REASONS,
+  type Session,
+  verdictJson,
+  walk,
+} from "../../src/core/git/guard.ts";
 import type { GitInfo } from "../../src/core/git/info.ts";
 import { parseShell } from "../../src/core/git/shell.ts";
 import type { CommitMode } from "../../src/core/model.ts";
@@ -511,4 +520,44 @@ test("a command line is split into its commands", () => {
     input: false,
     stdin: false,
   });
+});
+
+test("only the plainest commands go without a question, and fewer where cmd.exe or PowerShell may read them", async () => {
+  const may = (command: string, windows: boolean, mode: CommitMode = "commit") =>
+    isPermitted(
+      command,
+      { cwd: at("/w/acta"), start: at("/w/acta"), alias: () => null, place: () => folder("acta", mode) },
+      windows,
+    );
+  for (const command of ['git add src/a.ts && git commit -m "Fix the import"', "git commit -am done", "git add -A"]) {
+    expect(await may(command, true), command).toBe(true);
+    expect(await may(command, false), command).toBe(true);
+    expect(await may(command, false, "manual"), command).toBe(false);
+  }
+  expect(await may("git push", false)).toBe(false);
+  expect(await may("git push", true, "push")).toBe(true);
+  // A value is taken whatever it looks like: what follows it is an option again.
+  for (const command of [
+    "git commit -m -m --amend",
+    "git commit -m -m --author=Bob",
+    "git commit -m",
+    "git commit --amend",
+  ])
+    expect(await may(command, false), command).toBe(false);
+  // fish reads a backslash between single quotes.
+  expect(await may("git commit -m 'a\\' -m ' --amend -m \\''", false)).toBe(false);
+  // What one of the shells of Windows would read in another way.
+  for (const command of [
+    "git commit -m 'a & calc & b'",
+    `git commit -m 'x" --amend --no-verify "y'`,
+    "git commit -m 'x --amend y'",
+    'git commit -m "x"" --amend ""y"',
+    'git commit -m "" -m "--amend"',
+    "git commit -m x,--amend",
+    'git commit -m "%PATH%"',
+    'git commit -m "one\ncalc"',
+  ])
+    expect(await may(command, true), command).toBe(false);
+  expect(await may("git commit -m 'Don”t'", false)).toBe(false);
+  expect(await may('git commit -m "a\n\nb"', false)).toBe(true);
 });

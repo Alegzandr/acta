@@ -404,15 +404,7 @@ export function handleIpc(context: Context): Running | null {
     () => preferences.value.providers.includes("claude"),
   );
   return {
-    reader,
-    sessions: running,
-    settings,
-    vault: vault?.session ?? null,
-    web,
-    files,
-    voice,
-    agents,
-    ready,
+    ...{ reader, sessions: running, settings, vault: vault?.session ?? null, web, files, voice, agents, ready },
     changed: dataChanged,
   };
 }

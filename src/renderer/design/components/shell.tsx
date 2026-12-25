@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { ChevronDown, ChevronRight, Ellipsis, Menu, PenLine, Plus, Search, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { useRef, useState } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 import { useStrings } from "../strings";
 import { Icon, IconButton, Kbd, tip } from "./controls";
 import { isClosed, type Status, StatusGlyph, UnreadDot } from "./marks";
@@ -380,11 +380,45 @@ export function TreeRow(props: TreeRowProps) {
   );
 }
 
+/**
+ * What gives way when the bar is short, the first here first: an item goes, or
+ * keeps its icon alone, or its icon and a number.
+ */
+const GIVING = ["version", "usage", "words", "count"] as const;
+type Giving = (typeof GIVING)[number];
+const Given = createContext(0);
+
 export function StatusBar({ children, end }: { children: ReactNode; end: ReactNode }) {
+  const bar = useRef<HTMLElement>(null);
+  const [given, setGiven] = useState(0);
+  useLayoutEffect(() => {
+    const footer = bar.current;
+    if (!footer) return;
+    // By the attribute, which draws nothing again: the first step at which all fits.
+    const settle = () => {
+      let step = 0;
+      footer.dataset.given = "0";
+      // After the last of them, the words are cut.
+      while (step <= GIVING.length && footer.scrollWidth > footer.clientWidth) footer.dataset.given = String(++step);
+      setGiven(step);
+    };
+    settle();
+    const sizes = new ResizeObserver(settle);
+    sizes.observe(footer);
+    // The items say something else on their own, without the bar.
+    const words = new MutationObserver(settle);
+    words.observe(footer, { childList: true, characterData: true, subtree: true });
+    return () => {
+      sizes.disconnect();
+      words.disconnect();
+    };
+  }, []);
   return (
-    <footer className="a-statusbar">
-      {children}
-      <div className="a-statusbar-end">{end}</div>
+    <footer ref={bar} className="a-statusbar">
+      <Given value={given}>
+        {children}
+        <div className="a-statusbar-end">{end}</div>
+      </Given>
     </footer>
   );
 }
@@ -395,17 +429,32 @@ type StatusItemProps = {
   tooltip?: string;
   /** With the item itself, for a menu to hang from. */
   onClick?: (at: HTMLElement) => void;
+  /** When the bar is short. Without it, the item stays as it is. */
+  gives?: Giving;
+  /** What stays of the words for `count`. */
+  count?: number;
   children: ReactNode;
 };
 
-export function StatusItem({ icon, tone, tooltip, onClick, children }: StatusItemProps) {
+export function StatusItem({ icon, tone, tooltip, onClick, gives, count, children }: StatusItemProps) {
+  const short = gives !== undefined && use(Given) > GIVING.indexOf(gives);
+  // Words that are not shown are said by the tooltip.
+  const words = short && typeof children === "string" ? children : undefined;
+  const said = [words, tooltip].filter(Boolean).join(", ");
   const inside = (
     <>
       {icon && <Icon of={icon} />}
-      <span className="a-truncate">{children}</span>
+      <span className="a-status-words a-truncate">{children}</span>
+      {count !== undefined && <span className="a-status-count a-num">{count}</span>}
     </>
   );
-  const shared = { className: "a-status-item", "data-tone": tone, ...(tooltip ? tip(tooltip) : {}) };
+  const shared = {
+    className: "a-status-item",
+    "data-tone": tone,
+    "data-gives": gives,
+    "aria-label": words,
+    ...(said ? tip(said) : {}),
+  };
   if (!onClick) return <span {...shared}>{inside}</span>;
   return (
     <button type="button" {...shared} onClick={(e) => onClick(e.currentTarget)}>

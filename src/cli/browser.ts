@@ -84,5 +84,5 @@ export class BrowserServer implements McpServer {
   }
 }
 
-export const serveBrowser = (cli: Cli, provider?: Provider) =>
+export const serveBrowser = (cli: Cli, provider: Provider) =>
   serve(new BrowserServer(cli, undefined, launchFromEnv(process.env, process.cwd(), provider)));

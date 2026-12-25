@@ -407,5 +407,17 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
 - [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work
 
+## Attachments and transcripts in Electron
+- [x] Earlier versions of a file (2026-12-25): `versionItems` and `pickVersion` in `renderer/attach/actions.ts`, `versionFileName` in `main/copy-name.ts`. An old version left by a crash is deleted without a look at its name, which was written in the language of that day
+- [x] Transcripts (2026-12-25): find, selection and copy (`renderer/transcripts/lines.tsx`, `findLines` and `excerpt` in `model.ts`), the dialog's draft (`draft.ts`, key `T-n.transcript`)
+- [x] The status bar's give-way (2026-12-25): `StatusBar` measures its items and gives way by steps, an item says how with `gives`
+- [x] Quitting while a file was open in another app left Acta running without a window (2026-12-25): `app.quit()` does nothing until Electron is done with `will-quit`
+- [x] Deny rules for sessions started outside Acta: done on the Rust app's main, carried over with the setup
+
+## Knowledge edited in place, in Electron
+- [x] Change of kind (2026-12-25): `setKind` and `kindRefusal` in `src/core/store/kb-states.ts`, undone as one step. No new check for duplicates after it: a pair it would open could keep it from being undone
+- [x] Memories unfold and are edited on topic, epic and project pages: `src/renderer/knowledge/section.tsx`, `unfolded.tsx`
+- [x] Group folds of the lists and of the topic table: `src/renderer/group-folds.ts`, the walk of the keys in `list-keys.ts`
+
 ## Codex and Gemini
-- [x] ADR 0022 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4
+- [x] ADR 0023 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4

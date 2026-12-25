@@ -61,5 +61,5 @@ export class VaultServer implements McpServer {
   }
 }
 
-export const serveVault = (cli: Cli, provider?: Provider) =>
+export const serveVault = (cli: Cli, provider: Provider) =>
   serve(new VaultServer(cli, undefined, launchFromEnv(process.env, process.cwd(), provider)));

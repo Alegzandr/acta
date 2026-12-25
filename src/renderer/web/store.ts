@@ -3,7 +3,8 @@
  * each page shows, and whose keyboard it is. Small: it loads with the app.
  */
 
-import type { Provider } from "../../shared/providers.ts";
+import { MessageCircle } from "lucide-react";
+import { ABOUT, isProvider, type Provider } from "../../shared/providers.ts";
 import { pageOf } from "../../shared/sessions.ts";
 import {
   inPanel,
@@ -15,6 +16,7 @@ import {
 } from "../../shared/web.ts";
 import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
+import { pick } from "../pick.tsx";
 import { store } from "../store.ts";
 import { focusView } from "../workbench/focus.ts";
 
@@ -55,14 +57,23 @@ export function useWebMark(): boolean {
 export function useWebCommands(): void {
   const page = pageOf(useApp().route);
   const { shown } = useOwn("chat", page);
-  const canChat = useApp().preferences.providers.some(inPanel);
+  const { t, preferences } = useApp();
+  const panels = preferences.providers.filter(inPanel);
   const { instances } = web.use();
+  const open = (kind: WebKind, page: string) => {
+    if (kind === "browser" || panels.length < 2) return void openWeb(kind, page);
+    pick({
+      label: t("tool.chat_new"),
+      rows: panels.map((agent) => ({ id: agent, title: ABOUT[agent].who, icon: MessageCircle })),
+      onPick: (agent) => isProvider(agent) && void openWeb(kind, page, agent),
+    });
+  };
   const add = (kind: WebKind) =>
     page
-      ? { run: () => void openWeb(kind, page), disabled: instancesOf(instances, kind, page).length >= WEB_PER_PAGE_MAX }
+      ? { run: () => open(kind, page), disabled: instancesOf(instances, kind, page).length >= WEB_PER_PAGE_MAX }
       : undefined;
   useCommands({
-    "chat.new": canChat ? add("chat") : undefined,
+    "chat.new": panels.length > 0 ? add("chat") : undefined,
     "browser.new": add("browser"),
     "chat.browser": { run: () => void window.acta.web.outside(shown?.key ?? null) },
   });

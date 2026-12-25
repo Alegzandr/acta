@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis } from "lucide-
 import type { ReactNode } from "react";
 import { createContext, use } from "react";
 import { useStrings } from "../strings";
-import { Icon } from "./controls";
+import { Icon, tip } from "./controls";
 import { type Due, DueText, isClosed, Progress, type Status, StatusBadge, UnreadDot } from "./marks";
 import { type MenuOpener, openMenuAt } from "./page";
 
@@ -89,14 +89,34 @@ function Cell({ column, children }: { column: TopicColumn; children?: ReactNode 
   );
 }
 
-type GroupProps = { title: string; done: number; total: number; progress: string; open: boolean; onToggle: () => void };
+type GroupProps = {
+  id: string;
+  title: string;
+  done: number;
+  total: number;
+  progress: string;
+  open: boolean;
+  /** Something is new in it: said while it is folded. */
+  unread?: boolean;
+  onToggle: () => void;
+};
 
 /** The head row of an epic's topics. Its topics follow while it is open. */
-export function TopicGroup({ title, done, total, progress, open, onToggle }: GroupProps) {
+export function TopicGroup({ id, title, done, total, progress, open, unread, onToggle }: GroupProps) {
+  const t = useStrings();
   return (
-    <button type="button" className="a-table-group" aria-expanded={open} onClick={onToggle}>
+    <button
+      type="button"
+      className="a-table-group"
+      data-focus={`group:${id}`}
+      data-group-head={id}
+      aria-expanded={open}
+      onClick={onToggle}
+      {...tip(t(open ? "group.fold" : "group.unfold", { name: title }))}
+    >
       <Icon of={open ? ChevronDown : ChevronRight} />
       <span className="a-truncate">{title}</span>
+      {!open && unread && <UnreadDot label={t("tree.unread")} />}
       <Progress done={done} total={total} text={progress} />
     </button>
   );
