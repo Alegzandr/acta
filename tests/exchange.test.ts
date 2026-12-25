@@ -538,7 +538,12 @@ describe("a merge", () => {
     const project = records.createProject(store, { title: "Acta" }, H);
     const owner: Owner = { level: "project", id: project };
     const commit = (commit: string) => ({ replaceSources: true, sources: [{ type: "commit", commit }] }) as const;
-    const fact = kb.create(store, { owner, kind: "memory", title: "Fact", summary: "A fact" }, H, commit("aaaaaaa"));
+    const fact = kb.create(
+      store,
+      { owner, kind: "memory", title: "Fact", summary: "A fact", body: "x" },
+      H,
+      commit("aaaaaaa"),
+    );
     const copy = openStore();
     importFile(copy, exported(store));
     later();
