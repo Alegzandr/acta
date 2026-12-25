@@ -3,7 +3,8 @@
  *
  * - The newer version of a record wins. A live record never goes to the trash.
  * - What only the person here decides is not taken from a file: commit
- *   settings (ADR 0011), the profile when there is one, and a pointer of this
+ *   settings (ADR 0011), which vault entries agents may use (ADR 0018), the
+ *   profile when there is one, and a pointer of this
  *   computer (active folder, context folder) that the file does not have.
  * - A folder path that could name another computer is refused (`isProbeSafe`).
  * - Claude Code's import sets nothing that only the person sets.
@@ -101,6 +102,7 @@ export function reportIntoEmpty(file: ExportFile): ImportReport {
     vaultEntries: created(file.vault?.entries.length ?? 0),
     foldersRefused: file.folders.length - folders,
     vault: { kind: file.vault ? "adopted" : "none" },
+    vaultUnshared: file.vault?.entries.filter((x) => x.access.on && x.deleted_at === null).length ?? 0,
   };
 }
 

@@ -1636,6 +1636,14 @@
     "one": "{n} fichier n’était pas dans la sauvegarde.",
     "other": "{n} fichiers n’étaient pas dans la sauvegarde."
   },
+  "import.vault_unshared": {
+    "one": "{Agent} ne peut pas utiliser {n} accès importé : réactivez son autorisation sur sa page.",
+    "other": "{Agent} ne peut pas utiliser {n} accès importés : réactivez leur autorisation sur leur page."
+  },
+  "import.vault_unshared.several": {
+    "one": "Aucun agent ne peut utiliser {n} accès importé : réactivez son autorisation sur sa page.",
+    "other": "Aucun agent ne peut utiliser {n} accès importés : réactivez leur autorisation sur leur page."
+  },
   "import.recovered_manual": "Les modes de commit reviennent en Manuel : redéfinissez-les dans les réglages de chaque dossier.",
   "import.newer": "Ce fichier a été créé par une version plus récente d’Acta (format {n}). Mettez Acta à jour, puis importez-le.",
   "import.not_acta": "Ce n’est pas une sauvegarde Acta.",

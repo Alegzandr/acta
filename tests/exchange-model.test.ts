@@ -135,12 +135,18 @@ describe("the import", () => {
   });
 
   it("sums what it did and says what is left to do", () => {
-    const report = { ...emptyReport(), topics: { created: 2, updated: 1, skipped: 4 }, filesMissing: ["a.pdf"] };
+    const report = {
+      ...emptyReport(),
+      topics: { created: 2, updated: 1, skipped: 4 },
+      filesMissing: ["a.pdf"],
+      vaultUnshared: 2,
+    };
     report.notes = { created: 1, updated: 0, skipped: 0 };
     const text = model.importedText(en, { report, missing: 1, hadAutomatic: true });
     expect(text).toMatch(/^Imported: 3 created, 1 updated\./);
     expect(text).toContain(en("import.folders", { n: 1 }));
     expect(text).toContain(en("import.files_missing", { n: 1 }));
+    expect(text).toContain(en("import.vault_unshared", { n: 2 }));
     expect(text).toContain(en("import.recovered_manual"));
     expect(model.importCounts(en, report).map(({ kind }) => kind)).toEqual(["Topics", "Notes"]);
   });

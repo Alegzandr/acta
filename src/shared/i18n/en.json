@@ -1587,6 +1587,14 @@
     "one": "{n} file was not in the backup.",
     "other": "{n} files were not in the backup."
   },
+  "import.vault_unshared": {
+    "one": "{Agent} has no access to {n} imported vault entry: turn it on again on its page.",
+    "other": "{Agent} has no access to {n} imported vault entries: turn it on again on their pages."
+  },
+  "import.vault_unshared.several": {
+    "one": "No agent has access to {n} imported vault entry: turn it on again on its page.",
+    "other": "No agent has access to {n} imported vault entries: turn it on again on their pages."
+  },
   "import.recovered_manual": "Commit modes come back as Manual: set them again in each folder’s settings.",
   "import.newer": "This file was made by a newer Acta (format {n}). Update Acta, then import it.",
   "import.not_acta": "This is not an Acta backup.",

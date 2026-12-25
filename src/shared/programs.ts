@@ -5,19 +5,19 @@ import type { Os } from "../core/paths.ts";
 const PROGRAMS: Record<Os, Set<string>> = {
   windows: new Set(
     `msi lnk scr ps1 vbs wsf hta reg url jar cpl pif chm msp appref-ms application settingcontent-ms library-ms
-    search-ms scf website xll diagcab appx msix appinstaller iso img vhd vhdx
-    py pyw pyz wsc sct inf rb pl`.split(/\s+/),
+    search-ms scf website xll diagcab appx appxbundle msix msixbundle appinstaller iso img vhd vhdx msu
+    py pyw pyz pyzw wsc sct inf rb pl jnlp rdp theme themepack deskthemepack gadget`.split(/\s+/),
   ),
   macos: new Set(
     `app command pkg terminal tool fileloc inetloc webloc ftploc jar mpkg workflow scpt prefpane dmg
-    mobileconfig`.split(/\s+/),
+    mobileconfig jnlp action saver py pyw`.split(/\s+/),
   ),
   linux: new Set("desktop appimage jar".split(" ")),
 };
-/** What Windows runs, unless its own list says more. */
+/** What Windows runs, whatever its own list says: that one is for names typed without their end. */
 const PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
 
-/** Without `pathext`, the usual list of Windows. */
+/** `pathext`: what this Windows runs besides. */
 export function isProgramName(
   name: string,
   os: Os,
@@ -30,5 +30,5 @@ export function isProgramName(
   if (dot === -1) return false;
   const extension = clean.slice(dot + 1).toLowerCase();
   if (PROGRAMS[os].has(extension)) return true;
-  return os === "windows" && (pathext || PATHEXT).toLowerCase().split(";").includes(`.${extension}`);
+  return os === "windows" && `${PATHEXT};${pathext ?? ""}`.toLowerCase().split(";").includes(`.${extension}`);
 }
