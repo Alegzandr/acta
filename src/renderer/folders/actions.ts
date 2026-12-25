@@ -1,5 +1,6 @@
 /** What a person does to the working folders of a page. */
 import type { PageRules } from "../../core/claude/commit-rules.ts";
+import type { WireError } from "../../core/error.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, type VisibleFolder } from "../../core/model.ts";
 import { act } from "../act.ts";
@@ -179,12 +180,21 @@ const PROBLEMS = {
   checked_out_elsewhere: "elsewhere",
 } as const;
 
+/** Why git did not do it. */
+export function gitProblem({ t }: AppContext, { data, message }: WireError, folder: Folder, branch = ""): string {
+  const problem = PROBLEMS[data?.problem as keyof typeof PROBLEMS];
+  return problem
+    ? t(`folders.git.err.${problem}`, { branch, folder: folderName(folder) })
+    : t("folders.git.err.other", { message });
+}
+
 /** Runs git for the person, and says what came of it. `branch`: the one it is about. */
 export async function runGit(
-  { t }: AppContext,
+  app: AppContext,
   name: GitCall,
   { folder, branch, track }: { folder: Folder; branch: string; track?: boolean },
 ): Promise<GitDone> {
+  const { t } = app;
   const result =
     name === "git.switch"
       ? await call(name, { folder: folder.id, branch, ...(track && { track }) })
@@ -196,13 +206,7 @@ export async function runGit(
     const n = Number(result.ok);
     return { ok: n > 0 ? t("folders.git.pulled", { n, branch }) : t("folders.git.up_to_date", { branch }) };
   }
-  const { data, message } = result.error;
-  const problem = PROBLEMS[data?.problem as keyof typeof PROBLEMS];
-  return {
-    error: problem
-      ? t(`folders.git.err.${problem}`, { branch, folder: folderName(folder) })
-      : t("folders.git.err.other", { message }),
-  };
+  return { error: gitProblem(app, result.error, folder, branch) };
 }
 
 export const canPull = ({ git }: Pick<FolderDisk, "git">) => git?.branch != null && git.upstream;

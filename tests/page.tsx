@@ -40,6 +40,12 @@ export async function world() {
   // jsdom lays nothing out.
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Element.prototype.scrollIntoView = () => {};
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   const store = openStore();
   const changed = new Set<(only?: string) => void>();
   const calls: { name: string; args: unknown }[] = [];
@@ -72,6 +78,7 @@ export async function world() {
       copyText: async (text: string) => void copied.push(text),
       vault: async () => ({ error: { code: "invalid", message: "" } }),
       agents: silent({ setups: async () => ({}) }),
+      zoom: async () => ({ applied: 100, limit: 200 }),
       web: silent({ state: async () => ({ instances: [], unreachable: null }) }),
       sessions: silent({
         state: async () => ({ instances: [], live: [], usage: {}, skipped: false }),

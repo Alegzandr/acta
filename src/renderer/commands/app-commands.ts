@@ -234,9 +234,9 @@ export function useAppCommands(): void {
   }
 }
 
-async function pickContact({ t, go }: AppContext): Promise<void> {
+async function pickContact({ t, go, toast }: AppContext): Promise<void> {
   const all = await call("people.contacts", null);
-  if (!("ok" in all)) return;
+  if (!("ok" in all)) return toast(t("page.load_failed"), "error");
   pick({
     ...{ label: t("cmd.contact_go"), message: t("contacts.empty") },
     rows: all.ok.map(({ contact }) => ({

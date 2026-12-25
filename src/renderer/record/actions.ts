@@ -176,7 +176,8 @@ export async function createTopic(
 export async function reorderTo(app: AppContext, { owner, projectId }: OwnerIn, index: number): Promise<void> {
   const record = { kind: owner.level, id: owner.id };
   const at = await call("records.orderIndex", record);
-  if (!("ok" in at) || index < 0) return;
+  if (!("ok" in at)) return app.toast(app.t("error.save"), "error");
+  if (index < 0) return;
   const result = await act(app, "records.reorder", { record, index });
   // At the end of the list, it stays where it is.
   const now = "ok" in result ? await call("records.orderIndex", record) : at;
