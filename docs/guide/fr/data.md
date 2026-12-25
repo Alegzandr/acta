@@ -32,7 +32,7 @@ Pour passer du travail à un collègue qui utilise Acta :
 3. Choisissez une phrase secrète et enregistrez le fichier.
 4. Envoyez le fichier, et donnez la phrase secrète autrement : dites-la, par exemple.
 
-Votre collègue ouvre le fichier avec Fichier › Importer…. C’est une copie : rien ne change de votre côté. Les accès, les dossiers de travail et la corbeille sont laissés de côté.
+Votre collègue ouvre le fichier avec Fichier › Importer…. C’est une copie : rien ne change de votre côté. Les accès, les dossiers de travail, les liens du projet, les transcriptions rattachées à tout le projet et la corbeille sont laissés de côté.
 
 Avant d’écrire quoi que ce soit, l’import montre ce qu’il va faire. « Dans » place les sujets dans leur projet d’origine, ou dans un projet que votre collègue a déjà. « Afficher ce qui change » liste chaque sujet et chaque epic, avec ce qu’il gagne.
 
@@ -49,7 +49,7 @@ Pour dire à un client où en est un projet, sans lui donner Acta :
 
 Il contient l’état des sujets, les décisions, les questions en suspens et ce qui reste à faire. Décocher un sujet retire aussi ses décisions et ses questions. L’état actuel et les tâches d’un sujet sont décochés au départ, car Claude Code les écrit pour lui-même. Acta retient ce que vous avez laissé de côté pour la fois suivante.
 
-Les accès, les notes, l’avancement, les connaissances, les transcriptions et les fichiers n’y sont jamais. Le fichier n’est pas chiffré : quiconque l’a peut le lire.
+Les accès, les notes, l’avancement, les connaissances, les transcriptions, les liens et les fichiers n’y sont jamais. Le fichier n’est pas chiffré : quiconque l’a peut le lire.
 
 ## Instantanés
 
