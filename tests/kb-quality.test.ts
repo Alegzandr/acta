@@ -13,6 +13,7 @@ import {
   type Thresholds,
 } from "../src/core/kb-quality.ts";
 import { appendSection, outline, replaceSection, sectionText } from "../src/core/sections.ts";
+import { tickAt } from "../src/core/tasks.ts";
 import pairs from "./fixtures/kb-pairs.json";
 
 const text = ([title = "", summary = "", body = ""]: string[]): MemoryText => ({ title, summary, body });
@@ -220,6 +221,22 @@ describe("the sections of a body", () => {
     expect(renamed?.title).toBe("Summary");
     expect(renamed?.body).toContain("# Summary\n\n# Crates");
     expect(replaceSection(doc, "9", "x")).toBeNull();
+  });
+
+  it.each([
+    ["a longer fence, closed by none shorter", "````md\n```\n# no\n```\n````"],
+    ["a fence that text follows", "```\n```js\n# no\n```"],
+    ["the other character", "~~~\n```\n# no\n~~~"],
+    ["code in one line", "```js``` is code"],
+    ["a quoted fence shown in code", "```\n> ```\n# no\n```"],
+    ["a quote that ends before its fence", "> ```\n> # no\ntext"],
+    ["a fence that opens an item", "- ```\n  # no\n  ```"],
+  ])("read fences as they are drawn: %s", (_, code) => {
+    const body = `# A\n${code}\n# B\nKept\n`;
+    expect(outline(body).map((s) => s.title)).toEqual(["A", "B"]);
+    expect(replaceSection(body, "1", "New")?.body).toBe("# A\n\nNew\n\n# B\nKept\n");
+    // A task is told from an example by the same rule.
+    expect(tickAt(`${code}\n- [ ] one`, code.split("\n").length, true)?.fenced).toBe(false);
   });
 
   it("are added at the level of the others", () => {

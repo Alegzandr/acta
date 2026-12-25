@@ -8,6 +8,8 @@
  * are numbered by position (`1`, `2.1`), which settles duplicate headings: a
  * number is valid for the revision it was read from.
  */
+import { fenceReader } from "./fences.ts";
+
 export interface Section {
   number: string;
   /** 1 to 6. */
@@ -27,19 +29,13 @@ function linesOf(text: string): string[] {
 
 function headings(lines: readonly string[]): Pick<Section, "level" | "title" | "start">[] {
   const found = [];
-  let fence: string | null = null;
+  const isCode = fenceReader();
   for (const [start, line] of lines.entries()) {
-    const mark = /^\s*(```|~~~)/.exec(line)?.[1];
-    if (fence !== null) {
-      if (mark === fence) fence = null;
-    } else if (mark) {
-      fence = mark;
-    } else {
-      const m = /^ {0,3}(#{1,6})(?:[ \t]([\s\S]*))?$/.exec(line);
-      if (m?.[1]) {
-        const title = (m[2] ?? "").trim().replace(/#+$/, "").trimEnd();
-        found.push({ start, level: m[1].length, title });
-      }
+    if (isCode(line)) continue;
+    const m = /^ {0,3}(#{1,6})(?:[ \t]([\s\S]*))?$/.exec(line);
+    if (m?.[1]) {
+      const title = (m[2] ?? "").trim().replace(/#+$/, "").trimEnd();
+      found.push({ start, level: m[1].length, title });
     }
   }
   return found;
