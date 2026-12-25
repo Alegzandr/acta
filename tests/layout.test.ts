@@ -317,6 +317,19 @@ describe("the stored form", () => {
     expect(pages.get(focusedPage(read) as PageTab)).toBe("t:2");
   });
 
+  test("a group dropped before the focused one leaves that one focused", () => {
+    const layout = base();
+    layout.page.groups = [[], [P(1)], [P(2)], [P(3)]].map((tabs) => ({ tabs, active: 0 }));
+    layout.page.shares = [1, 1, 1, 1];
+    layout.focused = 2;
+    const repaired = repair(layout, [P(1), P(2), P(3)], all);
+    whole(repaired);
+    expect(focusedPage(repaired)).toBe(P(2));
+    // Dropped itself, the next one is.
+    layout.focused = 0;
+    expect(focusedPage(repair(layout, [P(1), P(2), P(3)], all))).toBe(P(1));
+  });
+
   test("every open page is somewhere", () => {
     const layout = repair(base(), [P(2), P(4)], all);
     expect(pageTabs(layout)).toEqual([P(2), P(4)]);

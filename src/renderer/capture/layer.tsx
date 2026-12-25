@@ -24,14 +24,14 @@ export function CaptureLayer() {
 function CaptureDialog({ open, active }: { open: Capture; active: number }) {
   const { t } = useApp();
   const early = useRef("");
-  const [link, setLink] = useState<{ projectId: number; questionId: number | null } | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
   // Where it was opened: what is shown under it may change.
   const start = useRef({ open, active });
   useEffect(() => {
     let gone = false;
     const from = start.current;
-    void linkOf(from.open).then((found) => {
-      if (!gone) setLink(found ?? { projectId: from.active, questionId: null });
+    void targetOf(from.open, from.active).then((found) => {
+      if (!gone) setTarget(found);
     });
     return () => {
       gone = true;
@@ -39,8 +39,8 @@ function CaptureDialog({ open, active }: { open: Capture; active: number }) {
   }, []);
   return (
     <Dialog size="palette" label={t("cmd.capture")} light onClose={() => early.current || closeCapture()}>
-      {link ? (
-        <CaptureForm {...link} early={early} />
+      {target ? (
+        <CaptureForm {...target} early={early} />
       ) : (
         <EarlyField early={early} label={t("cmd.capture")} onCancel={closeCapture} />
       )}
@@ -48,40 +48,47 @@ function CaptureDialog({ open, active }: { open: Capture; active: number }) {
   );
 }
 
-const ANSWERS = "capture.answers";
-
-/** The question just answered, else the one a draft left open was about. */
-async function linkOf({ answers }: Capture): Promise<{ projectId: number; questionId: number } | null> {
-  if (answers) {
-    void call("drafts.set", { key: ANSWERS, value: String(answers.questionId) });
-    return answers;
-  }
-  const left = await call("drafts.of", { place: "capture" });
-  if (!("ok" in left) || !left.ok.answers) return null;
-  if (!left.ok[""]?.trim()) {
-    // Closed without a word: the next note is about something else.
-    void call("drafts.set", { key: ANSWERS, value: null });
-    return null;
-  }
-  const question = await call("questions.question", { id: Number(left.ok.answers) });
-  return "ok" in question ? { projectId: question.ok.projectId, questionId: question.ok.id } : null;
-}
-
-interface FormProps {
+interface Target {
   projectId: number;
+  /** The question whose answer it began as. */
   questionId: number | null;
-  early: Early;
+  /** Whether it still is one. */
+  linked: boolean;
 }
 
-function CaptureForm({ projectId, questionId, early }: FormProps) {
+const NOTE = "capture";
+/** The note that answers a question has a draft of its own. */
+const ABOUT = /^about_(\d+)$/;
+const about = (questionId: number) => `${NOTE}.about_${questionId}`;
+/** Beside it, once the note was said not to answer it. Both go with the question when it is purged. */
+const alone = (questionId: number) => `${NOTE}.alone_${questionId}`;
+
+/** The question just answered, else the note left open, else the answer left open. */
+async function targetOf({ answers }: Capture, active: number): Promise<Target> {
+  if (answers) {
+    void call("drafts.set", { key: alone(answers.questionId), value: null });
+    return { ...answers, linked: true };
+  }
+  const note = { projectId: active, questionId: null, linked: false };
+  const left = await call("drafts.of", { place: NOTE });
+  if (!("ok" in left) || left.ok[""]?.trim()) return note;
+  // One closed without a word is not taken up again.
+  const field = Object.keys(left.ok).find((one) => ABOUT.test(one) && left.ok[one]?.trim());
+  if (!field) return note;
+  const id = Number(ABOUT.exec(field)?.[1]);
+  const question = await call("questions.question", { id });
+  if (!("ok" in question)) return { ...note, questionId: id };
+  return { projectId: question.ok.projectId, questionId: id, linked: !(`alone_${id}` in left.ok) };
+}
+
+function CaptureForm({ projectId, questionId, linked, early }: Target & { early: Early }) {
   const { t } = useApp();
   const places = usePlaces();
   const [menu, openMenu] = useMenu();
   const [project, setProject] = useState(projectId);
-  const [answers, setAnswers] = useState(questionId);
-  const forget = () => {
-    setAnswers(null);
-    void call("drafts.set", { key: ANSWERS, value: null });
+  const [answers, setAnswers] = useState(linked ? questionId : null);
+  const markAlone = (value: string | null) => {
+    if (questionId !== null) void call("drafts.set", { key: alone(questionId), value });
   };
   return (
     <>
@@ -90,11 +97,14 @@ function CaptureForm({ projectId, questionId, early }: FormProps) {
         autoFocus
         minLines={4}
         projectId={project}
-        draftKey="capture"
+        draftKey={questionId === null ? NOTE : about(questionId)}
         answers={answers}
-        onAnswers={forget}
+        onAnswers={() => {
+          setAnswers(null);
+          markAlone("1");
+        }}
         onSaved={() => {
-          forget();
+          markAlone(null);
           closeCapture();
         }}
         onLeave={closeCapture}

@@ -3,6 +3,7 @@
 import { act } from "react";
 import { expect, test } from "vitest";
 import * as notes from "../src/core/store/notes.ts";
+import * as people from "../src/core/store/people.ts";
 import * as questions from "../src/core/store/questions.ts";
 import { moveToTrash } from "../src/core/store/trash.ts";
 import { levels } from "./helpers.ts";
@@ -86,6 +87,41 @@ test("a question answered while it is corrected keeps its editor, and its answer
   undo();
   await settle();
   expect(questions.question(store, one)).toMatchObject({ ...saved, text: "Which shell?" });
+});
+
+test.each(["topic", "contact"] as const)("on the page of a %s too, whatever is answered", async (where) => {
+  const { store, agent, draw } = await world();
+  const { project, onTopic } = levels(store);
+  const person = people.createContact(
+    store,
+    { name: "Alexandre", level: { projectId: project, epicId: null } },
+    "human",
+  );
+  const ask = (text: string) => questions.ask(store, { owner: onTopic, text, askedTo: person }, "human");
+  const ids = ["First?", "Second?", "Third?"].map(ask) as [number, number, number];
+  if (where === "topic") {
+    const { TopicPage } = await import("../src/renderer/pages/topic.tsx");
+    await draw(<TopicPage id={onTopic.id} />);
+  } else {
+    const { ContactReader } = await import("../src/renderer/contacts/reader.tsx");
+    await draw(<ContactReader contact={people.contact(store, person)} onGone={() => {}} />);
+  }
+  const row = (id: number) => document.querySelector(`[data-focus="question:${id}"]`);
+  const words = () => [...document.querySelectorAll<HTMLTextAreaElement>(".a-question-text")].map(({ value }) => value);
+  await click(row(ids[0]));
+  await click(row(ids[1]));
+  await type(document.querySelector(".a-question-text"), "First, corrected?");
+  await agent(() => {
+    for (const id of [ids[0], ids[1]]) questions.answer(store, { id, answer: "Yes" }, "claude");
+  });
+  expect(words()).toEqual(["First, corrected?", "Second?"]);
+  await click(button("Save"));
+  expect(words()).toEqual(["Second?"]);
+  const saved = { text: "First, corrected?", status: "answered", answer: "Yes" };
+  expect(questions.question(store, ids[0])).toMatchObject(saved);
+  await click(button("Cancel"));
+  // Each is then where it was put.
+  expect(document.querySelectorAll('[data-focus^="question:"]')).toHaveLength(1);
 });
 
 test("a note chosen among the older ones is still chosen when its page comes back", async () => {

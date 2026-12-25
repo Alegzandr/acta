@@ -7,6 +7,7 @@ import { toWire } from "../src/core/error.ts";
 import type { AppContext } from "../src/renderer/context.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 import { parsePreferences } from "../src/shared/preferences.ts";
+import type { VaultState } from "../src/shared/vault.ts";
 import { later, openStore } from "./helpers.ts";
 
 type Call = (name: string, args: unknown) => unknown;
@@ -68,6 +69,17 @@ export async function world() {
   vi.resetModules();
   const restarted: string[] = [];
   const copied: string[] = [];
+  /** The vault as the main process tells it, and what it answers; an error for the rest. */
+  const vaultState = { unlocked: false, windowsHello: false } as VaultState;
+  const vaultAnswers: Record<string, (args: never) => unknown> = { state: () => ({ ok: vaultState }) };
+  /** Its calls for backups and imports. */
+  const exchange: Record<string, (args: never) => unknown> = {};
+  const vaultListeners = new Set<(state: VaultState) => void>();
+  const setVault = (patch: Partial<VaultState>) =>
+    act(async () => {
+      Object.assign(vaultState, patch);
+      for (const listener of vaultListeners) listener({ ...vaultState });
+    });
   Object.assign(window, {
     acta: silent({
       call,
@@ -76,7 +88,10 @@ export async function world() {
         return () => changed.delete(listener);
       },
       copyText: async (text: string) => void copied.push(text),
-      vault: async () => ({ error: { code: "invalid", message: "" } }),
+      vault: async (name: string, args: never) =>
+        (await vaultAnswers[name]?.(args)) ?? { error: { code: "invalid", message: "" } },
+      onVault: (listener: (state: VaultState) => void) => void vaultListeners.add(listener),
+      exchange: silent(exchange),
       agents: silent({ setups: async () => ({}) }),
       zoom: async () => ({ applied: 100, limit: 200 }),
       web: silent({ state: async () => ({ instances: [], unreachable: null }) }),
@@ -139,7 +154,22 @@ export async function world() {
     });
     await settle();
   };
-  return { store, app, toasts, calls, held, failing, restarted, copied, draw, settle, agent };
+  return {
+    store,
+    app,
+    toasts,
+    calls,
+    held,
+    failing,
+    restarted,
+    copied,
+    vaultAnswers,
+    setVault,
+    exchange,
+    draw,
+    settle,
+    agent,
+  };
 }
 
 export async function type(field: Element | null, text: string): Promise<void> {

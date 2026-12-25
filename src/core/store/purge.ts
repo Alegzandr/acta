@@ -248,7 +248,8 @@ const LOCAL: Record<string, (id: number) => string[]> = {
   topics: (id) => [`pagecommit.t${id}.*`, ...page(`T-${id}`)],
   folders: (id) => [`pagecommit.*.${id}`],
   entries: (id) => item("entry", id),
-  questions: (id) => [...item("question", id), ...item("answer", id)],
+  // `about` and `alone`: the note being written that answers it.
+  questions: (id) => ["question", "asked", "answer", "about", "alone"].flatMap((kind) => item(kind, id)),
   notes: (id) => item("note", id),
   contacts: (id) => [`draft.C-${id}.*`],
   kb_entries: (id) => [`draft.K-${id}.*`],

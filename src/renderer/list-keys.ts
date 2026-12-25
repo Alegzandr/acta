@@ -73,27 +73,29 @@ interface Choosing {
 }
 
 /**
- * The items of a list, with the one being corrected as it was last there: an
- * agent that files or answers it meanwhile does not take its editor away.
+ * The items of a list, with those being corrected as and where they were last
+ * there: an agent that files or answers one meanwhile does not take its editor away.
  */
 export function useHeld<T extends { id: number }>(
   items: T[],
-  /** The one whose editor is open. */
-  editedId: number | null,
+  /** Those whose editor is open. */
+  isEdited: (id: number) => boolean,
   /** Whether it is still what the editor opened on. */
   same: (now: T, before: T) => boolean = () => true,
 ): T[] {
-  const last = useRef<{ item: T; at: number } | null>(null);
-  if (last.current?.item.id !== editedId) last.current = null;
-  if (editedId === null) return items;
-  const at = items.findIndex(({ id }) => id === editedId);
-  const now = items[at];
-  if (now && (!last.current || same(now, last.current.item))) {
-    last.current = { item: now, at };
-    return items;
+  const last = useRef(new Map<number, { item: T; at: number }>());
+  for (const id of last.current.keys()) if (!isEdited(id)) last.current.delete(id);
+  const gone = new Map(last.current);
+  for (const [at, item] of items.entries()) {
+    const before = last.current.get(item.id);
+    if (!isEdited(item.id) || (before && !same(item, before.item))) continue;
+    last.current.set(item.id, { item, at });
+    gone.delete(item.id);
   }
-  if (!last.current) return items;
-  return now ? items.with(at, last.current.item) : items.toSpliced(last.current.at, 0, last.current.item);
+  if (gone.size === 0) return items;
+  const shown = items.filter(({ id }) => !gone.has(id));
+  for (const { item, at } of [...gone.values()].sort((a, b) => a.at - b.at)) shown.splice(at, 0, item);
+  return shown;
 }
 
 /**

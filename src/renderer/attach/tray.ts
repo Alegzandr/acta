@@ -135,8 +135,12 @@ export class Tray {
     this.#show({ files: [], refusals: [], notice: false });
   }
 
-  /** The text was saved as `owner`: its files follow as they are stored, each group in one step to undo. */
-  async commit(owner: AttachOwner): Promise<void> {
+  /**
+   * The text was saved as `owner`: its files follow as they are stored, each group in one step to undo.
+   * What was said of them goes with the editor; on a record `atRest`, nothing else says why one was refused.
+   */
+  async commit(owner: AttachOwner, { atRest = false } = {}): Promise<void> {
+    if (!atRest) this.#show({ refusals: [], notice: false });
     const { files } = this.shown;
     if (files.length === 0) return;
     const stored = files.map(({ key }) => this.#stored.get(key));

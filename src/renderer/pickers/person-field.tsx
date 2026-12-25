@@ -38,7 +38,10 @@ export function PersonField({ label, place, value, onChange, error, without = []
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const listed = visible.filter(({ contact }) => !without.includes(contact.id));
-  const { groups, create } = pickerList(listed, typed ?? "");
+  const { groups, create: unknown } = pickerList(listed, typed ?? "");
+  // Not read yet, the contacts cannot tell whether it is one of them.
+  const unsure = Boolean(typed?.trim()) && !data;
+  const create = unsure ? null : unknown;
   const people = groups.flatMap((group) => group.people);
   const count = people.length + (create ? 1 : 0);
   const current = Math.min(at, count - 1);
@@ -59,8 +62,7 @@ export function PersonField({ label, place, value, onChange, error, without = []
   /** The name typed is taken as it is. A list on its own that closes chose nothing. */
   const settle = () => {
     setOpen(false);
-    // Not read yet, the contacts cannot tell whether it is one of them.
-    if (typed?.trim() && !data) return;
+    if (unsure) return;
     const same = value !== null && personKey(typed ?? "") === personKey(value.name);
     const person = typed === null || always || same ? null : typedPerson(listed, typed);
     if (person) onChange(person);
@@ -75,7 +77,7 @@ export function PersonField({ label, place, value, onChange, error, without = []
     } else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (shown) take(current);
-      else onEnter?.();
+      else if (!unsure) onEnter?.();
     } else if (e.key === "Enter" && !always) {
       // The form around it is saved, with that name.
       settle();

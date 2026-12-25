@@ -40,10 +40,12 @@ import {
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline, due } from "../format.ts";
 import { FromImport } from "../imports/from.tsx";
+import { useHeld } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { details, levels, moveRefusal, outside, sameName } from "../people.ts";
 import { type Choice, Choose } from "../pickers/choose.tsx";
 import { usePlaces } from "../places.ts";
+import { sameEditor } from "../questions/model.ts";
 import { QuestionRow } from "../questions/row.tsx";
 import { useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { setReported } from "../record/actions.ts";
@@ -358,12 +360,13 @@ function Work({ contact: { id, name } }: { contact: Contact }) {
   const editing = useEditing();
   const work = useQuery("people.work", { id }).data;
   useLeftQuestions(work?.questions ?? NONE, editing);
+  const questions = useHeld(work?.questions ?? NONE, editing.has, sameEditor);
   const transcripts = useQuery("transcripts.with", { id }).data ?? [];
   const [reportedShown, toggleReported] = useUnfolded(`${shortId("contact", id)}.reported`);
   const [closedShown, toggleClosed] = useUnfolded(`${shortId("contact", id)}.closed`);
   if (!work) return null;
-  const open = work.questions.filter(({ status }) => status === "open");
-  const closed = work.questions.filter(({ status }) => status !== "open");
+  const open = questions.filter(({ status }) => status === "open");
+  const closed = questions.filter(({ status }) => status !== "open");
   const { report, reported } = work;
 
   const question = (one: (typeof open)[number]) => (
@@ -410,12 +413,12 @@ function Work({ contact: { id, name } }: { contact: Contact }) {
       {label}
     </button>
   );
-  if (work.questions.length + report.length + reported.length + transcripts.length === 0) {
+  if (questions.length + report.length + reported.length + transcripts.length === 0) {
     return <p className="a-reader-meta">{t("person.empty", { name })}</p>;
   }
   return (
     <>
-      {work.questions.length > 0 && (
+      {questions.length > 0 && (
         <Region title={t("person.section.asked")} count={open.length}>
           <div className="a-items">{open.map(question)}</div>
           {closed.length > 0 && fold(closedShown, toggleClosed, t("questions.closed", { n: closed.length }))}

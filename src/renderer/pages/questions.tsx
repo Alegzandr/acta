@@ -29,7 +29,7 @@ import { useChoice, useHeld } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { ownerRoute, type Places, usePlaces } from "../places.ts";
-import { FILTERS, isOverdue, pageOf, type QuestionFilter } from "../questions/model.ts";
+import { FILTERS, isOverdue, pageOf, type QuestionFilter, sameEditor } from "../questions/model.ts";
 import { NEW_QUESTIONS, type QuestionsView, questionsView } from "../questions/open.ts";
 import { type Editing, useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { GLYPHS, Joined, useQuestion } from "../questions/use-question.tsx";
@@ -85,12 +85,7 @@ function Questions({ owner, projectId, places, all: stored }: Props) {
   const [reading, setReading] = useState(false);
   const editing = useEditing();
   useLeftQuestions(stored, editing);
-  const all = useHeld(
-    stored,
-    view.chosen !== null && editing.has(view.chosen) ? view.chosen : null,
-    // Answered or opened again, it would have another editor.
-    (now, before) => now.status === before.status,
-  );
+  const all = useHeld(stored, (id) => id === view.chosen && editing.has(id), sameEditor);
   const unread = useQuery("seen.unread", null).data?.questions;
   const now = today();
   const anyLate = all.some((question) => isOverdue(question, now));

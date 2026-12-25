@@ -105,7 +105,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const person = people.find(({ id }) => id === view.person) ?? null;
   const notes = useHeld(
     person ? listed.filter(({ reportTo }) => reportTo?.id === person.id) : listed,
-    isOpen && view.chosen !== null && editing.has(view.chosen) ? view.chosen : null,
+    (id) => isOpen && id === view.chosen && editing.has(id),
   );
   const choose = (chosen: number) => {
     setView({ chosen });

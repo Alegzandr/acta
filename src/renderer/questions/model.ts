@@ -11,6 +11,9 @@ const COUNTER_FROM = 240;
 export const isOverdue = ({ expectedOn, status }: Question, today: IsoDate) =>
   dueState(expectedOn, today, status === "open").state === "overdue";
 
+/** Answered or opened again, a question has another editor. */
+export const sameEditor = (now: Question, before: Question) => now.status === before.status;
+
 /** A page's own questions, as the store orders them. */
 export function sectionOf(questions: Question[]) {
   const open = questions.filter(({ status }) => status === "open");

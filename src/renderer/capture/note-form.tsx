@@ -16,7 +16,7 @@ import { useDictation } from "../voice/use-dictation.tsx";
 
 interface Props {
   projectId: number;
-  /** Where the text is kept until it is saved: `P-1.inbox`, `capture`. */
+  /** Where the text is kept until it is saved: `P-1.inbox`, `capture`, `capture.about_7`. */
   draftKey: string;
   /** The question the note answers, which its chip can leave out. */
   answers?: number | null;

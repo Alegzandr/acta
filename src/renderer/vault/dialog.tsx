@@ -27,7 +27,7 @@ import {
 import { useTrashSource } from "./files.tsx";
 import { type ForeignWith, foreignWith, otherForeign, type Step } from "./flow.ts";
 import { nextStep } from "./provider.tsx";
-import { vaultCall } from "./state.ts";
+import { useVault, vaultCall } from "./state.ts";
 import { useMenu } from "./use-menu.tsx";
 
 interface StepProps {
@@ -44,13 +44,13 @@ interface Work {
   slow: boolean;
   error: string | null;
   setError: (error: string | null) => void;
-  /** Runs one call at a time. A vault that locked meanwhile closes the dialog. */
+  /** Runs one call at a time. A vault that locked meanwhile closes the dialog, which says so of a write. */
   run: <T>(call: Promise<Result<T>>, onDone: (value: T) => unknown, onError?: (error: WireError) => unknown) => void;
 }
 
 const SLOW_MS = 400;
 
-function useWork(close: () => void): Work {
+function useWork(onLocked: () => void): Work {
   const { t } = useApp();
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -78,8 +78,8 @@ function useWork(close: () => void): Work {
       setError(null);
       void pending.then(async (result) => {
         if (!live.current) return;
+        if ("error" in result && result.error.code === "vault_locked") return onLocked();
         if ("ok" in result) await onDone(result.ok);
-        else if (result.error.code === "vault_locked") close();
         else if (onError) await onError(result.error);
         else setError(t("error.save"));
         if (live.current) setBusy(false);
@@ -90,11 +90,41 @@ function useWork(close: () => void): Work {
 
 /** Unlocking may be given up at any time; a write goes to its end. */
 const INTERRUPTIBLE: Step["name"][] = ["master", "recovery"];
+const UNLOCKS: Step["name"][] = [...INTERRUPTIBLE, "hello_failed"];
+
+const OPEN: Step["name"][] = ["replace", "hello_setup", "master_setup", "change", "foreign", "import"];
+/**
+ * Once the vault locked, what was typed for it goes, and a key on screen opens nothing: what the main
+ * process would have kept is gone. The words of a vault not made yet stay.
+ */
+const needsOpen = (step: Step) => OPEN.includes(step.name) || (step.name === "words" && step.why !== "create");
+
+/** The vault locks under an open step. What is being written ends first, and is told by its own answer. */
+function useLockedUnder(step: Step, busy: boolean, onLocked: () => void): void {
+  const { unlocked } = useVault();
+  const was = useRef(unlocked);
+  const locked = useRef(false);
+  const tell = useRef(onLocked);
+  tell.current = onLocked;
+  const applies = needsOpen(step);
+  useEffect(() => {
+    // One may well start locked.
+    if (was.current !== unlocked) locked.current = !unlocked;
+    was.current = unlocked;
+    if (locked.current && applies && !busy) tell.current();
+  }, [unlocked, applies, busy]);
+}
 
 export default function VaultDialog({ start, onClose }: { start: Step; onClose: () => void }) {
-  const { t } = useApp();
+  const { t, toast } = useApp();
   const [step, setStep] = useState(start);
-  const work = useWork(onClose);
+  const onLocked = () => {
+    if (step.name === "words") toast(t("vault.recovery.not_kept"), "error");
+    else if (!UNLOCKS.includes(step.name)) toast(t("vault.locked_meanwhile"), "error");
+    onClose();
+  };
+  const work = useWork(onLocked);
+  useLockedUnder(step, work.busy, onLocked);
   const go = (next: Step) => {
     work.setError(null);
     setStep(next);
