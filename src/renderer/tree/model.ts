@@ -213,7 +213,7 @@ export function dueMark(row: TreeRow, today: IsoDate): "late" | "today" | null {
 // ---- places ----
 
 /** `--height-row-tree`. */
-export const ROW = 30;
+export const ROW = 36;
 const AFTER_PLACES = 4;
 const BEFORE_PROJECT = 12;
 

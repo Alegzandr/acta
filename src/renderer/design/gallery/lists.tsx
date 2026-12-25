@@ -38,7 +38,7 @@ function NoteTools() {
       <IconButton icon={Paperclip} compact label={t("attach.button")} keys="Ctrl+Shift+A" />
       <IconButton icon={Mic} compact label={t("voice.button")} keys="Ctrl+Shift+Space" />
       <button type="button" className="a-chip">
-        <UserRound size={14} strokeWidth={1.5} />
+        <UserRound strokeWidth={1.5} />
         {t("prop.report_to")}
       </button>
     </>

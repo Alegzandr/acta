@@ -28,7 +28,7 @@
   color: var(--text-subtle);
 }
 .r-speakers button {
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   text-decoration: underline;
 }

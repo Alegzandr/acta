@@ -4,6 +4,7 @@ import { type MouseEvent, use, useRef } from "react";
 import { type Route, sameRoute } from "../../shared/route.ts";
 import { openCapture } from "../capture/open.ts";
 import { useKeys } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -44,9 +45,9 @@ export function ProjectsView() {
     e.preventDefault();
     row.focus();
     openMenu({ x: e.clientX, y: e.clientY }, t("common.more"), [
-      { label: t("common.open"), run: () => row.click() },
+      { label: t("common.open"), icon: iconOf("tab.open"), run: () => row.click() },
       {
-        ...{ label: t("tab.open_new"), keys: keys("record.open_new_tab") },
+        ...{ label: t("tab.open_new"), icon: iconOf("record.open_new_tab"), keys: keys("record.open_new_tab") },
         run: () => row.dispatchEvent(new window.MouseEvent("click", { ctrlKey: true, bubbles: true })),
       },
     ]);

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import { customFields, fieldsMax, type SecretField, TEMPLATES, type VaultEntry } from "../../core/vault/model.ts";
 import type { EnvPreview, Revealed } from "../../shared/vault.ts";
+import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { Button, Confirm, FieldRow, Fields, IconButton, Region } from "../design/index.ts";
@@ -215,6 +216,7 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
         },
         {
           label: t("vault.make_readable"),
+          icon: iconOf("overview"),
           run: () => unlockedHere(() => setOpen({ what: "unseal", ...custom })),
         },
         "line",
@@ -225,7 +227,7 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
       );
     } else if (set) {
       actions.push("line", {
-        ...{ label: t("vault.clear_value"), danger: true },
+        ...{ label: t("vault.clear_value"), icon: iconOf("edit.cut"), danger: true },
         run: () => unlockedHere(() => void save(field, "").then(say)),
       });
     }
@@ -246,7 +248,12 @@ export function Secrets({ entry, start }: { entry: VaultEntry; start: boolean })
     if (variables) return setOpen({ what: "add" });
     openMenu(at, t("vault.add_secret_field"), [
       ...missingSecrets(entry).map((field) => ({ label: t(secretKey(kind, field)), run: () => edit(field) })),
-      { label: t("vault.add_custom_field"), disabled: full, run: () => setOpen({ what: "add" }) },
+      {
+        label: t("vault.add_custom_field"),
+        icon: iconOf("topic.new"),
+        disabled: full,
+        run: () => setOpen({ what: "add" }),
+      },
     ]);
   };
 

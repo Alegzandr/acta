@@ -9,6 +9,8 @@ export type MenuEntry =
   | {
       id: string;
       label: string;
+      /** One short line under the label, when the label is not enough. */
+      detail?: string;
       icon?: LucideIcon;
       lead?: ReactNode;
       checked?: boolean;
@@ -130,6 +132,8 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
   }
 
   const nested = anchor instanceof HTMLElement && anchor.closest(".a-menu") !== null;
+  /** One icon, and every label leaves room for one: they start on the same line. */
+  const leads = items.some((item) => item !== "line" && !item.heading && (item.icon || item.lead));
   const submenu = open && items.find((item) => item !== "line" && item.id === open.id);
 
   return (
@@ -150,7 +154,7 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
           ) : item.heading ? (
             <div key={item.id} className="a-menu-heading">
               {item.lead}
-              {item.icon && <Icon of={item.icon} size={14} />}
+              {item.icon && <Icon of={item.icon} />}
               <span className="a-truncate">{item.label}</span>
             </div>
           ) : (
@@ -178,12 +182,18 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
                 else onPick(item.id);
               }}
             >
-              <span className="a-menu-label a-truncate">{item.label}</span>
+              {leads && (
+                <span className="a-menu-lead" data-empty={!item.lead && !item.icon ? "" : undefined}>
+                  {item.lead ?? (item.icon && <Icon of={item.icon} />)}
+                </span>
+              )}
+              <span className="a-menu-label">
+                <span className="a-truncate">{item.label}</span>
+                {item.detail && <span className="a-menu-detail a-truncate">{item.detail}</span>}
+              </span>
               {item.keys && <span className="a-menu-keys">{item.keys}</span>}
-              {item.submenu && <Icon of={ChevronRight} size={14} />}
-              {item.checked && <Icon of={Check} size={14} />}
-              {!item.submenu && !item.checked && item.icon && <Icon of={item.icon} size={14} />}
-              {item.lead}
+              {item.submenu && <Icon of={ChevronRight} />}
+              {item.checked && <Icon of={Check} />}
             </button>
           ),
         )}

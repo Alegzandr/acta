@@ -4,6 +4,7 @@ import type { ProjectTree, TopicSummary } from "../../core/model.ts";
 import { type Status, shortId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
 import { useKeyNames } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -110,22 +111,28 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     if (!topic) return;
     const act = acts(topic);
     const actions: MenuAction[] = [
-      { label: t("common.open"), run: () => go({ page: "topic", id: topic.id }) },
+      { label: t("common.open"), icon: iconOf("tab.open"), run: () => go({ page: "topic", id: topic.id }) },
       "line",
-      { label: t("tree.rename"), keys: "F2", run: act.rename },
+      { label: t("tree.rename"), icon: iconOf("record.rename"), keys: "F2", run: act.rename },
       {
-        ...{ label: t("tree.set_status"), keys: "S" },
+        ...{ label: t("tree.set_status"), icon: iconOf("record.status"), keys: "S" },
         run: () => openMenu(at, t("tree.set_status"), statusActions(app, topic)),
       },
-      { label: t("cmd.due_set"), keys: "D", run: () => act.due(rowAt(topic.id)) },
-      { label: t("cmd.report_set"), keys: "R", run: () => act.report(rowAt(topic.id)) },
+      { label: t("cmd.due_set"), icon: iconOf("record.due"), keys: "D", run: () => act.due(rowAt(topic.id)) },
+      { label: t("cmd.report_set"), icon: iconOf("record.report"), keys: "R", run: () => act.report(rowAt(topic.id)) },
       {
-        ...{ label: t("tree.move_epic"), keys: "M" },
+        ...{ label: t("tree.move_epic"), icon: iconOf("record.move"), keys: "M" },
         run: () => openMenu(at, t("tree.move_epic"), epicActions(app, places, topic)),
       },
-      { label: t("meta.copy_id"), run: act.copyId },
+      { label: t("meta.copy_id"), icon: iconOf("record.copy_id"), run: act.copyId },
       "line",
-      { label: t("common.delete"), danger: true, keys: keyName("Delete"), run: act.remove },
+      {
+        label: t("common.delete"),
+        icon: iconOf("record.delete"),
+        danger: true,
+        keys: keyName("Delete"),
+        run: act.remove,
+      },
     ];
     openMenu(at, topic.title, actions);
   };

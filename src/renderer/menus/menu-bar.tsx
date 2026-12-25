@@ -1,10 +1,11 @@
 /**
  * The menu bar (docs/design/menus.md 4.10.4 to 4.10.7): drawn in the titlebar
- * on Windows and Linux, told to the system on macOS. A menu is made when it
+ * on Windows and Linux, all of them behind one button, told to the system on macOS. A menu is made when it
  * opens, for what had the focus then, and acts there.
  */
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { iconOf } from "../commands/icons.ts";
 import { shownKeys } from "../commands/keys.ts";
 import { commandOf, keysOf, type MenuId } from "../commands/registry.ts";
 import { type CommandHandler, commandsAt, isTyping } from "../commands/use-commands.ts";
@@ -12,7 +13,7 @@ import { type AppContext, useApp } from "../context.ts";
 import { Icon, Menu, type MenuEntry, StatusGlyph } from "../design/index.ts";
 import { type RouteTitle, useRouteTitles } from "../workbench/route-titles.ts";
 import { editingHandlers } from "./editing.ts";
-import { accessKey, barMenus, menuItems, menuOfKey } from "./model.ts";
+import { barMenus, menuItems, menuOfKey } from "./model.ts";
 import { nativeItems } from "./native.ts";
 
 interface Made {
@@ -38,7 +39,7 @@ function makeMenus({ t, info, preferences, route }: AppContext, title: RouteTitl
   const { page = null } = route ?? {};
   const levelled = page === "topic" || page === "epic" || page === "project";
   const { status, icon } = title;
-  const lead = status ? <StatusGlyph status={status} /> : icon && <Icon of={icon} size={14} />;
+  const lead = status ? <StatusGlyph status={status} /> : icon && <Icon of={icon} />;
   const label = levelled ? t(`level.${page}`, { name: title.title }) : title.title;
   return { handlerOf, items: (menu) => menuItems(menu, { t, mac, handlerOf, keys, page, heading: { label, lead } }) };
 }
@@ -48,7 +49,7 @@ const focused = () => {
   const { activeElement: at } = document;
   return at instanceof HTMLElement && at !== document.body && !inBarOrMenu(at) ? at : null;
 };
-/** Where the menus hang from: the titles, or the one button they fold into. */
+/** Where the menus hang from: the button they are behind. */
 const titles = () =>
   [...document.querySelectorAll<HTMLElement>(".a-titlebar [data-menu]:not([aria-disabled])")].filter((title) =>
     title.checkVisibility(),
@@ -56,7 +57,7 @@ const titles = () =>
 const titleOf = (menu: string) => titles().find(({ dataset }) => dataset.menu === menu) ?? titles()[0];
 
 interface Open {
-  /** "all": the button the titles fold into on a narrow window. */
+  /** "all": the button itself. A letter with Alt opens one menu from it. */
   menu: MenuId | "all";
   anchor: HTMLElement;
   made: Made;
@@ -64,11 +65,9 @@ interface Open {
 
 export interface MenuBar {
   bar: {
-    menus: { id: string; label: string; disabled: boolean; letter: string }[];
+    menus: { id: string; label: string; disabled: boolean }[];
     openMenu?: string;
-    showLetters: boolean;
     onMenu(menu: string, anchor: HTMLElement): void;
-    onMenuEnter(menu: string, anchor: HTMLElement): void;
     onMenuKeyDown(event: ReactKeyboardEvent): void;
   };
   layer: ReactNode;
@@ -86,7 +85,7 @@ export function useMenuBar(): MenuBar {
   const origin = useRef<HTMLElement | null>(null);
   /** The menu the pointer was pressed over: a press closes it, and its click must not open it again. */
   const pressedOver = useRef<string | null>(null);
-  const menus = barMenus(t, route?.page ?? null).map((menu) => ({ ...menu, letter: accessKey(language, menu.id) }));
+  const menus = barMenus(t, route?.page ?? null);
 
   function show(menu: Open["menu"], anchor: HTMLElement | undefined): void {
     if (!anchor) return;
@@ -211,7 +210,13 @@ export function useMenuBar(): MenuBar {
   const items = (of: Open): MenuEntry[] =>
     of.menu !== "all"
       ? of.made.items(of.menu)
-      : menus.map(({ id, label, disabled }) => ({ id, label, disabled, submenu: disabled ? [] : of.made.items(id) }));
+      : menus.map(({ id, label, disabled }) => ({
+          id,
+          label,
+          icon: iconOf(`menu.${id}`),
+          disabled,
+          submenu: disabled ? [] : of.made.items(id),
+        }));
   const layer = open && (
     <div onKeyDownCapture={() => setByKey(true)}>
       <Menu
@@ -236,18 +241,12 @@ export function useMenuBar(): MenuBar {
     bar: {
       menus,
       openMenu: open?.menu,
-      showLetters: byKey,
       onMenu(menu, anchor) {
         const again = pressedOver.current === menu;
         pressedOver.current = null;
         if (again) return;
         setByKey(false);
         show(menu as Open["menu"], anchor);
-      },
-      onMenuEnter(menu, anchor) {
-        if (open && open.menu !== menu && open.menu !== "all" && !anchor.ariaDisabled) {
-          show(menu as MenuId, anchor);
-        }
       },
       onMenuKeyDown,
     },

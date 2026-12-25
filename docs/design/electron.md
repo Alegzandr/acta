@@ -9,26 +9,27 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | Before | Now | Why |
 |---|---|---|
 | Properties: a block of label and value rows in a column of its own | **Facts**: one line under the title (status, due, report to, folder) | The block took the best corner of the page for four short values. Unset facts are still added from the line on hover, over space that is empty at rest. |
-| Breadcrumb in the titlebar | Breadcrumb and id at the top of the page | Each page group says where it is, and the titlebar has room for the command field. |
+| Breadcrumb in the titlebar | Breadcrumb above the title; id and last change at the end of the facts | Each page group says where it is, and the titlebar has room for the command field. |
 | Search as a small button at the right | A **command field** in the middle of the titlebar, which opens the palette under it | One place reaches everything, and it looks like it. |
 | Capture only by key, menu and palette | "Capture a note" at the top of the tree, always there | Writing notes is the one thing the person writes in Acta: it deserves its permanent place. |
 | Starting Claude Code from the menu or the terminal header | The page's one primary button: "Start Claude Code", which becomes "Claude Code is working here" and shows the terminal | It is what a record page is for. The state of the page's session is read where it was started. |
-| Current state, description, timeline: three equal regions | State as the largest text of the page after its title, description beside it, both in view while the timeline scrolls under them | "Where does this stand" is answered before anything is read. |
+| Current state, description, timeline: three equal regions | State then description in one card, first on the page, the timeline under them | "Where does this stand" is answered before anything is read. |
 | Overview lines count ("1 blocked topic") | Counts are figures at the top of the project (Done, Blocked, Overdue, Questions) and filter the table. "Needs attention" names the records themselves, five at most | A count is read at a glance, a name is opened in one click. |
 | Section folds: a chevron at the right of the header | The title is the button and its chevron shows on hover, on focus and while folded | A page at rest shows no control for it, and the target is the word one reads. |
 | Timeline: every entry headed by author, type and age | A **logbook**: days as headings, the hour at the left, the author's mark, the text. Claude Code's progress has no header; a decision or a discussion has its badge and its author | The ordinary case repeated its header on every entry. What is written is now what differs. |
 | Unread shown in the tree and on rows only | Also on each timeline entry written since the last visit, with their number beside "Timeline" | Coming back to a topic starts with what is new. |
 | Empty Transcripts region with a `+` | A region exists only while it holds something; adding is in the page's menu | An empty region is a box with nothing in it. |
-| Each region scrolls on its own | Each **column** scrolls as one, its headers sticking | No text cut in the middle at an arbitrary height, one scrollbar per column. |
+| Each region scrolls on its own | A record's page scrolls whole. Only a list and its reader scroll apart | No text cut in the middle at an arbitrary height, one scrollbar. |
 | Inbox, knowledge base, questions, contacts, trash, vault: six pages, each arranged in its own way (only the knowledge base had a reader beside its list) | One **list and reader** page: search and filters, the list, and what is chosen read beside it. `J` / `K` move the choice, `Enter` opens it as a page | Learned once, used six times. Going through notes, questions or contacts no longer means opening each and coming back. |
 | Filing a note by hand opens the palette as a picker | The destinations are listed beside the note, first one on `Enter`, narrowed by typing | The note stays in sight while its place is chosen, and the next note is one key away. |
 | Settings in two or three columns of regions | Section names at the left as an index, one row per setting, its name, hint and control on one line | Settings are looked up, not read: one place to scan instead of three. |
 | Overview: "More" unfolds the week and the epics | "Last 7 days" is a section of its own, one row per count, and it folds like any other. Epics are the table's group rows, with their progress | Two sections that fold replace a third way of hiding things. |
-| Topic table: columns by width alone | Columns that no row fills are not drawn; Entries is the first to go when room is short (1040), then Current state (820), Report to (640), Questions (520) | The two texts get the room that rows of dashes took. |
+| Topic table: columns by width alone | Columns that no row fills are not drawn; Entries is the first to go when room is short (1160), then Current state (1000), Report to (640), Questions (520) | The two texts get the room that rows of dashes took. |
 | Trash: a list, restored blind | The trash is a list and reader page too: what a deleted record held is read before it is restored | "Which of these two was it" no longer takes a restore and a delete. |
 | Imports by Claude Code: rows that unfold one at a time, "Show records" inside | A list and reader page, as the trash: the import read beside the list, its records under "What it wrote" | An import is read before it is undone, and one arrangement serves every list. |
 | Imports: a permanent count and "Show imports" in Settings, Go and the palette | The same places, only once an import exists | Nothing to look at before Claude Code has filled a project. |
 | Diff: line numbers scroll away sideways | Numbers stay at the left while the code scrolls, and a selection copies the code without numbers or signs | A long line keeps its number, and copied code can be pasted. |
+| Seven menus along the title bar | One button beside the sidebar's, which opens them; Alt and their letter still go straight to one | The title bar is quiet, and the menus are for what one looks up. |
 | Dialogs name a field by its placeholder | The name stays above the field, and every secret can be shown while it is typed | A placeholder is gone as soon as one types, in the dialogs where a mistake costs most. |
 | Transcript: properties and meta line over the text | The text at the left, what came out of it and its details at the right; while it is not processed, the command to copy takes that place | One comes to see what was filed, or to have it filed. |
 | Vault request: a bar with a key icon | The same bar on the warning's soft background, its command whole on a surface of its own | It is the one thing that waits on the person: it must be seen without taking the focus. |
@@ -41,16 +42,18 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 
 ## Page layouts
 
-A page measures itself with CSS container queries, so a split, a docked tool or zoom each give it the layout of its own size, with no script. Fitted from 960 by 560, three columns from 1400; below, one scrolling column.
+A page is 1280 wide at most, centred, 32 from its edges, 16 under 640. It measures itself with CSS container queries, so a split, a docked tool or zoom each give it the layout of its own size, with no script. Two columns from 960; below, one.
 
-| Page | Two columns | Three columns |
+| Page | From 960 | Below |
 |---|---|---|
-| Topic | state and description, timeline under them; questions, knowledge, transcripts at the right (320 to 400) | state, description, questions; timeline; knowledge, transcripts |
-| Project, epic | needs attention, questions, description, knowledge at the left; topics | needs attention, questions; topics; description, knowledge |
-| Inbox, knowledge, questions, contacts, trash, vault | list (5 parts), reader (7) | list (480 at most), reader with its outline |
-| Commits (tool window) | list, details at the right (40%, 300 to 520) from 720; below, the details take the list's place | the same |
-| Transcript | text, what came out of it at the right (320 to 400) | the same |
-| Settings | index of sections (200), settings | the same |
+| Topic | state and description in one card, timeline under it; at the right (320) one card: questions, knowledge, transcripts | the same, the right card last |
+| Project, epic | figures, topics; at the right (320) one card: needs attention, last 7 days, questions, description, knowledge | the same, the right card last |
+| Inbox, knowledge, questions, contacts, trash, vault | one card: list (2 parts), a line, reader (3) | the list, or the reader |
+| Commits (tool window) | list, details at the right (40%, 300 to 520) from 720; below, the details take the list's place | |
+| Transcript | text, what came out of it at the right (320 to 400) | one under the other |
+| Settings | index of sections (200), settings | the settings |
+
+Topic, project and epic scroll as one page. The others fill the window from 560 high, and each of their columns scrolls.
 
 Under 960 the reader takes the place of the list, with a button back to it. A contact goes to its own page.
 

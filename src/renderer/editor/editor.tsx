@@ -358,7 +358,7 @@ function Bubble({ editor, label, keys, run, onHeadings, turnInto }: BubbleProps)
         onClick={(event) => onHeadings(event.currentTarget)}
       >
         <Icon of={Heading} />
-        <Icon of={ChevronDown} size={14} />
+        <Icon of={ChevronDown} />
       </button>
       {button("bullets", List, on.list === "bullets")}
       {button("tasks", ListChecks, on.list === "tasks")}

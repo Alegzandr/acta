@@ -14,6 +14,7 @@ import {
 import type { KbFound, KbRows } from "../../core/store/kb-page.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { compactTime } from "../../shared/i18n/time.ts";
+import { iconOf } from "../commands/icons.ts";
 import { isTyping, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -287,8 +288,19 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
           label={t("common.more")}
           onClick={(e) =>
             openMenu(e.currentTarget, t("common.more"), [
-              { label: t("cmd.kb_review"), run: review.run },
-              { label: t("cmd.kb_find_duplicates"), disabled: duplicates.disabled, run: duplicates.run },
+              {
+                label: t("cmd.kb_review"),
+                detail: t("cmd.kb_review_hint"),
+                icon: iconOf("kb.review"),
+                run: review.run,
+              },
+              {
+                label: t("cmd.kb_find_duplicates"),
+                detail: t("cmd.kb_find_duplicates_hint"),
+                icon: iconOf("kb.find_duplicates"),
+                disabled: duplicates.disabled,
+                run: duplicates.run,
+              },
             ])
           }
         />
@@ -524,7 +536,7 @@ function Mark({ t, entry, reasons, unread }: { t: Translate; entry: KbSummary; r
     const why = reasons.map((reason) => reasonText(t, reason)).join("\n");
     return (
       <span role="img" aria-label={why} {...tip(why)}>
-        <Icon of={TriangleAlert} size={14} />
+        <Icon of={TriangleAlert} />
       </span>
     );
   }

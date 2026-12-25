@@ -124,9 +124,9 @@ export function SampleCommits() {
         tools={
           <>
             <button type="button" className="a-chip">
-              <Icon of={GitBranch} size={14} />
+              <Icon of={GitBranch} />
               {t("commits.all_branches")}
-              <Icon of={ChevronDown} size={14} />
+              <Icon of={ChevronDown} />
             </button>
             <TextField icon={Search} placeholder={t("commits.filter_placeholder")} />
           </>

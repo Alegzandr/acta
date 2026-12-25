@@ -1,7 +1,7 @@
 /* What the knowledge pages add to the components of the design. */
 .r-link {
   max-width: 100%;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
   text-align: left;
 }
