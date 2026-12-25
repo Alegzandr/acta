@@ -352,7 +352,7 @@ button.a-fact:active {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--s1);
+  gap: var(--s2);
   padding: var(--s5);
   max-width: 480px;
   text-wrap: pretty;
@@ -375,8 +375,8 @@ button.a-fact:active {
   color: var(--text);
   font: var(--type-heading);
 }
-.a-state .a-button {
-  margin-top: var(--s2);
+.a-state > :not(p, .a-state-title) {
+  margin-top: var(--s3);
 }
 .a-region > .a-state {
   padding: var(--s2) 0;

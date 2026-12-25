@@ -28,22 +28,26 @@
 }
 .a-settings-list {
   container: settings / inline-size;
+  gap: var(--s5);
 }
 .a-settings-section {
   flex: none;
-  padding: var(--s4);
+  /* The rows bring the rest of the room over and under them. */
+  padding: var(--s2) var(--s5);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
 }
 .a-settings-about {
-  margin-bottom: var(--s2);
+  padding-top: var(--s4);
 }
 .a-settings-about h2 {
   font: var(--type-heading);
 }
 .a-settings-about p,
 .a-setting-hint {
+  max-width: 64ch;
+  margin-top: var(--s1);
   color: var(--text-subtle);
   font: var(--type-small);
 }
@@ -54,15 +58,15 @@
     column-gap: var(--s6);
   }
   .a-settings-about {
-    padding-top: var(--s2);
+    padding-bottom: var(--s4);
   }
 }
 .a-setting {
   display: flex;
   align-items: center;
   gap: var(--s5);
-  min-height: 48px;
-  padding: var(--s2) 0;
+  min-height: 68px;
+  padding: var(--s4) 0;
 }
 .a-setting + .a-setting {
   border-top: 1px solid var(--border);
@@ -74,7 +78,7 @@
 .a-setting-control {
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s3);
   color: var(--text-muted);
 }
 .a-setting-control .a-field {
