@@ -157,3 +157,7 @@
 .a-setting-below > .a-code-box {
   margin: var(--s2) 0;
 }
+/* What the rows under it are about stands apart from the rows before it. */
+.a-setting + .a-setting[data-heading] {
+  margin-top: var(--s5);
+}

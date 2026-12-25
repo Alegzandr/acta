@@ -29,6 +29,7 @@ import {
   Item,
   ListGroup,
   ListPage,
+  NoMatch,
   Page,
   PageHead,
   PageState,
@@ -94,7 +95,8 @@ interface OwnProps {
 }
 
 function OwnPage({ id, projectId, updatedAt, children }: OwnProps) {
-  const { go } = useApp();
+  const { go, t } = useApp();
+  const places = usePlaces();
   usePageProject(projectId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change made while it is read is seen too
   useEffect(() => {
@@ -113,9 +115,16 @@ function OwnPage({ id, projectId, updatedAt, children }: OwnProps) {
     [go],
   );
   const commands = useEntryCommands(show);
+  const project: Owner = { level: "project", id: projectId };
+  const up = () => go({ page: "knowledge", owner: project });
   return (
-    <ReaderPage>
-      {children(commands, () => go({ page: "knowledge", owner: { level: "project", id: projectId } }))}
+    <ReaderPage
+      crumbs={[
+        { label: places.title(project), onOpen: () => go(ownerRoute(project)) },
+        { label: t("section.knowledge"), onOpen: up },
+      ]}
+    >
+      {children(commands, up)}
     </ReaderPage>
   );
 }
@@ -474,7 +483,20 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
         tools={tools}
         detail={chosen && <Chosen key={chosen.id} id={chosen.id} commands={commands} />}
       >
-        {line && <p className="a-quiet">{line}</p>}
+        {line &&
+          (shown.length > 0 ? (
+            <p className="a-quiet">{line}</p>
+          ) : (
+            <NoMatch
+              clear={query.trim() ? undefined : t("commits.clear_filters")}
+              onClear={() => {
+                setView(key, { query: "" });
+                setFilters({ level: null, kind: null, author: null, chip: null });
+              }}
+            >
+              {line}
+            </NoMatch>
+          ))}
         {groups.map((group) => {
           const id = group.owner && ownerId(group.owner);
           const open = id === null || folds.isOpen(id);

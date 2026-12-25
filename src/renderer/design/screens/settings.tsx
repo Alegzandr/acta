@@ -66,7 +66,7 @@ type SettingProps = {
 
 export function Setting({ label, hint, check, heading, children, below }: SettingProps) {
   return (
-    <div className="a-setting">
+    <div className="a-setting" data-heading={heading}>
       <div className="a-setting-lead" data-state={check}>
         {check && <Icon of={CHECK_ICON[check]} />}
         <div>

@@ -60,6 +60,21 @@ export const COPY_BYTES = 16 * 1024 * 1024;
 const pathOf = (store: Store, a: In) => folder(store, a.folder).path;
 const repoOf = (store: Store, a: In) => git.openRepo(pathOf(store, a));
 
+/** For what shows the history: of a folder that is gone, git only says that it is no repository. */
+async function historyOf(store: Store, a: In): Promise<git.Repo> {
+  const dir = pathOf(store, a);
+  try {
+    return await git.openRepo(dir);
+  } catch (error) {
+    if (error instanceof GitError && error.problem === "not_a_repository") {
+      await fs.stat(dir).catch((gone) => {
+        throw diskError(gone);
+      });
+    }
+    throw error;
+  }
+}
+
 /** By path in the folder, of the files that changed. */
 export type Marks = Record<string, Pick<git.StatusEntry, "mark" | "from" | "isDir">>;
 
@@ -92,7 +107,7 @@ export interface RepoState {
 }
 
 async function state(store: Store, a: In): Promise<RepoState> {
-  const repo = await repoOf(store, a);
+  const repo = await historyOf(store, a);
   const [now, changed] = await Promise.all([
     refs(repo),
     git.status(repo).then(
@@ -114,7 +129,7 @@ async function log(store: Store, a: In & { query: LogQuery; skip?: number }): Pr
   const search = new AbortController();
   if (text) searches.set(a.folder, search);
   try {
-    const repo = await repoOf(store, a);
+    const repo = await historyOf(store, a);
     const named = !a.skip && typeof text === "string" ? findCommit(repo, text.trim()) : null;
     const [page, found] = await Promise.all([logPage(repo, a.query, a.skip, search.signal), named]);
     if (!found) return page;

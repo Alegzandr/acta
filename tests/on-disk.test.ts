@@ -56,6 +56,18 @@ test("nothing outside the linked folder is reached by its record", async () => {
   );
 });
 
+test("the history of a folder that is gone says so, not that it is no repository", async () => {
+  const dir = path.join(fs.realpathSync(tempDir()), "gone");
+  fs.mkdirSync(dir);
+  const { store, folder } = linked(dir);
+  const log = () => onDisk["git.log"](store, { folder, query: {} });
+  const problem = (problem: string) => ({ data: { problem } });
+  await expect(log()).rejects.toMatchObject(problem("not_a_repository"));
+  fs.rmdirSync(dir);
+  await expect(log()).rejects.toMatchObject(problem("ENOENT"));
+  await expect(onDisk["git.state"](store, { folder })).rejects.toMatchObject(problem("ENOENT"));
+});
+
 test("marks and changes are named from the folder, history from the repository", async () => {
   const { repo, store, folder } = inSubfolder();
   repo.write("app/a.ts", "two\n");
