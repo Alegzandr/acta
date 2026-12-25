@@ -4,9 +4,12 @@
  * can only reach what the user linked.
  */
 import { createHash } from "node:crypto";
+import type { Stats } from "node:fs";
+import fs from "node:fs/promises";
 import { fileState } from "./claude/settings.ts";
 import * as content from "./files/content.ts";
 import type { KnownRules } from "./files/ignore.ts";
+import { type ImageHeader, imageHeader } from "./files/image.ts";
 import { diskError, type FileEntry, isProgram, listFolder, resolveInside, searchFiles } from "./files/tree.ts";
 import { foldersOnDisk, lostFolders, sameMove } from "./folder-disk.ts";
 import * as actions from "./git/actions.ts";
@@ -51,12 +54,14 @@ async function list(
 const ADDED_BYTES = 2 * 1024 * 1024;
 /** What may be asked for as one text: the largest Markdown file that is rendered. */
 const TEXT_BYTES = 32 * 1024 * 1024;
+/** What a selection may copy. */
+export const COPY_BYTES = 16 * 1024 * 1024;
 
 const pathOf = (store: Store, a: In) => folder(store, a.folder).path;
 const repoOf = (store: Store, a: In) => git.openRepo(pathOf(store, a));
 
 /** By path in the folder, of the files that changed. */
-export type Marks = Record<string, Pick<git.StatusEntry, "mark" | "from">>;
+export type Marks = Record<string, Pick<git.StatusEntry, "mark" | "from" | "isDir">>;
 
 /** Null outside a repository. */
 async function marks(store: Store, a: In): Promise<Marks | null> {
@@ -71,7 +76,10 @@ async function marks(store: Store, a: In): Promise<Marks | null> {
   const { entries } = await git.status(repo);
   const inside = entries.filter(({ path }) => path.startsWith(start) && path !== start);
   return Object.fromEntries(
-    inside.map(({ path, mark, from }) => [path.slice(start.length), { mark, ...(from && { from }) }]),
+    inside.map(({ path, mark, from, isDir }) => [
+      path.slice(start.length),
+      { mark, ...(from && { from }), ...(isDir && { isDir }) },
+    ]),
   );
 }
 
@@ -120,6 +128,8 @@ async function log(store: Store, a: In & { query: LogQuery; skip?: number }): Pr
 export interface FileDiff extends git.Diff {
   /** The file as the folder names it; null when it is not in it. */
   inFolder: string | null;
+  /** Of a binary file of the working tree: changes with it. */
+  stamp?: number;
 }
 
 /** `commit`: null for the working tree. */
@@ -130,21 +140,94 @@ async function diff(store: Store, a: In & { commit: string | null; file: git.Cha
   return { ...(await diffOf(repo, a.commit, a.file)), inFolder };
 }
 
-async function diffOf(repo: git.Repo, commit: string | null, file: git.ChangedFile): Promise<git.Diff> {
+async function diffOf(
+  repo: git.Repo,
+  commit: string | null,
+  file: git.ChangedFile,
+): Promise<Omit<FileDiff, "inFolder">> {
   if (commit !== null) return git.commitDiff(repo, commit, file);
   // Git has no diff for a file it does not know, nor before the first commit.
   const isNew = file.kind === "A" && (!(await git.hasCommits(repo)) || (await git.isUntracked(repo, file.path)));
-  if (!isNew) return git.worktreeDiff(repo, file);
+  if (!isNew) {
+    const diff = await git.worktreeDiff(repo, file);
+    if (!diff.binary) return diff;
+    const { before, after } = await git.sidesOf(repo, null, file);
+    const now = after && (await statOf(repo, file.path));
+    const sizes = {
+      before: before && (await git.blobSize(repo, before.commit, before.path)),
+      after: now?.size ?? null,
+    };
+    return { ...diff, sizes, ...(now && { stamp: now.mtimeMs }) };
+  }
   const read = await content.readStart(repo.root, file.path, ADDED_BYTES);
   if (read) return git.addedDiff(read.text, read.cut);
-  const { size } = await content.viewFile(repo.root, file.path);
-  return { ...git.addedDiff("", false), binary: true, sizes: { before: null, after: size } };
+  const { size, mtimeMs } = await statOf(repo, file.path);
+  return { ...git.addedDiff("", false), binary: true, sizes: { before: null, after: size }, stamp: mtimeMs };
+}
+
+/** A file of the working tree. */
+async function statOf(repo: git.Repo, file: string): Promise<Stats> {
+  try {
+    return await fs.stat(await resolveInside(repo.root, git.checkedPath(file)));
+  } catch (error) {
+    throw diskError(error);
+  }
 }
 
 /** The change of a file named by its path in the folder. */
 async function change(store: Store, a: At): Promise<git.ChangedFile | null> {
   const repo = await repoOf(store, a);
   return git.worktreeChange(repo, repo.prefix ? `${repo.prefix}/${a.path}` : a.path);
+}
+
+/** Null for the side the file is not in. */
+export type ImageSide =
+  { size: number; problem: "too_large"; bytes?: never } | (ImageHeader & { size: number; bytes: Uint8Array });
+export interface ImageChange {
+  before: ImageSide | null;
+  after: ImageSide | null;
+}
+
+/** Both versions of a changed image; null when one of them is not an image this app draws. */
+async function images(
+  store: Store,
+  a: In & { commit: string | null; file: git.ChangedFile },
+): Promise<ImageChange | null> {
+  const repo = await repoOf(store, a);
+  const { before, after } = await git.sidesOf(repo, a.commit, a.file);
+  // One after the other: two photos are two times 50 MB on their way to the page.
+  const sides: ImageChange = { before: null, after: null };
+  for (const [name, version] of Object.entries({ before, after }) as [keyof ImageChange, Version | null][]) {
+    if (version === null) continue;
+    const side = await imageSide(repo, version, a.file.path);
+    if (!side) return null;
+    sides[name] = side;
+  }
+  return sides;
+}
+
+type Version = "disk" | { commit: string; path: string };
+
+async function imageSide(repo: git.Repo, version: Version, file: string): Promise<ImageSide | null> {
+  const size =
+    version === "disk" ? (await statOf(repo, file)).size : await git.blobSize(repo, version.commit, version.path);
+  if (size > content.IMAGE_MAX) return { size, problem: "too_large" };
+  const bytes =
+    version === "disk"
+      ? await content.readBytes(repo.root, file, content.IMAGE_MAX)
+      : await git.blob(repo, version.commit, version.path);
+  if (!bytes) return { size, problem: "too_large" };
+  const header = imageHeader(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  if (!header || header === "more") return null;
+  return content.drawable(header) ? { ...header, size, bytes } : { size, problem: "too_large" };
+}
+
+async function exists(store: Store, a: At): Promise<boolean> {
+  try {
+    return (await fs.stat(await resolveInside(pathOf(store, a), a.path))).isFile();
+  } catch {
+    return false;
+  }
 }
 
 export const onDisk = {
@@ -156,6 +239,12 @@ export const onDisk = {
     content.readLines(pathOf(s, a), a.path, a.generation, a.from, a.count),
   "files.text": (s: Store, a: At & { max: number }) =>
     content.readText(pathOf(s, a), a.path, Math.min(a.max, TEXT_BYTES)),
+  "files.find": (s: Store, a: At & { generation: number; query: string; viewer: string }) =>
+    content.findText(pathOf(s, a), a.path, a.generation, { query: a.query, viewer: String(a.viewer) }),
+  /** What a selection holds. */
+  "files.span": (s: Store, a: At & { generation: number; from: content.Place; to: content.Place }) =>
+    content.readSpan(pathOf(s, a), a.path, a.generation, { from: a.from, to: a.to, max: COPY_BYTES }),
+  "files.exists": exists,
   "files.image": (s: Store, a: At): Promise<Uint8Array | null> =>
     content.readBytes(pathOf(s, a), a.path, content.IMAGE_MAX),
   "files.isProgram": async (s: Store, a: At) => isProgram(await resolveInside(pathOf(s, a), a.path)),
@@ -171,6 +260,7 @@ export const onDisk = {
   "git.details": async (s: Store, a: In & { id: string }) => git.commitDetails(await repoOf(s, a), a.id),
   "git.uncommitted": async (s: Store, a: In) => git.uncommittedFiles(await repoOf(s, a)),
   "git.diff": diff,
+  "git.images": images,
   "git.change": change,
   // A folder's row. What changes files is asked for by the user alone (ADR 0011).
   "git.summary": (s: Store, a: In) => actions.statusSummary(pathOf(s, a)),

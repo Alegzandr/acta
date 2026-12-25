@@ -54,11 +54,12 @@ export function ToolLine({ end, children }: { end?: ReactNode; children?: ReactN
   );
 }
 
-export function ListGroup({ title, count }: { title: string; count?: number }) {
+export function ListGroup({ title, count, end }: { title: string; count?: number; end?: ReactNode }) {
   return (
     <h2 className="a-list-group">
       <span className="a-truncate">{title}</span>
       {count !== undefined && <span className="a-num">{count}</span>}
+      {end && <span className="a-list-group-end">{end}</span>}
     </h2>
   );
 }

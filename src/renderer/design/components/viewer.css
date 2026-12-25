@@ -91,13 +91,12 @@
   flex: 1;
   padding: 0 var(--s5) 0 var(--s2);
 }
-.a-code-text mark {
-  background: var(--selection);
-  color: inherit;
+::highlight(a-find) {
+  background-color: var(--selection);
 }
-.a-code-text mark[aria-current] {
-  background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent);
+::highlight(a-find-current) {
+  background-color: var(--accent);
+  color: var(--on-accent);
 }
 .a-code-sign {
   width: 20px;
