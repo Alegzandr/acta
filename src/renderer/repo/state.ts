@@ -26,6 +26,9 @@ export function useFollowedPage(): PageId {
   return page ?? last;
 }
 
+/** The line a link asks for, until the file it opens shows it. */
+export const wantedLine = store<{ folder: number; path: string; line: number } | null>(null);
+
 /** Folders chosen for one view and one page. Any other shows its page's active folder. */
 const chosen = store<Partial<Record<string, number>>>({});
 const choiceKey = (view: RepoView, page: PageId) => `${view}:${page}`;

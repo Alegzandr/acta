@@ -52,6 +52,8 @@ function ratio(a: Rgba, b: Rgba): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+/** Lines of a file and of a diff. */
+const CODE_ROWS = ["surface", "diff-added/surface", "diff-removed/surface"];
 /** Text or glyph, the surfaces it sits on ("fill/surface" for a tint), the requirement. */
 const PAIRS: [string[], string[], number][] = [
   [["text", "text-muted", "text-subtle"], ["canvas", "surface", "surface-muted"], 4.5],
@@ -69,6 +71,8 @@ const PAIRS: [string[], string[], number][] = [
   [["danger"], ["diff-removed/surface"], 4.5],
   [["code-fg", "code-string", "code-constant", "code-function", "code-type", "code-parameter"], ["code-bg"], 4.5],
   [["code-keyword", "code-comment", "code-line-number"], ["code-bg"], 3],
+  [["code-string", "code-constant", "code-function", "code-type", "code-parameter"], CODE_ROWS, 4.5],
+  [["code-keyword", "code-comment"], CODE_ROWS, 3],
   [["terminal-fg", "terminal-blue", "terminal-magenta", "terminal-bright-black"], ["surface"], 4.5],
 ];
 

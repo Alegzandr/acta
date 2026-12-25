@@ -124,24 +124,24 @@
 }
 
 /* Code colours: the highlighter only names roles. */
-.a-prose pre [data-k="keyword"] {
+:is(.a-prose pre, .a-code) [data-k="keyword"] {
   color: var(--code-keyword);
 }
-.a-prose pre [data-k="string"] {
+:is(.a-prose pre, .a-code) [data-k="string"] {
   color: var(--code-string);
 }
-.a-prose pre [data-k="constant"] {
+:is(.a-prose pre, .a-code) [data-k="constant"] {
   color: var(--code-constant);
 }
-.a-prose pre [data-k="function"] {
+:is(.a-prose pre, .a-code) [data-k="function"] {
   color: var(--code-function);
 }
-.a-prose pre [data-k="type"] {
+:is(.a-prose pre, .a-code) [data-k="type"] {
   color: var(--code-type);
 }
-.a-prose pre [data-k="parameter"] {
+:is(.a-prose pre, .a-code) [data-k="parameter"] {
   color: var(--code-parameter);
 }
-.a-prose pre [data-k="comment"] {
+:is(.a-prose pre, .a-code) [data-k="comment"] {
   color: var(--code-comment);
 }

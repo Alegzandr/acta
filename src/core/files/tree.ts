@@ -46,13 +46,16 @@ export function join(folder: string, rel: string): string {
   return path.join(folder, ...parts);
 }
 
+export const topOf = async (folder: string): Promise<string> => (await inspect(folder))?.root ?? folder;
+
 /**
  * `rel` with its links resolved. It must stay in the folder's worktree, or in
- * the folder itself outside a repository.
+ * the folder itself outside a repository. `top`: what `topOf` said, for who
+ * asks for many files.
  */
-export async function resolveInside(folder: string, rel: string): Promise<string> {
+export async function resolveInside(folder: string, rel: string, top?: string): Promise<string> {
   const file = join(folder, rel);
-  const root = (await inspect(folder))?.root ?? folder;
+  const root = top ?? (await topOf(folder));
   if (!(await leadsHere(file))) throw outside();
   const [realRoot, real] = await Promise.all([fs.realpath(root), fs.realpath(file)]);
   if (contains(currentOs, realRoot, real) === null) throw outside();

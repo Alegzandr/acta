@@ -17,6 +17,7 @@ import type { FileView, Line } from "../../core/files/content.ts";
 import type { ChangedFile } from "../../core/git/repo.ts";
 import { type Folder, folderName } from "../../core/model.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
+import { namedPath } from "../../shared/named-files.ts";
 import type { FileRoute } from "../../shared/route.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -35,6 +36,7 @@ import {
 } from "../design/index.ts";
 import { readReason } from "../disk-reason.ts";
 import { Markdown } from "../markdown.tsx";
+import { LineText, useFileColours } from "./colours.tsx";
 import { fileCommands, useFileActions, useFileMenu } from "./file-menu.tsx";
 import { markOf } from "./files.tsx";
 import { drawnLines, findInPage, fromRow, type LineMatch, type Searched, useFind } from "./find.tsx";
@@ -42,7 +44,8 @@ import { isMod } from "./frame.tsx";
 import { useLive } from "./live.ts";
 import { type Drawn, Rows, type RowsHandle } from "./rows.tsx";
 import { type Spot, useSpanCopy } from "./selection.ts";
-import { namedPath, nameOf, parentOf } from "./tree.ts";
+import { wantedLine } from "./state.ts";
+import { nameOf, parentOf } from "./tree.ts";
 import { focusBody, NotShown, usePageKeys } from "./viewer-parts.tsx";
 import "./repo.css";
 
@@ -193,6 +196,19 @@ function FileOf({ folder, path, page }: FileProps) {
   const find = rendered ? pageFind : lineFind;
   const focusText = () => body.current?.querySelector<HTMLElement>(".a-code, .r-document")?.focus();
 
+  const wanted = wantedLine.use();
+  const [marked, setMarked] = useState<number | null>(null);
+  useEffect(() => {
+    if (!text || wanted?.folder !== folder.id || wanted.path !== path) return;
+    if (rendered) return setSource(true);
+    // Its lines are still being counted.
+    if (!rows.current || (text.lines < wanted.line && !text.done)) return;
+    const row = Math.min(wanted.line, text.lines) - 1;
+    rows.current.show(row, "middle");
+    setMarked(row);
+    wantedLine.set(null);
+  }, [wanted, text, rendered, folder.id, path]);
+
   const target = { path, isDir: false, changed: change !== null, gone };
   const startFind = () => {
     setAll(false);
@@ -234,6 +250,10 @@ function FileOf({ folder, path, page }: FileProps) {
     return true;
   });
 
+  const startOver = () => {
+    setAll(false);
+    setMarked(null);
+  };
   const size = view ? sizeText(language, view.size) : "";
   const facts = () => {
     if (text) return text.done ? `${t("viewer.lines", { n: text.lines })}, ${size}` : size;
@@ -340,6 +360,7 @@ function FileOf({ folder, path, page }: FileProps) {
               path={path}
               view={view}
               rows={rows}
+              marked={marked}
               onDrawn={lineFind.paint}
               onCopySpan={(from, to) => void copySpan(from, to)}
             />
@@ -363,7 +384,7 @@ function FileOf({ folder, path, page }: FileProps) {
     }
   }
   return (
-    <div ref={body} className="r-view" data-all={all ? "" : undefined} onPointerDown={() => setAll(false)}>
+    <div ref={body} className="r-view" data-all={all ? "" : undefined} onPointerDown={startOver}>
       <Viewer
         folder={folderName(folder)}
         path={path}
@@ -426,22 +447,25 @@ interface TextProps {
   path: string;
   view: TextView;
   rows: RefObject<RowsHandle | null>;
+  /** The line a link led to. */
+  marked: number | null;
   /** After other lines are in the page, or other words in them. */
   onDrawn: () => void;
   onCopySpan: (from: Spot, to: Spot) => void;
 }
 
-function Text({ folder, path, view, rows, onDrawn, onCopySpan }: TextProps) {
+function Text({ folder, path, view, rows, marked, onDrawn, onCopySpan }: TextProps) {
   const { t } = useApp();
   const blocks = useRef(new Map<number, Block>());
   const asked = useRef(new Set<string>());
   const [range, setRange] = useState<Drawn>({ from: 0, to: 0, kept: [] });
   const [drawn, redraw] = useState(0);
   const { generation, lines, size, widest } = view;
+  const colours = useFileColours(folder, path, generation, size);
   const now = useRef({ generation, range });
   now.current = { generation, range };
   // biome-ignore lint/correctness/useExhaustiveDependencies: after each of these is drawn
-  useLayoutEffect(onDrawn, [onDrawn, range, drawn, generation]);
+  useLayoutEffect(onDrawn, [onDrawn, range, drawn, generation, colours]);
 
   // An answer of an earlier render still counts, as long as the text is the same.
   useEffect(() => {
@@ -482,8 +506,8 @@ function Text({ folder, path, view, rows, onDrawn, onCopySpan }: TextProps) {
           {(i) => {
             const line = blocks.current.get(Math.floor(i / BLOCK))?.lines[i % BLOCK];
             return (
-              <CodeLine key={i} number={i + 1} row={i}>
-                {line?.text}
+              <CodeLine key={i} number={i + 1} row={i} marked={i === marked}>
+                {line && <LineText colours={colours} row={i} text={line.text} cut={line.cut ?? false} />}
                 {line?.cut && <span className="r-cut">{t("viewer.line_cut")}</span>}
               </CodeLine>
             );

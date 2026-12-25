@@ -109,6 +109,8 @@ const pageConfig = (dev, page) => ({
   root: path.join(root, "src/renderer"),
   base: "/",
   logLevel: "warn",
+  // What a worker loads by itself needs modules.
+  worker: { format: "es" },
   plugins: [react(), ...(page === "index.html" ? [fontsFirst] : [])],
   build: {
     outDir: path.join(root, "dist/renderer"),

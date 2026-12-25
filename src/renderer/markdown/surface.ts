@@ -65,7 +65,7 @@ export class Surface {
     const doc = new Document(normalise(text), this.doc);
     this.doc = doc;
 
-    const around = surroundings(doc, drawing.files);
+    const around = surroundings(doc, drawing.files, drawing.named);
     this.slots = doc.parts.map((part) => {
       const key = `${around(part)}\n${doc.key(part)}`;
       return { part, key, nodes: kept.get(key)?.shift() ?? null };
@@ -212,8 +212,8 @@ function show(target: HTMLElement | null, block: "nearest" | "start"): void {
   target?.scrollIntoView({ block });
 }
 
-/** What the drawing of a part depends on beside its source: the other parts, and the attached files. */
-export function surroundings(doc: Document, files: Drawing["files"]): (part: Part) => string {
+/** What the drawing of a part depends on beside its source: the other parts, the attached files, and those of the folders. */
+export function surroundings(doc: Document, files: Drawing["files"], named?: Drawing["named"]): (part: Part) => string {
   const facts = factsKey(doc);
   const headings = doc.anchors.size > 0 ? JSON.stringify([...doc.anchors.keys()]) : "";
   const images = (source: string) =>
@@ -223,10 +223,16 @@ export function surroundings(doc: Document, files: Drawing["files"]): (part: Par
         return file ? [id, file.hash, file.name, file.kind] : [id, file === null];
       }),
     );
+  const leading = [...(named ?? [])];
+  /** Those of the text itself, and of the definitions its links may use. */
+  const paths = (source: string) =>
+    leading.length === 0
+      ? ""
+      : JSON.stringify(leading.filter(([text]) => source.includes(text)).map(([text, { path }]) => [text, path]));
   return ({ source }) => {
-    if (!source.includes("[")) return "";
+    if (!source.includes("[")) return paths(source);
     const inside = facts || LEADS_INSIDE.test(source) ? headings : "";
-    return `${facts}${inside}${files && source.includes("![") ? images(source + facts) : ""}`;
+    return `${facts}${inside}${files && source.includes("![") ? images(source + facts) : ""}${paths(source + facts)}`;
   };
 }
 

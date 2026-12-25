@@ -43,9 +43,12 @@ export function Code({ digits, children }: { digits: number; children: ReactNode
 }
 
 /** `row`: its place in the list, by which a selection finds it. */
-export function CodeLine({ number, row, children }: { number: number; row?: number; children?: ReactNode }) {
+type CodeLineProps = { number: number; row?: number; marked?: boolean; children?: ReactNode };
+
+/** `marked`: the one a link led to. */
+export function CodeLine({ number, row, marked, children }: CodeLineProps) {
   return (
-    <div className="a-code-line" data-row={row}>
+    <div className="a-code-line" data-row={row} data-marked={marked || undefined}>
       <span className="a-code-gutter">
         <span data-line={number} />
       </span>
