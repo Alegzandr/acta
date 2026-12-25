@@ -5,7 +5,7 @@ import type { CommandHandlers } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import type { MenuOpener } from "../design/index.ts";
 import { ownerRoute, usePlaces } from "../places.ts";
-import { useMenu } from "../vault/use-menu.tsx";
+import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { remove, rename } from "./actions.ts";
 import {
   allDone,
@@ -42,7 +42,7 @@ export const projectRecord = ({ id, title, dueOn, progress }: ProjectSummary): R
 });
 
 /** `rowAt`: the row of a record, for what hangs from it and to give it the keyboard back. */
-export function useRecordRows(rowAt: (owner: Owner) => HTMLElement) {
+export function useRecordRows(rowAt: (owner: Owner) => HTMLElement | null) {
   const app = useApp();
   const { t, go } = app;
   const places = usePlaces();
@@ -53,8 +53,14 @@ export function useRecordRows(rowAt: (owner: Owner) => HTMLElement) {
 
   const topicOf = ({ owner, projectId, epicId, status }: RecordRow) =>
     status === null ? null : { id: owner.id, projectId, epicId, status };
-  const pickAt = (kind: "due" | "report", record: RecordRow) =>
-    pick({ kind, at: rowAt(record.owner).getBoundingClientRect(), record });
+  const pickAt = (kind: "due" | "report", record: RecordRow) => {
+    const at = rowAt(record.owner)?.getBoundingClientRect();
+    if (at) pick({ kind, at, record });
+  };
+  const menuAt = (owner: Owner, label: string, actions: MenuAction[]) => {
+    const at = rowAt(owner);
+    if (at) openMenu(at, label, actions);
+  };
   const removeRow = ({ owner, projectId }: RecordRow) => remove(app, { owner, projectId }, () => {});
 
   const commands = (record: RecordRow): CommandHandlers => {
@@ -67,8 +73,8 @@ export function useRecordRows(rowAt: (owner: Owner) => HTMLElement) {
       "record.due": { run: () => pickAt("due", record) },
       ...(report && { "record.report": { run: () => pickAt("report", record) } }),
       ...(topic && {
-        "record.status": { run: () => openMenu(rowAt(owner), t("tree.set_status"), statusActions(app, topic)) },
-        "record.move": { run: () => openMenu(rowAt(owner), t("tree.move_epic"), epicActions(app, places, topic)) },
+        "record.status": { run: () => menuAt(owner, t("tree.set_status"), statusActions(app, topic)) },
+        "record.move": { run: () => menuAt(owner, t("tree.move_epic"), epicActions(app, places, topic)) },
       }),
       "record.delete": { run: () => removeRow(record) },
     };
@@ -106,7 +112,7 @@ export function useRecordRows(rowAt: (owner: Owner) => HTMLElement) {
             onClose={() => {
               setNaming(null);
               // Left by a click elsewhere, the focus is there.
-              requestAnimationFrame(() => document.activeElement === document.body && rowAt(owner).focus());
+              requestAnimationFrame(() => document.activeElement === document.body && rowAt(owner)?.focus());
             }}
           />
         )

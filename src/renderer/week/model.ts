@@ -24,8 +24,16 @@ function* recordsOf({ project, looseTopics, epics }: ProjectTree): Generator<Rec
   }
 }
 
-/** `questions`: the open ones, by date. What is closed is never late. */
-export function weekOf(trees: readonly ProjectTree[], questions: readonly Question[], today: IsoDate): Week {
+/**
+ * `questions`: the open ones. What is closed is never late. `kept`: the date that
+ * places a question being edited, by id, so that its editor does not move.
+ */
+export function weekOf(
+  trees: readonly ProjectTree[],
+  questions: readonly Question[],
+  today: IsoDate,
+  kept: ReadonlyMap<number, IsoDate | null> = new Map(),
+): Week {
   const until = addDays(today, WEEK);
   const dated: WeekRow[] = [];
   const waiting: Question[] = [];
@@ -35,12 +43,15 @@ export function weekOf(trees: readonly ProjectTree[], questions: readonly Questi
       if (on !== null && on <= until && !closed) dated.push({ on, record });
     }
   }
+  const dateOf = ({ id, expectedOn }: Question) => (kept.has(id) ? (kept.get(id) ?? null) : expectedOn);
   for (const question of questions) {
-    const on = question.expectedOn;
+    const on = dateOf(question);
     if (on !== null && on <= until) dated.push({ on, question });
     else waiting.push(question);
   }
   // Of one day: in the tree's order, then the questions.
   dated.sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0));
+  const last = (question: Question) => dateOf(question) ?? "9";
+  waiting.sort((a, b) => (last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : a.id - b.id));
   return { late: dated.filter(({ on }) => on < today), soon: dated.filter(({ on }) => on >= today), waiting };
 }

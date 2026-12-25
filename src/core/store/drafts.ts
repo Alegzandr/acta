@@ -24,6 +24,15 @@ function draftKey(key: string): string {
   return `draft.${key}`;
 }
 
+/** The pages where a question was left being corrected. */
+export const questionPlaces = (store: Store): string[] => [
+  ...new Set(
+    store
+      .all<{ key: string }>("SELECT key FROM meta WHERE key GLOB 'local.draft.*' ORDER BY key")
+      .flatMap(({ key }) => /^local\.draft\.([PET]-\d+)\.(?:question|asked)(?:_\d+)?$/.exec(key)?.[1] ?? []),
+  ),
+];
+
 /** The drafts of a page by field, `entry_7` for those of an item: `T-42`, `capture`. */
 export function drafts(store: Store, place: string): Record<string, string> {
   if (!PLACE.test(place)) throw invalid("not the place of a draft");

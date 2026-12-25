@@ -1,6 +1,7 @@
 /** My week: one list for all projects, of what is late, what is due and which answers are awaited. */
 import { Folder, Layers } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import type { IsoDate } from "../../core/date.ts";
 import { type Owner, ownerId, type ProjectTree, type Question } from "../../core/model.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -23,7 +24,7 @@ import { focusedRow, useHeld } from "../list-keys.ts";
 import { ownerRoute, usePlaces } from "../places.ts";
 import { sameEditor } from "../questions/model.ts";
 import { QuestionRow } from "../questions/row.tsx";
-import { useEditing } from "../questions/section.tsx";
+import { useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { type RecordRow, useRecordRows } from "../record/record-rows.tsx";
 import { NO_RECORD } from "../tree/model.ts";
 import { type WeekRow, weekOf } from "../week/model.ts";
@@ -42,18 +43,30 @@ export function WeekPage() {
   );
 }
 
-/** A row that goes, or to another section, leaves the keyboard where it was: on it, or on the one that takes its place. */
-function useKeptFocus(box: RefObject<HTMLElement | null>, keys: string[]): void {
+/**
+ * A row that goes, or to another section, leaves the keyboard where it was: on
+ * it, or on the one that takes its place. Returns what says that the editor closing was of a row.
+ */
+function useKeptFocus(box: RefObject<HTMLElement | null>, sections: string[][]): (key: string) => void {
   const last = useRef<string | null>(null);
+  const keys = sections.flat();
   const before = useRef(keys);
   useEffect(() => {
-    const inside = (e: FocusEvent) => (box.current?.contains(e.target as Node) ? (e.target as HTMLElement) : null);
-    const onIn = (e: FocusEvent) => {
-      last.current = inside(e)?.closest<HTMLElement>("[data-focus]")?.dataset.focus ?? null;
+    const rowOf = (e: FocusEvent) => {
+      const row = (e.target as Element).closest<HTMLElement>("[data-focus]");
+      return row && box.current?.contains(row) ? row : null;
     };
-    // One that is taken away was not left.
+    const onIn = (e: FocusEvent) => {
+      last.current = rowOf(e)?.dataset.focus ?? null;
+    };
     const onOut = (e: FocusEvent) => {
-      if (inside(e)?.isConnected) last.current = null;
+      const row = rowOf(e);
+      // Chromium says so before it takes the row away, which is not leaving it.
+      setTimeout(() => {
+        if (row?.isConnected && !row.contains(document.activeElement) && last.current === row.dataset.focus) {
+          last.current = null;
+        }
+      });
     };
     document.addEventListener("focusin", onIn);
     document.addEventListener("focusout", onOut);
@@ -62,16 +75,31 @@ function useKeptFocus(box: RefObject<HTMLElement | null>, keys: string[]): void 
       document.removeEventListener("focusout", onOut);
     };
   }, [box]);
-  const now = keys.join();
+  const now = sections.map((section) => section.join()).join("|");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `now` stands for `keys`, new at each render
   useEffect(() => {
-    const at = last.current === null ? -1 : before.current.indexOf(last.current);
     const old = before.current;
     before.current = keys;
+    const at = last.current === null ? -1 : old.indexOf(last.current);
     if (at < 0 || (document.activeElement && document.activeElement !== document.body)) return;
-    const next = [...old.slice(at), ...old.slice(0, at).reverse()].find((key) => keys.includes(key));
-    if (next) box.current?.querySelector<HTMLElement>(`[data-focus="${next}"]`)?.focus();
+    for (const key of [...old.slice(at), ...old.slice(0, at).reverse()]) {
+      const row = keys.includes(key) && box.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`);
+      if (row) return row.focus();
+    }
   }, [now]);
+  return (key) => {
+    if (box.current?.contains(document.activeElement)) last.current = key;
+  };
+}
+
+/** The date each question had when its editor opened. */
+function useDatesKept(questions: Question[], isEdited: (id: number) => boolean): ReadonlyMap<number, IsoDate | null> {
+  const [kept, setKept] = useState<ReadonlyMap<number, IsoDate | null>>(new Map());
+  const edited = questions.filter(({ id }) => isEdited(id));
+  if (edited.length === kept.size && edited.every(({ id }) => kept.has(id))) return kept;
+  const next = new Map(edited.map(({ id, expectedOn }) => [id, kept.has(id) ? (kept.get(id) ?? null) : expectedOn]));
+  setKept(next);
+  return next;
 }
 
 interface SectionProps {
@@ -99,6 +127,7 @@ function Section({ title, count, children }: SectionProps) {
   );
 }
 
+const questionKey = ({ id }: Question) => `question:${id}`;
 const keyOf = (owner: Owner) => `record:${ownerId(owner)}`;
 
 function Week({ trees, questions }: { trees: ProjectTree[]; questions: Question[] }) {
@@ -111,15 +140,20 @@ function Week({ trees, questions }: { trees: ProjectTree[]; questions: Question[
   const box = useRef<HTMLDivElement>(null);
   const focused = useMemo(() => focusedRow("record", () => box.current), []);
   const rows = useRecordRows(
-    (owner) =>
-      box.current?.querySelector<HTMLElement>(`[data-focus="${keyOf(owner)}"]`) ?? (box.current as HTMLElement),
+    (owner) => box.current?.querySelector<HTMLElement>(`[data-focus="${keyOf(owner)}"]`) ?? box.current,
   );
   const held = useHeld(questions, editing.has, sameEditor);
   const now = today();
-  const { late, soon, waiting } = useMemo(() => weekOf(trees, held, now), [trees, held, now]);
+  const kept = useDatesKept(held, editing.has);
+  const { late, soon, waiting } = useMemo(() => weekOf(trees, held, now, kept), [trees, held, now, kept]);
+  const drafted = useQuery("drafts.questionPlaces", null).data;
+  useLeftQuestions(
+    questions.filter(({ owner }) => drafted?.includes(ownerId(owner))),
+    editing,
+  );
 
-  const keyOfRow = (row: WeekRow) => ("record" in row ? keyOf(row.record.owner) : `question:${row.question.id}`);
-  useKeptFocus(box, [...[...late, ...soon].map(keyOfRow), ...waiting.map(({ id }) => `question:${id}`)]);
+  const keyOfRow = (row: WeekRow) => ("record" in row ? keyOf(row.record.owner) : questionKey(row.question));
+  const keepFocus = useKeptFocus(box, [late.map(keyOfRow), soon.map(keyOfRow), waiting.map(questionKey)]);
 
   // With the focus on a row, the commands are for it.
   useCommands((at) => {
@@ -173,7 +207,11 @@ function Week({ trees, questions }: { trees: ProjectTree[]; questions: Question[
       unread={unread?.questions.some(({ id }) => id === one.id)}
       editing={editing.has(one.id)}
       quiet={editing.quiet(one.id)}
-      onEdit={(on) => editing.set(one.id, on)}
+      onEdit={(on) => {
+        // Saved with another date, its row is elsewhere.
+        if (!on) keepFocus(questionKey(one));
+        editing.set(one.id, on);
+      }}
     />
   );
   const section = (title: string, list: WeekRow[]) => (

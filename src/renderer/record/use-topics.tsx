@@ -62,7 +62,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const unfold = useUnfold(owner.level);
   const [adding, setAdding] = useState(false);
   const rowAt = (id: number) =>
-    table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`) ?? (table.current as HTMLElement);
+    table.current?.querySelector<HTMLElement>(`[data-focus="topic:${id}"]`) ?? table.current;
   const records = useRecordRows(({ id }) => rowAt(id));
   const unread = useQuery("seen.unread", null).data?.topics;
 
