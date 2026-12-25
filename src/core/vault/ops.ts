@@ -111,7 +111,7 @@ async function allowed<P extends { wish: UseRequest["wish"] }>(
   };
   if (!got.taken) throw new Error("the values were not taken");
   const hide = (text: string) => masks.hide(text, { entry: asked.entry });
-  return { ...got.taken, hide, entry: used.entry, chain: used.chain, refuse };
+  return { ...got.taken, hide, isOnce: request.isOnce === true, entry: used.entry, chain: used.chain, refuse };
 }
 const allText = (value: unknown): string =>
   typeof value === "object" && value !== null
@@ -164,6 +164,11 @@ async function http(desk: VaultDesk, caller: Caller, entry: VaultEntry, args: Va
   } catch (error) {
     if (error instanceof ActaError) return got.refuse(error.message);
     return got.refuse(caller.signal.aborted ? "cancelled" : whyNot(error, url.host));
+  }
+  // Given out while this one waited: hiding it here would confirm a guess that nobody was asked about.
+  // Said whether or not the value is in the answer.
+  if (!got.isOnce && masks.isGuessable(entry.id)) {
+    return failed("done, but the answer is not shown: another value of this entry was used meanwhile");
   }
   // Piece by piece, a value has no form that is known.
   if (answer.status === 206) return failed("done, but the answer is not shown: the server sent a part of it");

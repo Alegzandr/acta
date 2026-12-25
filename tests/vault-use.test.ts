@@ -39,6 +39,8 @@ const heard: Heard[] = [];
 /** Answers with what it was sent, as a server that keeps nothing to itself. */
 const server = https.createServer({ key: PEM, cert: PEM, ca: PEM, requestCert: true, rejectUnauthorized: false });
 let origin = "";
+/** Lets the answer of `/later` go. */
+let release: (() => void) | null = null;
 beforeAll(async () => {
   Object.assign(WORK, { password: 7, recovery: 5, passphrase: 6 });
   server.on("request", async (request, answer) => {
@@ -52,6 +54,7 @@ beforeAll(async () => {
     if (url === "/bytes") return answer.end(Buffer.from([0, 1, 2, 255]));
     if (url === "/long") return answer.end("line of text\n".repeat(200_000));
     if (url === "/slow") return;
+    if (url === "/later") await new Promise<void>((resolve) => (release = resolve));
     answer.setHeader("content-type", "application/json");
     answer.end(JSON.stringify({ url, body, headers }));
   });
@@ -310,6 +313,26 @@ describe("vault_http", () => {
     const replies = [await send(list(482910)), await send(list(300000))];
     expect(replies[0]?.text).toBe(replies[1]?.text);
     expect(asks).toHaveLength(5);
+  });
+
+  it("a request on its way when a code is given out says nothing of it", async () => {
+    said = "allow_session";
+    const id = made("api_token");
+    vault.addSecretField(store, id, { name: "PIN", value: Buffer.from("482917") }, "human");
+    const headers = { A: `{{V-${id}.secret}}` };
+    await http(id, { method: "POST", headers, body: "none" });
+    const replies: string[] = [];
+    for (const body of ["482916 482917", "300000 300001"]) {
+      desk.masks = new Masks();
+      release = null;
+      const waiting = http(id, { method: "POST", headers, body, url: `${origin}/later` });
+      await expect.poll(() => release).not.toBeNull();
+      await http(id, { headers: { A: `{{V-${id}.PIN}}` } });
+      (release as (() => void) | null)?.();
+      replies.push((await waiting).text);
+    }
+    expect(replies[0]).toMatch(/^done, but the answer is not shown/);
+    expect(replies[1]).toBe(replies[0]);
   });
 
   it("what was allowed ends when the value changes for one that can be guessed", async () => {
