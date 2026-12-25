@@ -61,6 +61,8 @@ describe("folder paths", () => {
     ["/./net/fileserver", false],
     ["/home//alexandre", false],
     ["/home/..", false],
+    ["/proc/self/root/net/fileserver", false],
+    ["/System/Volumes/Data/net/fileserver", false],
     ["/??/UNC/server/share", false],
     ["C:\\Dev\\..\\acta", false],
     ["/home/alexandre/.config/..acta", true],

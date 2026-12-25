@@ -6,7 +6,7 @@ const PROGRAMS: Record<Os, Set<string>> = {
   windows: new Set(
     `msi lnk scr ps1 vbs wsf hta reg url jar cpl pif chm msp appref-ms application settingcontent-ms library-ms
     search-ms scf website xll diagcab appx appxbundle msix msixbundle appinstaller iso img vhd vhdx msu
-    py pyw pyz wsc sct inf rb pl jnlp rdp theme themepack deskthemepack gadget`.split(/\s+/),
+    py pyw pyz pyzw wsc sct inf rb pl jnlp rdp theme themepack deskthemepack gadget`.split(/\s+/),
   ),
   macos: new Set(
     `app command pkg terminal tool fileloc inetloc webloc ftploc jar mpkg workflow scpt prefpane dmg

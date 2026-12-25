@@ -82,7 +82,6 @@ test("a package from an earlier launch is applied offline", async () => {
 
 test.each([
   ["a damaged package", { body: Buffer.from("something else!") }],
-  ["a package that never ends", { body: Buffer.alloc(PACKAGE.length * 3) }],
   ["no network", { fetch: () => Promise.reject(new Error("offline")) }],
   ["a refusal", { fetch: async () => new Response(null, { status: 503 }) }],
   ["no newer version", { assets: [{ ...asset, Version: "0.8.0" }] }],
@@ -93,6 +92,24 @@ test.each([
   expect(await u.atLaunch(false)).toBe(false);
   expect(applied).toEqual([]);
   expect(fs.existsSync(path.join(dir, NAME))).toBe(false);
+});
+
+test("a package larger than announced is not read to its end", async () => {
+  let sent = 0;
+  const endless = new ReadableStream({
+    pull(stream) {
+      // Ends all the same, or a failure would fill the disk.
+      if (++sent > 1_000) stream.close();
+      else stream.enqueue(new Uint8Array(PACKAGE));
+    },
+  });
+  const fetch = async (url: string) =>
+    url.endsWith(".json") ? Response.json({ Assets: [asset] }) : new Response(endless);
+  const { updater: u, applied, lines } = updater({ fetch });
+  expect(await u.atLaunch(false)).toBe(false);
+  expect(applied).toEqual([]);
+  expect(sent).toBeLessThan(10);
+  expect(lines.join()).toContain("too large");
 });
 
 test("a slow feed does not hold the window", async () => {
