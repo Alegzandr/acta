@@ -8,7 +8,7 @@ Acta n’enregistre pas les réunions. Il prend le texte produit par un autre ou
 
 ### En ajouter une
 
-1. Ouvrez le sujet ou l’epic dont parlait la réunion.
+1. Ouvrez le sujet ou l’epic dont parlait la réunion, ou le projet si elle portait sur l’ensemble.
 2. Utilisez Fichier › Ajouter une transcription.
 3. Collez le texte, déposez un fichier, ou choisissez-en un : `.vtt`, `.srt`, `.txt`, `.md` ou `.docx`.
 4. Vérifiez le titre, la date et les participants. Acta propose les personnes qu’il trouve dans le texte.
@@ -22,14 +22,14 @@ Appuyez sur `Mod+F` sur sa page pour trouver un mot ou un nom. Sélectionnez des
 
 ### La traiter
 
-Lancez Claude Code sur ce sujet ou cet epic, et tapez `/acta:transcript`. Il lit tout le texte, puis classe ce qui en ressort :
+Choisissez « Traiter avec Claude Code » sur sa page. Claude Code démarre dans le terminal à côté, lit tout le texte, puis classe ce qui en ressort :
 
 - les décisions, dans le journal ;
 - les questions posées à quelqu’un, avec la personne et la date ;
 - les actions, en nouveaux sujets ou en prochaines étapes ;
 - les faits à retenir, en mémoires.
 
-La page de la transcription montre ensuite tout ce qui en a été tiré. Si le résultat ne convient pas, utilisez Page › Marquer comme non traitée et relancez la commande.
+La page de la transcription montre ensuite tout ce qui en a été tiré. Si le résultat ne convient pas, utilisez Page › Marquer comme non traitée et relancez le traitement.
 
 Claude Code ne modifie et ne supprime jamais une transcription.
 
