@@ -15,6 +15,7 @@ import { useQuery } from "../data.ts";
 import { Icon, TreeRow as Row, tip, UnreadDot } from "../design/index.ts";
 import { due, today } from "../format.ts";
 import { useMark } from "../marks.ts";
+import { NoProject } from "../no-project.tsx";
 import { usePlaces } from "../places.ts";
 import { remove, rename, reorderTo } from "../record/actions.ts";
 import {
@@ -454,7 +455,7 @@ export function Tree() {
         ))}
         {drag.line && <div className="w-tree-line" style={{ top: drag.line.top, left: 8 + drag.line.depth * 16 }} />}
       </div>
-      {data.length === 0 && <p className="a-quiet">{t("tree.empty")}</p>}
+      {data.length === 0 && <NoProject />}
       {menu}
       {pickers}
       {drag.chip}

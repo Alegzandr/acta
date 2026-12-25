@@ -75,6 +75,11 @@ test("times read as people say them", () => {
   expect(longTime("fr", at(2026, 7, 1, 9, 0), now)).toBe("le 1er août 2026");
   expect(compactTime("en", at(2026, 10, 3, 9, 0), now)).toBe("3 Nov");
   expect(compactTime("en", at(2025, 10, 3, 9, 0), now)).toBe("Nov 2025");
+  // The year that ends does not take the days of last month with it.
+  const january = at(2027, 0, 8, 9, 0);
+  expect(compactTime("en", at(2026, 11, 18, 9, 0), january)).toBe("18 Dec");
+  expect(compactTime("fr", at(2026, 7, 1, 9, 0), january)).toBe("1er août");
+  expect(compactTime("en", at(2026, 5, 18, 9, 0), january)).toBe("Jun 2026");
   expect(momentTime("en", at(2026, 11, 24, 14, 5), now)).toBe("Today, 14:05");
   expect(momentTime("fr", at(2026, 11, 23, 14, 5), now)).toBe("Hier à 14:05");
   expect(momentTime("fr", at(2026, 11, 21, 14, 5), now)).toBe("Lundi à 14:05");

@@ -111,7 +111,7 @@ export function ProjectPage(props: ProjectPageProps) {
       {props.figures && <Figures items={props.figures} />}
       <div className="a-columns a-project">
         <Column scroll="project.side" className="a-project-side">
-          <Column>
+          <Column className="a-project-first">
             {props.start ?? (
               <Region title={t("overview.attention")} fold="overview">
                 {props.attention.length === 0 && <p className="a-quiet">{t("overview.clear")}</p>}
@@ -129,33 +129,37 @@ export function ProjectPage(props: ProjectPageProps) {
                 </div>
               </Region>
             )}
-            {props.week && props.week.length > 0 && (
-              <Region title={t("overview.week")} fold="week">
-                <div className="a-items">
-                  {props.week.map((line) => (
-                    <Item key={line.id} icon={line.icon} text={line.text} onOpen={line.onOpen} />
-                  ))}
-                </div>
-              </Region>
-            )}
-            {props.asks}
-            {props.questions.length > 0 && (
-              <Questions
-                items={props.questions}
-                more={props.questionsMore}
-                onOpen={props.onQuestion}
-                onAnswered={props.onAnswered}
-              />
-            )}
           </Column>
-          <Column className="a-project-shelf">
-            {props.description && (
-              <Region title={t("section.description")} fold="description" end={props.descriptionEnd}>
-                <div className="a-prose">{props.description}</div>
-              </Region>
-            )}
-            {props.knowledge}
-            {props.shelf}
+          <Column className="a-project-rest">
+            <Column>
+              {props.week && props.week.length > 0 && (
+                <Region title={t("overview.week")} fold="week">
+                  <div className="a-items">
+                    {props.week.map((line) => (
+                      <Item key={line.id} icon={line.icon} text={line.text} onOpen={line.onOpen} />
+                    ))}
+                  </div>
+                </Region>
+              )}
+              {props.asks}
+              {props.questions.length > 0 && (
+                <Questions
+                  items={props.questions}
+                  more={props.questionsMore}
+                  onOpen={props.onQuestion}
+                  onAnswered={props.onAnswered}
+                />
+              )}
+            </Column>
+            <Column className="a-project-shelf">
+              {props.description && (
+                <Region title={t("section.description")} fold="description" end={props.descriptionEnd}>
+                  <div className="a-prose">{props.description}</div>
+                </Region>
+              )}
+              {props.knowledge}
+              {props.shelf}
+            </Column>
           </Column>
         </Column>
         <Column scroll="project.topics" className="a-project-topics" ref={props.topicsRef}>

@@ -84,6 +84,9 @@ export function longTime(language: Language, at: number, now = Date.now()): stri
   return translate(language, "time.date", { date: dateText(language, then) });
 }
 
+/** Under this many days, a day and its month name one day only, whatever the year. */
+const SAME_HALF_YEAR = 183;
+
 /** The short form of lists: "Yesterday", "Mon", "3 Nov", "Nov 2025". */
 export function compactTime(language: Language, at: number, now = Date.now()): string {
   const [then, today] = [new Date(at), new Date(now)];
@@ -92,7 +95,7 @@ export function compactTime(language: Language, at: number, now = Date.now()): s
   if (days === 1) return translate(language, "time.short.yesterday");
   if (days <= 6) return capitalize(shortWeekday(language, at));
   const text =
-    then.getFullYear() === today.getFullYear()
+    then.getFullYear() === today.getFullYear() || (days > 0 && days < SAME_HALF_YEAR)
       ? dayMonth(language, at)
       : `${month(language, then)} ${then.getFullYear()}`;
   return capitalize(text);
