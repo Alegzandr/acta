@@ -54,7 +54,7 @@ class Answer {
   }
 
   /** An answer given before it was asked for. */
-  give(query: Query<unknown>, tag: string): void {
+  give(query: Query<unknown>, tag?: string): void {
     this.#held = this.#wanted;
     this.query = query;
     this.#tag = tag;
@@ -192,6 +192,7 @@ function useAnswer(key: string, name: QueryName, load: Load): Query<unknown> {
 }
 
 const keyOf = (name: QueryName, args: unknown) => `${name}:${JSON.stringify(args)}`;
+const pageKey = (name: QueryName, args: unknown, pages: number) => `${keyOf(name, args)}:${pages}`;
 const ask =
   <N extends QueryName>(name: N, args: Parameters<Api[N]>[1]): Load =>
   async (held) => {
@@ -206,13 +207,12 @@ export function useQuery<N extends QueryName>(name: N, args: Parameters<Api[N]>[
 
 /** What came with the first answer of the main process. */
 export function giveFirst(first: AppInfo["first"]): void {
-  for (const { name, answer } of first) {
+  for (const { name: of, args, paged, answer } of first) {
+    const name = of as QueryName;
     const query = queryOf(JSON.parse(answer.text) as Result<unknown>);
-    // None of them takes an argument.
-    answerTo(keyOf(name as QueryName, null), name as QueryName, ask(name as QueryName, null as never)).give(
-      query,
-      answer.tag,
-    );
+    if (!paged) answerTo(keyOf(name, args), name, ask(name, args as never)).give(query, answer.tag);
+    // Without its tag: a list that grew has one for each of its pages.
+    else answerTo(pageKey(name, args, 1), name, askPages(name as PagedName, args as never, 1)).give(query);
   }
 }
 
@@ -234,7 +234,7 @@ export function usePaged<N extends PagedName>(
 ): Query<{ items: ItemOf<N>[]; total: number }> {
   type Value = { items: ItemOf<N>[]; total: number };
   const list = keyOf(name, args);
-  const query = useAnswer(`${list}:${pages}`, name, askPages(name, args, pages)) as Query<Value>;
+  const query = useAnswer(pageKey(name, args, pages), name, askPages(name, args, pages)) as Query<Value>;
   // While the next page is on its way, those before it stay.
   const held = useRef({ list: "", query });
   if (query !== NOTHING) held.current = { list, query };

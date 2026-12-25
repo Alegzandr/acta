@@ -45,8 +45,31 @@ export const nodeOptions = (dev) => ({
   logLevel: "warning",
 });
 
+/** Modules of the main process that are files of their own: `home` is one for both others, with its log and preferences. */
+const PARTS = { "./start.ts": "./start.cjs", "./home.ts": "./home.cjs" };
+const inParts = (dev) => ({
+  ...nodeOptions(dev),
+  // `import()` of a part is a `require`.
+  supported: { "dynamic-import": false },
+  plugins: [
+    {
+      name: "parts",
+      setup(build) {
+        build.onResolve({ filter: /^\.\/(start|home)\.ts$/ }, ({ path: file }) => ({
+          path: PARTS[file],
+          external: true,
+        }));
+      },
+    },
+    raw,
+  ],
+});
+
 export const mainBuilds = (dev) => [
-  { ...nodeOptions(dev), entryPoints: ["src/main/main.ts"], outfile: "dist/main/main.cjs" },
+  // The launch reads as little as it can: `start.cjs` is most of Acta, loaded once the window is on its way.
+  { ...inParts(dev), entryPoints: ["src/main/main.ts"], outfile: "dist/main/main.cjs" },
+  { ...inParts(dev), entryPoints: ["src/main/start.ts"], outfile: "dist/main/start.cjs" },
+  { ...nodeOptions(dev), entryPoints: ["src/main/home.ts"], outfile: "dist/main/home.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/maintenance.ts"], outfile: "dist/main/maintenance.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/reader-thread.ts"], outfile: "dist/main/reader.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/voice/worker.ts"], outfile: "dist/main/voice.cjs" },
@@ -56,16 +79,36 @@ export const mainBuilds = (dev) => [
   { ...nodeOptions(dev), entryPoints: ["src/preload/updater.ts"], outfile: "dist/preload/updater.cjs" },
 ];
 
+/** The faces of the first frame, asked for with the code: found in the style sheet, they come a frame late. */
+const fontsFirst = {
+  name: "fonts-first",
+  transformIndexHtml: {
+    order: "post",
+    handler: (_html, { bundle, path: page }) =>
+      page.endsWith("index.html")
+        ? Object.keys(bundle ?? {})
+            .filter((file) => /\/Inter-(Regular|Medium|SemiBold)-/.test(file))
+            .map((file) => ({
+              ...{ tag: "link", injectTo: "head" },
+              attrs: { rel: "preload", as: "font", crossorigin: true, href: `/${file}` },
+            }))
+        : [],
+  },
+};
+
 export const pageConfig = (dev) => ({
   configFile: false,
   root: path.join(root, "src/renderer"),
   base: "/",
   logLevel: "warn",
-  plugins: [react()],
+  plugins: [react(), fontsFirst],
   build: {
     outDir: path.join(root, "dist/renderer"),
     emptyOutDir: true,
+    // The first screen's code in one file: from the disk, one read is faster than twenty.
+    chunkSizeWarningLimit: 2_000,
     rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: "app", tags: ["$initial"] }] } },
       input: ["index.html", "updater.html"].map((page) => path.join(root, "src/renderer", page)),
     },
     target: "chrome146",

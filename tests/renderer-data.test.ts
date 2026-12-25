@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { share } from "../src/renderer/share.ts";
 import type { Changed, Reply } from "../src/shared/ipc.ts";
+import { timelineArgs } from "../src/shared/opening.ts";
 
 interface Request {
   name: string;
@@ -52,6 +53,10 @@ afterEach(async () => {
 type Name = "records.trees" | "seen.unread";
 function One({ name, drawn }: { name: Name; drawn: unknown[] }) {
   drawn.push(data.useQuery(name, null).data);
+  return null;
+}
+function List({ pages, drawn }: { pages: number; drawn: unknown[] }) {
+  drawn.push(data.usePaged("timeline.entries", timelineArgs(1, []), pages).data?.items);
   return null;
 }
 /** `count` components that ask the same thing; what each drew, in order. */
@@ -173,11 +178,23 @@ test("a list that grows keeps its first pages meanwhile, and says what fails", a
 });
 
 test("what came with the launch is not asked again", async () => {
-  data.giveFirst([{ name: "records.trees", answer: { text: '{"ok":[7]}', tag: "launch" } }]);
+  data.giveFirst([{ name: "records.trees", args: null, answer: { text: '{"ok":[7]}', tag: "launch" } }]);
   expect(await show(1)).toEqual([[7]]);
   expect(asked).toHaveLength(0);
   await act(async () => changed());
   expect(last().tag).toBe("launch");
+});
+
+test("the first page of a list comes with the launch, and the next one is asked", async () => {
+  const args = timelineArgs(1, []);
+  const text = '{"ok":{"items":[1],"total":2}}';
+  data.giveFirst([{ name: "timeline.entries", args, paged: true, answer: { text, tag: "launch" } }]);
+  const drawn: unknown[] = [];
+  await act(async () => root.render(createElement(List, { pages: 1, drawn })));
+  expect(drawn).toEqual([[1]]);
+  expect(asked).toHaveLength(0);
+  await act(async () => root.render(createElement(List, { pages: 2, drawn })));
+  expect(asked).toHaveLength(1);
 });
 
 test("a request that fails does not hold the next ones", async () => {

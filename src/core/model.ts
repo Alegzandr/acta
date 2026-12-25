@@ -178,6 +178,17 @@ export interface ProjectTree {
   epics: { epic: EpicSummary; topics: TopicSummary[] }[];
 }
 
+/** Without a list of them all: each tab asks. */
+export function topicIn(trees: ProjectTree[], id: number): TopicSummary | undefined {
+  for (const { looseTopics, epics } of trees) {
+    for (const topics of [looseTopics, ...epics.map((group) => group.topics)]) {
+      const found = topics.find((topic) => topic.id === id);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
 /** All its topics, in the tree's order. */
 export const topicsOf = ({ looseTopics, epics }: ProjectTree): TopicSummary[] => [
   ...looseTopics,

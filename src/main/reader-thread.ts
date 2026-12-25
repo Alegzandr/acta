@@ -19,26 +19,32 @@ export interface ReaderInput {
   /** Set to 1 once the connection is closed. */
   closed: Int32Array;
 }
-export type ReaderAsk = { id: number; name: ApiName; args: unknown; tag?: string | undefined } | "close";
-export type ReaderSays = "ready" | { id: number; answer: ReturnType<typeof answer>; failed?: string };
+/** `open` once the app has opened the database: a first start, an upgrade and a reset are its own. */
+export type ReaderAsk = { id: number; name: ApiName; args: unknown; tag?: string | undefined } | "open" | "close";
+export type ReaderSays = { id: number; answer: ReturnType<typeof answer>; failed?: string };
 
 const { released, nativeDir, closed } = workerData as ReaderInput;
 if (nativeDir) setNativeDir(nativeDir);
-const store = Store.open(userStore({ released }));
+let store: Store | null = null;
 const say = (what: ReaderSays) => parentPort?.postMessage(what);
 
 parentPort?.on("message", (ask: ReaderAsk) => {
+  if (ask === "open") {
+    store?.close();
+    store = Store.open(userStore({ released }));
+    return;
+  }
   if (ask === "close") {
-    store.close();
+    store?.close();
     Atomics.store(closed, 0, 1);
     Atomics.notify(closed, 0);
     parentPort?.close();
     return;
   }
+  if (!store) return;
   let failed: string | undefined;
   const found = answer(store, ask, (error) => {
     failed = errorKind(error);
   });
   say({ id: ask.id, answer: found, ...(failed !== undefined && { failed }) });
 });
-say("ready");

@@ -1,8 +1,7 @@
 /** The page's queries, answered as text, in a thread or without it. */
 import path from "node:path";
-import { Worker } from "node:worker_threads";
 import { build } from "esbuild";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { type Answer, answer, isText } from "../src/core/answer.ts";
 import { KeyFile } from "../src/core/keys.ts";
 import { userStore } from "../src/core/open.ts";
@@ -11,6 +10,7 @@ import { Store } from "../src/core/store/store.ts";
 import { createEntry } from "../src/core/store/vault.ts";
 import { putBack } from "../src/core/store/vault-states.ts";
 import { Reader } from "../src/main/reader.ts";
+import { ReaderThread } from "../src/main/reader-start.ts";
 import { later, levels, openStore, tempDir } from "./helpers.ts";
 
 const never = () => expect.unreachable();
@@ -57,26 +57,27 @@ async function withThread() {
     ...{ entryPoints: ["src/main/reader-thread.ts"], outfile: thread, bundle: true, platform: "node" },
     ...{ external: ["electron"], loader: { ".sql": "text" }, logLevel: "error" },
   });
-  const reader = new Reader(store);
+  return { store, ...reading(store, thread) };
+}
+
+function reading(store: Store, file: string) {
+  const thread = new ReaderThread(file, { released: false, nativeDir: process.cwd() });
+  const reader = new Reader(store, thread);
   later(() => reader.dispose());
-  return { store, reader, start: () => reader.start(thread, { released: false, nativeDir: process.cwd() }) };
+  return { reader, thread };
 }
 const now = vi.spyOn(Reader.prototype, "now");
-const threaded = (reader: Reader) =>
-  vi.waitFor(async () => {
-    now.mockClear();
-    await reader.answer("records.trees", null);
-    expect(now).not.toHaveBeenCalled();
-  }, 10_000);
+beforeEach(() => {
+  now.mockClear();
+});
 
 test("the thread reads what this process writes, and its connection closes", async () => {
-  const { store, reader, start } = await withThread();
-  start();
-  // Until it is ready, answers come from here.
+  const { store, reader } = await withThread();
+  // Asked before it has opened the database: it waits there.
   expect(said(await reader.answer("records.trees", null)).ok).toEqual([]);
-  await threaded(reader);
   levels(store);
   const found = await reader.answer("records.trees", null);
+  expect(now).not.toHaveBeenCalled();
   expect(found).toEqual(reader.now("records.trees", null));
   expect(await reader.answer("records.trees", null, found?.tag)).toBeNull();
   expect(said(await reader.answer("folders.folder", { id: 99 })).error.code).toBe("not_found");
@@ -90,9 +91,7 @@ test("the thread reads what this process writes, and its connection closes", asy
 });
 
 test("what a query keeps for a command stays in this process", async () => {
-  const { store, reader, start } = await withThread();
-  start();
-  await threaded(reader);
+  const { store, reader } = await withThread();
   const { project } = levels(store);
   store.write(() => store.run("INSERT INTO vault (id, uuid, created_at) VALUES (1, 'v', 1)"));
   const id = createEntry(store, { level: { projectId: project, epicId: null }, title: "Mail", kind: "login" }, "human");
@@ -106,27 +105,25 @@ test("what a query keeps for a command stays in this process", async () => {
 });
 
 test("without the thread, answers come from here", async () => {
-  const { reader } = await withThread();
-  reader.start(path.join(tempDir(), "missing.cjs"), { released: false, nativeDir: null });
-  await new Promise((done) => setTimeout(done, 300));
+  const { store } = await withThread();
+  const { reader, thread } = reading(store, path.join(tempDir(), "missing.cjs"));
   expect(said(await reader.answer("records.trees", null)).ok).toEqual([]);
+  expect(thread.gone).toBe(true);
+  // One that was gone before the database was open.
+  now.mockClear();
+  expect(said(await new Reader(store, thread).answer("records.trees", null)).ok).toEqual([]);
+  expect(now).toHaveBeenCalled();
 });
 
 test("a thread that dies leaves no question without an answer", async () => {
-  const { reader, start } = await withThread();
-  let worker: Worker | undefined;
-  const posted = vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (this: Worker) {
-    worker = this;
-  });
-  start();
-  // Asked of the thread, which ends without a word.
-  let asked: ReturnType<Reader["answer"]> = null;
-  await vi.waitFor(() => {
-    asked = reader.answer("records.trees", null);
-    expect(worker).toBeDefined();
-  }, 10_000);
-  posted.mockRestore();
-  await worker?.terminate();
-  expect(said(await asked).ok).toEqual([]);
+  const { store, reader, thread } = await withThread();
   expect(said(await reader.answer("records.trees", null)).ok).toEqual([]);
+  // Asked of the thread, which ends without a word.
+  const posted = vi.spyOn(thread.worker, "postMessage").mockImplementation(() => {});
+  const asked = reader.answer("records.trees", null);
+  posted.mockRestore();
+  levels(store);
+  await thread.worker.terminate();
+  expect(await asked).toEqual(reader.now("records.trees", null));
+  expect(said(await reader.answer("records.trees", null)).ok).toHaveLength(1);
 });

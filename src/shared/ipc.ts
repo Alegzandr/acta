@@ -8,6 +8,7 @@ import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
 import type { NetworkAnswer, NetworkPlace, NetworkRoute } from "./network.ts";
+import type { Asked } from "./opening.ts";
 import type { Preferences } from "./preferences.ts";
 import type { Provider } from "./providers.ts";
 import type { ReadyBridge } from "./ready.ts";
@@ -29,8 +30,8 @@ export interface AppInfo {
   lost: Lost | null;
   /** Said once, by the page that opens first. */
   notice: Notice | null;
-  /** Queries that every launch makes, already answered. They take no argument. */
-  first: { name: ApiName; answer: Answer }[];
+  /** What the page asks as it opens, already answered. */
+  first: (Asked & { answer: Answer })[];
 }
 
 export type Result<T> = { ok: T } | { error: WireError };
