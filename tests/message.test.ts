@@ -96,7 +96,7 @@ describe("a message", () => {
     messages.deleteMessage(store, { id });
     expect(refusal(read)).toMatch(/^not_found/);
     messages.putMessageBack(store, before);
-    expect(read()).toEqual(before);
+    expect(read()).toEqual({ ...before, edited: true });
     messages.deleteMessage(store, { id: id + 1 });
     // Never the number of one that is gone.
     expect(add()).toBe(id + 2);

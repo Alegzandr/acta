@@ -227,6 +227,7 @@ export function putMessageBack(store: Store, { id, owner, to, ...rest }: Message
       throw notFound(ownerId(owner));
     // A contact deleted meanwhile is left out.
     const people = ids(to).filter((one) => typeof one === "string" || ifThere(() => contact(store, one)));
-    put(store, owner, id, { ...rest, to: people });
+    // The page that deleted it may hold corrections that no agent has read.
+    put(store, owner, id, { ...rest, to: people, edited: true });
   });
 }

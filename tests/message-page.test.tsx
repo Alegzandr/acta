@@ -3,6 +3,7 @@ import { act } from "react";
 import { expect, test } from "vitest";
 import * as messages from "../src/core/store/messages.ts";
 import * as people from "../src/core/store/people.ts";
+import { moveToTrash } from "../src/core/store/trash.ts";
 import { levels } from "./helpers.ts";
 import { click, press, type, world } from "./page.tsx";
 
@@ -118,4 +119,24 @@ test("people taken off one after the other stay off, and an undone deletion is n
   const said = toasts.length;
   await agent(() => messages.putMessageBack(store, before));
   expect(toasts).toHaveLength(said);
+});
+
+test("someone refused or deleted does not hold back what is typed", async () => {
+  const { id, store, marie, now, agent, settle, field, toasts, button } = await opened();
+  const many = Array.from({ length: 19 }, (_, i) => `a${i}@example.com`);
+  await agent(() => messages.rewriteMessage(store, { id, to: [marie, ...many] }, "claude"));
+  await click(button("Add a recipient"));
+  await type(document.querySelector("dialog [role=combobox]"), "late@example.com");
+  await press(document.querySelector("dialog [role=combobox]"), "Enter");
+  await settle();
+  expect(toasts.at(-1)).toMatch(/Could not/);
+  expect(now().to).toHaveLength(20);
+  await agent(() => moveToTrash(store, { kind: "contact", id: marie }, "human"));
+  await type(field("Text"), "Kept");
+  await click(button("Close"));
+  if (document.querySelector("dialog")) await click(button("Close"));
+  await settle();
+  expect(now()).toMatchObject({ text: "Kept" });
+  expect(now().to).toHaveLength(19);
+  expect(document.querySelector("dialog")).toBeNull();
 });

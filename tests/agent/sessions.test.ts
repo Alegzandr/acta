@@ -6,6 +6,7 @@ import { noteFate } from "../../src/core/model.ts";
 import { Presence } from "../../src/core/presence.ts";
 import { attach, stage } from "../../src/core/store/attachments.ts";
 import { create as createKb } from "../../src/core/store/kb.ts";
+import { addMessage } from "../../src/core/store/messages.ts";
 import { addNote, note } from "../../src/core/store/notes.ts";
 import { createContact } from "../../src/core/store/people.ts";
 import { ask } from "../../src/core/store/questions.ts";

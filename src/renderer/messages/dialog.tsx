@@ -96,6 +96,9 @@ function useWords(message: Message, onRewritten: () => void) {
     told.current();
   }, [message, change]);
 
+  const known = useRef<Recipient[]>([]);
+  known.current = message.to.map((one) => one.to);
+
   /** A failure is said. */
   const save = useCallback(async (): Promise<"kept" | "rewritten" | "failed"> => {
     const { at } = stored.current;
@@ -104,12 +107,14 @@ function useWords(message: Message, onRewritten: () => void) {
     const result = await call("messages.edit", { id: message.id, at, ...next });
     if ("error" in result) {
       toast(saveError(t, result.error), "error");
+      // Someone who was refused, or deleted meanwhile, does not hold back the rest.
+      change(({ to }) => ({ to: to.filter((one) => known.current.includes(one)) }));
       return "failed";
     }
     if (result.ok) return "rewritten";
     if (stored.current.at === at) stored.current = { words: next, at };
     return "kept";
-  }, [message.id, t, toast]);
+  }, [message.id, t, toast, change]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: after each thing typed
   useEffect(() => {
     const timer = setTimeout(() => void save(), SAVE_MS);
@@ -326,7 +331,6 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
   );
 }
 
-/** The address of a contact who has none yet, kept on the contact. */
 interface AddressProps {
   id: number;
   name: string;
@@ -334,6 +338,7 @@ interface AddressProps {
   onType(email: string): void;
 }
 
+/** The address of a contact who has none yet, kept on the contact. */
 function Address({ id, name, typed, onType }: AddressProps) {
   const app = useApp();
   const [wrong, setWrong] = useState(false);
