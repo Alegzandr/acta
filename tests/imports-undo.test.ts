@@ -12,7 +12,7 @@ import { undoImport } from "../src/core/store/imports-settings.ts";
 import { undoItems, undoRows } from "../src/core/store/imports-undo.ts";
 import { entry as knowledge, update as updateKb } from "../src/core/store/kb.ts";
 import { links } from "../src/core/store/kb-links.ts";
-import { makeLive, merge, replaceWith, retire, verify } from "../src/core/store/kb-states.ts";
+import { makeLive, merge, retire, verify } from "../src/core/store/kb-states.ts";
 import { fileNotes, note } from "../src/core/store/notes.ts";
 import { contact, mergeContacts, setReported, setReportTo } from "../src/core/store/people.ts";
 import { purge, purgeAll } from "../src/core/store/purge.ts";
@@ -20,35 +20,15 @@ import { answer, question } from "../src/core/store/questions.ts";
 import { createEpic, createProject, epic, project, topic, updateTopic } from "../src/core/store/records.ts";
 import { log } from "../src/core/store/timeline.ts";
 import { restore } from "../src/core/store/trash.ts";
-import { ownWorld, World } from "./fill-world.ts";
+import { endedInAnImport, filledWorld, NEWER, ownWorld, RULE, SMALL, World } from "./fill-world.ts";
 import { refusal, refused } from "./helpers.ts";
 
-const FIRST = `project "Harbour" · link
-contact "Marie Dubois" · Head of legal, Acme [csv:12]
-epic "Storage" · due 2027-01-15 [notes:storage]
-  topic "Encrypted database" · active · report Marie Dubois [todo:4]
-    question "May backups leave the EU?" · asked Marie Dubois
-    entry decision 2026-10-02: Raw 32-byte key (Alexandre)
-topic "Release checklist" · draft
-note "Ask Alexandre about the logo" [notes:3]
-memory project "Clippy runs with -D warnings" [notes:4]
-  summary: CI fails on any clippy warning.
-  > The CI job runs cargo clippy with -D warnings.
-`;
-const settingsOf = (w: World) => path.join(w.repo, LOCAL_SETTINGS);
-const readSettings = (w: World) => fs.readFileSync(settingsOf(w), "utf8");
-
-/** One whose project was made from the folder by its first import. */
-async function first(): Promise<World> {
-  const w = new World();
-  await w.fill(FIRST);
-  return w;
-}
+const readSettings = (w: World) => fs.readFileSync(w.settings, "utf8");
 
 test("a first fill goes whole, as one delete", async () => {
-  const w = await first();
+  const w = await filledWorld();
   const { store } = w;
-  expect(fs.existsSync(settingsOf(w))).toBe(true);
+  expect(fs.existsSync(w.settings)).toBe(true);
   expect(await w.undo(1)).toMatchObject({
     project: { id: 1, title: "Harbour" },
     // Every record of the import, its folder and Acta's events aside.
@@ -79,11 +59,11 @@ test("a first fill goes whole, as one delete", async () => {
 
   // The folder is free again: the same outline makes a new project.
   w.session.projectId = null;
-  expect(importRecord(store, await w.import(FIRST)).projectId).toBe(2);
+  expect(importRecord(store, await w.import(SMALL)).projectId).toBe(2);
 });
 
 test("an undone import keeps what a restore needs", async () => {
-  const w = await first();
+  const w = await filledWorld();
   const keys = w.keys();
   await w.undo(1);
   for (const item of undoItems(w.store, 1)) {
@@ -127,11 +107,11 @@ test("a record deleted before keeps its own delete", async () => {
 });
 
 test("a second run undone leaves the first import as it was", async () => {
-  const w = await first();
+  const w = await filledWorld();
   const { store } = w;
   const [keys, one] = [w.keys(), topic(store, 1)];
   // The project's own line is only for the import that makes it.
-  const source = FIRST.slice(FIRST.indexOf("\n") + 1);
+  const source = SMALL.slice(SMALL.indexOf("\n") + 1);
   const next = `${source
     .replace('"Encrypted database" · active · report Marie Dubois', '"The database" · blocked · due 2027-02-01')
     .replace("2027-01-15", "2027-03-01")
@@ -152,7 +132,7 @@ test("a second run undone leaves the first import as it was", async () => {
   expect(knowledge(store, 1).summary).toContain("fails on any");
   // Keys and hashes as the first import left them, the link untouched.
   expect(w.keys()).toEqual(keys);
-  expect(fs.existsSync(settingsOf(w))).toBe(true);
+  expect(fs.existsSync(w.settings)).toBe(true);
 
   // So the third run changes nothing, then writes what the second did.
   const same = await w.dry(source);
@@ -310,15 +290,6 @@ describe("contacts", () => {
   });
 });
 
-const RULE = `memory project "Clippy runs with -D warnings" [m:1]
-  summary: CI fails on any clippy warning.
-  > The CI job runs cargo clippy with -D warnings.
-`;
-const NEWER = `memory project "The harbour opens at six" · supersedes K-1 [m:2]
-  summary: Boats enter from six.
-  > The gates open at six every day.
-`;
-
 describe("knowledge", () => {
   test("a superseded memory is live again, unless it was changed", async () => {
     const w = ownWorld();
@@ -336,18 +307,6 @@ describe("knowledge", () => {
     expect(await w.undo(again)).toMatchObject({ values: 0, valuesKept: 1 });
     expect(knowledge(store, 1).state).toBe("retired");
   });
-
-  /** The person's memories K-1 (merged) and K-2 (replaced) end in K-3 of the import. */
-  async function endedInAnImport(): Promise<World> {
-    const w = ownWorld();
-    const tide = "Boats over ten metres wait for the tide at the outer wall.";
-    const one = w.memoryOf("Large boats wait for the tide", tide);
-    const two = w.memoryOf("Gates", "The gates open at seven.");
-    await w.fill(NEWER.replace(" · supersedes K-1", ""));
-    merge(w.store, 3, one, "human");
-    replaceWith(w.store, 3, [two], "human");
-    return w;
-  }
 
   test("what the person ended in an imported memory is live again", async () => {
     const w = await endedInAnImport();
@@ -569,8 +528,8 @@ test("only the newest of a project is undone, and once", async () => {
 
 describe("the folder", () => {
   test("a setting changed since stays", async () => {
-    const w = await first();
-    fs.writeFileSync(settingsOf(w), '{"autoMemoryEnabled": true, "model": "opus"}\n');
+    const w = await filledWorld();
+    fs.writeFileSync(w.settings, '{"autoMemoryEnabled": true, "model": "opus"}\n');
     expect((await w.undo(1)).link).toMatchObject({ settings: 0, settingsKept: 1 });
     expect(readSettings(w)).toMatch(/true[\s\S]*opus/);
     expect(w.store.localValues(CLAUDE_SETTINGS_PREFIX).size).toBe(0);
@@ -579,23 +538,23 @@ describe("the folder", () => {
   test("the user's own settings stay when Acta's go", async () => {
     const w = new World();
     w.file(LOCAL_SETTINGS, '{"model": "opus"}\n');
-    await w.fill(FIRST);
+    await w.fill(SMALL);
     await w.undo(1);
     expect(readSettings(w)).toContain("opus");
     expect(readSettings(w)).not.toContain("autoMemory");
   });
 
   test("one attached elsewhere keeps its settings", async () => {
-    const w = await first();
+    const w = await filledWorld();
     const id = createProject(w.store, { title: "Other" }, "human");
     addFolder(w.store, { owner: { level: "project", id }, path: w.repo }, "human");
     expect((await w.undo(1)).link).toMatchObject({ unlinked: true, shared: true, settings: 0, settingsKept: 0 });
-    expect(fs.existsSync(settingsOf(w))).toBe(true);
+    expect(fs.existsSync(w.settings)).toBe(true);
     expect(resolveFolder(w.store, w.repo)?.projectId).toBe(id);
   });
 
   test("one out of reach is unlinked, and said", async () => {
-    const w = await first();
+    const w = await filledWorld();
     const away = path.join(w.home, "away");
     fs.renameSync(w.repo, away);
     const expected = await w.preview(1);
@@ -604,11 +563,11 @@ describe("the folder", () => {
     // The ledger stays: the entries go when the folder is back.
     fs.renameSync(away, w.repo);
     await syncAllFolders(w.store);
-    expect(fs.existsSync(settingsOf(w))).toBe(false);
+    expect(fs.existsSync(w.settings)).toBe(false);
   });
 
   test("one that the person unlinked before is not counted", async () => {
-    const w = await first();
+    const w = await filledWorld();
     const folder: RecordRef = { kind: "folder", id: importRecord(w.store, 1).folderId as number };
     w.trash(folder);
     await removeSettings(w.store, w.repo);

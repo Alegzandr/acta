@@ -5,19 +5,32 @@ import { expect } from "vitest";
 import type { Agent } from "../src/core/agent/agent.ts";
 import { Desk } from "../src/core/agent/fill/desk.ts";
 import { type Session, unboundSession } from "../src/core/agent/session.ts";
-import type { RecordRef, TrashRef } from "../src/core/model.ts";
+import { LOCAL_SETTINGS } from "../src/core/claude/settings.ts";
+import { type Owner, type RecordRef, refId, type TrashItem, type TrashRef } from "../src/core/model.ts";
 import { addFolder } from "../src/core/store/folders.ts";
-import { importItems, importKeys, imports } from "../src/core/store/imports.ts";
+import { importItems, importKeys, importRecord, imports } from "../src/core/store/imports.ts";
+import type { RestoredImport } from "../src/core/store/imports-restore.ts";
 import { restoreRows, undoImport, undoPreview } from "../src/core/store/imports-settings.ts";
 import type { UndoPreview } from "../src/core/store/imports-undo.ts";
 import { create as createKb } from "../src/core/store/kb.ts";
+import { merge, replaceWith } from "../src/core/store/kb-states.ts";
+import { type TrashMaintenance, trashMaintenance } from "../src/core/store/maintenance.ts";
 import { createContact } from "../src/core/store/people.ts";
 import { purge } from "../src/core/store/purge.ts";
 import { createProject, createTopic } from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
-import { moveToTrash } from "../src/core/store/trash.ts";
+import { moveToTrash, trash } from "../src/core/store/trash.ts";
+import { leaves } from "../src/core/store/trash-dates.ts";
 import { length } from "../src/core/text.ts";
+import { MS_PER_DAY } from "../src/core/time.ts";
 import { openStore, tempDir } from "./helpers.ts";
+
+/** What a row of the trash waits for before it can come back: another row, or the undo of an import. */
+export const held = (row: TrashItem) => {
+  const first = row.above.at(-1);
+  if (first) return { first: refId(first) };
+  return row.import?.rebound ? { rebound: row.import.rebound } : null;
+};
 
 export class World {
   readonly store: Store = openStore();
@@ -99,7 +112,7 @@ export class World {
     const expected = await this.preview(id);
     expect(expected.blocked).toBeNull();
     expect(await undoImport(this.store, { id, expected }, "human")).toEqual({ undone: true, settingsLeft: false });
-    expect(this.count("SELECT count(*) FROM pragma_foreign_key_check")).toBe(0);
+    this.whole();
     return expected;
   }
 
@@ -127,18 +140,71 @@ export class World {
     return first;
   }
 
+  /** The settings file that Acta writes for Claude Code in the repository. */
+  readonly settings = path.join(this.repo, LOCAL_SETTINGS);
+  uuid = (id: number) => importRecord(this.store, id).uuid;
+  undoneAt = (id: number) => importRecord(this.store, id).undoneAt as number;
+
+  // ---- the trash ----
+
+  rows = () => trash(this.store, { limit: 200 }).items;
+
+  row(record: TrashRef): TrashItem {
+    const found = this.rows().find((item) => refId(item.record) === refId(record));
+    if (!found) throw new Error(`${refId(record)} has no row`);
+    return found;
+  }
+
+  /** Restores an import that its row offers to restore. */
+  async back(id: number): Promise<RestoredImport> {
+    const record: TrashRef = { kind: "import", id };
+    expect(held(this.row(record))).toBeNull();
+    const done = await this.restore(record);
+    expect(done).toMatchObject({ restored: [record], refused: [] });
+    this.whole();
+    return done.imports[0] as RestoredImport;
+  }
+
+  /** Why an import does not come back: its row says it before a click, and the click says the same. */
+  async heldBack(id: number) {
+    const shown = held(this.row({ kind: "import", id }));
+    const done = await this.restore({ kind: "import", id });
+    expect(done).toMatchObject({ restored: [], imports: [] });
+    expect(importRecord(this.store, id).undoneAt).not.toBeNull();
+    return { shown, why: done.refused[0]?.why };
+  }
+
+  /** No reference is broken. */
+  whole = () => expect(this.count("SELECT count(*) FROM pragma_foreign_key_check")).toBe(0);
+
+  leaves = (record: TrashRef, now: number) => leaves(this.store, record, now);
+
+  /** The maintenance of `now`, with one the day before. */
+  daily(now: number): TrashMaintenance {
+    this.store.write(() =>
+      this.store.run(
+        "INSERT INTO meta (key, value) VALUES ('trash_maintenance_at', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        String(now - MS_PER_DAY),
+      ),
+    );
+    const done = trashMaintenance(this.store, now);
+    expect(done.failed).toEqual([]);
+    this.whole();
+    return done;
+  }
+
   items = (id = this.newest.id) => importItems(this.store, id);
   keys = () => importKeys(this.store, this.project);
   topicOf = (title: string, epicId: number | null = null) =>
     createTopic(this.store, { projectId: this.project, epicId, title }, "human");
   contactOf = (name: string) =>
     createContact(this.store, { name, level: { projectId: this.project, epicId: null } }, "human");
-  memoryOf = (title: string, body: string) =>
-    createKb(
-      this.store,
-      { owner: { level: "project", id: this.project }, kind: "memory", title, summary: "By Alexandre.", body },
-      "human",
-    );
+  /** Of the project, or of a topic. */
+  memoryOf(title: string, body: string, topicId?: number): number {
+    const owner: Owner =
+      topicId === undefined ? { level: "project", id: this.project } : { level: "topic", id: topicId };
+    return createKb(this.store, { owner, kind: "memory", title, summary: "By Alexandre.", body }, "human");
+  }
   topic = (title: string, projectId = this.project) =>
     createTopic(this.store, { projectId, title, status: "active" }, "human");
 }
@@ -194,3 +260,47 @@ export async function firstWorld(): Promise<World> {
 }
 
 export const memory = (title: string, body: string) => `memory "${title}"\n  summary: ${body}\n  > ${body}`;
+
+/** The same without files. */
+export const SMALL = `project "Harbour" · link
+contact "Marie Dubois" · Head of legal, Acme [csv:12]
+epic "Storage" · due 2027-01-15 [notes:storage]
+  topic "Encrypted database" · active · report Marie Dubois [todo:4]
+    question "May backups leave the EU?" · asked Marie Dubois
+    entry decision 2026-10-02: Raw 32-byte key (Alexandre)
+topic "Release checklist" · draft
+note "Ask Alexandre about the logo" [notes:3]
+memory project "Clippy runs with -D warnings" [notes:4]
+  summary: CI fails on any clippy warning.
+  > The CI job runs cargo clippy with -D warnings.
+`;
+
+/** One whose project was made from the folder by its first import, `SMALL`. */
+export async function filledWorld(): Promise<World> {
+  const w = new World();
+  await w.fill(SMALL);
+  return w;
+}
+
+export const RULE = `memory project "Clippy runs with -D warnings" [m:1]
+  summary: CI fails on any clippy warning.
+  > The CI job runs cargo clippy with -D warnings.
+`;
+export const NEWER = `memory project "The harbour opens at six" · supersedes K-1 [m:2]
+  summary: Boats enter from six.
+  > The gates open at six every day.
+`;
+
+/** The person's memories K-1 (merged) and K-2 (replaced) end in K-3 of the import. */
+export async function endedInAnImport(): Promise<World> {
+  const w = ownWorld();
+  const tide = "Boats over ten metres wait for the tide at the outer wall.";
+  const one = w.memoryOf("Large boats wait for the tide", tide);
+  const two = w.memoryOf("Gates", "The gates open at seven.");
+  await w.fill(NEWER.replace(" · supersedes K-1", ""));
+  merge(w.store, 3, one, "human");
+  replaceWith(w.store, 3, [two], "human");
+  return w;
+}
+
+export const ref = <K extends TrashRef["kind"]>(kind: K, id: number) => ({ kind, id }) as TrashRef & { kind: K };

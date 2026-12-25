@@ -72,6 +72,7 @@ export async function restoreRows(store: Store, records: readonly TrashRef[], au
       setImportSettings(store, back.importId, added);
     } catch {
       back.settingsLeft = true;
+      setImportSettings(store, back.importId, []);
     }
   }
   return done;
