@@ -379,9 +379,9 @@ export function Tree() {
         label={t("tree.rename")}
         value={title}
         needed={t(`${row.kind}.needs_title`)}
-        onSave={async (to) => {
+        onSave={async (to, gone) => {
           const owner = ownerOf(row);
-          return owner === null || rename(app, { owner, projectId: row.projectId }, title, to);
+          return owner === null || rename(app, { owner, projectId: row.projectId }, title, to, gone);
         }}
         onClose={(leaving) => {
           setNaming(null);

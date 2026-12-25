@@ -177,7 +177,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
                   label={t("tree.rename")}
                   value={record.title}
                   needed={t("topic.needs_title")}
-                  onSave={(title) => rename(app, { owner, projectId }, record.title, title)}
+                  onSave={(title, gone) => rename(app, { owner, projectId }, record.title, title, gone)}
                   onClose={() => setNaming(false)}
                 />
               ) : (

@@ -68,7 +68,12 @@ export async function world() {
         changed.add(listener);
         return () => changed.delete(listener);
       },
-      sessions: silent({ restart: async (key: string) => void restarted.push(key) }),
+      vault: async () => ({ error: { code: "invalid", message: "" } }),
+      agents: silent({ setups: async () => ({}) }),
+      sessions: silent({
+        state: async () => ({ instances: [], live: [], usage: {}, skipped: false }),
+        restart: async (key: string) => void restarted.push(key),
+      }),
     }),
   });
   const { Context } = await import("../src/renderer/context.ts");
@@ -148,3 +153,9 @@ export async function click(target: Element | null | undefined): Promise<void> {
     await new Promise((done) => setTimeout(done, 30));
   });
 }
+
+/** By its text, or what it is said to do. */
+export const button = (name: string) =>
+  [...document.querySelectorAll("button")].find(
+    (one) => one.textContent === name || one.getAttribute("aria-label") === name,
+  );

@@ -91,7 +91,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       label={t("tree.rename")}
       value={topic.title}
       needed={t("topic.needs_title")}
-      onSave={(title) => rename(app, { owner: ownerOfTopic(topic.id), projectId }, topic.title, title)}
+      onSave={(title, gone) => rename(app, { owner: ownerOfTopic(topic.id), projectId }, topic.title, title, gone)}
       onClose={() => {
         setNaming(null);
         // Left by a click elsewhere, the focus is there.

@@ -286,7 +286,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
                   label={t("tree.rename")}
                   value={topic.title}
                   needed={t("topic.needs_title")}
-                  onSave={(title) => rename(app, record, topic.title, title)}
+                  onSave={(title, gone) => rename(app, record, topic.title, title, gone)}
                   onClose={() => setNaming(false)}
                 />
               ) : (

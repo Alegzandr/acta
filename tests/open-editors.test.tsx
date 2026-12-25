@@ -6,11 +6,9 @@ import * as notes from "../src/core/store/notes.ts";
 import * as questions from "../src/core/store/questions.ts";
 import { moveToTrash } from "../src/core/store/trash.ts";
 import { levels } from "./helpers.ts";
-import { click, type, world } from "./page.tsx";
+import { button, click, type, world } from "./page.tsx";
 
 const chosen = () => document.querySelector(".a-list-scroll [aria-current]")?.textContent;
-const button = (name: string) =>
-  [...document.querySelectorAll("button")].find((one) => one.textContent === name || one.ariaLabel === name);
 const editor = () => document.querySelector(".a-reader .cm-content");
 /** Typed in the Markdown editor. */
 const write = (text: string) =>
