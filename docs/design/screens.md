@@ -1443,7 +1443,7 @@ Above, beside each other: questions (B) and transcripts with knowledge (C), the 
 +-------------------------------------------------------------------------------------------------------------------------+
 ```
 
-As the epic, with Overview in place of Needs attention (at most 40%, its More list scrolling inside it) and no transcripts. The topic table keeps its epic groups and their progress.
+As the epic, with Overview in place of Needs attention (at most 40%, its More list scrolling inside it). The topic table keeps its epic groups and their progress.
 
 **Project at 1920** (three columns: A 432, then B and C 614 each in two rows)
 

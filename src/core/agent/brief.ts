@@ -210,6 +210,8 @@ function briefProject(agent: Agent, owner: Owner, out: Text): void {
   // Before the lists: those are what gives way when room is short.
   const needs = attention(agent, { level: "project", id });
   if (needs) out.line(needs);
+  const transcripts = transcriptsLine(agent, owner);
+  if (transcripts) out.line(transcripts);
   const all = epics(store, id);
   const loose = looseTopics(agent, id, 20);
   const lines = [

@@ -55,7 +55,7 @@ export function transcripts(agent: Agent, args: Args["transcript"]): string {
     if (args.lines !== undefined) throw invalid('lines needs id="R-n"');
     if (text === undefined) return list(agent, scopeArg(agent));
     const owner = parseOwner(text);
-    if (!owner) throw invalid("id must be R-n, or T-n or E-n to list");
+    if (!owner) throw invalid("id must be R-n, or T-n, E-n or P-n to list");
     return list(agent, checkOwner(agent, owner));
   }
   if (args.processed !== undefined && args.lines !== undefined) {

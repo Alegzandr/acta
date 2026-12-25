@@ -37,6 +37,9 @@ GitHub release.
   they took part in.
 - A meeting transcript shows its words on the left and its date, people and what Claude
   Code made of it on the right.
+- A meeting transcript can be added to a whole project, when the meeting was about more
+  than one topic. "Process with Claude Code", on its page, starts the work in a session
+  there: no command to copy any more.
 - In a meeting transcript, `Mod+F` finds a word or a name, and what you select is copied with
   the time and the speaker of each line.
 - A file you save from another app beside the one Acta opened for it is no longer deleted when

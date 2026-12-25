@@ -2,7 +2,7 @@
 import { ExternalLink, Info, MessageCircle, Plus, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ABOUT, defaultAgent, type Provider } from "../../shared/providers.ts";
-import { afterClosing, pageOf } from "../../shared/sessions.ts";
+import { afterClosing } from "../../shared/sessions.ts";
 import { chatOf, inPanel, WEB_PER_PAGE_MAX, type WebInstance } from "../../shared/web.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -16,6 +16,7 @@ import { useInstanceKeys } from "../workbench/instance-keys.ts";
 import { WebSlot } from "./slot.tsx";
 import { openWeb, select, useOwn } from "./store.ts";
 import "../terminal/terminal.css";
+import { useSessionPage } from "../session-page.ts";
 
 const OFFLINE = /INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NAME_RESOLUTION|CONNECTION_|TIMED_OUT|UNREACHABLE|PROXY/;
 
@@ -23,12 +24,12 @@ const OFFLINE = /INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|NAME_RESOLUTION|CONNECT
 const met = new Set<string>();
 
 export function ChatView() {
-  const { t, route, preferences, setPreferences, toast } = useApp();
+  const { t, preferences, setPreferences, toast } = useApp();
   const { chatStarted, chatHelpRead, providers } = preferences;
   const panels = providers.filter(inPanel);
   const [first] = panels;
   const [menu, openMenu] = useMenu();
-  const page = pageOf(route);
+  const page = useSessionPage();
   const { own, shown } = useOwn("chat", page);
   const [asked, setAsked] = useState(false);
   const [help, setHelp] = useState(false);

@@ -386,6 +386,8 @@ test("a folder that is gone is said, and what ran starts again once seen", { tim
   expect(a.preferences.value.resuming).toBe(false);
   // The process that held it is gone before the folder is moved.
   await vi.waitFor(() => fs.renameSync(dir, `${dir}-moved`), { timeout: 10_000 });
+  a.sessions.restart("P-1#1", "/acta:transcript R-3");
+  // Started again before it was up: the command stays.
   a.sessions.restart("P-1#1", null);
   // On disk before anything starts: a crash now is seen by the next launch.
   const onDisk = JSON.parse(fs.readFileSync(path.join(a.store.dir, "preferences.json"), "utf8"));
@@ -393,7 +395,10 @@ test("a folder that is gone is said, and what ran starts again once seen", { tim
   await until(() => a.phase("P-1#1") === "missing");
   a.chosen.dir = `${dir}-moved`;
   await a.sessions.locate("P-1#1");
-  expect(fs.realpathSync.native((await a.running("P-1#1")).cwd)).toBe(`${dir}-moved`);
+  const said = await a.running("P-1#1");
+  expect(fs.realpathSync.native(said.cwd)).toBe(`${dir}-moved`);
+  // What it was asked survived the question.
+  expect(said.args.at(-1)).toBe("/acta:transcript R-3");
   a.sessions.dispose();
 });
 

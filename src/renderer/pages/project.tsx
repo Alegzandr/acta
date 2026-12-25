@@ -245,7 +245,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
             }
           />
         }
-        shelf={level === "epic" && <TranscriptsSection owner={owner} />}
+        shelf={<TranscriptsSection owner={owner} />}
         {...topics.props}
         {...(notice && { chip: false, topicCount: undefined, onNewTopic: undefined, empty: topicsAway })}
       />

@@ -801,7 +801,6 @@ function mergeTranscripts({ store, file, place, report }: Merge): void {
     count(report.transcripts, action);
     if (action.do === "skip") continue;
     const owner = place.owner("transcripts", action, x);
-    if (isOwnLevel(owner)) throw invalid("a transcript of the backup has neither a topic nor an epic");
     const id = put(store, "transcripts", action, x, {
       ...plain("transcripts", x),
       ...ownerColumns(owner),

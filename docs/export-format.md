@@ -1,6 +1,6 @@
 # The `.acta-backup` format
 
-ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only way data leaves Acta: there is no plaintext export. The code is `src/core/exchange/`: `backup.ts` (the container), `format.ts`, `export.ts` and `import.ts` (the payload). This build writes payload version 9 when Codex or Gemini wrote something in it (ADR 0023), 8 otherwise, and reads 5 to 9.
+ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only way data leaves Acta: there is no plaintext export. The code is `src/core/exchange/`: `backup.ts` (the container), `format.ts`, `export.ts` and `import.ts` (the payload). This build writes payload version 10 when a transcript is on a project (ADR 0016: its `epic` and its `topic` are both absent), else 9 when Codex or Gemini wrote something in it (ADR 0023), 8 otherwise, and reads 5 to 10.
 
 ## Container
 

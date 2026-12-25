@@ -3,7 +3,7 @@
 import type { IsoDate } from "../../core/date.ts";
 import type { WireError } from "../../core/error.ts";
 import { FOUND_MAX, placesOf } from "../../core/files/find.ts";
-import type { ContactSummary, Owner, Transcript } from "../../core/model.ts";
+import type { ContactSummary } from "../../core/model.ts";
 import { personKey } from "../../core/text.ts";
 import type { TranscriptProblem } from "../../core/transcript.ts";
 import { splitLines } from "../../core/transcript-lines.ts";
@@ -11,7 +11,6 @@ import type { Translate } from "../../shared/i18n/index.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
-import { type Provider, promptFor } from "../../shared/providers.ts";
 import type { TranscriptLine } from "../design/index.ts";
 import type { Person } from "../people.ts";
 import type { Found } from "../repo/find.tsx";
@@ -157,10 +156,4 @@ export const samePerson = (a: Person, b: Person) =>
 export const withPerson = (people: readonly Person[], person: Person): Person[] =>
   people.length >= PEOPLE_MAX || people.some((one) => samePerson(one, person)) ? [...people] : [...people, person];
 
-/** An epic's own first, then its topics', in the store's order. */
-export function sectionRows(owner: Owner, all: readonly Transcript[]): Transcript[] {
-  const own = (one: Transcript) => one.owner.level === owner.level && one.owner.id === owner.id;
-  return [...all.filter(own), ...all.filter((one) => !own(one))];
-}
-
-export const processCommand = (id: number, agent: Provider) => promptFor(agent, `/acta:transcript R-${id}`);
+export const processCommand = (id: number) => `/acta:transcript R-${id}`;

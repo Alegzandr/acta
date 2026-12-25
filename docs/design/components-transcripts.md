@@ -63,3 +63,9 @@ What the "not built yet" lines above leave open, specified so it can be built.
 - **Find** is the file viewer's own (`repo/find.tsx`): 200 wide, with the previous, next and close buttons, the current match on `accent`. It searches the names where they are shown, and counts 10,000 matches at most ("1 of 10,000+"). "Searching..." is not drawn: 20,000 lines are searched within a frame or two. Closing it gives the focus back to the text.
 - **Copy.** A part of a single line copies its words alone, as one means a word or a figure; a whole line, or more than one, has the time and the speaker on each. The context menu also has "Select all". What is copied comes from the text, never from the lines drawn, as those in the middle of a long selection may not be.
 - **Draft.** A contact is kept by its uuid, since ids are used again after a purge; one deleted since is left out. The speakers Acta found by itself are not kept: they are offered again with the text.
+
+### On a project, and processed from a button (2026-12-25)
+
+Replaces what is said above of the hint with its command, and of topics and epics only (ADR 0016, amendment 2026-12-25).
+- **Project page**: the Transcripts section after Knowledge, as on an epic. Its own first, then those of its epics and topics with their title. Eight rows, then a ghost "Show more". "Add a transcript" is in the page's menu and in File.
+- **Not processed**: the line with `circle`, one quiet line on what will happen, then the page's one primary button, "Process with Claude Code" (the agent that will do it). While that agent is not set up, the line reads "Set up Claude Code first" and the button opens its setup. The command to copy is in the page's menu (`C`).

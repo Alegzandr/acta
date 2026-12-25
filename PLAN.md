@@ -77,7 +77,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation in Electron, with a real microphone on Windows and macOS: French and English with Small, push to talk, blocked microphone, the system's permission prompt on macOS, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
-- [ ] Transcripts: real Teams, Zoom and Meet exports
+- [ ] Transcripts: real Teams, Zoom and Meet exports; "Process with Claude Code" with a signed-in Claude Code, on a transcript of a whole project and on one of a topic
 - [ ] A damaged database on Windows, on a copy: "Go back to the snapshot" puts it in place, and is refused while an agent session is open
 - [ ] Attachments, Electron app: an earlier version opened in Word or a PDF reader is read-only and carries the mark of a downloaded file (Windows and macOS)
 - [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential` (tried on Linux on a made-up site), the approval bar while typing elsewhere, the mark on the taskbar button while an agent waits

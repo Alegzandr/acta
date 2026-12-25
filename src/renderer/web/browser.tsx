@@ -4,7 +4,7 @@ import { useState } from "react";
 import { allows } from "../../core/browser/policy.ts";
 import { named, type Translate } from "../../shared/i18n/index.ts";
 import { ABOUT } from "../../shared/providers.ts";
-import { afterClosing, type Instance, pageOf } from "../../shared/sessions.ts";
+import { afterClosing, type Instance } from "../../shared/sessions.ts";
 import { BROWSER_POLICY, typedAddress, WEB_PER_PAGE_MAX, type WebInstance } from "../../shared/web.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -19,10 +19,11 @@ import { useInstanceKeys } from "../workbench/instance-keys.ts";
 import { WebSlot } from "./slot.tsx";
 import { openWeb, select, useOwn, web } from "./store.ts";
 import "../terminal/terminal.css";
+import { useSessionPage } from "../session-page.ts";
 
 export function AgentBrowserView() {
-  const { t, route, toast } = useApp();
-  const page = pageOf(route);
+  const { t, toast } = useApp();
+  const page = useSessionPage();
   const { own, shown } = useOwn("browser", page);
   const { unreachable } = web.use();
   const { instances: sessions } = useSessions();

@@ -10,6 +10,7 @@ import { ask } from "../src/core/store/questions.ts";
 import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { log } from "../src/core/store/timeline.ts";
+import { addTranscript } from "../src/core/store/transcripts.ts";
 import { moveToTrash, restore } from "../src/core/store/trash.ts";
 import { clientDocx } from "../src/main/client-doc/docx.ts";
 import { Texts, textOf } from "../src/renderer/client-doc/blocks.ts";
@@ -44,6 +45,8 @@ function mission() {
   const floor = decide(price, "Not under 720 a day.");
   log(store, { topicId: twins, kind: "progress", text: "Password in the vault.", state: "Live in Dev." }, "claude");
   addNote(store, { projectId, text: "Karim is hard to work with." }, H);
+  const meeting = { title: "Steering committee", participants: [], text: "Karim: we may stop in March." };
+  addTranscript(store, { owner: { level: "project", id: projectId }, ...meeting }, H);
   const level = { projectId, epicId: null };
   const karim = people.createContact(store, { name: "Karim", level }, H);
   const who = ask(store, { owner: { level: "project", id: projectId }, text: "Who signs off?", askedTo: karim }, H);
@@ -78,7 +81,7 @@ describe("what a client may read", () => {
       "Karim",
     ])
       expect(html).toContain(said);
-    for (const kept of ["Password", "hard to work", "Live in Dev", "214", "audit", "T-1", "Q-1"])
+    for (const kept of ["Password", "hard to work", "Live in Dev", "214", "audit", "Steering", "March", "T-1", "Q-1"])
       expect(html).not.toContain(kept);
     expect(ticks(rows)).toMatchObject({ [`T-${draft}`]: false, [`state-${twins}`]: false, "all-tasks": false });
     const more = made(store, projectId, { flip: ["all-states", "all-tasks"] }).html;
