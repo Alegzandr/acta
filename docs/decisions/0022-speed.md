@@ -15,7 +15,7 @@ VS Code's design answers the same problems: a main process that never waits, wor
 
 ## Decision
 
-**A thread reads.** `src/main/reader-thread.ts` has a connection of its own and answers the page's queries. It is started first of all, and opens the database once the app has (a first start, an upgrade and a reset are the app's own); what it is asked meanwhile waits there. Commands stay in the main process. If the thread dies, the main process answers itself (`src/main/reader.ts`). Quitting waits for its connection to close, half a second at most. The thread is not given the key: it asks the system for it, as the app does.
+**A thread reads.** `src/main/reader-thread.ts` has a connection of its own and answers the page's queries. It is started first of all, and opens the database once the app has (a first start, an upgrade and a reset are the app's own); what it is asked meanwhile waits there. Commands stay in the main process. If the thread dies, or is not open after half a second, the main process answers itself (`src/main/reader.ts`). Quitting waits for its connection to close, half a second at most. The thread is not given the key: it asks the system for it, as the app does.
 
 **An answer is a text and a tag** (`src/core/answer.ts`). A text crosses threads and processes in one copy. The page sends back the tag of what it holds, and hears nothing more when nothing changed. The type system refuses a query whose value JSON would change, except the few that carry a file's bytes.
 
@@ -26,8 +26,8 @@ Two queries stay in the main process: they keep something in memory for a comman
 **A change says what it concerns** when it is narrow: marking a page as read asks again for the unread marks only.
 
 **Launch** (rewritten the same day, second pass). What must wait for nothing is started at once, side by side:
-- `main.ts` is 13 KB: paths, switches, the thread, the window. The rest (`start.ts`, 1.1 MB: update check, database, IPC) is a file of its own, read while Chromium starts the page's process. The window stays hidden until it is drawn and allowed to show, as an update may be about to replace Acta.
-- The page's first question (`info`) waits in `first-question.ts` until the database is open. Meanwhile the thread answers what every window shows and what the pages in front ask (`src/shared/opening.ts`), and the answers travel with it.
+- `main.ts` is 13 KB: paths, switches, the thread, the window. The rest (`start.ts`, 1.1 MB: update check, database, IPC) is a file of its own, read while Chromium starts the page's process. The window stays hidden until its page is loaded and it may show, as an update may be about to replace Acta. Maximizing shows it, so that waits too.
+- What the page asks waits in its preload until the main process can answer (`src/main/hold-page.ts`): its modules ask as they load, before the database is open. Meanwhile the thread answers what every window shows and what the pages in front ask (`src/shared/opening.ts`), and the answers travel with the first one.
 - The first screen's code is one file, its three faces are asked for with it, and a topic draws six entries in its first frame, the others just after.
 - The updater window is a build of its own: in one build, the shared file ran each page's code in the other.
 
@@ -50,7 +50,7 @@ Chromium keeps the compiled code of `acta://`. Marks (`acta:tree`, `acta:page`) 
 
 ## Consequences
 - About 12 MB more memory: 175 to 190 MB as on an 8 GB machine, under the 250 of 0021.
-- `start.cjs` has its own copy of what it shares with `main.cjs`: state that both need goes in `home.ts`, a third file.
+- `start.cjs` has its own copy of what it shares with `main.cjs`: state that both need is in a file of its own, as `home.ts` and `log.ts` are.
 - A value given by `useQuery` is shared: changing it in place changes it for everyone.
 - An answer that says the same no longer draws again: an effect that must run at each change reads `useRevision()`.
 - Left for a next schema step: an index of the trashed entries and a covering one for the topics' tree.
@@ -77,4 +77,4 @@ Second pass, launches of the two builds in turn (12 each, median), as the contai
 
 The 400 ms of `interaction.md` 6.3 are not reached in this container. An empty Electron window takes 200 to 240 ms there. The rest is the page: about 50 ms to load its code, 100 to 130 ms for a first drawing with code that has never run, in which nothing stands out, and 20 to 50 ms to paint. Going lower would mean drawing the window before its content, which moves the wait without shortening it.
 
-Memory on the GPU, by process (Linux, no card, 233 MB that day): main 97, page 51, network 12, GPU 71, of which 45 for LLVM and 9 for Mesa's software card. With a real card CI measures 132 MB on Windows and 173 on macOS.
+Memory on the GPU, by process (Linux, no card, 233 MB that day): main 97, page 51, network 12, GPU 71, of which 45 for LLVM and 9 for Mesa's software card. CI measures 132 MB on Windows and 173 on macOS.

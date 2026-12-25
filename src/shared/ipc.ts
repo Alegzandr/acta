@@ -19,6 +19,9 @@ import type { VoiceBridge } from "./voice.ts";
 import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
 
+/** Answers once the main process has all its other channels. */
+export const OPENED = "opened";
+
 export interface AppInfo {
   version: string;
   /** The first launch of this version, on a computer that had an older one. */

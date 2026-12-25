@@ -21,7 +21,7 @@ export interface ReaderInput {
 }
 /** `open` once the app has opened the database: a first start, an upgrade and a reset are its own. */
 export type ReaderAsk = { id: number; name: ApiName; args: unknown; tag?: string | undefined } | "open" | "close";
-export type ReaderSays = { id: number; answer: ReturnType<typeof answer>; failed?: string };
+export type ReaderSays = "open" | { id: number; answer: ReturnType<typeof answer>; failed?: string };
 
 const { released, nativeDir, closed } = workerData as ReaderInput;
 if (nativeDir) setNativeDir(nativeDir);
@@ -32,6 +32,7 @@ parentPort?.on("message", (ask: ReaderAsk) => {
   if (ask === "open") {
     store?.close();
     store = Store.open(userStore({ released }));
+    say("open");
     return;
   }
   if (ask === "close") {

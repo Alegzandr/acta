@@ -4,8 +4,8 @@ import { app, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
-import { holdFirstQuestion } from "./first-question.ts";
 import { drawsOnCpu } from "./graphics.ts";
+import { holdPage } from "./hold-page.ts";
 import { dir, preferences } from "./home.ts";
 import { errorKind, log } from "./log.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
@@ -45,11 +45,11 @@ async function launch(): Promise<void> {
   guardPermissions(() => preferences.value.voice.engine === "whisper");
   serveApp(path.join(__dirname, "../renderer"));
   const takesFocus = !process.argv.includes(NO_FOCUS);
-  const held = holdFirstQuestion();
+  const letPageAsk = holdPage();
   const page = createWindow(preferences, takesFocus);
   // Read only now, while the page's process starts: most of Acta's code is not needed before.
   const { start } = await import("./start.ts");
-  await start({ updated, startedByUpdater, takesFocus, readerThread, page, held });
+  await start({ updated, startedByUpdater, takesFocus, readerThread, page, letPageAsk });
 }
 
 app.on("window-all-closed", () => app.quit());

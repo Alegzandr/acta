@@ -23,11 +23,10 @@ import { type AgentWork, claudeWork, otherWork } from "./agent-setup.ts";
 import { exportCliInBackground } from "./cli-export.ts";
 import { writeDesktopEntry } from "./desktop-entry.ts";
 import { NOTICE_KEY } from "./exchange.ts";
-import type { HeldQuestion } from "./first-question.ts";
 import { followFolders } from "./folders.ts";
 import { base, dir, preferences } from "./home.ts";
 import { handleIpc, type Running } from "./ipc.ts";
-import { errorKind, log, startLog } from "./log.ts";
+import { errorKind, log } from "./log.ts";
 import type { MaintenanceDone, MaintenanceInput } from "./maintenance.ts";
 import { setMenus } from "./menus.ts";
 import { Network } from "./network.ts";
@@ -165,8 +164,7 @@ async function updating(
 
 const AFTER_START_MS = 5_000;
 
-// A file of its own, with its own copy of these two modules (scripts/build.mjs).
-startLog(logFile(currentOs, base), app.getVersion());
+// A file of its own, with its own copy of this module (scripts/build.mjs).
 if (app.isPackaged) setNativeDir(process.resourcesPath);
 
 /** What main.ts has ready before this file is loaded. */
@@ -178,10 +176,17 @@ export interface Early {
   readerThread: ReaderThread;
   /** The window, not shown yet, whose page is loading. */
   page: OpenedWindow;
-  held: HeldQuestion;
+  letPageAsk(): void;
 }
 
-export async function start({ updated, startedByUpdater, takesFocus, readerThread, page, held }: Early): Promise<void> {
+export async function start({
+  updated,
+  startedByUpdater,
+  takesFocus,
+  readerThread,
+  page,
+  letPageAsk,
+}: Early): Promise<void> {
   const { window, zoom } = page;
   // Without a menu, macOS has no key to copy, paste or quit.
   if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
@@ -209,7 +214,7 @@ export async function start({ updated, startedByUpdater, takesFocus, readerThrea
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ readerThread, held, agentWork, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
+      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
       updateReady: () => downloaded,
       voice: {
         dir: modelsDir(dir),
@@ -241,6 +246,7 @@ export async function start({ updated, startedByUpdater, takesFocus, readerThrea
   }
   const notice: Notice | null = reset === "failed" ? { kind: "reset_failed" } : takeNotice(first.store);
   begin(first, notice, reset === "erased");
+  letPageAsk();
   app.on("second-instance", (_event, argv) => {
     // Claude Code asked for the browser while Acta was starting.
     if (window.isDestroyed() || argv.includes(NO_FOCUS)) return;

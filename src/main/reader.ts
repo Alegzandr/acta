@@ -9,6 +9,9 @@ import type { ReaderAsk, ReaderSays } from "./reader-thread.ts";
 /** What closing its connection may take, as Acta quits. */
 const CLOSE_MS = 500;
 
+/** What opening the database there may take before the page is answered here: it asks the system for the key. */
+const OPEN_MS = 500;
+
 interface Asked {
   name: ApiName;
   args: unknown;
@@ -22,19 +25,34 @@ export class Reader {
   /** Null once it is gone. */
   #thread: ReaderThread | null;
   #last = 0;
+  /** It is still opening the database, after `OPEN_MS`. */
+  #late = false;
 
   /** `thread` opens the database that `store` has open. What it is asked meanwhile waits there, in order. */
   constructor(store: Store, thread: ReaderThread) {
     this.#store = store;
     this.#thread = thread.gone ? null : thread;
     this.#say("open");
+    const slow = setTimeout(() => {
+      this.#late = true;
+      this.#answerAll();
+    }, OPEN_MS);
     thread.worker.on("message", (said: ReaderSays) => {
+      if (said === "open") {
+        clearTimeout(slow);
+        this.#late = false;
+        return;
+      }
       const asked = this.#asked.get(said.id);
       this.#asked.delete(said.id);
       if (said.failed !== undefined) log(`${asked?.name}: ${said.failed}`);
       asked?.done(said.answer);
     });
-    thread.worker.on("exit", () => this.#gone());
+    thread.worker.on("exit", () => {
+      clearTimeout(slow);
+      this.#thread = null;
+      this.#answerAll();
+    });
   }
 
   #say(ask: ReaderAsk): void {
@@ -43,7 +61,7 @@ export class Reader {
 
   /** Null: the same as the answer of `tag`. */
   answer(name: ApiName, args: unknown, tag?: string): Promise<Answer | null> | Answer | null {
-    if (!this.#thread || !isPure(name)) return this.now(name, args, tag);
+    if (!this.#thread || this.#late || !isPure(name)) return this.now(name, args, tag);
     const id = ++this.#last;
     return new Promise((done) => {
       this.#asked.set(id, { name, args, tag, done });
@@ -66,8 +84,7 @@ export class Reader {
   }
 
   /** Without it Acta goes on, and what it was asked is answered here. */
-  #gone(): void {
-    this.#thread = null;
+  #answerAll(): void {
     const left = [...this.#asked.values()];
     this.#asked.clear();
     for (const { name, args, tag, done } of left) done(this.now(name, args, tag));

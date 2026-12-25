@@ -34,7 +34,6 @@ import type { FileKept, FileProblem } from "../shared/vault.ts";
 import { AgentSetups, type AgentWork } from "./agent-setup.ts";
 import { ExchangeDesk, handleExchange } from "./exchange.ts";
 import { FileDesk, handleFiles } from "./files.ts";
-import type { HeldQuestion } from "./first-question.ts";
 import { SettingsKeeper } from "./folders.ts";
 import { errorKind, log } from "./log.ts";
 import { parseMenus, setMenus } from "./menus.ts";
@@ -61,6 +60,8 @@ const ASKED_MS = 3_000;
 const FIRST = (["records.trees", "seen.unread", "vault.projects", "people.count"] as const).map((name) => ({
   ...{ name, args: null },
 }));
+/** Then the page asks by itself: something keeps writing. */
+const FIRST_TRIES = 2;
 /** In the database: the name of a device can be a person's. */
 const MICROPHONE = "voice.microphone";
 
@@ -70,7 +71,6 @@ export interface Context {
   preferences: PreferencesFile;
   store: Store | null;
   readerThread: ReaderThread;
-  held: HeldQuestion;
   network: Network;
   openError: WireError | null;
   config: OpenConfig;
@@ -169,21 +169,22 @@ export function handleIpc(context: Context): Running | null {
     );
   // On their way while the page loads its code.
   early = askFirst();
-  const info = async (): Promise<AppInfo> => {
+  handle("info", async (): Promise<AppInfo> => {
     // Here, after the page before this one wrote its own as it closed.
     if (fresh) preferences.update(forgetRecords(preferences.value));
     if (fresh && signedOut) preferences.update({ chatStarted: false, chatHelpRead: false });
     fresh = false;
     const said = notice;
     notice = null;
-    let first: Awaited<ReturnType<typeof askFirst>>;
-    let asOf: number;
-    do {
-      asOf = changes;
+    let first: Awaited<ReturnType<typeof askFirst>> = [];
+    // The page heard of a change before it had anything to ask again: older answers are not for it.
+    for (let tries = 0; tries < FIRST_TRIES; tries++) {
+      const asOf = changes;
       first = await (early ?? askFirst());
       early = null;
-      // The page heard of a change before it had anything to ask again.
-    } while (asOf !== changes);
+      if (asOf === changes) break;
+      first = [];
+    }
     return {
       version: app.getVersion(),
       updated,
@@ -193,9 +194,7 @@ export function handleIpc(context: Context): Running | null {
       first: first.flatMap(({ answer, ...asked }) => (answer ? [{ ...asked, answer }] : [])),
       openFiles: store ? openFiles(store) : {},
     };
-  };
-  handle("info", info);
-  context.held(info);
+  });
 
   handle("call", async (name, args, tag): Promise<Reply<unknown>> => {
     if (!isApiName(name) || !store || !reader) return NO_SUCH_CALL;

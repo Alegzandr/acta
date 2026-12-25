@@ -46,8 +46,8 @@ export const nodeOptions = (dev) => ({
   logLevel: "warning",
 });
 
-/** Modules of the main process that are files of their own: `home` is one for both others, with its log and preferences. */
-const PARTS = { "./start.ts": "./start.cjs", "./home.ts": "./home.cjs" };
+/** Modules of the main process that are files of their own. `home` and `log` hold a state that the two others share. */
+const PARTS = ["main", "start", "home", "log"];
 const inParts = (dev) => ({
   ...nodeOptions(dev),
   // `import()` of a part is a `require`.
@@ -56,10 +56,11 @@ const inParts = (dev) => ({
     {
       name: "parts",
       setup(build) {
-        build.onResolve({ filter: /^\.\/(start|home)\.ts$/ }, ({ path: file }) => ({
-          path: PARTS[file],
-          external: true,
-        }));
+        build.onResolve({ filter: /[\\/](start|home|log)\.ts$/ }, ({ path: file, resolveDir, kind }) => {
+          if (kind === "entry-point") return;
+          const { dir, name } = path.parse(path.resolve(resolveDir, file));
+          if (dir === path.join(root, "src/main")) return { path: `./${name}.cjs`, external: true };
+        });
       },
     },
     raw,
@@ -68,9 +69,11 @@ const inParts = (dev) => ({
 
 export const mainBuilds = (dev) => [
   // The launch reads as little as it can: `start.cjs` is most of Acta, loaded once the window is on its way.
-  { ...inParts(dev), entryPoints: ["src/main/main.ts"], outfile: "dist/main/main.cjs" },
-  { ...inParts(dev), entryPoints: ["src/main/start.ts"], outfile: "dist/main/start.cjs" },
-  { ...nodeOptions(dev), entryPoints: ["src/main/home.ts"], outfile: "dist/main/home.cjs" },
+  ...PARTS.map((name) => ({
+    ...inParts(dev),
+    entryPoints: [`src/main/${name}.ts`],
+    outfile: `dist/main/${name}.cjs`,
+  })),
   { ...nodeOptions(dev), entryPoints: ["src/main/maintenance.ts"], outfile: "dist/main/maintenance.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/reader-thread.ts"], outfile: "dist/main/reader.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/main/voice/worker.ts"], outfile: "dist/main/voice.cjs" },

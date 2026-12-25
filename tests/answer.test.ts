@@ -1,4 +1,5 @@
 /** The page's queries, answered as text, in a thread or without it. */
+import fs from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -126,4 +127,16 @@ test("a thread that dies leaves no question without an answer", async () => {
   await thread.worker.terminate();
   expect(await asked).toEqual(reader.now("records.trees", null));
   expect(said(await reader.answer("records.trees", null)).ok).toHaveLength(1);
+});
+
+test("a thread slow to open the database does not hold the page", async () => {
+  const { store } = await withThread();
+  // It never says that it is open.
+  const file = path.join(tempDir(), "slow.cjs");
+  fs.writeFileSync(file, 'require("node:worker_threads").parentPort.on("message", () => {});');
+  const { reader } = reading(store, file);
+  expect(said(await reader.answer("records.trees", null)).ok).toEqual([]);
+  now.mockClear();
+  expect(reader.answer("records.trees", null)).not.toBeInstanceOf(Promise);
+  expect(now).toHaveBeenCalled();
 });

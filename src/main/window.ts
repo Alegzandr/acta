@@ -72,11 +72,14 @@ export function createWindow(preferences: PreferencesFile, takesFocus = true): O
     window.webContents.send("zoom", zoom.state);
   });
   nativeTheme.on("updated", dress);
-  if (saved.maximized) window.maximize();
   let allowed = false;
   let drawn = false;
+  let shown = false;
   const show = () => {
     if (!allowed || !drawn || window.isDestroyed()) return;
+    shown = true;
+    // It also shows the window: never sooner.
+    if (saved.maximized) window.maximize();
     if (takesFocus) window.show();
     else window.showInactive();
   };
@@ -111,7 +114,7 @@ export function createWindow(preferences: PreferencesFile, takesFocus = true): O
   });
 
   const save = () => {
-    const maximized = window.isMaximized();
+    const maximized = shown ? window.isMaximized() : saved.maximized;
     const bounds = window.getNormalBounds();
     preferences.update({ window: { ...bounds, maximized } });
   };

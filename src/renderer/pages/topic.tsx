@@ -73,7 +73,7 @@ function useTimeline(topic: Topic, live: boolean) {
   const decisions = useQuery("timeline.entries", count("decision")).data?.total ?? 0;
   const discussions = useQuery("timeline.entries", count("discussion")).data?.total ?? 0;
   const whole = useWhole();
-  const entries = (whole ? data?.items : data?.items.slice(0, FIRST_ENTRIES)) ?? [];
+  const entries = data?.items ?? [];
   const people = useQuery("people.names", { uuids: namedIn(entries) }).data;
   const imports = useQuery("imports.names", { uuids: importsIn(entries) }).data ?? {};
   const names = {
@@ -154,7 +154,11 @@ function useTimeline(topic: Topic, live: boolean) {
     row,
   );
 
-  const days = timelineDays(t, preferences.language, entries, { body, names, seenAt });
+  const days = timelineDays(t, preferences.language, whole ? entries : entries.slice(0, FIRST_ENTRIES), {
+    body,
+    names,
+    seenAt,
+  });
   const more = whole && data !== undefined && data.items.length < data.total;
   return {
     menu,
