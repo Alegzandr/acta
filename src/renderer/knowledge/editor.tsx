@@ -211,7 +211,16 @@ function Form({ entry, actions, quiet, compact, left, onType, onLate, onDone, on
           <div className="r-form-end">{buttons}</div>
         </>
       ) : (
-        <Reader title={titleField} facts={<Fact>{t("doc.editing")}</Fact>} actions={buttons} notice={notice}>
+        <Reader
+          title={titleField}
+          facts={
+            <Fact>
+              <span className="a-quiet">{t("doc.editing")}</span>
+            </Fact>
+          }
+          actions={buttons}
+          notice={notice}
+        >
           {text}
         </Reader>
       )}
