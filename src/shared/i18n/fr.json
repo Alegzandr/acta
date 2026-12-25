@@ -1811,7 +1811,7 @@
     "other": "{n} en cours"
   },
   "statusbar.sessions": "{Agent} : {list}",
-  "statusbar.sessions.several": "Agents : {list}",
+  "statusbar.sessions.several": "Sessions : {list}",
   "sessions.state.working": "Au travail",
   "sessions.state.waiting": "Vous attend",
   "sessions.state.idle": "Inactive",

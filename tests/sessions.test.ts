@@ -101,11 +101,13 @@ beforeEach(() => {
   const home = tempDir();
   const bin = path.join(home, ".local", "bin");
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, "claude.cjs"), FAKE);
-  fs.writeFileSync(path.join(bin, "claude.cmd"), `@"${process.execPath}" "%~dp0claude.cjs" %*\r\n`);
-  fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.cjs" "$@"\n`, {
-    mode: 0o755,
-  });
+  fs.writeFileSync(path.join(bin, "agent.cjs"), FAKE);
+  for (const name of ["claude", "codex"]) {
+    fs.writeFileSync(path.join(bin, `${name}.cmd`), `@"${process.execPath}" "%~dp0agent.cjs" %*\r\n`);
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${bin}/agent.cjs" "$@"\n`, {
+      mode: 0o755,
+    });
+  }
   Object.assign(process.env, {
     HOME: home,
     USERPROFILE: home,
@@ -209,6 +211,47 @@ test("a session of a page, from the folder question to its end", { timeout: 30_0
   a.sessions.dispose();
 });
 
+test("agents side by side on a page, what a closed terminal ran, and one that is turned off", {
+  timeout: 30_000,
+}, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  addFolder(a.store, { owner: onProject, path: tempDir() }, "human");
+  a.preferences.update({ providers: ["codex", "claude"] });
+  const own = a.sessions.start("T-1", "/acta:triage") as string;
+  const { args, launch = "" } = await a.running(own);
+  expect(a.at(own).provider).toBe("codex");
+  expect(args).toEqual(["--no-daemon", "$acta:triage"]);
+  const claude = a.sessions.start("T-1", null, { provider: "claude" }) as string;
+  expect((await a.running(claude)).args).toContain("--session-id");
+  const review = a.sessions.start("T-1", null, { provider: "codex", review: true }) as string;
+  const reviewing = await a.running(review);
+  expect(reviewing.args).toEqual(["--no-daemon", "review", "--uncommitted"]);
+
+  // Two sessions in one terminal, as Codex's reviewer has: both go with it.
+  const presence = a.store.openBeside((dir, key) => new Presence(dir, key));
+  const live = () => presence.live(Date.now()).map(({ id }) => id);
+  for (const [id, token] of [
+    ["c1", launch],
+    ["r1", reviewing.launch],
+    ["r2", reviewing.launch],
+  ] as const) {
+    const at = { projectId: 1, focus: "T-1", worksOn: null, instance: null };
+    presence.register({ id, provider: "codex", ...at, launch: token ?? null }, Date.now());
+  }
+  await until(() => a.sessions.state.live.length === 3);
+  a.sessions.input(review, "q\r");
+  await until(() => a.phase(review) === "ended");
+  expect(live()).toEqual(["c1"]);
+
+  a.preferences.update({ providers: ["claude"] });
+  a.sessions.closeUnused();
+  expect(a.sessions.state.instances.map(({ key }) => key)).toEqual([claude]);
+  expect(live()).toEqual([]);
+  presence.close();
+  a.sessions.dispose();
+});
+
 test("a folder used without saving it has its rules once it is saved", { timeout: 30_000 }, async () => {
   const a = app();
   const { onProject } = levels(a.store);
@@ -248,7 +291,7 @@ test.skipIf(currentOs === "windows")(
   { timeout: 30_000 },
   async () => {
     const slow = `${FAKE}; process.on("SIGHUP", () => setTimeout(() => { console.log("LATE"); process.exit() }, 300));`;
-    fs.writeFileSync(path.join(process.env.HOME ?? "", ".local/bin/claude.cjs"), slow);
+    fs.writeFileSync(path.join(process.env.HOME ?? "", ".local/bin/agent.cjs"), slow);
     const a = app();
     const { onProject } = levels(a.store);
     addFolder(a.store, { owner: onProject, path: fs.realpathSync.native(tempDir()) }, "human");
