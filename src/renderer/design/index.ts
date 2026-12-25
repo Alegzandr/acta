@@ -21,4 +21,4 @@ export * from "./screens/start";
 export * from "./screens/topic";
 export * from "./screens/transcript";
 export * from "./screens/vault";
-export { NEW_STRINGS, StringsProvider, type Translate, useStrings } from "./strings";
+export { StringsProvider, type Translate, useStrings } from "./strings";

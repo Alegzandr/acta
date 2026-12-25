@@ -1,12 +1,13 @@
 import { UserRound, UserRoundPlus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { Place } from "../../core/model.ts";
+import { personKey } from "../../core/text.ts";
 import { NAME_MAX } from "../../shared/limits.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, FieldNote, Icon, IconButton, TextField } from "../design/index.ts";
 import { type Anchor, Popover } from "../markdown/popover.tsx";
-import { details, matchedRange, type Person, pickerList, samePerson } from "../people.ts";
+import { details, matchedRange, type Person, pickerList, samePerson, typedPerson } from "../people.ts";
 import { usePlaces } from "../places.ts";
 
 interface Props {
@@ -30,13 +31,17 @@ export function PersonField({ label, place, value, onChange, error, without = []
   const { t } = useApp();
   const id = useId();
   const places = usePlaces();
-  const visible = useQuery("people.visible", place).data ?? [];
+  const { data } = useQuery("people.visible", place);
+  const visible = data ?? [];
   const [typed, setTyped] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const listed = visible.filter(({ contact }) => !without.includes(contact.id));
-  const { groups, create } = pickerList(listed, typed ?? "");
+  const { groups, create: unknown } = pickerList(listed, typed ?? "");
+  // Not read yet, the contacts cannot tell whether it is one of them.
+  const unsure = Boolean(typed?.trim()) && !data;
+  const create = unsure ? null : unknown;
   const people = groups.flatMap((group) => group.people);
   const count = people.length + (create ? 1 : 0);
   const current = Math.min(at, count - 1);
@@ -54,6 +59,15 @@ export function PersonField({ label, place, value, onChange, error, without = []
     setTyped(null);
     setOpen(false);
   };
+  /** The name typed is taken as it is. A list on its own that closes chose nothing. */
+  const settle = () => {
+    setOpen(false);
+    if (unsure) return;
+    const same = value !== null && personKey(typed ?? "") === personKey(value.name);
+    const person = typed === null || always || same ? null : typedPerson(listed, typed);
+    if (person) onChange(person);
+    setTyped(null);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -63,7 +77,10 @@ export function PersonField({ label, place, value, onChange, error, without = []
     } else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (shown) take(current);
-      else onEnter?.();
+      else if (!unsure) onEnter?.();
+    } else if (e.key === "Enter" && !always) {
+      // The form around it is saved, with that name.
+      settle();
     } else if (e.key === "Escape" && open) {
       // The list first, then the form around it.
       e.preventDefault();
@@ -96,9 +113,9 @@ export function PersonField({ label, place, value, onChange, error, without = []
             if (e.target.value === "" && value) onChange(null);
           }}
           onClick={() => setOpen(true)}
-          onBlur={() => {
-            setOpen(false);
-            setTyped(null);
+          onBlur={(e) => {
+            // The window lost the focus, not the field: the name may be half typed.
+            if (document.activeElement !== e.currentTarget) settle();
           }}
           onKeyDown={onKeyDown}
         />

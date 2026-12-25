@@ -190,6 +190,8 @@ export class AgentServer implements McpServer {
     const tracker = await this.#presence();
     try {
       const id = sessionId(args);
+      // A new conversation in the same process: the focus and what is read are of this one from now on.
+      if (id && this.#agent) adoptSessionId(this.#agent.store, this.#agent.session, id);
       if (id) tracker?.adopt(id);
       tracker?.on(seen);
     } catch {

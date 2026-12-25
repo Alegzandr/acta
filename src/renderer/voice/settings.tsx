@@ -122,7 +122,7 @@ export function VoiceSettings() {
       <Setting label={t("voice.settings.engine")} hint={t("voice.settings.engine_hint")}>
         <Select
           label={t("voice.settings.engine")}
-          value={chosen.engine === null ? t("voice.button_setup") : engine(chosen.engine)}
+          value={chosen.engine === null ? t("voice.engine.none") : engine(chosen.engine)}
           onOpen={(at) =>
             openMenu(at, t("voice.settings.engine"), [
               {

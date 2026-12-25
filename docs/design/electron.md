@@ -46,6 +46,7 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | Working folders reordered by menu only | A row is dragged, as in the tree: a line where it will land, `Esc` gives up. `Alt+Up` and `Alt+Down` do the same. The other rows do not move meanwhile | One gesture for every order the person sets. |
 | Viewer tabs gone after a restart | They come back. The paths are in the encrypted database, never in the preferences | One goes on where one stopped. |
 | Key loss: four buttons on one line | Import and Try again, then what starting over means, then Start empty and Reset | What loses sight of the data comes after the words that explain it, and French fits. |
+| A damaged database: Try again and the log | The same screen as a lost key, led by "Go back to the snapshot" when one can be read, with its date and what going back loses. Damage met while Acta runs is said once in a dialog, which offers to restart and check the whole file | The daily snapshot is the way out, and lists that look empty do not say why. |
 
 ## Page layouts
 

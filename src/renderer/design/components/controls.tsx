@@ -1,12 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronDown, Eye, EyeOff, Minus, TriangleAlert, X } from "lucide-react";
-import type {
-  ButtonHTMLAttributes,
-  ComponentProps,
-  InputHTMLAttributes,
-  ReactNode,
-  TextareaHTMLAttributes,
-} from "react";
+import type { ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useFadeOut } from "../leaving";
 import { useStrings } from "../strings";
@@ -40,7 +34,7 @@ export function Button({ variant = "secondary", icon, compact, children, ...rest
   );
 }
 
-type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
+type IconButtonProps = Omit<ComponentProps<"button">, "children"> & {
   icon: LucideIcon;
   label: string;
   keys?: string;

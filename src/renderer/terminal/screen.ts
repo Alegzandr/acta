@@ -123,6 +123,10 @@ export class Screen {
     this.#terminal.focus();
   }
 
+  get focused(): boolean {
+    return this.#element.contains(document.activeElement);
+  }
+
   write(text: string): void {
     this.#lastOutput = performance.now();
     this.#terminal.write(text, () => window.acta.sessions.drawn(this.#key, this.run, text.length));

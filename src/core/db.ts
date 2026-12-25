@@ -32,6 +32,22 @@ export interface ConnectOptions {
   alone?: boolean;
 }
 
+/** What SQLite says of a file it cannot make sense of: another key, or damage. */
+export const saysDamaged = (kind: unknown): boolean => /^SQLITE_(NOTADB|CORRUPT)/.test(String(kind));
+
+const unreadable = () => new ActaError("key_wrong", "the key does not open the database (wrong key or damaged file)");
+
+/** Reads the whole file, and throws `key_wrong` at the first damage. */
+export function checkWhole(db: Database): void {
+  let found: unknown;
+  try {
+    found = db.pragma("quick_check(1)", { simple: true });
+  } catch (error) {
+    if (!saysDamaged((error as { code?: string }).code)) throw error;
+  }
+  if (found !== "ok") throw unreadable();
+}
+
 /** One connection with a raw key. A key that does not fit is `key_wrong`. */
 export function connect(file: string, key: Key, options: ConnectOptions = {}): Database {
   const SqliteDatabase = loadNative<Sqlite>("better-sqlite3-multiple-ciphers");
@@ -51,10 +67,7 @@ export function connect(file: string, key: Key, options: ConnectOptions = {}): D
     db.prepare("SELECT count(*) FROM sqlite_master").get();
   } catch (error) {
     db.close();
-    if ((error as { code?: string }).code === "SQLITE_NOTADB") {
-      throw new ActaError("key_wrong", "the key does not open the database (wrong key or damaged file)");
-    }
-    throw error;
+    throw saysDamaged((error as { code?: string }).code) ? unreadable() : error;
   }
   if (!options.readonly) {
     if (options.create && db.pragma("page_count", { simple: true }) === 0) {
@@ -117,6 +130,8 @@ export interface OpenConfig {
   keys: KeyStore[];
   /** Data of Acta 0.7 or earlier to bring over when `dir` has no database. */
   legacy?: LegacySource;
+  /** Looks for damage in the whole file first: opening it alone reads little of it. */
+  whole?: boolean;
 }
 
 export interface Opened {
@@ -144,6 +159,7 @@ export function openDatabase(config: OpenConfig): Opened {
       const { key } = findKey(dir, keys);
       const db = connect(file, key);
       return closing(db, () => {
+        if (config.whole) checkWhole(db);
         migrate(db, dir, key);
         return { db, key, dir, outcome: "existing" };
       });
@@ -166,12 +182,13 @@ export function openDatabase(config: OpenConfig): Opened {
   });
 }
 
-function closing<T>(db: Database, action: () => T): T {
+/** What `action` gives; the connection is closed if it fails. */
+export function closing<T>(db: Database, action: () => T): T {
   try {
     return action();
   } catch (error) {
     db.close();
-    throw error;
+    throw saysDamaged((error as { code?: string }).code) ? unreadable() : error;
   }
 }
 

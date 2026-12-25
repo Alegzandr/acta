@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../src/core/api.ts";
 import type { AttachOwner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import * as people from "../src/core/store/people.ts";
@@ -17,6 +18,16 @@ const live = (store: Store, table: string) =>
 afterEach(() => void vi.useRealTimers());
 
 describe("deleting and restoring", () => {
+  it("a record is in the trash until it is restored or gone for good", () => {
+    const store = openStore();
+    const topic = { kind: "topic", id: levels(store).topic } as const;
+    expect(api["trash.has"](store, topic)).toBe(false);
+    moveToTrash(store, topic, H);
+    expect(api["trash.has"](store, topic)).toBe(true);
+    api["trash.purge"](store, { records: [topic] });
+    expect(api["trash.has"](store, topic)).toBe(false);
+  });
+
   it("takes everything under a record and brings exactly that back", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 24, 12), toFake: ["Date"] });
     const store = openStore();

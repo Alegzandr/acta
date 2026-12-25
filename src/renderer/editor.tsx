@@ -93,16 +93,3 @@ export function Editor({ early, ...props }: EditorProps & { early?: Early }) {
     </Suspense>
   );
 }
-
-let last: EditorHandle | null = null;
-
-/** The editor the palette's commands act on: the last one that had the focus and is still there. */
-export const lastEditor = (): EditorHandle | null => last;
-
-export function editorFocused(editor: EditorHandle): void {
-  last = editor;
-}
-
-export function editorGone(editor: EditorHandle): void {
-  if (last === editor) last = null;
-}

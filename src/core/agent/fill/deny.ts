@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isGlob, parseIgnore, verdict } from "../../files/ignore.ts";
 import { currentOs, type Os } from "../../paths.ts";
+import { withoutBom } from "../../text.ts";
 
 /** One settings file, and the directory its `/path` rules start from. */
 export interface Source {
@@ -91,7 +92,7 @@ export class DenyRules {
     this.#dirs = dirs;
     for (const { file, base } of sources) {
       try {
-        this.#add(fs.readFileSync(file, "utf8").replace(/^\ufeff/, ""), base);
+        this.#add(withoutBom(fs.readFileSync(file, "utf8")), base);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         // `ENOTDIR`: something above it is a file, so there are no settings there.

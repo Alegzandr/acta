@@ -2,7 +2,7 @@
 
 Each milestone ends with a working, tested, released build. Status: `todo`, `doing`, `done`.
 
-**Electron rewrite (ADR 0021).** The app is being rewritten in Electron, React and TypeScript, up to parity with the Rust `main` at 026e1aa. Items below that name Rust files describe what is left of the behaviour, not where to build it. After parity they are resumed in TypeScript, first those with a stopped Rust branch.
+**Electron rewrite (ADR 0021).** `main` is the Electron app since 2026-12-25, with the features of the Rust one and those that were left unfinished in it. Items below that name Rust files describe what is left of the behaviour, not where to build it.
 
 Only what is open lives here, one line per item: what is left, never how it was built. Build notes, measurements and done items go to [docs/plan-history.md](docs/plan-history.md) (its "Snapshot of PLAN.md, 2026-12-12" holds the detail of every item below under the same heading). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user", not under each item.
 
@@ -77,6 +77,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Dictation in Electron, with a real microphone on Windows and macOS: French and English with Small, push to talk, blocked microphone, the system's permission prompt on macOS, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Transcripts: real Teams, Zoom and Meet exports
+- [ ] A damaged database on Windows, on a copy: "Go back to the snapshot" puts it in place, and is refused while an agent session is open
 - [ ] Attachments, Electron app: an earlier version opened in Word or a PDF reader is read-only and carries the mark of a downloaded file (Windows and macOS)
 - [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential` (tried on Linux on a made-up site), the approval bar while typing elsewhere, the mark on the taskbar button while an agent waits
 - [ ] Vault for the agents, with a real service: a sign-in, a `vault_http` call to an API you use, one behind a company proxy, a `vault_run` on Windows (`cmd.exe`) and on macOS, and its end when Claude Code is stopped

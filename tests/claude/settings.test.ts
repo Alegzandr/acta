@@ -88,6 +88,14 @@ describe("the entries of a commit mode", () => {
     expect(ledgers(store)).toBe(0);
   });
 
+  test("a file with a byte order mark is read", async () => {
+    const store = openStore();
+    const dir = tempDir();
+    write(dir, '\ufeff{"model": "haiku"}');
+    await applySettings(store, dir, rules("commit"));
+    expect(read(dir)).toEqual({ model: "haiku", ...COMMIT });
+  });
+
   test("the file and what Acta wrote in it change under the database's lock", async () => {
     const store = openStore();
     const { dir } = new TestRepo();
@@ -137,6 +145,21 @@ describe("the entries of a commit mode", () => {
 });
 
 describe("a file Acta leaves alone", () => {
+  test("tracked by git, and written once it no longer is", async () => {
+    const store = openStore();
+    const repo = new TestRepo();
+    write(repo.dir, { model: "haiku" });
+    repo.git("add", "-f", LOCAL_SETTINGS);
+    const { onProject } = levels(store);
+    const id = addFolder(store, { owner: onProject, path: repo.dir }, "human");
+    setCommitSettings(store, { id, mode: "commit", asUser: false, onDefault: false }, "human");
+    expect(await syncAllFolders(store)).toMatchObject({ written: 0 });
+    expect(writtenRules(store, repo.dir)).toBeNull();
+    repo.git("rm", "-q", "--cached", LOCAL_SETTINGS);
+    expect(await syncAllFolders(store)).toMatchObject({ written: 1 });
+    expect(read(repo.dir)).toEqual({ model: "haiku", ...COMMIT });
+  });
+
   test("tracked by git", async () => {
     const store = openStore();
     const repo = new TestRepo();

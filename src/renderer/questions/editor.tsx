@@ -1,5 +1,4 @@
-import { useRef, useState } from "react";
-import type { IsoDate } from "../../core/date.ts";
+import { useMemo, useRef, useState } from "react";
 import { ownerId, type Place, type Question } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import { QUESTION_MAX } from "../../shared/limits.ts";
@@ -8,13 +7,13 @@ import { Button, FieldNote, Labelled } from "../design/index.ts";
 import { useDraft } from "../drafts.ts";
 import { returnFocus } from "../list-keys.ts";
 import type { Anchor } from "../markdown/popover.tsx";
-import type { Person } from "../people.ts";
 import { DatePicker } from "../pickers/date-picker.tsx";
 import { PersonField } from "../pickers/person-field.tsx";
 import { usePlaces } from "../places.ts";
 import { placeInField } from "../voice/field-place.ts";
 import { useDictation } from "../voice/use-dictation.tsx";
 import { revise } from "./actions.ts";
+import { type Asked, askedKey, readAsked } from "./asked-draft.ts";
 import { cleanText, counter } from "./model.ts";
 
 interface EditorProps {
@@ -29,10 +28,19 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
   const { t, preferences } = app;
   const { owner, projectId, id } = question;
   const draft = useDraft(`${ownerId(owner)}.question_${id}`, question.text, projectId);
+  // It never becomes a note.
+  const askedDraft = useDraft(askedKey(question), "", projectId, () => "");
   const place: Place = usePlaces().get(owner)?.place ?? { projectId, epicId: null };
   const [typed, setTyped] = useState<string | null>(null);
-  const [person, setPerson] = useState<Person | null | undefined>(undefined);
-  const [picked, setPicked] = useState<IsoDate | null | undefined>(undefined);
+  const left = useMemo(() => readAsked(askedDraft.initial ?? ""), [askedDraft.initial]);
+  const [picked, setPicked] = useState<Asked | null>(null);
+  /** With the last one picked, which this drawing may not have. */
+  const latest = useRef<Asked | null>(null);
+  const pick = (one: Asked) => {
+    latest.current = { ...(latest.current ?? left), ...one };
+    setPicked(latest.current);
+    askedDraft.typed(JSON.stringify(latest.current));
+  };
   const [dating, setDating] = useState<Anchor | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const saving = useRef(false);
@@ -43,11 +51,12 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
     place: () => words.current && placeInField(words.current, draft.late),
     focus: () => words.current?.focus(),
   });
-  if (draft.initial === undefined) return null;
+  if (draft.initial === undefined || askedDraft.initial === undefined) return null;
   const text = typed ?? draft.initial;
-  const day = picked === undefined ? question.expectedOn : picked;
+  const { askedTo = question.askedTo, expectedOn: day = question.expectedOn } = picked ?? left;
   const close = () => {
     draft.done();
+    askedDraft.done();
     returnFocus(form.current);
     onClose();
   };
@@ -57,14 +66,14 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
     const wording = cleanText(words.current?.value ?? text);
     if (!wording) return;
     saving.current = true;
+    const asked = latest.current ?? left;
     const result = await revise(app, question, {
       ...(wording !== draft.base && wording !== question.text && { text: wording }),
-      ...(person !== undefined && { askedTo: person }),
-      ...(picked !== undefined && { expectedOn: picked }),
+      ...asked,
     });
     saving.current = false;
     if (result === "saved") close();
-    else if (result === "person") setRefused(t("contact.out_of_scope", { name: person?.name ?? "" }));
+    else if (result === "person") setRefused(t("contact.out_of_scope", { name: asked.askedTo?.name ?? "" }));
   };
   const count = counter(text);
   return (
@@ -120,11 +129,11 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
           <PersonField
             label={t("question.field.asked")}
             place={place}
-            value={person === undefined ? question.askedTo : person}
+            value={askedTo}
             error={refused}
             onChange={(next) => {
               setRefused(null);
-              setPerson(next);
+              pick({ askedTo: next });
             }}
             onEnter={() => void save()}
           />
@@ -164,7 +173,7 @@ export function QuestionEditor({ question, quiet, onClose }: EditorProps) {
           label={t("question.field.by")}
           at={dating}
           current={day}
-          onPick={setPicked}
+          onPick={(expectedOn) => pick({ expectedOn })}
           onClose={() => setDating(null)}
         />
       )}

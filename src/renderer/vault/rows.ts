@@ -1,4 +1,5 @@
 /** What the vault's pages show of an entry: no React, and never a sealed value. */
+
 import type { ContactLevel, ProjectTree } from "../../core/model.ts";
 import {
   FILE_FIELDS,
@@ -19,6 +20,7 @@ import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { dateText, dayMonth, daysUntil } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
 import type { FileProblem } from "../../shared/vault.ts";
+import { diskReason } from "../disk-reason.ts";
 
 export const KIND_KEYS = {
   login: "vault.kind.login",
@@ -135,7 +137,7 @@ export function fileProblem(t: Translate, found: FileProblem, what: "file" | "en
     case "no_key":
       return t("vault.key.file_none");
     case "unreadable":
-      return t("vault.file.read_failed", { reason: found.reason }).trim();
+      return t("vault.file.read_failed", { reason: diskReason(t, found.reason) }).trim();
     default:
       return null;
   }

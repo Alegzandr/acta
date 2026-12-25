@@ -34,15 +34,26 @@ function checked(value: unknown): OpenFiles | null {
   return Object.keys(files).length <= MOST ? files : null;
 }
 
-/** Those of folders still linked. */
-export function openFiles(store: Store): OpenFiles {
-  let kept: OpenFiles | null = null;
+function stored(store: Store): OpenFiles {
   try {
-    kept = checked(JSON.parse(store.localValue(KEY) ?? "{}"));
+    return checked(JSON.parse(store.localValue(KEY) ?? "{}")) ?? {};
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
+    return {};
   }
-  return Object.fromEntries(Object.entries(kept ?? {}).filter(([, file]) => isLinked(store, file.folder)));
+}
+
+/** Those of folders still linked. */
+export const openFiles = (store: Store): OpenFiles =>
+  Object.fromEntries(Object.entries(stored(store)).filter(([, file]) => isLinked(store, file.folder)));
+
+/** Without the files of folders deleted for good, nor the name of a page that was. */
+export function forgetOpenFiles(store: Store, folders: ReadonlySet<number>, pages: ReadonlySet<string>): void {
+  const files = Object.entries(stored(store));
+  const kept = files
+    .filter(([, file]) => !folders.has(file.folder))
+    .map(([n, file]): [string, OpenFile] => [n, pages.has(file.from ?? "") ? { ...file, from: null } : file]);
+  if (JSON.stringify(kept) !== JSON.stringify(files)) keepOpenFiles(store, Object.fromEntries(kept));
 }
 
 function isLinked(store: Store, id: number): boolean {

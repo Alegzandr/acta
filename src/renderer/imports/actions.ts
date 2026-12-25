@@ -1,7 +1,8 @@
 /** The notice of an import, and the pages of what it wrote. */
-import { type RecordRef, shortId } from "../../core/model.ts";
+import type { RecordRef } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
 import { call } from "../data.ts";
+import { type InboxView, inboxView, NEW_INBOX } from "../inbox/model.ts";
 import { NEW_QUESTIONS, type QuestionsView, questionsView } from "../questions/open.ts";
 import { presetView } from "../record/views.ts";
 
@@ -32,8 +33,8 @@ export async function routeOf({ kind, id }: RecordRef): Promise<Route | null> {
       const note = await call("notes.note", { id });
       if ("error" in note) return null;
       const { projectId, filedAt } = note.ok;
-      const view = { filter: filedAt !== null ? "filed" : "open", chosen: id, person: null };
-      presetView(`inbox.${shortId("project", projectId)}`, view);
+      const filter = filedAt !== null ? "filed" : "open";
+      presetView<InboxView>(inboxView(projectId), { ...NEW_INBOX, filter, chosen: id });
       return { page: "inbox", id: projectId };
     }
     default:

@@ -5,10 +5,13 @@ import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import { Button, Icon, Region } from "../design/index.ts";
 import { today } from "../format.ts";
+import { useHeld } from "../list-keys.ts";
 import { useUnfolded } from "../record/folds.tsx";
-import { leftOpen } from "../record/page-parts.tsx";
-import { rollup, sectionOf } from "./model.ts";
+import { leftQuestions } from "./asked-draft.ts";
+import { rollup, sameEditor, sectionOf } from "./model.ts";
 import { QuestionRow } from "./row.tsx";
+
+const NONE: Question[] = [];
 
 interface Props {
   owner: Owner;
@@ -54,7 +57,7 @@ export function useLeftQuestions(questions: Question[], editing: ReturnType<type
       void (async () => {
         await call("drafts.settle", { place, projectId: Number(projectId) });
         const left = await call("drafts.of", { place });
-        if ("ok" in left) restore.current(leftOpen(Object.keys(left.ok), "question"));
+        if ("ok" in left) restore.current(await leftQuestions(place, Object.keys(left.ok)));
       })();
     }
   }, [owners]);
@@ -63,24 +66,27 @@ export function useLeftQuestions(questions: Question[], editing: ReturnType<type
 /** The questions of a page: six open ones, what is closed folded, and how many wait below. Nothing when there are none. */
 export function QuestionsSection({ owner, projectId, editing }: Props) {
   const { t, go } = useApp();
-  const own = useQuery("questions.of", owner).data;
+  const stored = useQuery("questions.of", owner).data;
+  const own = useHeld(stored ?? NONE, editing.has, sameEditor);
   const scope = useQuery("questions.find", {
     projectId,
     filter: { statuses: ["open"], ...(owner.level === "epic" && { epicId: owner.id }) },
   }).data;
   const unread = useQuery("seen.unread", null).data?.questions;
   const [closedShown, toggleClosed] = useUnfolded(`${ownerId(owner)}.closed`);
-  if (!own) return null;
+  if (!stored) return null;
   const { open, total, closed } = sectionOf(own);
+  /** Their places in the store: one held here may be answered. */
+  const places = stored.filter(({ status }) => status === "open").map(({ id }) => id);
   const below = owner.level === "topic" || !scope ? { open: 0, late: 0 } : rollup(owner, scope, today());
   if (total + closed.length + below.open === 0) return null;
   const all = () => go({ page: "questions", owner });
-  const row = (question: (typeof own)[number], index: number) => (
+  const row = (question: Question) => (
     <QuestionRow
       key={question.id}
       question={question}
       unread={unread?.some(({ id }) => id === question.id)}
-      at={question.status === "open" ? { index, count: total } : undefined}
+      at={places.includes(question.id) ? { index: places.indexOf(question.id), count: places.length } : undefined}
       editing={editing.has(question.id)}
       quiet={editing.quiet(question.id)}
       onEdit={(on) => editing.set(question.id, on)}

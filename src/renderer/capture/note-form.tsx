@@ -5,6 +5,7 @@ import { act } from "../act.ts";
 import { AttachButton, TrayDrop, TrayFiles, useTray } from "../attach/strip.tsx";
 import { useApp } from "../context.ts";
 import { Button, Composer, FieldNote, Filter, IconButton } from "../design/index.ts";
+import { saveError } from "../disk-reason.ts";
 import { useDraft } from "../drafts.ts";
 import { type Early, EarlyField, Editor, type EditorHandle } from "../editor.tsx";
 import type { Anchor } from "../markdown/popover.tsx";
@@ -16,7 +17,7 @@ import { useDictation } from "../voice/use-dictation.tsx";
 
 interface Props {
   projectId: number;
-  /** Where the text is kept until it is saved: `P-1.inbox`, `capture`. */
+  /** Where the text is kept until it is saved: `P-1.inbox`, `capture`, `capture.about_7`. */
   draftKey: string;
   /** The question the note answers, which its chip can leave out. */
   answers?: number | null;
@@ -90,8 +91,8 @@ function Fields({
     const input = { projectId, text, reportTo: pickedOf(person), answers };
     const result = await act(app, "notes.capture", input, {
       change: (id) => created(projectId, { kind: "note", id }),
-      failed: ({ code }) => {
-        if (code !== "out_of_scope") return t("error.save");
+      failed: (error) => {
+        if (error.code !== "out_of_scope") return saveError(t, error);
         setRefused(t("contact.out_of_scope", { name: person?.name ?? "" }));
         return null;
       },

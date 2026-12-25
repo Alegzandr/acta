@@ -87,3 +87,29 @@ test("E edits a row that has no name of its own, and Rename is not for the page"
   stop();
   await act(() => root.unmount());
 });
+
+/** A row being renamed. */
+function Naming() {
+  const row = useRef<HTMLDivElement>(null);
+  useCommands({ "record.delete": says("delete") }, row);
+  return createElement("div", { ref: row, id: "row", tabIndex: 0 }, createElement("input", { id: "name" }));
+}
+
+test("on macOS, Cmd+Backspace deletes a row, never while its name is typed", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(() => root.render(createElement(Naming)));
+  const stop = listenToKeys({ mac: true, linux: false, passes: () => false });
+  const press = (id: string) => {
+    const key = new KeyboardEvent("keydown", { key: "Backspace", metaKey: true, bubbles: true, cancelable: true });
+    document.getElementById(id)?.dispatchEvent(key);
+    return key.defaultPrevented;
+  };
+  ran.length = 0;
+  // The field's own, which must still get the key.
+  expect(press("name")).toBe(false);
+  expect(ran).toEqual([]);
+  expect(press("row")).toBe(true);
+  expect(ran).toEqual(["delete"]);
+  stop();
+  await act(() => root.unmount());
+});

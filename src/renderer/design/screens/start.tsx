@@ -51,6 +51,9 @@ type KeyLossProps = {
   file: string;
   /** The name the file keeps if one starts empty. */
   keptAs: string;
+  /** The date of a snapshot that can still be read. */
+  snapshot: string | null;
+  onSnapshot: () => void;
   onImport: () => void;
   onStartEmpty: () => void;
   onRetry?: () => void;
@@ -58,7 +61,8 @@ type KeyLossProps = {
 };
 
 /** The database is there and its key is not. Nothing has been changed. */
-export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty, onRetry, onReset }: KeyLossProps) {
+export function KeyLoss(props: KeyLossProps) {
+  const { body, file, keptAs, snapshot, onSnapshot, onImport, onStartEmpty, onRetry, onReset } = props;
   const t = useStrings();
   return (
     <main className="a-first">
@@ -70,12 +74,21 @@ export function KeyLoss({ body, file, keptAs, onImport, onStartEmpty, onRetry, o
           <code>{file}</code>
         </p>
         <div className="a-first-actions">
-          <Button variant="primary" onClick={onImport} autoFocus>
+          {snapshot !== null && (
+            <Button variant="primary" onClick={onSnapshot} autoFocus>
+              {t("keyloss.snapshot")}
+            </Button>
+          )}
+          <Button variant={snapshot === null ? "primary" : undefined} onClick={onImport} autoFocus={snapshot === null}>
             {t("keyloss.import")}
           </Button>
           {onRetry && <Button onClick={onRetry}>{t("common.try_again")}</Button>}
         </div>
-        <p className="a-first-note">{t("keyloss.limit", { file: keptAs })}</p>
+        <p className="a-first-note">
+          {snapshot === null
+            ? t("keyloss.limit", { file: keptAs })
+            : t("keyloss.limit.snapshot", { datetime: snapshot, file: keptAs })}
+        </p>
         <div className="a-first-actions">
           <Button onClick={onStartEmpty}>{t("keyloss.start_empty")}</Button>
           {onReset && (

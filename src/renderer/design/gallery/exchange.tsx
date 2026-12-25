@@ -438,6 +438,8 @@ export function SampleKeyLoss() {
       body={t("keyloss.body", { keychain: t("keychain.w") })}
       file="C:\Users\alexandre\AppData\Local\acta\data\acta.db"
       keptAs="acta-2026-12-24.db"
+      snapshot={null}
+      onSnapshot={nothing}
       onImport={nothing}
       onStartEmpty={nothing}
     />

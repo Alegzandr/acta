@@ -14,7 +14,7 @@ import { BACKUP_EXTENSION, checkBackupFile, recordExport } from "../core/exchang
 import type { XVaultKey } from "../core/exchange/format.ts";
 import type { Handover } from "../core/exchange/handover.ts";
 import type { ImportInto } from "../core/exchange/place.ts";
-import { startEmpty } from "../core/recover.ts";
+import { readableSnapshot, startEmpty, startFromSnapshot } from "../core/recover.ts";
 import { eraseHere, type ResetOptions, requestReset } from "../core/reset.ts";
 import { refreshLinkIndex } from "../core/store/folders.ts";
 import { project } from "../core/store/records.ts";
@@ -323,6 +323,16 @@ export class ExchangeDesk {
 
   // ---- without a database ----
 
+  startFromSnapshot(): void {
+    const { config, lost, reopen } = this.#desk;
+    if (!lost) throw invalid("the database is open");
+    const snapshot = readableSnapshot(config);
+    if (!snapshot) throw new ActaError("file_gone", "the snapshot is gone");
+    const store = startFromSnapshot(config, lost.keptAs, snapshot);
+    log("database: back to a snapshot, the unreadable one is kept");
+    reopen(store, { kind: "restored", at: snapshot.takenAt });
+  }
+
   startEmpty(): void {
     const { config, lost, reopen } = this.#desk;
     if (!lost) throw invalid("the database is open");
@@ -432,6 +442,11 @@ export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Re
   handle("exchange.resetScope", () => desk.resetScope());
   handle("exchange.cancelReset", () => desk.cancelReset());
   handle("exchange.retry", () => retry());
+  answer("exchange.startFromSnapshot", () => {
+    if (!asked()) throw wrong();
+    desk.startFromSnapshot();
+    return null;
+  });
   answer("exchange.startEmpty", () => {
     if (!asked()) throw wrong();
     desk.startEmpty();

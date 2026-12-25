@@ -13,11 +13,12 @@ const fr = translator("fr");
 describe("a new passphrase", () => {
   const hint = (value: string, repeat = "") => model.passphraseNote(en, value, repeat);
 
-  it("is judged as it is typed, and its repeat once it is as long", () => {
+  it("is judged as it is typed, and its repeat as soon as it differs", () => {
     expect(hint("")).toBeUndefined();
     expect(hint("short")).toEqual({ text: "At least 8 characters" });
     expect(hint("12345678")).toMatchObject({ tone: "warning" });
     expect(hint("Password1!", "Pass")).not.toHaveProperty("tone");
+    expect(hint("Password1!", "Pasta")).toHaveProperty("tone", "danger");
     expect(hint("Password1!", "Password1?")).toEqual({ text: en("export.passphrase.mismatch"), tone: "danger" });
     expect(model.passphraseNote(fr, "court", "")).toEqual({ text: "Au moins 8 caractères" });
   });

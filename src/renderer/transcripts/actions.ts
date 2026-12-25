@@ -13,8 +13,11 @@ import { processCommand } from "./model.ts";
 
 const idsOf = ({ participants }: Transcript) => participants.map(({ id }) => id);
 
-async function edit(app: AppContext, before: Transcript, patch: TranscriptPatch): Promise<boolean> {
-  const result = await act(app, "transcripts.edit", { id: before.id, patch });
+async function edit(app: AppContext, before: Transcript, patch: TranscriptPatch, gone = false): Promise<boolean> {
+  const input = { id: before.id, patch };
+  const result = await act(app, "transcripts.edit", input, {
+    failed: ({ code }) => (gone && code === "not_found" ? null : app.t("error.save")),
+  });
   if (!("ok" in result)) return false;
   // As it was stored: a title loses its double spaces.
   const after = await call("transcripts.transcript", { id: before.id });
@@ -22,7 +25,9 @@ async function edit(app: AppContext, before: Transcript, patch: TranscriptPatch)
   return true;
 }
 
-export const rename = (app: AppContext, before: Transcript, title: string) => edit(app, before, { title });
+/** `gone`: its field went away. With a transcript deleted meanwhile, there is nothing to say. */
+export const rename = (app: AppContext, before: Transcript, title: string, gone: boolean) =>
+  edit(app, before, { title }, gone);
 
 export const setDay = (app: AppContext, before: Transcript, metOn: IsoDate | null) => edit(app, before, { metOn });
 

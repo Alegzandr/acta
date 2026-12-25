@@ -2,7 +2,7 @@
 import { type Answer, answer, isPure } from "../core/answer.ts";
 import type { ApiName } from "../core/api.ts";
 import type { Store } from "../core/store/store.ts";
-import { errorKind, log } from "./log.ts";
+import { errorKind } from "./log.ts";
 import type { ReaderThread } from "./reader-start.ts";
 import type { ReaderAsk, ReaderSays } from "./reader-thread.ts";
 
@@ -27,10 +27,13 @@ export class Reader {
   #last = 0;
   /** It is still opening the database, after `OPEN_MS`. */
   #late = false;
+  readonly #failed: (name: ApiName, kind: string) => void;
 
-  /** `thread` opens the database that `store` has open. What it is asked meanwhile waits there, in order. */
-  constructor(store: Store, thread: ReaderThread) {
+  /** `thread` opens the database that `store` has open. What it is asked meanwhile waits there, in order.
+   * `failed` hears of what is not a refusal. */
+  constructor(store: Store, thread: ReaderThread, failed: (name: ApiName, kind: string) => void) {
     this.#store = store;
+    this.#failed = failed;
     this.#thread = thread.gone ? null : thread;
     this.#say("open");
     const slow = setTimeout(() => {
@@ -45,7 +48,7 @@ export class Reader {
       }
       const asked = this.#asked.get(said.id);
       this.#asked.delete(said.id);
-      if (said.failed !== undefined) log(`${asked?.name}: ${said.failed}`);
+      if (asked && said.failed !== undefined) failed(asked.name, said.failed);
       asked?.done(said.answer);
     });
     thread.worker.on("exit", () => {
@@ -80,7 +83,7 @@ export class Reader {
 
   /** Without the thread. */
   now(name: ApiName, args: unknown, tag?: string): Answer | null {
-    return answer(this.#store, { name, args, tag }, (error) => log(`${name}: ${errorKind(error)}`));
+    return answer(this.#store, { name, args, tag }, (error) => this.#failed(name, errorKind(error)));
   }
 
   /** Without it Acta goes on, and what it was asked is answered here. */

@@ -74,6 +74,17 @@ export function pickerList(visible: ContactSummary[], typed: string): { groups: 
   return { groups, create: collapse(typed) || null };
 }
 
+/** Whom a name typed and left there means: the nearest of that very name, else a new contact. */
+export function typedPerson(visible: ContactSummary[], typed: string): Person | null {
+  const key = personKey(typed);
+  if (!key) return null;
+  const [found] = visible
+    .map(({ contact }) => contact)
+    .filter(({ name }) => personKey(name) === key)
+    .toSorted((a, b) => width(a.level) - width(b.level));
+  return found ? { id: found.id, name: found.name } : { id: null, name: collapse(typed) };
+}
+
 /** The Contacts page: levels in the tree's order, people by name. */
 export function pageGroups(
   all: ContactSummary[],

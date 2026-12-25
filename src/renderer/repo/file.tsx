@@ -1,4 +1,5 @@
 /** A file of a linked folder as it is on the disk (docs/design/components-repo.md 5.R.4), read-only. */
+
 import { Ellipsis, FileDiff, History } from "lucide-react";
 import {
   type ReactNode,
@@ -32,6 +33,7 @@ import {
   TextField,
   Viewer,
 } from "../design/index.ts";
+import { readReason } from "../disk-reason.ts";
 import { Markdown } from "../markdown.tsx";
 import { fileCommands, useFileActions, useFileMenu } from "./file-menu.tsx";
 import { markOf } from "./files.tsx";
@@ -215,7 +217,7 @@ function FileOf({ folder, path, page }: FileProps) {
       const span = result.ok;
       if ("text" in span) window.acta.copyText(span.text);
       else toast(t(span.problem === "changed" ? "viewer.selection_changed" : "viewer.selection_too_large"), "error");
-    } else toast(t("viewer.read_failed", { name: nameOf(path), reason: result.error.message }), "error");
+    } else toast(t("viewer.read_failed", { name: nameOf(path), reason: readReason(t, result.error) }).trim(), "error");
   };
 
   usePageKeys((e) => {
@@ -311,7 +313,7 @@ function FileOf({ folder, path, page }: FileProps) {
     const why =
       error.data.problem === "outside"
         ? t("files.link_outside")
-        : t("viewer.read_failed", { name: nameOf(path), reason: error.message });
+        : t("viewer.read_failed", { name: nameOf(path), reason: readReason(t, error) }).trim();
     content = <NotShown path={path} why={why} onRetry={() => void read()} />;
   } else if (view) {
     const open = { actions, program: view.program };

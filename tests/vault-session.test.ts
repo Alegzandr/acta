@@ -340,6 +340,19 @@ describe("files", () => {
     expect(trashed).toEqual([picked.open]);
   });
 
+  it("read no export when the vault locked under the dialog", async () => {
+    const { files, picked, dir, vault } = await withFiles();
+    const file = path.join(dir, "export.csv");
+    fs.writeFileSync(file, "name,url,username,password\nA,,,made-up-1\n");
+    picked.open = file;
+    const reading = files.readExport();
+    vault.lock();
+    files.drop();
+    expect(await refused(reading)).toContain("vault_locked");
+    await unlock(vault);
+    expect(files.importExport({ projectId: null, epicId: null })).toBeNull();
+  });
+
   it("forget an export at a lock or a cancel, and import all of it or nothing", async () => {
     const { files, picked, dir, store, vault, id } = await withFiles();
     picked.open = path.join(dir, "other.csv");

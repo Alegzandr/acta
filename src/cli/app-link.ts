@@ -30,6 +30,11 @@ interface Link {
   app: string | null;
 }
 
+/** A call that was cancelled while it waited must not run once Acta answers. */
+function checkWanted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw invalid("cancelled");
+}
+
 export class AppLink {
   readonly #cli: Cli;
   readonly #launch: Launch;
@@ -53,12 +58,12 @@ export class AppLink {
     const by = sessionOf(this.#launch.provider, meta) ?? this.#launch.sessionId;
     this.#launch.sessionId ??= by;
     const answered = this.#last.then(async () => {
-      if (signal?.aborted) throw invalid("cancelled");
+      checkWanted(signal);
       // The app stops what it does for a connection that closes, and takes its question off the screen.
       const stop = () => this.close();
       signal?.addEventListener("abort", stop);
       try {
-        return result(await this.#ask({ ...read(), ...(by && { by }) }));
+        return result(await this.#ask({ ...read(), ...(by && { by }) }, signal));
       } finally {
         signal?.removeEventListener("abort", stop);
       }
@@ -71,8 +76,9 @@ export class AppLink {
     this.#conn?.close();
   }
 
-  async #ask(request: object): Promise<Reply> {
-    if (!this.#conn || this.#conn.closed) this.#conn = await this.#connect();
+  async #ask(request: object, signal?: AbortSignal): Promise<Reply> {
+    if (!this.#conn || this.#conn.closed) this.#conn = await this.#connect(signal);
+    checkWanted(signal);
     try {
       this.#conn.send(request);
       return (await this.#conn.receive()) as unknown as Reply;
@@ -84,15 +90,17 @@ export class AppLink {
     }
   }
 
-  async #connect(): Promise<Conn> {
+  async #connect(signal?: AbortSignal): Promise<Conn> {
     // Looked up each time: the session may be about another record since.
     const link = await this.#link();
     const conn = await this.#reach(link);
     if (conn) return conn;
+    checkWanted(signal);
     start(link.app);
     const end = performance.now() + this.#startMs;
     while (performance.now() < end) {
       await sleep(AGAIN_MS);
+      checkWanted(signal);
       const started = await this.#reach(link);
       if (started) return started;
     }

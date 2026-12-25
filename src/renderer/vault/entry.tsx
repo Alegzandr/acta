@@ -486,12 +486,21 @@ function PublicFields({ entry, start }: { entry: VaultEntry; start: boolean }) {
                 placeholder={t("vault.site_placeholder")}
                 max={FIELD_VALUE_MAX}
                 onSave={(text) => saveSites([...sites, text])}
-                onClose={() => setEditing((now) => (now === "sites" ? null : now))}
+                onClose={(by) => {
+                  setLeft(by === "leaving" ? null : "sites");
+                  setEditing((now) => (now === "sites" ? null : now));
+                }}
               />
             ) : (
               sites.length < SITES_MAX && (
                 <span>
-                  <Button variant="ghost" compact icon={Plus} onClick={() => setEditing("sites")}>
+                  <Button
+                    variant="ghost"
+                    compact
+                    icon={Plus}
+                    ref={left === "sites" ? focus : undefined}
+                    onClick={() => setEditing("sites")}
+                  >
                     {t("vault.add_site")}
                   </Button>
                 </span>

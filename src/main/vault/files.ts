@@ -190,6 +190,8 @@ export class VaultFiles {
     this.#parts.session.use();
     const file = await this.#parts.open(["csv", "json"]);
     if (file === null) return null;
+    // It may have locked under the dialog, which is a use besides.
+    this.#parts.session.use();
     this.drop();
     const turn = this.#turn;
     const bytes = await this.#read(file, EXPORT_MAX_BYTES);

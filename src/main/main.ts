@@ -1,6 +1,7 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, Menu } from "electron";
+import { app, dialog, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
@@ -58,12 +59,42 @@ async function launch(): Promise<void> {
   await start({ updated, startedByUpdater, takesFocus, readerThread, page, letPageAsk });
 }
 
+/** Chromium keeps its lock beside the data: without it, it cannot tell that no other Acta runs. */
+function canWrite(): boolean {
+  try {
+    // Asked of the disk: Windows does not say who may write.
+    const probe = path.join(dir, `.write-${process.pid}`);
+    fs.writeFileSync(probe, "");
+    fs.rmSync(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function giveUp(why: "failed" | "read_only"): Promise<void> {
+  try {
+    await app.whenReady();
+    const { sayNoStart } = await import("./start.ts");
+    sayNoStart(why);
+  } catch (error) {
+    // The words are in the file that could not be read.
+    dialog.showErrorBox("Acta", errorKind(error));
+  } finally {
+    app.exit(1);
+  }
+}
+
 app.on("window-all-closed", () => app.quit());
 if (app.requestSingleInstanceLock()) {
   launch().catch((error) => {
     log(`start failed (${errorKind(error)})`);
-    app.exit(1);
+    return giveUp("failed");
   });
-} else {
+} else if (canWrite()) {
+  // Another Acta runs, which has come forward.
   app.quit();
+} else {
+  log("start failed (the data folder is read-only)");
+  void giveUp("read_only");
 }
