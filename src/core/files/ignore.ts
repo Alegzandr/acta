@@ -117,6 +117,14 @@ function tokenize(glob: string[], fold: boolean): (Test | "*")[] | null {
   return tokens;
 }
 
+/** Whether one segment of a pattern can be read, for a caller that must not take an unreadable one for a match of nothing. */
+export const isGlob = (segment: string): boolean => {
+  const tokens = tokenize([...segment], false);
+  // A named class covers ASCII only, and a range the wrong way round nothing.
+  const ranges = [...segment.matchAll(/\[[!^]?\]?[^\]]*\]?/g)].flatMap(([one]) => [...one.matchAll(/(.)-([^\]])/gsu)]);
+  return tokens !== null && !segment.includes("[:") && ranges.every(([, from = "", to = ""]) => from <= to);
+};
+
 /** Whether `items` match `pattern`, whose `wild` stands for any number of them. Never exponential. */
 function matches<T, I>(
   pattern: readonly (T | string)[],

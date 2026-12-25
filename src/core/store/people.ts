@@ -510,6 +510,9 @@ export function unmergeContacts(store: Store, { from, before, uses, trace }: Unm
     const back = contactAny(store, from);
     if (back.mergedInto !== into)
       throw invalid(`${shortId("contact", from)} is not merged into ${shortId("contact", into)}`);
+    // A level may be in the trash by now, with the import that made it: a live contact there would be out of reach.
+    checkLevel(store, back.level);
+    checkLevel(store, before.level);
     store.run(
       `UPDATE contacts SET merged_into = NULL, deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL,
               updated_at = ?, updated_by = ? WHERE id = ?`,

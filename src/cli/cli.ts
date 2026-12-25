@@ -183,6 +183,20 @@ export async function* lines(stream: NodeJS.ReadableStream): AsyncGenerator<stri
   if (rest) yield rest;
 }
 
+/** Of stdin, which is closed after it. */
+export async function firstLine(): Promise<string> {
+  for await (const line of lines(process.stdin)) return line.replace(/\r$/, "");
+  return "";
+}
+
+/** Asks on the terminal. `--yes` answers for a script, which has none. */
+export async function confirmed(question: string, { yes, what }: { yes: boolean; what: string }): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY) throw invalid(`no terminal to ask on; pass --yes to ${what} without asking`);
+  process.stderr.write(`${question} [y/N] `);
+  return /^\s*y(es)?\s*$/i.test(await firstLine());
+}
+
 /** One JSON object from a text; `what` starts the refusal. */
 export function jsonObject(text: string, what: string): Record<string, unknown> {
   let value: unknown;
