@@ -7,7 +7,7 @@ import * as records from "../src/core/store/records.ts";
 import { COMMANDS } from "../src/renderer/commands/registry.ts";
 import { NO_RECORD } from "../src/renderer/tree/model.ts";
 import { levels } from "./helpers.ts";
-import { world } from "./page.tsx";
+import { press, world } from "./page.tsx";
 
 const OF_RECORD = COMMANDS.map(({ id }) => id).filter((id) => id.startsWith("record."));
 
@@ -35,7 +35,7 @@ async function onRow() {
     await act(async () => handler?.run());
     await page.settle();
   };
-  return { ...page, epic, topic, row, run, commands };
+  return { ...page, project, epic, topic, row, run, commands };
 }
 
 test("a focused row answers each of them itself", async () => {
@@ -69,4 +69,27 @@ test("Copy id, the status, the date and the report are those of the row", async 
 
 test("a row of the tree that is no record answers none of them", () => {
   expect(OF_RECORD.filter((id) => !NO_RECORD[id]?.disabled)).toEqual([]);
+});
+
+test("Alt with an arrow passes the next row shown, not those that the filter hides", async () => {
+  const { store, epic, project, topic, commands, settle, row, agent } = await onRow();
+  const add = (title: string, status: "draft" | "done") =>
+    records.createTopic(store, { projectId: project, epicId: epic, title, status }, "human");
+  let last = 0;
+  await agent(() => {
+    add("Done one", "done");
+    add("Done two", "done");
+    last = add("Backups", "draft");
+  });
+  const order = () => records.trees(store)[0]?.epics[0]?.topics.map(({ id }) => id);
+  const stop = commands.listenToKeys({ mac: false, linux: true, passes: () => false });
+  await press(row, "ArrowDown", { altKey: true });
+  await settle();
+  expect(order()?.slice(-2)).toEqual([last, topic]);
+  const now = document.querySelector(`[data-focus="topic:${topic}"]`);
+  expect(document.activeElement).toBe(now);
+  expect(commands.commandsAt(now).get("record.reorder_down")?.disabled).toBe(true);
+  await press(now, "ArrowUp", { altKey: true });
+  expect(order()?.indexOf(topic)).toBeLessThan(order()?.indexOf(last) ?? 0);
+  stop();
 });

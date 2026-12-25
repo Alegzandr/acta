@@ -10,9 +10,9 @@ import { today, topicRow } from "../format.ts";
 import { toggled } from "../group-folds.ts";
 import { focusedRow } from "../list-keys.ts";
 import { usePlaces } from "../places.ts";
-import { NO_RECORD } from "../tree/model.ts";
+import { NO_RECORD, placeBeside } from "../tree/model.ts";
 import { useMenu } from "../vault/use-menu.tsx";
-import { createTopic, remove, rename, reorder } from "./actions.ts";
+import { createTopic, remove, rename, reorderTo } from "./actions.ts";
 import {
   epicActions,
   ownerOfTopic,
@@ -148,11 +148,16 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
   const handlersOf = (topic: TopicSummary): CommandHandlers => {
     const act = acts(topic);
     const at = () => rowAt(topic.id);
-    const move = (by: -1 | 1) => ({
-      run: () => void reorder(app, act.record, by).then(() => focusRow(topic.id)),
-      // Sorted or filtered by date, the rows are not in the order one arranges.
-      disabled: !grouped,
-    });
+    const idsIn = (all: typeof shown) =>
+      all.map((group) => group.topics.map(({ id }) => id)).find((ids) => ids.includes(topic.id)) ?? [];
+    const move = (by: -1 | 1) => {
+      // Past those that the filter hides. Sorted or filtered by date, the rows are not in the order one arranges.
+      const index = grouped ? placeBeside(idsIn(groups), idsIn(shown), topic.id, by) : null;
+      return {
+        run: () => index !== null && void reorderTo(app, act.record, index).then(() => focusRow(topic.id)),
+        disabled: index === null,
+      };
+    };
     return {
       ...act.commands,
       "record.open_new_tab": { run: () => go({ page: "topic", id: topic.id }, { newTab: true }) },

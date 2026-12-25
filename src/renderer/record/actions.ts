@@ -172,12 +172,6 @@ export async function createTopic(
   return "ok" in result ? result.ok : null;
 }
 
-/** One place up or down among its siblings. */
-export async function reorder(app: AppContext, { owner, projectId }: OwnerIn, by: -1 | 1): Promise<void> {
-  const at = await call("records.orderIndex", { kind: owner.level, id: owner.id });
-  if ("ok" in at) await reorderTo(app, { owner, projectId }, at.ok + by);
-}
-
 /** To a place among its siblings, counted without it. */
 export async function reorderTo(app: AppContext, { owner, projectId }: OwnerIn, index: number): Promise<void> {
   const record = { kind: owner.level, id: owner.id };
