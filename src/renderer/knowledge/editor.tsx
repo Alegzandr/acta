@@ -197,7 +197,7 @@ export function Form({
         {conflict && theirs && (
           <section className="r-theirs" aria-label={t("conflict.theirs")}>
             <p className="a-reader-summary">{entry.summary}</p>
-            <Markdown text={entry.body} role="document" />
+            <Markdown text={entry.body} role="document" projectId={entry.projectId} />
           </section>
         )}
         <div className="r-summary">
@@ -223,6 +223,7 @@ export function Form({
             initial={start.body}
             label={t("doc.editing")}
             role="document"
+            projectId={entry.projectId}
             minLines={6}
             autoFocus={!quiet && focus === "body"}
             onChange={() => typed()}

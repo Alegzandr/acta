@@ -238,7 +238,15 @@ export type Provenance =
   | { kind: "checked"; by: Author; at: number };
 
 const ASSERTS = new Set<KbChange>([
-  ...(["created", "created_from_file", "edited", "replaced_section", "appended_section"] as const),
+  ...([
+    "created",
+    "created_from_file",
+    "edited",
+    "replaced_section",
+    "appended_section",
+    "checked",
+    "unchecked",
+  ] as const),
   ...(["restored", "merged", "verified"] as const),
 ]);
 
@@ -294,6 +302,9 @@ export function changeText(t: Translate, { change, section }: KbRevisionSummary,
       return named ? t(`history.retired_reason.${kind}`, { reason: named }) : t(`history.retired.${kind}`);
     case "made_live":
       return t(`history.made_live.${kind}`);
+    case "checked":
+    case "unchecked":
+      return t(`history.${change}`, { item: named });
     case "merged":
       return t("history.merged", { id: named });
     default:

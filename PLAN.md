@@ -65,10 +65,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Chats and browsers: the headless Haiku run with two sessions on one page (needs Windows and a signed-in Claude Code); `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
 
 ## Markdown rendering and the editor
-- [ ] Electron: the palette's commands (`lastEditor`) in the editors of the pages, the inbox and capture; a timeline entry written by hand has no place on the page
-- [ ] Renderer follow-ups (all in components-editor.md 5; code block focus written 2026-12-16): attachment images `![alt](A-n)`, `#slug` scrolling, tooltips of blocked links, checkbox style, table dividers, heading anchors, copy as Markdown, code block focus
-- [ ] Editor follow-ups: the slash menu (components.md 5 and components-editor.md 5, Slash menu, what each item writes); long rendered tables laid out by rows in view (14 to 25 ms a frame at 64 KB)
-- [ ] Agent side: one skill line on `![alt](A-n)`, HTML as text except `<br>`, task toggles as edits (tools/list size unchanged)
+- [ ] Electron: a timeline entry written by hand has no place on the page
 
 ## Meeting transcripts (ADR 0016)
 - [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups)
@@ -85,7 +82,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## Design system audit (2026-12-16)
 - [ ] Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash), with the vault work
-- [ ] Inline code, left from the reading pass: in a heading it takes the heading size minus 3; a path chip wider than its line breaks instead of running past it (components-editor.md 5)
 
 ## Vault (ADR 0018)
 - [ ] Stage 1 views, left: `Esc` on an untouched new entry removing it; undo of vault edits; palette entry commands (Go to vault entry..., Copy and Reveal by kind, Move vault entry to..., Change kind...); a group header's "New entry here"; Import .env file...; Print...; the access region and activity (with stage 2)

@@ -18,9 +18,12 @@ The contract below holds, with the look of [electron.md](electron.md) and DESIGN
 - Code is coloured by highlight.js, about 50 languages, each loaded when a text first uses it.
 - The editor is CodeMirror 6 (state, view, commands), loaded when the first one opens. Drawn blocks are made by the renderer of reading.
 - A quote shows its source as a whole, not one of its paragraphs. A source line of a code block wraps while it is edited.
-- A path is a link only where the page can open files of the folder; `#slug` links are text with a tooltip until headings can be scrolled to.
+- A path is a link only where the page can open files of the folder. A `#slug` that names no heading of the text is plain, with a tooltip that says so.
 - Turn into is a submenu of the context menu. The notice of images left out of a paste stands under the editor.
-- Not there, as in 0.7.0: slash menu, attached images in the text, footnote links, ticking a task in reading, copying as Markdown.
+- An attached image alone in its paragraph is drawn when it comes near the window, and eight decoded pictures at most are kept out of view. Inside a sentence it is a chip with its name.
+- Ticking a task in reading (`tasks.tick`) looks for the same task in the text as it is stored: when it is no longer there, or when several say the same and anything but what is ticked changed, nothing is written and a toast says so. It is one undo step, and counts as an edit by the user.
+- Copying a selection writes its Markdown source, "Copy as plain text" its words with their list markers. The context menu of a text opens on a link or on the selection only.
+- Long tables are drawn whole: 1,500 rows (64 KB) take about 0.3 s once, and nothing while scrolling.
 
 ### Audit of the code (2026-11-22, read, not run)
 

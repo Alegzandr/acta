@@ -19,6 +19,7 @@ import { allDone, useRecordHead } from "../record/facts.tsx";
 import { Folds, useUnfold } from "../record/folds.tsx";
 import { leftOpen, RecordPage, useKnowledge } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
+import { useTicks } from "../record/ticks.ts";
 import { FRESH, type TableView } from "../record/topic-table.ts";
 import { useOverview } from "../record/use-overview.tsx";
 import { useTopics } from "../record/use-topics.tsx";
@@ -73,6 +74,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
   const [view, setView] = useView<TableView>(`topics.${place}`, FRESH);
   const unfold = useUnfold(level);
   const questions = useEditing();
+  const ticks = useTicks(projectId);
   const knowledge = useKnowledge(owner);
   const topics = useTopics({ owner, projectId, tree, view, onView: setView });
   const overview = useOverview({
@@ -181,7 +183,13 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
           editing ||
           ((record.description || files.length > 0) && (
             <>
-              {record.description && <Markdown text={record.description} />}
+              {record.description && (
+                <Markdown
+                  text={record.description}
+                  projectId={projectId}
+                  onTick={notice ? undefined : ticks({ kind: "description", owner })}
+                />
+              )}
               <Files files={files} />
             </>
           ))

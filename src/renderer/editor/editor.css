@@ -76,7 +76,7 @@
 .ed[data-role="document"] .cm-content [data-gap="title"] {
   --above: var(--s6);
 }
-.ed .ed-block :is([data-link], [data-path]) {
+.ed .ed-block :is([data-link], [data-path], [data-anchor], [data-note], [data-picture]) {
   cursor: text;
 }
 .ed .ed-block .md-check {
@@ -218,6 +218,9 @@
   width: auto;
   height: var(--height-control-compact);
   padding: 0 var(--s1);
+}
+.ed-slash-item[aria-selected="true"] {
+  background: var(--fill-selected);
 }
 .ed-link-form {
   display: flex;

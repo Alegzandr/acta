@@ -4,6 +4,7 @@ import type { Question } from "../../core/model.ts";
 import { useApp } from "../context.ts";
 import { IconButton, Item, UnreadDot } from "../design/index.ts";
 import { Markdown } from "../markdown.tsx";
+import { useTicks } from "../record/ticks.ts";
 import { GLYPHS, Joined, useQuestion } from "./use-question.tsx";
 
 interface Props {
@@ -26,7 +27,8 @@ export function QuestionRow({ question, unread, at, where, known, editing, quiet
   const { t } = useApp();
   const box = useRef<HTMLDivElement>(null);
   const { facts, editor, canEdit, answer, openMenu, layer } = useQuestion(question, { at, box, onEdit });
-  const { id, status } = question;
+  const { id, status, projectId } = question;
+  const ticks = useTicks(projectId);
   return (
     <div ref={box}>
       {editing && canEdit ? (
@@ -68,7 +70,11 @@ export function QuestionRow({ question, unread, at, where, known, editing, quiet
       )}
       {!editing && status === "answered" && question.answer && (
         <div className="a-question-answer a-prose">
-          <Markdown text={question.answer} />
+          <Markdown
+            text={question.answer}
+            projectId={projectId}
+            onTick={canEdit ? ticks({ kind: "answer", id }) : undefined}
+          />
         </div>
       )}
       {layer}

@@ -29,6 +29,7 @@ import { ownerOfTopic, topicClosed, useRecordHead } from "../record/facts.tsx";
 import { Folds, useUnfold } from "../record/folds.tsx";
 import { leftOpen, RecordPage, useKnowledge, useSeen } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
+import { useTicks } from "../record/ticks.ts";
 import { TranscriptsSection } from "../transcripts/section.tsx";
 import { useMenu } from "../vault/use-menu.tsx";
 import { PageSessionButton } from "./session-button.tsx";
@@ -49,7 +50,7 @@ type Written = Exclude<EntryKind, "system">;
 const WRITTEN: Written[] = ["progress", "decision", "discussion"];
 
 /** The entries, newest first, and what is done to each. */
-function useTimeline(topic: Topic) {
+function useTimeline(topic: Topic, live: boolean) {
   const app = useApp();
   const item = useCommandItem();
   const { t, preferences } = app;
@@ -57,6 +58,7 @@ function useTimeline(topic: Topic) {
   const [filter, setFilter] = useState<EntryFilter>("all");
   const [pages, setPages] = useState(1);
   const editing = useEditing();
+  const ticks = useTicks(projectId);
   const pane = usePane();
   const [menu, openMenu] = useMenu();
   const kinds: EntryKind[] = filter === "all" ? [] : [filter];
@@ -85,7 +87,11 @@ function useTimeline(topic: Topic) {
       />
     ) : (
       <>
-        <Markdown text={entry.text} />
+        <Markdown
+          text={entry.text}
+          projectId={projectId}
+          onTick={entry.kind === "system" || !live ? undefined : ticks({ kind: "entry", id: entry.id })}
+        />
         <Files files={files({ kind: "entry", id: entry.id })} />
       </>
     );
@@ -175,7 +181,9 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
   const [open, setOpen] = useState<Partial<Record<Field, "typed" | "restored">>>({});
   const unfold = useUnfold("topic");
   const questions = useEditing();
-  const timeline = useTimeline(topic);
+  const timeline = useTimeline(topic, !notice);
+  const ticks = useTicks(projectId);
+  const onTick = (kind: Field) => (notice ? undefined : ticks({ kind, owner }));
   const knowledge = useKnowledge(owner);
   const files = useFiles([{ kind: "topic", id }])({ kind: "topic", id });
 
@@ -212,11 +220,14 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
         />
       );
     }
-    if (field === "state") return topic.state && <Markdown text={topic.state} />;
+    if (field === "state")
+      return topic.state && <Markdown text={topic.state} projectId={projectId} onTick={onTick("state")} />;
     if (!topic.description && files.length === 0) return null;
     return (
       <>
-        {topic.description && <Markdown text={topic.description} />}
+        {topic.description && (
+          <Markdown text={topic.description} projectId={projectId} onTick={onTick("description")} />
+        )}
         <Files files={files} />
       </>
     );
