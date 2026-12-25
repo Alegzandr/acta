@@ -16,7 +16,7 @@ import { openStore } from "./helpers.ts";
 
 const at = (text: string, was: string, checked = true): Tick =>
   tickAt(text, text.split(/\r\n|\r|\n/).indexOf(was), checked) as Tick;
-const alone = (was: string, checked = true): Tick => ({ was, checked, nth: 0, among: 1, fenced: false });
+const alone = (was: string, checked = true): Tick => ({ was, checked, nth: 0, among: 1, fenced: false, under: "" });
 
 describe("a task", () => {
   it("is a box after a list marker", () => {
@@ -80,6 +80,13 @@ describe("a task", () => {
     // One of them went: which is not known.
     expect(tickTask("## UI\n- [ ] Write tests", api)).toBeNull();
     expect(tickTask(`${text}\n- [x] Write tests`, ui)).toBeNull();
+    // As many, elsewhere.
+    for (const other of ["## UI\n- [ ] Write tests\n## API\n- [ ] Write tests", text.replace("API", "New")]) {
+      expect(tickTask(other, api)).toBeNull();
+    }
+    // One alone is itself under any heading.
+    const only = tickAt("# A\n- [ ] Write tests", 1, true) as Tick;
+    expect(tickTask("# B\n- [ ] Write tests", only)).toMatchObject({ text: "# B\n- [x] Write tests" });
   });
 
   it("is never an example in code", () => {

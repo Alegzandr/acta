@@ -75,8 +75,12 @@ export class Surface {
     const notes = [...doc.facts.notes.values()].map(({ part, cited }) => `${cited} ${around(part)}`).join("\n");
     if (this.notes.key !== notes) this.notes = { key: notes, node: drawNotes(doc, drawing) };
     this.place();
-    // The box just ticked was drawn again: the keyboard stays on that task, never goes to another.
-    if (task && !focused.isConnected) this.boxOf(task)?.focus({ preventScroll: true });
+    // The keyboard stays on that task, never goes to another: its box may be drawn again, or its nodes used for a part that reads the same.
+    if (focused) {
+      const box = task && this.boxOf(task);
+      if (!box) (focused as HTMLElement).blur();
+      else if (box !== this.host.ownerDocument.activeElement) box.focus({ preventScroll: true });
+    }
     this.later();
   }
 
@@ -208,7 +212,7 @@ export function surroundings(doc: Document, files: Drawing["files"]): (part: Par
   return ({ source }) => {
     if (!source.includes("[")) return "";
     const inside = facts || LEADS_INSIDE.test(source) ? headings : "";
-    return `${facts}${inside}${files && source.includes("![") ? images(source) : ""}`;
+    return `${facts}${inside}${files && source.includes("![") ? images(source + facts) : ""}`;
   };
 }
 

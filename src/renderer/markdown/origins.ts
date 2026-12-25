@@ -8,7 +8,8 @@ function shows(reference: string, c: string): boolean {
   const name = reference.slice(1, -1);
   if (/^#x/i.test(name)) return Number.parseInt(name.slice(2), 16) === c.codePointAt(0);
   if (name.startsWith("#")) return Number(name.slice(1)) === c.codePointAt(0);
-  const common = COMMON[name.toLowerCase()];
+  // `&LT;` is `&lt;`, but `&Lt;` is another sign.
+  const common = COMMON[name === name.toUpperCase() ? name.toLowerCase() : name];
   return common === undefined ? !/[\da-z]/i.test(c) : common === c;
 }
 

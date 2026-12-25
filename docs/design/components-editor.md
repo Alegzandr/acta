@@ -21,7 +21,7 @@ The contract below holds, with the look of [electron.md](electron.md) and DESIGN
 - A path is a link only where the page can open files of the folder. A `#slug` that names no heading of the text is plain, with a tooltip that says so.
 - Turn into is a submenu of the context menu. The notice of images left out of a paste stands under the editor.
 - An attached image alone in its paragraph is drawn when it comes near the window, and eight decoded pictures at most are kept out of view. Inside a sentence it is a chip with its name.
-- Ticking a task in reading (`tasks.tick`) looks for the same task in the text as it is stored: when it is no longer there, nothing is written and a toast says so. It is one undo step, and counts as an edit by the user.
+- Ticking a task in reading (`tasks.tick`) looks for the same task in the text as it is stored: when it is no longer there, or when several say the same and their number or its heading changed, nothing is written and a toast says so. It is one undo step, and counts as an edit by the user.
 - Copying a selection writes its Markdown source, "Copy as plain text" its words with their list markers. The context menu of a text opens on a link or on the selection only.
 - Long tables are drawn whole: 1,500 rows (64 KB) take about 0.3 s once, and nothing while scrolling.
 

@@ -45,7 +45,14 @@ describe("tasks", () => {
 
   test("a click says the line as it was drawn", () => {
     show("Alexandre's list\r\n\r\n- [ ] one\r\n  - [x] two\n\n> 1. [ ] three", { ticks: true });
-    expect(surface.tick(box(0))).toEqual({ was: "- [ ] one", checked: true, nth: 0, among: 1, fenced: false });
+    expect(surface.tick(box(0))).toEqual({
+      was: "- [ ] one",
+      checked: true,
+      nth: 0,
+      among: 1,
+      fenced: false,
+      under: "",
+    });
     expect(surface.tick(box(1))).toMatchObject({ was: "  - [x] two", checked: false });
     expect(surface.tick(box(2))).toMatchObject({ was: "> 1. [ ] three", checked: true });
     expect(box(0).getAttribute("aria-label")).toBe("one");
@@ -86,6 +93,24 @@ describe("the keyboard, when the list changes", () => {
     const kept = box(2);
     show(`First\n\n- [ ] zero\n${list.replace("[ ] two", "[x] two")}`, { ticks: true });
     expect(document.activeElement).toBe(kept);
+  });
+
+  test("stays on it among others that say the same", () => {
+    const text = "## API\n\n- [ ] Write tests\n\n## UI\n\n- [ ] Write tests\n\n## End";
+    show(text, { ticks: true });
+    box(0).focus();
+    expect(surface.tick(box(0))).toMatchObject({ nth: 0, among: 2, under: "## API" });
+    const ticked = text.replace("[ ]", "[x]");
+    show(ticked, { ticks: true });
+    expect(document.activeElement).toBe(box(0));
+    show(text, { ticks: true });
+    expect(document.activeElement).toBe(box(0));
+    box(1).focus();
+    show(ticked, { ticks: true });
+    expect(document.activeElement).toBe(box(1));
+    // Under another heading, it is not known to be the same.
+    show("## UI\n\n- [ ] Write tests\n\n## API\n\n- [ ] Write tests", { ticks: true });
+    expect(document.activeElement).toBe(document.body);
   });
 
   test("goes to no other one", () => {
@@ -173,6 +198,14 @@ describe("attached images", () => {
     expect(one(".md-picture").dataset.picture).toBe("1");
   });
 
+  test("one named by a definition far from it is drawn when it is known", () => {
+    const text = "See ![plan][p] here\n\n[p]: A-1";
+    show(text, { files: new Map() });
+    expect(one(".md-image").dataset.picture).toBeUndefined();
+    show(text, { files });
+    expect(one(".md-image").dataset.picture).toBe("1");
+  });
+
   test("the files of a text are looked for only where images are", () => {
     expect(filesNamed("![a](A-12) ![b](A-3) ![c](a-12)")).toEqual([3, 12]);
     expect(filesNamed("See A-12.")).toEqual([]);
@@ -238,6 +271,7 @@ describe("copying", () => {
     expect(source("    code\n    two\n\nend", "code", "end")).toBe("    code\n    two\n\nend".replace(/^ {4}/gm, ""));
     expect(source("a &copy; b", "a", "©")).toBe("a &copy;");
     expect(source("**a** &hellip;", "a", "…")).toBe("**a** &hellip;");
+    expect(source("a &Gt; b", "a", "≫")).toBe("a &Gt;");
     expect(source("x &lt;b&gt;", "x", ">")).toBe("x &lt;b&gt;");
     expect(source("x&nbsp;y &#233; z", "x", "é")).toBe("x&nbsp;y &#233;");
     expect(source("so `&amp;` and &amp;amp; x", "so", "x")).toBe("so `&amp;` and &amp;amp; x");
