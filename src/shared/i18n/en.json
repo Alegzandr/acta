@@ -2325,6 +2325,26 @@
   "vault.req.field.username": "username",
   "vault.req.field.password": "password",
   "vault.req.field.totp": "one-time code",
+  "vault.req.http": "{who} wants to send a request to {host} with {title} ({id}).",
+  "vault.req.http_detail": "The value goes {where}.",
+  "vault.req.http_in_header": "in the {name} header",
+  "vault.req.http_in_query": "in the address",
+  "vault.req.http_in_body": "in the body",
+  "vault.req.run": "{who} wants to run this command with {title} ({id}):",
+  "vault.req.run_detail": "In {folder}: {values}.",
+  "vault.req.map": "{variable} receives {field}",
+  "vault.req.run_database": "{names}, built by Acta from the entry",
+  "vault.req.run_all": {
+    "one": "its {n} variable: {names}",
+    "other": "its {n} variables: {names}"
+  },
+  "vault.req.run_warning": {
+    "one": "This command receives this value.",
+    "other": "This command receives these values."
+  },
+  "vault.req.http_client_cert": "Its certificate is the client’s identity. The key stays in Acta.",
+  "vault.names": "Names for {agent}: {refs}",
+  "vault.names.several": "Names for the agents: {refs}",
   "vault.req.left_tip": "{Agent} waits up to 2 minutes, then is told no.",
   "vault.req.more": {
     "one": "{n} more waiting",

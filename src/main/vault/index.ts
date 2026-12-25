@@ -55,6 +55,7 @@ export function startVault(parts: {
     ...{ store, onWrite, log, terminal: parts.terminal, asked: parts.asked },
     vault: () => session.lend(),
     used: () => session.touch(),
+    lock: () => session.lock(),
     changed(state) {
       send("vault.asks", state);
       const waiting = state.asks.filter(({ late }) => !late).length;

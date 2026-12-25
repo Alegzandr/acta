@@ -1,6 +1,7 @@
 /** What the agents may do with an entry, set by the person alone, and what they did (ADR 0018, 5). */
 import { Check, Clock, type LucideIcon, TriangleAlert, User, X } from "lucide-react";
 import { useState } from "react";
+import { shortId } from "../../core/model.ts";
 import {
   FIELD_VALUE_MAX,
   hasSecret,
@@ -16,6 +17,7 @@ import {
   type VaultOutcome,
   type VaultUse,
 } from "../../core/vault/model.ts";
+import { namesOf, shownName } from "../../core/vault/names.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { clockTime, dateText, dayTitle } from "../../shared/i18n/time.ts";
 import { useApp } from "../context.ts";
@@ -41,6 +43,7 @@ import { problem } from "./results.ts";
 import { levelName } from "./rows.ts";
 import { vaultCall } from "./state.ts";
 
+const NAMES_SHOWN = 8;
 const FLAGS = { sign_in: "signIn", http: "http", run: "run" } as const satisfies Record<VaultUse, keyof VaultAccess>;
 
 /** What a use still needs of the entry, in words. */
@@ -89,6 +92,10 @@ export function Access({ entry }: { entry: VaultEntry }) {
         : level.projectId === null || place === null
           ? t("vault.access.on_hint_all")
           : t("vault.access.on_hint", { level: place });
+  // What a prompt can call a value by, so that nobody writes the value.
+  const names = namesOf(entry).map((one) => `${shortId("vaultEntry", entry.id)}.${shownName(entry, one)}`);
+  const refs =
+    names.slice(0, NAMES_SHOWN).join(", ") + (names.length > NAMES_SHOWN ? ` +${names.length - NAMES_SHOWN}` : "");
   const asks = allowed.some((use) => use !== "run");
   return (
     <Region title={title}>
@@ -109,6 +116,9 @@ export function Access({ entry }: { entry: VaultEntry }) {
             {uses.map((use) => (
               <Use key={use} entry={entry} use={use} onChange={change} />
             ))}
+            {allowed.some((use) => use !== "sign_in") && names.length > 0 && (
+              <FieldNote>{t("vault.names", { refs })}</FieldNote>
+            )}
           </FieldRow>
         )}
         {access.on && asks && (

@@ -6,7 +6,8 @@ import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { ABOUT, type Provider } from "../../shared/providers.ts";
 import type { Route } from "../../shared/route.ts";
 import { type PageId, pageOf, parsePage } from "../../shared/sessions.ts";
-import type { VaultAnswer, VaultAsk, VaultAsker, VaultAsks } from "../../shared/vault.ts";
+import type { VaultAnswer, VaultAsk, VaultAsker, VaultAsks, VaultWish } from "../../shared/vault.ts";
+import type { VaultRequest } from "../design/index.ts";
 import { store } from "../store.ts";
 import { vaultCall } from "./state.ts";
 
@@ -65,15 +66,54 @@ const USE_KEYS: Record<VaultUse, Key> = {
 export const nameOfUse = (t: Translate, use: VaultUse) => t(USE_KEYS[use]);
 
 /** What a request says on the bar. */
-export function askText(t: Translate, ask: VaultAsk, who: string): { message: string; detail?: string } {
+export function askText(
+  t: Translate,
+  ask: VaultAsk,
+  who: string,
+): Pick<VaultRequest, "message" | "command" | "detail"> {
   const { wish, title } = ask;
-  if (ask.late) {
-    return { message: t("vault.req.late", { who, use_phrase: t("vault.use_phrase.sign_in", { site: wish.site }) }) };
+  const id = shortId("vaultEntry", ask.entry);
+  if (ask.late) return { message: t("vault.req.late", { who, use_phrase: phraseOf(t, wish) }) };
+  if (wish.use === "sign_in") {
+    const fields = wish.fields.map((field) => t(`vault.req.field.${field}`)).join(", ");
+    const browser = t("tool.browser_n", { n: wish.browser });
+    return {
+      message: t("vault.req.sign_in", { who, site: wish.site, title, id }),
+      detail: t(wish.once ? "vault.req.signin_detail_one" : "vault.req.signin_detail", { browser, fields }),
+    };
   }
-  const fields = wish.fields.map((field) => t(`vault.req.field.${field}`)).join(", ");
-  const browser = t("tool.browser_n", { n: wish.browser });
+  if (wish.use === "http") {
+    const { headers, query, body } = wish.where;
+    const where = [
+      ...headers.map((name) => t("vault.req.http_in_header", { name })),
+      ...(query ? [t("vault.req.http_in_query")] : []),
+      ...(body ? [t("vault.req.http_in_body")] : []),
+    ].join(", ");
+    return {
+      message: t("vault.req.http", { who, host: wish.host, title, id }),
+      command: `${wish.method} ${wish.url}`,
+      detail: wish.certificate ? t("vault.req.http_client_cert") : t("vault.req.http_detail", { where }),
+    };
+  }
+  const { folder, command, gives } = wish;
+  const values =
+    "map" in gives
+      ? gives.map.map(({ variable, field }) => t("vault.req.map", { variable, field })).join(", ")
+      : "database" in gives
+        ? t("vault.req.run_database", { names: gives.database.join(", ") })
+        : t("vault.req.run_all", { names: firstOf(gives.all), n: gives.all.length });
+  const n = "map" in gives ? gives.map.length : "database" in gives ? gives.database.length : gives.all.length;
   return {
-    message: t("vault.req.sign_in", { who, site: wish.site, title, id: shortId("vaultEntry", ask.entry) }),
-    detail: t(wish.once ? "vault.req.signin_detail_one" : "vault.req.signin_detail", { browser, fields }),
+    message: t("vault.req.run", { who, title, id }),
+    command,
+    detail: `${t("vault.req.run_detail", { folder, values })} ${t("vault.req.run_warning", { n })}`,
   };
+}
+const NAMES_SHOWN = 8;
+const firstOf = (names: string[]) =>
+  names.slice(0, NAMES_SHOWN).join(", ") + (names.length > NAMES_SHOWN ? ` +${names.length - NAMES_SHOWN}` : "");
+
+function phraseOf(t: Translate, wish: VaultWish): string {
+  if (wish.use === "sign_in") return t("vault.use_phrase.sign_in", { site: wish.site });
+  return wish.use === "http" ? t("vault.use_phrase.http", { host: wish.host }) : t("vault.use_phrase.run");
 }

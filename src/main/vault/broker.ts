@@ -12,12 +12,13 @@
  *   when the entry's access, sites, kind or level change. Nothing gives it
  *   back but another answer.
  */
+import { clip } from "../../core/browser/policy.ts";
 import { ifThere } from "../../core/error.ts";
 import { isVisible, type Place } from "../../core/model.ts";
 import { uuidOf } from "../../core/store/imports.ts";
 import { placeOfOwner } from "../../core/store/owners.ts";
 import type { Store } from "../../core/store/store.ts";
-import { addActivity, entriesSeenFrom, entry, recordUse } from "../../core/store/vault.ts";
+import { addActivity, chainOf, entriesSeenFrom, entry, recordUse } from "../../core/store/vault.ts";
 import {
   ANSWER_MS,
   type Answered,
@@ -29,10 +30,15 @@ import {
   type Given,
   hasFill,
   type Refusal,
+  type SealedValue,
+  type Used,
+  type UseRequest,
 } from "../../core/vault/broker.ts";
 import {
   allowsUse,
   isShared,
+  requestHosts,
+  type SecretField,
   siteLabel,
   type VaultEntry,
   type VaultOutcome,
@@ -55,6 +61,8 @@ import {
 export const SIGN_IN_MS = 120_000;
 /** A program that asks in a loop does not fill the bar. */
 const ASKS_MAX = 20;
+/** Of a command or an address in the activity. */
+const TARGET_MAX = 300;
 
 export interface BrokerParts {
   store: Store;
@@ -64,6 +72,8 @@ export interface BrokerParts {
   terminal(launch: string): { page: string | null; n: number } | null;
   /** A value was given: the vault is in use. */
   used(): void;
+  /** Locks the vault. */
+  lock(): void;
   changed(asks: VaultAsks): void;
   /** A request came, which waits for the person. */
   asked(): void;
@@ -87,6 +97,8 @@ interface Covered {
   terms: string;
 }
 interface SessionCover extends Covered {
+  /** What of the use: a request's address and the places the values go to. */
+  scope: string;
   shown: VaultAllowance;
 }
 interface SignIn extends Covered {
@@ -111,11 +123,24 @@ function outcomeOf(how: Exclude<Refusal, "not_found"> | Allowed): VaultOutcome {
   return Object.hasOwn(OUTCOMES, how) ? OUTCOMES[how as keyof typeof OUTCOMES] : (how as VaultOutcome);
 }
 
+interface Step<T> {
+  /** An earlier answer is enough. */
+  isCovered(found: VaultEntry): boolean;
+  wish(found: VaultEntry): VaultWish;
+  /** It may be used where it is asked for. */
+  isPlace(now: VaultEntry): boolean;
+  read(vault: UnlockedVault, now: VaultEntry): T | null;
+}
+type GivenBy<T> = { refused: Refusal } | { given: T; how: Allowed; now: VaultEntry };
+
+const isSame = (one: Covered, session: string, found: VaultEntry) =>
+  one.session === session && one.entry === found.id && one.terms === termsOf(found);
 const termsOf = ({ access, level, sites, kind }: VaultEntry) => JSON.stringify([access, level, sites, kind]);
 
 export class VaultBroker implements Broker {
   readonly #parts: BrokerParts;
   readonly #waitMs: number;
+  readonly #guardMs: number;
   #pending: Pending[] = [];
   #sessions: SessionCover[] = [];
   #signIns: SignIn[] = [];
@@ -123,8 +148,9 @@ export class VaultBroker implements Broker {
   readonly #connections = new Map<number, Set<string>>();
   #next = 1;
 
-  constructor(parts: BrokerParts, waitMs = ANSWER_MS) {
+  constructor(parts: BrokerParts, waitMs = ANSWER_MS, guardMs = ANSWER_GUARD_MS) {
     this.#parts = parts;
+    this.#guardMs = guardMs;
     this.#waitMs = waitMs;
   }
 
@@ -194,7 +220,7 @@ export class VaultBroker implements Broker {
       const isShown = !one.ask.late && !pages.has(one.ask.page);
       if (!one.ask.late) pages.add(one.ask.page);
       if (!isShown || !open) one.readableAt = null;
-      else one.readableAt ??= Date.now() + ANSWER_GUARD_MS;
+      else one.readableAt ??= Date.now() + this.#guardMs;
     }
     this.#parts.changed(this.state);
   }
@@ -224,45 +250,90 @@ export class VaultBroker implements Broker {
 
   async fill(request: FillRequest): Promise<Answered> {
     const { caller, field, origin, document, browser } = request;
-    const found = this.#allowed(caller, request.entry, "sign_in");
-    if (typeof found === "string") return this.#refuse(request, found);
-    let how: Allowed = "allowed_earlier";
-    if (!this.#covers(request, found)) {
-      // The rest of the sign-in only for a session that can be told from another.
-      const fields = caller.session ? FILL_FIELDS.filter((one) => hasFill(found, one)) : [field];
-      const wish: VaultWish = { use: "sign_in", site: siteLabel(origin), browser, fields, once: !caller.session };
-      const answer = await this.#ask(caller, found, wish);
-      if (answer !== "allow" && answer !== "allow_session") return this.#refuse(request, answer);
-      how = answer === "allow" ? "allowed" : "allowed_session";
-    }
-    // As it is now: the wait can take two minutes.
-    const now = this.#allowed(caller, request.entry, "sign_in");
-    if (typeof now === "string") return this.#refuse(request, now);
-    if (!now.sites.some((site) => siteMatches(site, origin))) return this.#refuse(request, "wrong_site");
-    const vault = this.#parts.vault();
-    if (!vault) return this.#refuse(request, "locked");
-    let given: Given | null;
-    try {
-      given = this.#read(vault, now, field);
-    } catch {
-      return this.#refuse(request, "failed");
-    }
-    if (!given?.value) return this.#refuse(request, "no_value");
-    // No line, no value.
-    if (!this.#write(request, how)) return { refused: "failed" };
+    const answered = await this.#give(request, "sign_in", {
+      isCovered: (found) => this.#covers(request, found),
+      wish: (found) => {
+        // The rest of the sign-in only for a session that can be told from another.
+        const fields = caller.session ? FILL_FIELDS.filter((one) => hasFill(found, one)) : [field];
+        return { use: "sign_in", site: siteLabel(origin), browser, fields, once: !caller.session };
+      },
+      isPlace: (now) => now.sites.some((site) => siteMatches(site, origin)),
+      read: (vault, now) => {
+        const given = this.#read(vault, now, field);
+        return given?.value ? given : null;
+      },
+    });
+    if ("refused" in answered) return answered;
+    const { how, now, given } = answered;
     const { session } = caller;
     if (session && how === "allowed") {
       const until = Date.now() + SIGN_IN_MS;
       this.#signIns.push({ session, entry: now.id, terms: termsOf(now), page: caller.page, browser, document, until });
     }
-    if (session && how === "allowed_session") this.#allowSession(session, caller, now, "sign_in");
-    this.#used(now.id, caller);
+    if (session && how === "allowed_session") this.#allowSession(session, caller, now, "sign_in", "");
     return { given };
   }
 
-  audit(request: FillRequest, how: Refusal): void {
+  async use(request: UseRequest): Promise<Used> {
+    const { caller, wish, scope, values } = request;
+    const { session } = caller;
+    const answered = await this.#give(request, wish.use, {
+      isCovered: (found) => scope !== null && session !== null && this.#sessionCovers(session, found, wish.use, scope),
+      wish: () => wish,
+      isPlace: (now) =>
+        wish.use === "run" || requestHosts(now).some((site) => siteMatches(site, `https://${wish.host}`)),
+      read: (vault, now) => this.#readAll(vault, now, values),
+    });
+    if ("refused" in answered) return answered;
+    const { how, now, given } = answered;
+    if (session && scope !== null && how === "allowed_session") {
+      this.#allowSession(session, caller, now, wish.use, scope);
+    }
+    return { given, entry: now, chain: chainOf(this.#parts.store, now.id) };
+  }
+
+  audit(request: FillRequest | UseRequest, how: Refusal): void {
     // Its access is off: nothing says that it was asked for.
     if (how !== "not_found") this.#write(request, how);
+  }
+
+  guessed(request: UseRequest): void {
+    this.#write({ ...request, target: "" }, "not_allowed");
+    this.#parts.lock();
+  }
+
+  /** Asks when it must, looks again at the entry as it is after the wait, writes the line, and only then gives. */
+  async #give<T>(request: FillRequest | UseRequest, use: VaultUse, step: Step<T>): Promise<GivenBy<T>> {
+    const { caller, entry: id } = request;
+    const refuse = (how: Refusal) => {
+      this.audit(request, how);
+      return { refused: how };
+    };
+    const found = this.#allowed(caller, id, use);
+    if (typeof found === "string") return refuse(found);
+    let how: Allowed = "allowed_earlier";
+    if (!this.#parts.vault() || !step.isCovered(found)) {
+      const answer = await this.#ask(caller, found, step.wish(found), use !== "run");
+      if (answer !== "allow" && answer !== "allow_session") return refuse(answer);
+      how = answer === "allow" ? "allowed" : "allowed_session";
+    }
+    // As it is now: the wait can take two minutes.
+    const now = this.#allowed(caller, id, use);
+    if (typeof now === "string") return refuse(now);
+    if (!step.isPlace(now)) return refuse("wrong_site");
+    const vault = this.#parts.vault();
+    if (!vault) return refuse("locked");
+    let given: T | null;
+    try {
+      given = step.read(vault, now);
+    } catch {
+      return refuse("failed");
+    }
+    if (given === null) return refuse("no_value");
+    // No line, no value.
+    if (!this.#write(request, how)) return { refused: "failed" };
+    this.#used(id, caller);
+    return { given, how, now };
   }
 
   // ---- what both do ----
@@ -287,20 +358,27 @@ export class VaultBroker implements Broker {
     if (!session || !this.#parts.vault()) return false;
     const now = Date.now();
     this.#signIns = this.#signIns.filter(({ until }) => until > now);
-    const isSame = (one: Covered) => one.session === session && one.entry === found.id && one.terms === termsOf(found);
     return (
-      (found.access.ask === "session" && this.#sessions.some((one) => isSame(one) && one.shown.use === "sign_in")) ||
+      this.#sessionCovers(session, found, "sign_in", "") ||
       this.#signIns.some(
-        (one) => isSame(one) && one.page === page && one.browser === browser && one.document === document,
+        (one) =>
+          isSame(one, session, found) && one.page === page && one.browser === browser && one.document === document,
       )
     );
   }
 
-  #allowSession(session: string, caller: Caller, found: VaultEntry, use: VaultUse): void {
+  #sessionCovers(session: string, found: VaultEntry, use: VaultUse, scope: string): boolean {
+    return (
+      found.access.ask === "session" &&
+      this.#sessions.some((one) => isSame(one, session, found) && one.shown.use === use && one.scope === scope)
+    );
+  }
+
+  #allowSession(session: string, caller: Caller, found: VaultEntry, use: VaultUse, scope: string): void {
     // Its last connection may have closed since the answer.
     if (![...this.#connections.values()].some((known) => known.has(session))) return;
     const shown = { ...this.#asker(caller), id: this.#next++, entry: found.id, use };
-    this.#sessions.push({ session, entry: found.id, terms: termsOf(found), shown });
+    this.#sessions.push({ session, entry: found.id, terms: termsOf(found), scope, shown });
     this.#tell();
   }
 
@@ -310,13 +388,18 @@ export class VaultBroker implements Broker {
   }
 
   /** Puts it on the bar and waits for the person. */
-  async #ask(caller: Caller, found: VaultEntry, wish: VaultWish): Promise<Refusal | "allow" | "allow_session"> {
+  async #ask(
+    caller: Caller,
+    found: VaultEntry,
+    wish: VaultWish,
+    canLast: boolean,
+  ): Promise<Refusal | "allow" | "allow_session"> {
     if (caller.signal.aborted) return "cancelled";
     if (this.#pending.filter(({ ask }) => !ask.late).length >= ASKS_MAX) return "busy";
     const ask: VaultAsk = {
       ...this.#asker(caller),
       ...{ id: this.#next++, entry: found.id, title: found.title, wish },
-      forSession: caller.session !== null && found.access.ask === "session",
+      forSession: canLast && caller.session !== null && found.access.ask === "session",
       until: Date.now() + this.#waitMs,
       late: false,
     };
@@ -355,21 +438,44 @@ export class VaultBroker implements Broker {
     return { value };
   }
 
-  #refuse(request: FillRequest, how: Refusal): Answered {
-    this.audit(request, how);
-    return { refused: how };
+  /** Null when one of them is not set. */
+  #readAll(vault: UnlockedVault, found: VaultEntry, values: SecretField[]): Map<SecretField, SealedValue> | null {
+    const { store } = this.#parts;
+    const read = new Map<SecretField, SealedValue>();
+    const drop = () => {
+      for (const { bytes } of read.values()) bytes.fill(0);
+    };
+    try {
+      for (const field of values) {
+        const code = field === "totp" ? vault.totp(store, found.id, Math.floor(Date.now() / 1000)) : null;
+        const bytes = code ? Buffer.from(code.code) : field === "totp" ? null : vault.secret(store, found.id, field);
+        if (!bytes) {
+          drop();
+          return null;
+        }
+        read.set(field, { bytes, ...(code && { validMs: code.secondsLeft * 1000 }) });
+      }
+      return read;
+    } catch (error) {
+      drop();
+      throw error;
+    }
   }
 
   /** False when it could not be written. */
-  #write({ caller, entry: id, origin }: FillRequest, how: Exclude<Refusal, "not_found"> | Allowed): boolean {
+  #write(request: FillRequest | UseRequest, how: Exclude<Refusal, "not_found"> | Allowed): boolean {
+    const { caller, entry: id } = request;
+    const isFill = "origin" in request;
+    const target = isFill ? request.origin && siteLabel(request.origin) : request.target;
     const { store, log, onWrite } = this.#parts;
     const { agent, page, instance } = this.#asker(caller);
     const owner = parsePage(page);
     try {
       addActivity(store, id, {
-        ...{ at: Date.now(), actor: agent, action: "sign_in", outcome: outcomeOf(how), session: caller.session },
+        ...{ at: Date.now(), actor: agent, outcome: outcomeOf(how), session: caller.session },
+        action: isFill ? "sign_in" : request.wish.use,
         ...{ page: owner && (uuidOf(store, { kind: owner.level, id: owner.id }) || null), instance },
-        target: origin ? siteLabel(origin) : null,
+        target: target ? clip(target, TARGET_MAX) : null,
       });
       onWrite();
       return true;

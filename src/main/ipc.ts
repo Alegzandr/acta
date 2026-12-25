@@ -18,6 +18,7 @@ import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
 import type { Store } from "../core/store/store.ts";
+import { appMasks } from "../core/vault/masks.ts";
 import { openInVsCode } from "../core/vscode.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translate } from "../shared/i18n/index.ts";
@@ -333,7 +334,7 @@ export function handleIpc(context: Context): Running | null {
     {
       ...{ window, zoom, store, preferences, send, asked },
       pageOfLaunch: (token) => terminalOf(token)?.page ?? null,
-      broker: vault?.broker ?? null,
+      desk: vault && { broker: vault.broker, masks: appMasks, route: (url) => network.direct(url) },
     },
     handle,
     on,

@@ -5,7 +5,7 @@ import { app, type BrowserWindow, type Session, shell } from "electron";
 import { Server } from "../../core/browser/server.ts";
 import { endpoint, KEY_LABEL } from "../../core/browser/wire.ts";
 import type { Store } from "../../core/store/store.ts";
-import type { Broker } from "../../core/vault/broker.ts";
+import type { VaultDesk } from "../../core/vault/ops.ts";
 import { type Translate, translate } from "../../shared/i18n/index.ts";
 import { ABOUT, defaultAgent, isProvider } from "../../shared/providers.ts";
 import { parsePage } from "../../shared/sessions.ts";
@@ -30,7 +30,7 @@ export interface WebOptions {
   asked(): boolean;
   pageOfLaunch(token: string): string | null;
   /** The vault, for the agents. */
-  broker: Broker | null;
+  desk: VaultDesk | null;
 }
 
 export interface Web {
@@ -111,7 +111,7 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
 
   const { server, address } = store.openBeside((dir, key) => {
     const secret = key.derive(KEY_LABEL);
-    return { server: new Server(manager, secret, { broker: options.broker }), address: endpoint(dir, secret) };
+    return { server: new Server(manager, secret, { desk: options.desk }), address: endpoint(dir, secret) };
   });
   const pipe = listen(server, address);
   void pipe.then(({ why }) => {

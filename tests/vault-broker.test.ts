@@ -35,7 +35,7 @@ beforeEach(async () => {
   page = `P-${records.createProject(store, { title: "Alexandre" }, "human")}`;
   broker = new VaultBroker({
     ...{ store, vault: () => (open ? vault : null), terminal: () => ({ page, n: 2 }) },
-    ...{ used() {}, asked() {}, onWrite() {}, log() {}, changed: (state) => void states.push(state) },
+    ...{ used() {}, lock() {}, asked() {}, onWrite() {}, log() {}, changed: (state) => void states.push(state) },
   });
   id = login("GitHub");
   broker.attach(1, "s1");

@@ -6,6 +6,7 @@
  */
 import type { Provider } from "../../shared/providers.ts";
 import { ABOUT } from "../../shared/providers.ts";
+import type { HttpWish, RunWish } from "../../shared/vault.ts";
 import { done, failed, type Reply } from "../browser/args.ts";
 import { clip } from "../browser/policy.ts";
 import { oneLine } from "../browser/render.ts";
@@ -15,6 +16,7 @@ import {
   hasSecret,
   isShared,
   requestHosts,
+  type SecretField,
   siteLabel,
   USES,
   type VaultEntry,
@@ -22,6 +24,7 @@ import {
   type VaultOutcome,
   type VaultUse,
 } from "./model.ts";
+import { namesOf, shownName } from "./names.ts";
 
 /** How long an agent waits for the person's answer. */
 export const ANSWER_MS = 120_000;
@@ -78,6 +81,29 @@ export type Refusal =
 
 export type Answered = { given: Given } | { refused: Refusal };
 
+export const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
+
+/** Values of an entry, for a request or a command that Acta itself makes. */
+export interface UseRequest {
+  caller: Caller;
+  entry: number;
+  wish: HttpWish | RunWish;
+  /** The sealed values it needs. */
+  values: SecretField[];
+  /** Of what "Allow for this session" covers. Null: it is asked each time. */
+  scope: string | null;
+  /** What the activity says of it. */
+  target: string;
+}
+/** The values, and the entry as it was when they were read. */
+export type Used =
+  { given: Map<SecretField, SealedValue>; entry: VaultEntry; chain: string | null } | { refused: Refusal };
+/** The one who asked for it wipes `bytes`. */
+export interface SealedValue {
+  bytes: Buffer;
+  validMs?: number;
+}
+
 export interface Broker {
   /** The entries shared with an agent that the caller's page sees, the nearest first. */
   shared(caller: Caller): VaultEntry[];
@@ -86,8 +112,12 @@ export interface Broker {
    * its line in the entry's activity either way.
    */
   fill(request: FillRequest): Promise<Answered>;
-  /** What the browser refused by itself, or how a fill ended after its value was given. */
-  audit(request: FillRequest, how: Refusal): void;
+  /** The same for a request or a command. */
+  use(request: UseRequest): Promise<Used>;
+  /** What was refused before anyone was asked, or how it ended after a value was given. */
+  audit(request: FillRequest | UseRequest, how: Refusal): void;
+  /** The agent wrote a value of the vault itself. An answer tells it that it is right: none comes before an unlock. */
+  guessed(request: UseRequest): void;
   /** A connection said which session it is of. */
   attach(connection: number, session: string): void;
   /** It closed. What was allowed for a session ends with its last one. */
@@ -123,7 +153,7 @@ export function refusalLine(how: Refusal, id: number, use: VaultUse, agent: Prov
     case "wrong_site":
       return use === "sign_in"
         ? `refused: this page is not one of ${entry}'s sites (vault_list shows them); open one, or call handoff`
-        : `refused: that host is not one of ${entry}'s (vault_list shows them)`;
+        : `refused: that host is not one of ${entry}'s (vault_list shows them); the user can add it in Acta`;
     case "cancelled":
       return "cancelled: it was stopped while it waited";
     case "no_value":
@@ -158,18 +188,26 @@ const KIND_WORDS: Record<VaultKind, string> = {
   certificate: "file",
   secret_note: "note",
 };
+/** Of the names of an entry: the rest is said when a wrong one is asked for. */
+const NAMES_SHOWN = 6;
 const SHORT_USES: Record<VaultUse, string> = { sign_in: "sign in", http: "http", run: "run" };
 
 /** `V-12 "GitHub" login · alexandre · github.com, *.github.com · sign in` */
 function line(entry: VaultEntry): string {
   const uses = USES[entry.kind].filter((use) => allowsUse(entry, use)).map((use) => SHORT_USES[use]);
   const sites = [...new Set([...entry.sites, ...(allowsUse(entry, "http") ? requestHosts(entry) : [])])];
+  // What a request or a command names. The database's are Acta's to build.
+  const names = allowsUse(entry, "http") || allowsUse(entry, "run") ? namesOf(entry) : [];
+  const named = names.slice(0, NAMES_SHOWN).map((one) => shownName(entry, one));
   const shown = oneLine(sites.slice(0, 3).map(siteLabel).join(", "), 120);
   return [
     `${shortId("vaultEntry", entry.id)} "${oneLine(entry.title, 60)}" ${KIND_WORDS[entry.kind]}`,
     ...(entry.username ? [oneLine(entry.username, 60)] : []),
     ...(sites.length > 0 ? [sites.length > 3 ? `${shown} +${sites.length - 3}` : shown] : []),
     uses.length > 0 ? uses.join(", ") : "no use allowed yet",
+    ...(named.length > 0
+      ? [`has ${named.join(", ")}${names.length > named.length ? ` +${names.length - named.length}` : ""}`]
+      : []),
   ].join(" · ");
 }
 

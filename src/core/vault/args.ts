@@ -1,5 +1,5 @@
 /** The vault tools' parameters: what the MCP server offers, and what the app reads again. */
-import { object, text, type Value } from "../agent/args.ts";
+import { int, object, required, text, texts, type Value } from "../agent/args.ts";
 import { atMost } from "../browser/args.ts";
 import { invalid } from "../error.ts";
 
@@ -7,6 +7,23 @@ export const VAULT_ARGS = {
   vault_list: object({
     query: atMost(200, text("In titles, usernames and sites.")),
     level: atMost(24, text("all, P-n or E-n.")),
+  }),
+  vault_http: object({
+    entry: required(atMost(24, text("V-n."))),
+    method: required(atMost(10, text("GET, POST..."))),
+    url: required(text("https://, on one of the entry's hosts.")),
+    headers: texts(
+      '{"Authorization": "Bearer {{V-12.secret}}"}. Basic {{V-12.username}}:{{V-12.password}} is encoded for you.',
+    ),
+    body: atMost(64 * 1024, text("In JSON, a {{...}} goes inside a string.")),
+    max: int("Character budget, default 6000, at most 8000."),
+  }),
+  vault_run: object({
+    entry: required(atMost(24, text("V-n."))),
+    env: texts('{"NPM_TOKEN": "V-12.secret"}. Leave out for a database or an env entry: Acta sets every variable.'),
+    command: required(text("A shell line that reads the variables; the user sees all of it.")),
+    cwd: required(text("Full path of the folder.")),
+    timeout: int("Seconds, default 120, at most 600."),
   }),
 };
 

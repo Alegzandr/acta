@@ -14,7 +14,8 @@ import { withoutAsking } from "./server.ts";
 /** Under 400 characters: every session reads it. */
 export const INSTRUCTIONS =
   "Acta's vault: credentials the user shares with you. You never see a value: vault_list names the entries; to sign in, " +
-  "the browser's fill_credential fills a field on the entry's sites. The user may have to allow a use in Acta. " +
+  "the browser's fill_credential fills a field on the entry's sites; vault_http calls an API with one; vault_run gives " +
+  "one to a command. The user may have to allow a use in Acta. " +
   "Access, uses and sites are set by the user, in Acta only: when an entry is missing, ask them.";
 
 const ABOUT: Record<VaultOp, { about: string; reads?: true; always?: true }> = {
@@ -22,6 +23,14 @@ const ABOUT: Record<VaultOp, { about: string; reads?: true; always?: true }> = {
     about:
       "Call before signing in or using a credential: the vault entries shared with you here (ids, titles, usernames, sites, allowed uses), never their values.",
     ...{ reads: true, always: true },
+  },
+  vault_http: {
+    about:
+      "Send an HTTPS request with a vault value in it: write {{V-12.secret}} in a header, the query or the body and Acta puts it there. Only to the entry's hosts, redirects not followed. The value never shows in the answer.",
+  },
+  vault_run: {
+    about:
+      "Run a shell command that receives vault values as environment variables. The user reads and allows the exact command each time. Prefer vault_http for an API. Returns the exit code and the end of the output.",
   },
 };
 

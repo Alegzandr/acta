@@ -2389,6 +2389,26 @@
   "vault.req.field.username": "nom d’utilisateur",
   "vault.req.field.password": "mot de passe",
   "vault.req.field.totp": "code à usage unique",
+  "vault.req.http": "{who} veut envoyer une requête à {host} avec {title} ({id}).",
+  "vault.req.http_detail": "La valeur est placée {where}.",
+  "vault.req.http_in_header": "dans l’en-tête {name}",
+  "vault.req.http_in_query": "dans l’adresse",
+  "vault.req.http_in_body": "dans le corps",
+  "vault.req.run": "{who} veut exécuter cette commande avec {title} ({id}) :",
+  "vault.req.run_detail": "Dans {folder} : {values}.",
+  "vault.req.map": "{variable} reçoit {field}",
+  "vault.req.run_database": "{names}, construites par Acta à partir de l’accès",
+  "vault.req.run_all": {
+    "one": "sa variable : {names}",
+    "other": "ses {n} variables : {names}"
+  },
+  "vault.req.run_warning": {
+    "one": "Cette commande reçoit cette valeur.",
+    "other": "Cette commande reçoit ces valeurs."
+  },
+  "vault.req.http_client_cert": "Son certificat sert d’identité au client. La clé reste dans Acta.",
+  "vault.names": "Noms pour {agent} : {refs}",
+  "vault.names.several": "Noms pour les agents : {refs}",
   "vault.req.left_tip": "{Agent} attend jusqu’à 2 minutes, puis reçoit un refus.",
   "vault.req.more": {
     "one": "{n} autre en attente",

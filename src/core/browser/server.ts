@@ -11,7 +11,8 @@ import { ABOUT, type Provider } from "../../shared/providers.ts";
 import type { Driver } from "../../shared/web.ts";
 import { ActaError } from "../error.ts";
 import { isVaultOp, readVaultRequest, type VaultRequest } from "../vault/args.ts";
-import { type Broker, type Caller, vaultList } from "../vault/broker.ts";
+import type { Broker, Caller } from "../vault/broker.ts";
+import type { VaultDesk } from "../vault/ops.ts";
 import { failed, type Reply, type Request, readRequest } from "./args.ts";
 import { type Host, run } from "./ops.ts";
 import { BadLine, Closed, Conn, greetClient, type Hello, REQUEST_MAX } from "./wire.ts";
@@ -56,10 +57,6 @@ export function browsersLine(list: readonly BrowserOf[], me: string): string {
 const sessionIn = (value: unknown) => (typeof value === "string" && /^[\w.:-]{1,100}$/.test(value) ? value : null);
 const isVaultRequest = (request: Request | VaultRequest): request is VaultRequest => isVaultOp(request.op);
 
-async function answerVault(broker: Broker, caller: Caller, { args }: VaultRequest): Promise<Reply> {
-  return vaultList(broker.shared(caller), caller.agent, args);
-}
-
 interface Lease {
   holder: number;
   page: string;
@@ -73,16 +70,20 @@ export class Server {
   readonly #pages: Pages;
   readonly #key: Buffer;
   readonly #idle: number;
-  readonly #broker: Broker | null;
+  readonly #desk: VaultDesk | null;
   readonly #leases = new Map<string, Lease>();
   readonly #conns = new Set<Conn>();
   #next = 1;
 
-  constructor(pages: Pages, key: Buffer, { idle = IDLE_MS, broker = null as Broker | null } = {}) {
+  constructor(pages: Pages, key: Buffer, { idle = IDLE_MS, desk = null as VaultDesk | null } = {}) {
     this.#pages = pages;
     this.#key = key;
     this.#idle = idle;
-    this.#broker = broker;
+    this.#desk = desk;
+  }
+
+  get #broker(): Broker | null {
+    return this.#desk?.broker ?? null;
   }
 
   close(): void {
@@ -136,7 +137,10 @@ export class Server {
     const caller: Caller = { agent: hello.agent, session, page, launch: hello.launch, signal };
     if (session) this.#broker?.attach(id, session);
     if (isVaultRequest(request)) {
-      return this.#broker ? answerVault(this.#broker, caller, request) : failed("Acta's vault is not available");
+      if (!this.#desk) return failed("Acta's vault is not available");
+      // Loaded when first asked for, with what sends a request and runs a command.
+      const { answerVault } = await import("../vault/ops.ts");
+      return answerVault(this.#desk, caller, request);
     }
     if (page === null) return failed(said(NO_PAGE, hello.agent));
     let n: number;

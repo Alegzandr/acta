@@ -12,14 +12,14 @@ import { shortId } from "../model.ts";
 import { siteMatches } from "./site.ts";
 
 /** The most values it hides. None is ever dropped: once full, no other value is given out before a restart. */
-export const MASKS_MAX = 200;
+export const MASKS_MAX = 400;
 /** One-time codes at once, apart from the values. */
 const CODES_MAX = 64;
 /** A site takes a code a little late; hidden for good, six digits would hide ordinary numbers. */
 export const CODE_AFTER_MS = 5 * 60_000;
 /** A shorter form is in ordinary text everywhere. */
 const FORM_MIN = 3;
-/** Of a value of several lines, each is a form too: a program may indent or number them. */
+/** Of a value of several lines, each is hidden too where it was given: a program may indent or number them. */
 const LINE_MIN = 8;
 const LINES_MAX = 2_000;
 const PATTERNS_MAX = 32;
@@ -98,13 +98,16 @@ function encodings(value: string): string[] {
   for (const text of [wide.toString("base64"), Buffer.from(wide).swap16().toString("base64")]) {
     forms.push(text, text.replace(/=+$/, ""));
   }
-  const lines = value.split(/\r?\n/);
-  if (lines.length > 1) {
-    const whole = lines.slice(0, LINES_MAX).map((line) => line.trim());
-    // The first and last lines of a PEM file are the same in all of them.
-    forms.push(...whole.filter((line) => line.length >= LINE_MIN && !line.startsWith("-----")));
-  }
   return forms;
+}
+
+/** Of a value of several lines. The first and last lines of a PEM file are the same in all of them. */
+export function linesOf(value: string): string[] {
+  const lines = value.split(/\r?\n/).slice(0, LINES_MAX);
+  if (lines.length < 2) return [];
+  return [...new Set(lines.map((line) => line.trim()))].filter(
+    (line) => line.length >= LINE_MIN && !line.startsWith("-----"),
+  );
 }
 
 /**
@@ -134,6 +137,7 @@ interface Mask extends About {
   label: string;
   value: string;
   forms: string[];
+  lines: string[];
   /** When a one-time code stops being hidden. */
   until: number | null;
   isWeak: boolean;
@@ -157,7 +161,15 @@ export class Masks {
     }
     const alike = this.#masks.filter((mask) => (mask.until === null) === (until === null));
     if (alike.length >= (until === null ? MASKS_MAX : CODES_MAX)) return false;
-    this.#masks.push({ ...about, label, value, forms: formsOf(value), until, isWeak: isWeak(value) });
+    this.#masks.push({
+      ...about,
+      label,
+      value,
+      forms: formsOf(value),
+      lines: linesOf(value),
+      until,
+      isWeak: isWeak(value),
+    });
     this.#patterns.clear();
     return true;
   }
@@ -210,14 +222,19 @@ export class Masks {
   #in(text: string, from: From): Mask[] {
     this.#expire();
     return this.#masks.filter((mask) => {
-      const applies = !mask.isWeak || ("entry" in from ? mask.entry === from.entry : isAt(mask, from.origin));
-      return applies && mask.forms.some((form) => text.includes(form));
+      const isHome = "entry" in from ? mask.entry === from.entry : isAt(mask, from.origin);
+      const has = (form: string) => text.includes(form);
+      return (
+        (!mask.isWeak && mask.forms.some(has)) || (isHome && [mask.forms, mask.lines].some((all) => all.some(has)))
+      );
     });
   }
 
   #compile(key: string, masks: Mask[]) {
     const labels = new Map<string, string>();
-    for (const { forms, label } of masks) for (const form of forms) if (!labels.has(form)) labels.set(form, label);
+    for (const { forms, lines, label } of masks) {
+      for (const form of [...forms, ...lines]) if (!labels.has(form)) labels.set(form, label);
+    }
     // The longest first: one that holds another is replaced before it.
     const forms = [...labels.keys()].sort((a, b) => b.length - a.length).map((form) => RegExp.escape(form));
     const compiled = { pattern: new RegExp([LABEL, ...forms, REF].join("|"), "g"), labels };

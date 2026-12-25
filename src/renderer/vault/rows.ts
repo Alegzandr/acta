@@ -14,6 +14,7 @@ import {
   type VaultKind,
   validUntil,
 } from "../../core/vault/model.ts";
+import { secretName } from "../../core/vault/names.ts";
 import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { dateText, dayMonth, daysUntil } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
@@ -189,7 +190,7 @@ export function secretRows(entry: VaultEntry): SecretRow[] {
 /** How Claude Code names a value, after the entry's id. */
 export function secretRef(kind: VaultKind, { field, custom }: SecretRow): string {
   if (custom) return refName(custom.name);
-  return kind === "api_token" && field === "password" ? "secret" : field;
+  return secretName(kind, field);
 }
 
 /** Where an entry is used: a login's sites, a server's host. */

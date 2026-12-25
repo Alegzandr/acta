@@ -18,7 +18,8 @@ export interface VaultState {
 }
 
 /** What an agent asks to do with an entry, as the person reads it. Never a value. */
-export type VaultWish = {
+export type VaultWish = SignInWish | HttpWish | RunWish;
+export interface SignInWish {
   use: "sign_in";
   site: string;
   browser: number;
@@ -26,7 +27,26 @@ export type VaultWish = {
   fields: FillField[];
   /** This one field, once: its session cannot be told from another. */
   once: boolean;
-};
+}
+export interface HttpWish {
+  use: "http";
+  method: string;
+  host: string;
+  /** Without what is after the `?`. */
+  url: string;
+  /** Where the values go. */
+  where: { headers: string[]; query: boolean; body: boolean };
+  /** The entry is the client's identity. */
+  certificate?: boolean;
+}
+export interface RunWish {
+  use: "run";
+  /** All of it: the person approves what they can read. */
+  command: string;
+  folder: string;
+  /** What the command's environment receives. */
+  gives: { map: { variable: string; field: string }[] } | { database: string[] } | { all: string[] };
+}
 
 /** Which session it is, as far as Acta knows. */
 export interface VaultAsker {

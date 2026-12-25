@@ -1,17 +1,18 @@
 /** `acta mcp browser` against the app's side of the connection, over a real socket or pipe. */
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { isOfSession } from "../../src/cli/app-link.ts";
 import { BROWSER_TOOLS, BrowserServer, INSTRUCTIONS } from "../../src/cli/browser.ts";
 import type { Cli } from "../../src/cli/cli.ts";
 import { answer, type ToolResult } from "../../src/cli/mcp.ts";
 import { INSTRUCTIONS as VAULT_INSTRUCTIONS, VAULT_TOOLS, VaultServer } from "../../src/cli/vault.ts";
+import { isOfSession } from "../../src/core/agent/session.ts";
 import { NO_PAGE, Server } from "../../src/core/browser/server.ts";
 import { endpoint, KEY_LABEL } from "../../src/core/browser/wire.ts";
 import { APP_KEY } from "../../src/core/paths.ts";
 import * as records from "../../src/core/store/records.ts";
 import type { Store } from "../../src/core/store/store.ts";
 import type { Broker } from "../../src/core/vault/broker.ts";
+import { Masks } from "../../src/core/vault/masks.ts";
 import { listen } from "../../src/main/web/pipe.ts";
 import { openStore, tempDir } from "../helpers.ts";
 import { FakePages } from "./fake.ts";
@@ -39,7 +40,10 @@ async function openApp(pages = new FakePages(), broker: Broker | null = null) {
     const secret = k.derive(KEY_LABEL);
     return { address: endpoint(dir, secret), key: secret };
   });
-  const app = await listen(new Server(pages, key, { broker }), address);
+  const app = await listen(
+    new Server(pages, key, { desk: broker && { broker, masks: new Masks(), route: async () => null } }),
+    address,
+  );
   closing.push(app.close);
   return app;
 }
@@ -145,6 +149,8 @@ test("the vault's server asks the app, says whose session it is, and lets go of 
     },
     fill: async () => ({ refused: "denied" }),
     audit() {},
+    use: async () => ({ refused: "denied" }),
+    guessed() {},
     attach: (_, session) => void seen.push(`attached ${session}`),
     detach: () => void seen.push("detached"),
   };
