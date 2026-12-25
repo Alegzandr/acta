@@ -139,12 +139,14 @@ const ITEMS: Record<string, string> = {
   entry: "entries WHERE deleted_at IS NULL AND 'T-' || topic_id",
   question: `questions WHERE deleted_at IS NULL AND status = 'open' AND ${QUESTION_PAGE}`,
   answer: `questions WHERE deleted_at IS NULL AND status = 'answered' AND ${QUESTION_PAGE}`,
+  asked: `questions WHERE deleted_at IS NULL AND status = 'open' AND ${QUESTION_PAGE}`,
   note: "notes WHERE deleted_at IS NULL AND filed_at IS NULL AND 'P-' || project_id",
 };
 
 /**
  * The drafts of a page whose entry, question or note is gone, closed or elsewhere become notes of
- * the inbox: what was typed is never lost. Returns how many.
+ * the inbox: what was typed is never lost. Returns how many. Whom a question was asked of
+ * (`asked_7`, beside `question_7`) means nothing without it, and only goes.
  */
 export function settleDrafts(
   store: Store,
@@ -157,13 +159,12 @@ export function settleDrafts(
     return live !== undefined && store.value(`SELECT 1 FROM ${live} = ? AND id = ?`, place, Number(id)) === undefined;
   });
   if (orphans.length === 0) return false;
+  const texts = orphans.filter(([field]) => !field.startsWith("asked_"));
   store.write(() => {
-    for (const [field, text] of orphans) {
-      setDraft(store, { key: `${place}.${field}`, value: null });
-      draftToNote(store, { projectId, text }, author);
-    }
+    for (const [field] of orphans) setDraft(store, { key: `${place}.${field}`, value: null });
+    for (const [, text] of texts) draftToNote(store, { projectId, text }, author);
   });
-  return orphans.length;
+  return texts.length || false;
 }
 
 /** A text no editor may keep: its draft is that of another editor. A contact of every project has none: the first. */
