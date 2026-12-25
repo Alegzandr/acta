@@ -94,6 +94,20 @@ Claude Code peut ouvrir des pages web dans Acta : votre site local, ou un site 
 
 Ce navigateur a ses propres connexions, séparées de celles du chat et de votre navigateur habituel. « Effacer les données du navigateur… », dans le menu de la vue, les supprime.
 
+### Plusieurs profils
+
+Un profil a ses propres connexions : deux comptes sur le même site, un accès administrateur, un environnement d’essai. Créez-en autant que vous voulez avec le bouton à droite de l’adresse, et nommez-les comme vous voulez. Changer de profil rouvre la page avec les connexions de cet autre profil.
+
+Le reste est commun à tous les profils, y compris à ceux que vous créerez : les extensions, leurs réglages, le chat et Claude Code. Rien n’est à refaire.
+
+### Les extensions Chrome
+
+Ajoutez une extension dans Paramètres › Navigateur, avec l’adresse de sa page dans le Chrome Web Store. Level up for Dynamics 365 est proposé d’office. Acta dit ce que l’extension pourra lire avant de l’installer. Vous seul pouvez en installer une.
+
+Elle apparaît à droite de l’adresse, dans tous les profils. Pour la couper dans un seul, ouvrez son menu dans les paramètres. Les nouvelles versions s’installent toutes seules, sauf si elles demandent plus de droits : Acta attend alors votre accord.
+
+Certaines extensions utilisent des fonctions de Chrome qu’Acta n’a pas. Le dialogue les nomme.
+
 <!-- only with: codex gemini -->
 ## Codex et Gemini
 

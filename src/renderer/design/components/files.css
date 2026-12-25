@@ -14,7 +14,7 @@
   padding: 0 var(--s2);
   flex: none;
 }
-.a-view-tools .a-field {
+.a-view-tools > .a-field {
   flex: 1;
   height: var(--height-control-compact);
 }

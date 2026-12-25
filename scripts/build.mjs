@@ -82,6 +82,7 @@ export const mainBuilds = (dev) => [
   { ...nodeOptions(dev), entryPoints: ["src/main/certs.ts"], outfile: "dist/main/certs.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/preload/preload.ts"], outfile: "dist/preload/preload.cjs" },
   { ...nodeOptions(dev), entryPoints: ["src/preload/updater.ts"], outfile: "dist/preload/updater.cjs" },
+  { ...nodeOptions(dev), entryPoints: ["src/preload/extension.ts"], outfile: "dist/preload/extension.cjs" },
 ];
 
 /** The faces of the first frame, asked for with the code: found in the style sheet, they come a frame late. */

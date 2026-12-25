@@ -5,6 +5,7 @@
  */
 import type { Activity } from "../core/browser/ops.ts";
 import { allows, type Policy } from "../core/browser/policy.ts";
+import { type ExtensionButton, type ExtensionPanel, MAIN_PROFILE } from "./browser-setup.ts";
 import { ABOUT, isProvider, type Provider } from "./providers.ts";
 
 export const WEB_KINDS = ["chat", "browser"] as const;
@@ -48,6 +49,12 @@ export interface WebInstance {
   /** `T-42`, `E-3`, `P-1`. */
   page: string;
   n: number;
+  /** Whose sign-ins it has. A chat has its own, whatever the browsers do. */
+  profile: string;
+  /** Of its extensions that have one. */
+  buttons: ExtensionButton[];
+  /** What one of them shows beside the page. */
+  panel: ExtensionPanel | null;
   phase: WebPhase;
   /** Why the address could not be loaded: Chromium's name for it. */
   error: string | null;
@@ -160,17 +167,22 @@ export interface Kept {
   site?: Provider;
   /** A chat that never left its first page has none. */
   address: string | null;
+  /** A browser's; the first one without it, as before there were several. */
+  profile?: string;
 }
 
-/** As Acta 0.7 wrote them: `[[1,"https://claude.ai/chat/..."]]` for chats, with the agent after the address of another one's, `["https://..."]` for browsers. */
+/** As Acta 0.7 wrote them: `[[1,"https://claude.ai/chat/..."]]` for chats, with the agent after the address of another one's, `["https://..."]` for browsers, with the profile after the address of one that is not in the first, `[["https://...", "4f..."]]`. */
 export function writeKept(kind: WebKind, all: readonly Kept[]): string | null {
-  const kept = all.map(({ n, address, site = "claude" }) => ({
-    ...{ n, site, address: address ? keptAddress(kind, address, site) : null },
+  const kept = all.map(({ n, address, site = "claude", profile = MAIN_PROFILE }) => ({
+    ...{ n, site, profile, address: address ? keptAddress(kind, address, site) : null },
   }));
   const lines =
     kind === "chat"
       ? kept.map(({ n, address, site }) => (site === "claude" ? [n, address] : [n, address, site]))
-      : kept.flatMap((k) => k.address ?? []);
+      : kept.flatMap(({ address, profile }): (string | string[])[] => {
+          if (!address) return [];
+          return profile === MAIN_PROFILE ? [address] : [[address, profile]];
+        });
   return lines.length > 0 ? JSON.stringify(lines) : null;
 }
 
@@ -184,11 +196,13 @@ export function readKept(kind: WebKind, text: string, policy: Policy): Kept[] {
   }
   if (!Array.isArray(lines)) return [];
   if (kind === "browser") {
-    const addresses = lines.flatMap((line) => (typeof line === "string" && keptAddress(kind, line)) || []);
-    return addresses
-      .filter((address) => allows(policy, address))
-      .slice(0, WEB_PER_PAGE_MAX)
-      .map((address, i) => ({ n: i + 1, address }));
+    const read = lines.flatMap((line): Omit<Kept, "n">[] => {
+      const [raw, profile] = Array.isArray(line) ? line : [line];
+      const address = typeof raw === "string" ? keptAddress(kind, raw) : null;
+      if (!address || !allows(policy, address)) return [];
+      return [{ address, ...(typeof profile === "string" && { profile }) }];
+    });
+    return read.slice(0, WEB_PER_PAGE_MAX).map((one, i) => ({ ...one, n: i + 1 }));
   }
   const read = lines.flatMap((line): Kept[] => {
     const [n, raw, site = "claude"] = Array.isArray(line) ? line : [];

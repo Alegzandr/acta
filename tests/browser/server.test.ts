@@ -85,6 +85,11 @@ describe("browsers of a page", () => {
     ];
     expect(browsersLine(list, "me")).toBe("browsers: 2 (yours), 1, 3");
     expect(browsersLine([], "me")).toBe("browsers: none");
+    const named = [
+      { n: 1, opener: null, profile: "Sales" },
+      { n: 2, opener: "me", profile: "Admin" },
+    ];
+    expect(browsersLine(named, "me")).toBe('browsers: 2 (yours, profile "Admin"), 1 (profile "Sales")');
   });
 });
 

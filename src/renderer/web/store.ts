@@ -34,6 +34,12 @@ export function select({ kind, page }: { kind: WebKind; page: string }, key: str
   selected.set({ ...selected.get(), [slotOf(kind, page)]: key });
 }
 
+/** An extension opened one, or went back to it. */
+window.acta.web.onSelect((key) => {
+  const browser = web.get().instances.find((one) => one.key === key);
+  if (browser) select(browser, key);
+});
+
 /** Those of `page`, and the one in view: the one last chosen, else its first. */
 export function useOwn(kind: WebKind, page: string | null): { own: WebInstance[]; shown: WebInstance | undefined } {
   const chosen = selected.use();

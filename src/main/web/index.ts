@@ -13,6 +13,7 @@ import { chatTarget, type Rect, URL_MAX, WEB_KINDS, type WebKind, type WebState 
 import type { Register } from "../ipc.ts";
 import type { PreferencesFile } from "../preferences.ts";
 import type { WindowZoom } from "../zoom.ts";
+import { BrowserDesk, empty } from "./desk.ts";
 import { ElectronView, openProfile } from "./electron-view.ts";
 import { WebManager } from "./manager.ts";
 import { listen } from "./pipe.ts";
@@ -31,6 +32,8 @@ export interface WebOptions {
   pageOfLaunch(token: string): string | null;
   /** The vault, for the agents. */
   desk: VaultDesk | null;
+  /** As Acta's own requests go. */
+  fetch(url: string, options: { signal: AbortSignal }): Promise<Response>;
 }
 
 export interface Web {
@@ -42,41 +45,44 @@ export interface Web {
 export function startWeb(options: WebOptions, handle: Register, on: Register): Web {
   const { window, zoom, store, preferences, send } = options;
   const t: Translate = (key, args) => translate(preferences.value, key, args);
-  const folders = { chat: new ProfileFolder(store.dir, "chat"), browser: new ProfileFolder(store.dir, "browser") };
-  const profiles = new Map<WebKind, Session>();
-
-  const profile = (kind: WebKind): Session => {
-    const known = profiles.get(kind) ?? openProfile(folders[kind].path);
-    profiles.set(kind, known);
-    return known;
+  /** Its sign-ins are apart from every browser's: the same chat stays open whatever their profile. */
+  const chatFolder = new ProfileFolder(store.dir, "chat");
+  let chats: Session | null = null;
+  const chatProfile = () => {
+    chats ??= openProfile(chatFolder.path);
+    return chats;
   };
+  const desk = new BrowserDesk({
+    ...{ window, store, t, send, asked: options.asked, fetch: options.fetch },
+    preload: path.join(__dirname, "../preload/extension.cjs"),
+    language: () => preferences.value.language,
+  });
 
   const manager = new WebManager({
     store,
     agents: () => preferences.value.providers,
-    create: (kind, events) => new ElectronView({ window, kind, profile: profile(kind), events, t }),
-    clear: async (kind) => {
-      const opened = profile(kind);
-      const { path: before } = folders[kind];
+    profiles: desk.profiles,
+    select: (key) => desk.select(key),
+    create: (kind, events, profile, key) =>
+      kind === "browser"
+        ? desk.view(profile, events, key)
+        : new ElectronView({ window, kind, profile: chatProfile(), events, t }),
+    clear: async (kind, profile) => {
+      if (kind === "browser") return desk.clear(profile);
+      const opened = chatProfile();
+      const { path: before } = chatFolder;
       let left: unknown;
       try {
-        folders[kind].renew();
+        chatFolder.renew();
       } catch (error) {
         left = error;
       }
-      if (folders[kind].path !== before) profiles.delete(kind);
+      if (chatFolder.path !== before) chats = null;
       // Its files go at the next start. What they hold goes now.
-      await Promise.all([
-        opened.clearStorageData(),
-        opened.clearCache(),
-        opened.clearAuthCache(),
-        opened.clearCodeCaches({}),
-        opened.clearHostResolverCache(),
-      ]);
-      await opened.cookies.flushStore();
+      await empty(opened);
       if (left) throw left;
     },
-    exposed: () => isExposed([app.getPath("userData"), folders.browser.path]),
+    exposed: () => isExposed([app.getPath("userData"), ...desk.folders]),
     pageOfLaunch: options.pageOfLaunch,
     outside: (url) => void shell.openExternal(url),
     changed: (state: WebState) => send("web", state),
@@ -87,7 +93,9 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
   // A page that loads again says anew where they are.
   window.webContents.on("did-navigate", () => manager.hideAll());
 
-  handleWeb(manager, handle, on);
+  desk.manager = manager;
+  handleWeb(manager, options.asked, handle, on);
+  desk.handle(manager, handle);
   on("web.place", (key, at) => {
     if (!isText(key) || !(at === null || isRect(at))) return;
     manager.place(key, at && scaled(at, zoom.state.applied / 100));
@@ -123,12 +131,13 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
       server.close();
       void pipe.then(({ close }) => close());
       manager.dispose();
+      desk.dispose();
     },
   };
 }
 
 /** What the page sends is checked here: a wrong argument is dropped. */
-function handleWeb(manager: WebManager, handle: Register, on: Register): void {
+function handleWeb(manager: WebManager, asked: () => boolean, handle: Register, on: Register): void {
   handle("web.state", () => manager.state);
   handle("web.open", (kind, page, agent) =>
     isKind(kind) && isText(page) && parsePage(page)
@@ -137,7 +146,10 @@ function handleWeb(manager: WebManager, handle: Register, on: Register): void {
   );
   handle("web.close", (key) => isText(key) && manager.close(key));
   handle("web.go", (key, address) => isText(key) && isText(address, URL_MAX) && manager.go(key, address));
-  handle("web.clear", (kind) => isKind(kind) && manager.clear(kind));
+  handle(
+    "web.clear",
+    (kind, profile) => isKind(kind) && asked() && manager.clear(kind, isText(profile) ? profile : undefined),
+  );
   for (const action of ["back", "forward", "reload", "done", "toggleDevTools", "focus"] as const) {
     on(`web.${action}`, (key) => isText(key) && manager[action](key));
   }

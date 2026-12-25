@@ -35,3 +35,76 @@
   min-height: 0;
   border-top: 1px solid var(--border);
 }
+
+/* The profile and the extensions, beside the address. */
+.a-tool-choice,
+.a-tool-extension {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s1);
+  min-width: var(--height-control-compact);
+  height: var(--height-control-compact);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font: var(--type-ui);
+  flex: none;
+}
+.a-tool-choice:has(> span),
+.a-tool-extension:has(> span) {
+  padding: 0 var(--s2);
+}
+.a-tool-choice > span {
+  max-width: 120px;
+}
+.a-tool-choice > svg {
+  flex: none;
+}
+.a-tool-extension > span {
+  font: var(--type-small);
+}
+.a-tool-choice:hover,
+.a-tool-extension:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.a-tool-extension[aria-pressed="true"] {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+.a-tool-extension[aria-disabled="true"] {
+  opacity: 0.4;
+}
+@container view (width < 460px) {
+  .a-tool-choice:has(> span) {
+    padding: 0;
+  }
+  .a-tool-choice > span {
+    display: none;
+  }
+}
+.a-extension-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex: none;
+}
+.a-setting-lead > .a-extension-icon {
+  margin-top: 2px;
+}
+.a-extension-version {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+/* Many links scroll with the page, and a long name is cut. */
+.a-browser-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+  max-width: 520px;
+}
+.a-browser-links .a-button {
+  max-width: 240px;
+}

@@ -48,6 +48,13 @@ describe("what is kept of a page", () => {
     ];
     expect(readKept("chat", writeKept("chat", chats) ?? "", NONE)).toEqual(chats);
     expect(writeKept("browser", chats)).toBe('["https://claude.ai/chat/1"]');
+    // The first profile is written as before there were several.
+    const browsers = [
+      { n: 1, address: "https://a.example/" },
+      { n: 2, address: "https://b.example/", profile: "4f" },
+    ];
+    expect(writeKept("browser", browsers)).toBe('["https://a.example/",["https://b.example/","4f"]]');
+    expect(readKept("browser", writeKept("browser", browsers) ?? "", NONE)).toEqual(browsers);
     expect(writeKept("chat", [])).toBe(null);
   });
 

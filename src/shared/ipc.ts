@@ -5,6 +5,7 @@ import type { WireError } from "../core/error.ts";
 import type { OpenFiles } from "../core/store/open-files.ts";
 import type { VaultActionName, VaultApi } from "../main/vault/actions.ts";
 import type { SetupStates } from "./agent-setup.ts";
+import type { BrowserSetup, ExtensionAsk, Found, UpdateAnswer } from "./browser-setup.ts";
 import type { ExchangeBridge, Lost, Notice } from "./exchange.ts";
 import type { FilesBridge } from "./files.ts";
 import type { Edit, NativeMenu } from "./menus.ts";
@@ -74,6 +75,7 @@ export interface Bridge {
   onZoom(listener: (zoom: ZoomState) => void): () => void;
   sessions: SessionsBridge;
   web: WebBridge;
+  browser: BrowserBridge;
   files: FilesBridge;
   voice: VoiceBridge;
   exchange: ExchangeBridge;
@@ -152,6 +154,34 @@ export interface SessionsBridge {
   drawn(key: string, run: number, length: number): void;
 }
 
+/** The profiles of the browser and its extensions (ADR 0026). `key` names a browser. */
+export interface BrowserBridge {
+  state(): Promise<BrowserSetup>;
+  onChanged(listener: (setup: BrowserSetup) => void): () => void;
+  /** Its id, or null: no name, one that is taken, or too many. */
+  addProfile(name: string): Promise<string | null>;
+  renameProfile(id: string, name: string): Promise<boolean>;
+  /** Just after a key or a click, as all that installs or deletes. Its browsers go to the first profile. */
+  removeProfile(id: string): Promise<boolean>;
+  /** The browser opens its page again with these sign-ins. */
+  setProfile(key: string, id: string): Promise<boolean>;
+  /** An extension of the store, by its address there or its id. Installed once the user agreed to what it says. */
+  find(typed: string): Promise<Found | null>;
+  /** Asks for a file. Null: none was chosen. */
+  findFile(): Promise<Found | null>;
+  install(token: string): Promise<boolean>;
+  removeExtension(id: string): Promise<void>;
+  switchIn(id: string, profile: string, on: boolean): Promise<void>;
+  /** Looks for new versions. `failed`: the store did not answer. */
+  update(): Promise<UpdateAnswer>;
+  /** The new version that asks for more. */
+  allow(id: string): Promise<boolean>;
+  press(key: string, extension: string): Promise<void>;
+  closePanel(key: string): Promise<void>;
+  onAsks(listener: (asks: ExtensionAsk[]) => void): () => void;
+  answer(id: number, text: string | null): Promise<void>;
+}
+
 /** The chats and the browsers of the agents. `key` names one. What their pages hold never comes through here. */
 export interface WebBridge {
   state(): Promise<WebState>;
@@ -166,7 +196,10 @@ export interface WebBridge {
   /** False for an address that Acta does not open there. */
   go(key: string, address: string): Promise<boolean>;
   /** Signs out of everything and closes them all. False when something could not be deleted. */
-  clear(kind: WebKind): Promise<boolean>;
+  /** A browser's, for one profile. */
+  clear(kind: WebKind, profile?: string): Promise<boolean>;
+  /** An extension opened a browser: the one to show on its page. */
+  onSelect(listener: (key: string) => void): () => void;
   /** The chat's page in the user's own browser, just after a key or a click. */
   outside(key: string | null, agent?: Provider): Promise<void>;
   /** Where it shows, in the page's own pixels. Null: off screen. */

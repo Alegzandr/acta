@@ -384,6 +384,7 @@ export function handleIpc(context: Context): Running | null {
     {
       ...{ window, zoom, store, preferences, send, asked },
       pageOfLaunch: (token) => terminalOf(token)?.page ?? null,
+      fetch: (url, options) => network.fetch(url, options),
       desk: vault && { broker: vault.broker, masks: appMasks, route: (url) => network.direct(url) },
     },
     handle,

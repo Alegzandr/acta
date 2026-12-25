@@ -4,6 +4,7 @@ import { useApp } from "../context.ts";
 import { reload, useQuery } from "../data.ts";
 import { LoadError, PageHead, SettingsPage as SettingsScreen } from "../design/index.ts";
 import { AppearanceSettings } from "../settings/appearance.tsx";
+import { BrowserSettings } from "../settings/browser.tsx";
 import { AgentSettings } from "../settings/claude.tsx";
 import { AboutSettings, DataSettings } from "../settings/data.tsx";
 import { FolderSettings, useLostFolders } from "../settings/folders.tsx";
@@ -103,6 +104,7 @@ export function SettingsPage() {
       <ProfileSettings profile={profile.data} />
       <AgentSettings asUser={asUser.data === true} />
       {lost.length > 0 && <FolderSettings lost={lost} />}
+      <BrowserSettings />
       <VoiceSettings />
       <VaultSettings info={vault.data ?? null} />
       <NetworkSettings settings={proxy.data} />

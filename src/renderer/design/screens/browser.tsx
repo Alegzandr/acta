@@ -1,7 +1,18 @@
-import { ArrowLeft, ArrowRight, Bot, CircleAlert, Play, RotateCw, Square } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bot,
+  CircleAlert,
+  type LucideIcon,
+  Play,
+  Puzzle,
+  RotateCw,
+  Square,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Button, Icon, IconButton, TextField } from "../components/controls";
+import { Button, Icon, IconButton, TextField, tip } from "../components/controls";
 import { ToolView } from "../components/files";
 import { useStrings } from "../strings";
 
@@ -21,6 +32,8 @@ type BrowserViewProps = {
   activity?: string;
   /** The agent hands over: sign in, a choice, a captcha. */
   handoff?: { message: string; agent?: string; onDone: () => void };
+  /** What an extension shows beside the page, or over it. */
+  panel?: { title: string; onClose: () => void } | undefined;
   /** The web view's place, or a PageState when there is none. */
   children: ReactNode;
 };
@@ -106,8 +119,74 @@ export function BrowserView(props: BrowserViewProps) {
             </div>
           )
         )}
+        {props.panel && (
+          <div className="a-browser-line">
+            <Icon of={Puzzle} />
+            <span className="a-truncate">{props.panel.title}</span>
+            <IconButton compact icon={X} label={t("browser.panel.close")} onClick={props.panel.onClose} />
+          </div>
+        )}
         <div className="a-browser-page">{props.children}</div>
       </div>
     </ToolView>
+  );
+}
+
+type ToolChoiceProps = {
+  icon: LucideIcon;
+  label: string;
+  /** Absent: the icon says enough. */
+  text?: string | undefined;
+  onOpen: (at: HTMLElement) => void;
+};
+
+/** What is chosen now, in a bar: it opens the menu of the others. Its text goes first when room is short. */
+export function ToolChoice({ icon, label, text, onOpen }: ToolChoiceProps) {
+  return (
+    <button
+      type="button"
+      className="a-tool-choice"
+      aria-label={label}
+      aria-haspopup="menu"
+      onClick={(e) => onOpen(e.currentTarget)}
+      {...tip(label)}
+    >
+      <Icon of={icon} />
+      {text && <span className="a-truncate">{text}</span>}
+    </button>
+  );
+}
+
+/** An extension's own picture, or a piece of puzzle. */
+export function ExtensionIcon({ icon }: { icon: string | null }) {
+  return icon ? <img className="a-extension-icon" src={icon} alt="" /> : <Icon of={Puzzle} />;
+}
+
+type ToolExtensionProps = {
+  icon: string | null;
+  title: string;
+  /** A word or a number of its own. */
+  badge: string;
+  enabled: boolean;
+  /** Its panel is open. */
+  pressed: boolean;
+  onPress: () => void;
+};
+
+export function ToolExtension({ icon, title, badge, enabled, pressed, onPress }: ToolExtensionProps) {
+  const label = badge ? `${title} (${badge})` : title;
+  return (
+    <button
+      type="button"
+      className="a-tool-extension"
+      aria-label={label}
+      aria-pressed={pressed}
+      aria-disabled={!enabled || undefined}
+      onClick={() => enabled && onPress()}
+      {...tip(label)}
+    >
+      <ExtensionIcon icon={icon} />
+      {badge && <span aria-hidden>{badge}</span>}
+    </button>
   );
 }

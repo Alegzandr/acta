@@ -57,6 +57,8 @@ type SettingProps = {
   hint?: ReactNode;
   /** For a line that checks something, like Ready for Claude Code. */
   check?: keyof typeof CHECK_ICON;
+  /** A picture of what the line is about. */
+  lead?: ReactNode;
   /** It names what the rows under it are about. */
   heading?: boolean;
   children?: ReactNode;
@@ -64,11 +66,12 @@ type SettingProps = {
   below?: ReactNode;
 };
 
-export function Setting({ label, hint, check, heading, children, below }: SettingProps) {
+export function Setting({ label, hint, check, lead, heading, children, below }: SettingProps) {
   return (
     <div className="a-setting" data-heading={heading}>
       <div className="a-setting-lead" data-state={check}>
         {check && <Icon of={CHECK_ICON[check]} />}
+        {lead}
         <div>
           {heading ? <h3>{label}</h3> : <div>{label}</div>}
           {hint && <div className="a-setting-hint">{hint}</div>}

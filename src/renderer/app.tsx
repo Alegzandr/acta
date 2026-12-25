@@ -27,6 +27,7 @@ import { keptByApp } from "./terminal/keys.ts";
 import { AddTranscriptLayer } from "./transcripts/add.tsx";
 import { VaultProvider } from "./vault/provider.tsx";
 import { VoiceLayer } from "./voice/setup.tsx";
+import { ExtensionAsk } from "./web/extensions.tsx";
 import { bench, currentRoute, go } from "./workbench/bench.ts";
 
 const TOAST_MS = 6_000;
@@ -131,6 +132,7 @@ export function App({ info }: { info: AppInfo }) {
             <MessagesLayer />
             <VoiceLayer />
             <SetupDialog />
+            <ExtensionAsk />
             <ReadyDialog />
             <ExchangeLayer />
             <ImportsLayer />

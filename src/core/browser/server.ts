@@ -30,6 +30,8 @@ const NOT_AN_OPERATION = "bad request: not one of Acta's operations";
 export interface BrowserOf {
   n: number;
   opener: string | null;
+  /** The name of its profile, whose sign-ins it has. Absent while there is only one. */
+  profile?: string;
 }
 
 /** The app's browsers by page (`T-42`, `E-3`, `P-1`) and number, and what it shows of them. */
@@ -46,10 +48,14 @@ export interface Pages {
   busy(page: string, n: number, busy: boolean): void;
 }
 
-/** `browsers: 2 (yours), 1` */
+/** `browsers: 2 (yours), 1`, and with several profiles `browsers: 2 (yours, profile "Admin"), 1 (profile "Sales")` */
 export function browsersLine(list: readonly BrowserOf[], me: string): string {
-  const mine = list.filter(({ opener }) => opener === me).map(({ n }) => `${n} (yours)`);
-  const others = list.filter(({ opener }) => opener !== me).map(({ n }) => String(n));
+  const said = ({ n, profile }: BrowserOf, yours: string[]) => {
+    const about = [...yours, ...(profile === undefined ? [] : [`profile "${profile}"`])];
+    return about.length > 0 ? `${n} (${about.join(", ")})` : String(n);
+  };
+  const mine = list.filter(({ opener }) => opener === me).map((one) => said(one, ["yours"]));
+  const others = list.filter(({ opener }) => opener !== me).map((one) => said(one, []));
   return `browsers: ${[...mine, ...others].join(", ") || "none"}`;
 }
 

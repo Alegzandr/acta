@@ -2,7 +2,7 @@
 
 Status: accepted (2026-11-21); built in M8 on Windows (see Implementation below).
 Date: 2026-11-21
-The Electron app keeps the tools and the rules and hosts the page otherwise: Amendment 2026-12-24, at the end.
+The Electron app keeps the tools and the rules and hosts the page otherwise: Amendment 2026-12-24, at the end. Profiles and Chrome extensions: 0026.
 
 ## Context
 Claude Code often needs a browser: open a local dev server, read the page, click, fill a form, look at a
