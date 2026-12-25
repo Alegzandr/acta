@@ -13,6 +13,7 @@ import {
   tidy,
 } from "../src/renderer/menus/model.ts";
 import { nativeItems } from "../src/renderer/menus/native.ts";
+import { NOT_THE_PAGE } from "../src/renderer/tree/model.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 
 const PAGES = [
@@ -64,6 +65,9 @@ test("Rename, Move and Delete of the Edit menu are for what is the closest", () 
   expect(nearest("record.rename", onRow)).toBe("record.rename");
   expect(nearest("record.delete", at("record.delete", "question.delete"))).toBe("record.delete");
   expect(nearest("record.rename", at("contact.rename"))).toBe("contact.rename");
+  // A vault entry, and a file: that one is not the page's to delete.
+  expect(nearest("record.delete", at("vault.copy", "vault.delete"))).toBe("vault.delete");
+  expect(nearest("record.delete", at(...Object.keys(NOT_THE_PAGE), "vault.delete"))).toBe("record.delete");
   // The trash has its own commands, in the Page menu.
   expect(nearest("record.delete", at("trash.delete"))).toBe("record.delete");
   expect(nearest("record.due", at("transcript.due"))).toBe("record.due");
