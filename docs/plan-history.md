@@ -405,3 +405,10 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
 - [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
 - [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work
+
+## Attachments and transcripts in Electron
+- [x] Earlier versions of a file (2026-12-25): `versionItems` and `pickVersion` in `renderer/attach/actions.ts`, `versionFileName` in `main/copy-name.ts`. An old version left by a crash is deleted without a look at its name, which was written in the language of that day
+- [x] Transcripts (2026-12-25): find, selection and copy (`renderer/transcripts/lines.tsx`, `findLines` and `excerpt` in `model.ts`), the dialog's draft (`draft.ts`, key `T-n.transcript`)
+- [x] The status bar's give-way (2026-12-25): `StatusBar` measures its items and gives way by steps, an item says how with `gives`
+- [x] Quitting while a file was open in another app left Acta running without a window (2026-12-25): `app.quit()` does nothing until Electron is done with `will-quit`
+- [x] Deny rules for sessions started outside Acta: done on the Rust app's main, carried over with the setup

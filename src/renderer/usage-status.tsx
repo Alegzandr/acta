@@ -38,6 +38,7 @@ export function UsageStatus() {
       <StatusItem
         key={name}
         icon={Gauge}
+        gives="usage"
         tone={used > HIGH ? "warning" : undefined}
         tooltip={`${t(`usage.${name}.tip`, shown)}, ${resets}`}
       >

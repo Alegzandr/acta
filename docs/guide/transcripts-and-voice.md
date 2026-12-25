@@ -16,6 +16,10 @@ Acta does not record meetings. It takes the text that another tool made, such as
 
 A transcript can have up to 20,000 lines, and its file up to 10 MB.
 
+### Read it
+
+Press `Mod+F` on its page to find a word or a name. Select lines to copy them: each one keeps its time and who said it.
+
 ### Process it
 
 Start Claude Code on that topic or epic, and type `/acta:transcript`. It reads the whole text, then files what came out of it:

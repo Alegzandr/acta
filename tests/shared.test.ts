@@ -5,7 +5,7 @@ import { PreferencesFile } from "../src/main/preferences.ts";
 import en from "../src/shared/i18n/en.json";
 import fr from "../src/shared/i18n/fr.json";
 import { translate, translator } from "../src/shared/i18n/index.ts";
-import { compactTime, dayTitle, longTime } from "../src/shared/i18n/time.ts";
+import { compactTime, dayTitle, longTime, momentTime } from "../src/shared/i18n/time.ts";
 import { DEFAULTS, parsePreferences } from "../src/shared/preferences.ts";
 import { parseRoute, type Route, routeKey } from "../src/shared/route.ts";
 import { tempDir } from "./helpers.ts";
@@ -37,6 +37,10 @@ test("times read as people say them", () => {
   expect(longTime("fr", at(2026, 7, 1, 9, 0), now)).toBe("le 1er août 2026");
   expect(compactTime("en", at(2026, 10, 3, 9, 0), now)).toBe("3 Nov");
   expect(compactTime("en", at(2025, 10, 3, 9, 0), now)).toBe("Nov 2025");
+  expect(momentTime("en", at(2026, 11, 24, 14, 5), now)).toBe("Today, 14:05");
+  expect(momentTime("fr", at(2026, 11, 23, 14, 5), now)).toBe("Hier à 14:05");
+  expect(momentTime("fr", at(2026, 11, 21, 14, 5), now)).toBe("Lundi à 14:05");
+  expect(momentTime("en", at(2026, 10, 3, 9, 0), now)).toBe("3 Nov 2026, 09:00");
   expect(dayTitle("fr", now, now)).toBe("Aujourd’hui");
 });
 

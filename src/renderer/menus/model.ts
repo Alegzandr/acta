@@ -132,7 +132,10 @@ const PAGE: Partial<Record<string, Item[]>> = {
   inbox: ["inbox.open", "inbox.filed"],
   questions: ["overview.questions_late"],
   contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
-  transcript: ["transcript.date", "transcript.person", "transcript.copy_command", "transcript.not_processed"],
+  transcript: [
+    ...["transcript.find", "line", "transcript.date", "transcript.person"],
+    ...["transcript.copy_command", "transcript.not_processed"],
+  ],
   imports: ["imports.undo"],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],
 };
