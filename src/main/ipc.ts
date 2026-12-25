@@ -40,6 +40,7 @@ import { ReadyDesk } from "./ready.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
 import type { VaultSession } from "./vault/session.ts";
+import { handleVoice, VoiceDesk } from "./voice/index.ts";
 import { startWeb, type Web } from "./web/index.ts";
 import type { WindowZoom } from "./zoom.ts";
 
@@ -48,6 +49,8 @@ const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
 /** What needs the user asks for it within this time of a key or a click. */
 const ASKED_MS = 3_000;
+/** In the database: the name of a device can be a person's. */
+const MICROPHONE = "voice.microphone";
 
 export interface Context {
   window: BrowserWindow;
@@ -71,6 +74,8 @@ export interface Context {
   claudeSetup(): Setup | null;
   /** Where copies opened in another app are, in the data folder. */
   openDir: string;
+  /** The models of dictation, whisper.cpp, and the native modules of a packaged app. */
+  voice: { dir: string; library: string; nativeDir: string | null };
   /** The first launch of this version, on a computer that had an older one. */
   updated: boolean;
 }
@@ -86,6 +91,7 @@ export interface Running {
   vault: VaultSession | null;
   web: Web;
   files: FileDesk;
+  voice: VoiceDesk;
   claude: ClaudeSetup;
   ready: ReadyDesk;
   /** The app itself wrote data, or found linked folders again. */
@@ -94,7 +100,18 @@ export interface Running {
 
 /** Null without a database. Called again once there is one. */
 export function handleIpc(context: Context): Running | null {
-  const { window, zoom, preferences, store, network, openError, claudeSetup, openDir, updated } = context;
+  const {
+    window,
+    zoom,
+    preferences,
+    store,
+    network,
+    openError,
+    claudeSetup,
+    openDir,
+    updated,
+    voice: voiceAt,
+  } = context;
   let { notice, fresh } = context;
   /** The reset signed out of the chat too, which then starts as new. */
   const signedOut = fresh && store !== null && !fs.existsSync(path.join(store.dir, "webview"));
@@ -286,6 +303,19 @@ export function handleIpc(context: Context): Running | null {
     dataChanged: dataChanged,
   });
   handleFiles(files, handle, asked);
+  const voice = new VoiceDesk({
+    ...voiceAt,
+    preferences,
+    fetch: (url, options) => network.fetch(url, options),
+    changed: (state) => send("voice.state", state),
+    microphone: {
+      get: () => store.localValue(MICROPHONE),
+      set: (id) => store.setLocalValue(MICROPHONE, id),
+    },
+    ...(!app.isPackaged && { dev: { model: process.env.ACTA_VOICE_MODEL, url: process.env.ACTA_VOICE_URL } }),
+  });
+  window.webContents.on("did-navigate", () => voice.leave());
+  handleVoice(voice, voiceAt.dir, handle, on, asked);
   const claude = new ClaudeSetup({ store, setup: claudeSetup, changed: (state) => send("claude.setup", state) });
   handle("claude.setup", () => claude.state);
   handle("claude.check", () => claude.check());
@@ -311,7 +341,7 @@ export function handleIpc(context: Context): Running | null {
   handle("ready.signIn", () => (asked() ? ready.signIn() : null));
   window.on("focus", () => claude.focused());
   settings = new SettingsKeeper(store, () => sessions.checkRules());
-  return { sessions, settings, vault: vault?.session ?? null, web, files, claude, ready, changed: dataChanged };
+  return { sessions, settings, vault: vault?.session ?? null, web, files, voice, claude, ready, changed: dataChanged };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

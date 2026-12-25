@@ -142,6 +142,7 @@ export default function MarkdownEditor({ early, ...props }: EditorProps & { earl
     () => ({
       value: () => editor?.value() ?? props.initial,
       insert: (text) => editor?.insert(text),
+      dictate: (late) => editor?.dictate(late) ?? null,
       run: (format) => runs.current(format),
       focus: () => editor?.view.focus(),
     }),

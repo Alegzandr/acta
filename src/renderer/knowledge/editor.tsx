@@ -7,6 +7,7 @@ import { Button, Fact, FieldNote, Notice, Reader, TextField } from "../design/in
 import { useDraft } from "../drafts.ts";
 import { Editor, type EditorHandle } from "../editor.tsx";
 import { Markdown } from "../markdown.tsx";
+import { useDictation } from "../voice/use-dictation.tsx";
 import type { KbActions } from "./actions.ts";
 import { type Draft, draftAsNote, draftOf, readDraft, SUMMARY_MAX, sameText } from "./model.ts";
 
@@ -27,6 +28,7 @@ export function EntryEditor(props: Props) {
       {...props}
       left={readDraft(draft.initial)}
       onType={(typed) => draft.typed(typed ? draftOf(typed) : "")}
+      onLate={(said) => draft.late(draftOf(said))}
       onDone={draft.done}
     />
   );
@@ -36,10 +38,12 @@ interface FormProps extends Props {
   left: Draft | null;
   /** Null when it says what is stored. */
   onType(draft: Draft | null): void;
+  /** With words that were dictated here, once this is gone. */
+  onLate(draft: Draft): void;
   onDone(): void;
 }
 
-function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProps) {
+function Form({ entry, actions, quiet, left, onType, onLate, onDone, onClose }: FormProps) {
   const { t } = useApp();
   const [start] = useState<Draft>(() => left ?? { ...entry, base: entry.rev });
   const [title, setTitle] = useState(start.title);
@@ -50,6 +54,14 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
   const [theirs, setTheirs] = useState(false);
   const [saving, setSaving] = useState(false);
   const body = useRef<EditorHandle>(null);
+  const writing = useRef<HTMLDivElement>(null);
+  const latest = useRef({ title, summary, base });
+  latest.current = { title, summary, base };
+  const voice = useDictation({
+    box: writing,
+    place: () => body.current?.dictate((text) => onLate({ ...latest.current, body: text })) ?? null,
+    focus: () => body.current?.focus(),
+  });
 
   const typed = (change: Partial<Draft> = {}) => {
     const text = { title, summary, body: body.current?.value() ?? start.body, base, ...change };
@@ -60,7 +72,14 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
     onDone();
     onClose();
   };
+  const giveUp = () => {
+    voice.drop();
+    close();
+  };
   const save = async () => {
+    if (!(await voice.finish()) || !writing.current) return;
+    // As they are now: words were awaited.
+    const { title, summary, base } = latest.current;
     const text = { title: title.trim(), summary: summary.trim(), body: body.current?.value() ?? start.body };
     if (saving) return;
     if (!text.title || !text.summary) return setRefused("doc.needs");
@@ -82,7 +101,7 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
       data-keys="own"
       onKeyDown={(e) => {
         if (e.defaultPrevented || e.nativeEvent.isComposing) return;
-        if (e.key === "Escape") close();
+        if (e.key === "Escape") giveUp();
         else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void save();
         else return;
         e.preventDefault();
@@ -106,7 +125,8 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
         facts={<Fact>{t("doc.editing")}</Fact>}
         actions={
           <>
-            <Button variant="ghost" onClick={close}>
+            {voice.button}
+            <Button variant="ghost" onClick={giveUp}>
               {t("common.cancel")}
             </Button>
             <Button variant="primary" disabled={saving} onClick={() => void save()}>
@@ -165,17 +185,20 @@ function Form({ entry, actions, quiet, left, onType, onDone, onClose }: FormProp
           </span>
         </div>
         {refused && <FieldNote tone="danger">{t(refused)}</FieldNote>}
-        <Editor
-          ref={body}
-          initial={start.body}
-          label={t("doc.editing")}
-          role="document"
-          minLines={6}
-          autoFocus={!quiet}
-          onChange={() => typed()}
-          onSave={() => void save()}
-          onCancel={close}
-        />
+        <div ref={writing} {...voice.box}>
+          <Editor
+            ref={body}
+            initial={start.body}
+            label={t("doc.editing")}
+            role="document"
+            minLines={6}
+            autoFocus={!quiet}
+            onChange={() => typed()}
+            onSave={() => void save()}
+            onCancel={giveUp}
+          />
+          {voice.line}
+        </div>
       </Reader>
     </div>
   );

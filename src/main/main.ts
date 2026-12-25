@@ -25,6 +25,7 @@ import { unreadableName } from "../core/recover.ts";
 import { dropRequest, eraseIfRequested, forgetRequest } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
+import { modelsDir } from "../core/voice/models.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translator } from "../shared/i18n/index.ts";
 import { exportCliInBackground } from "./cli-export.ts";
@@ -42,7 +43,7 @@ import { RELEASES_URL, Updater } from "./update.ts";
 import { UpdaterWindow } from "./updater-window.ts";
 import { forgetHello } from "./vault/index.ts";
 import { installed, runHooks } from "./velopack.ts";
-import { createWindow, denyPermissions } from "./window.ts";
+import { createWindow, guardPermissions } from "./window.ts";
 
 /** 8 GB machines report a little less than 8 GiB, or a little more. */
 const LOW_MEMORY_BYTES = 9 * 1024 ** 3;
@@ -197,7 +198,7 @@ async function start(): Promise<void> {
   // Without a menu, macOS has no key to copy, paste or quit.
   if (currentOs === "macos") setMenus([], preferences.value.language, () => {});
   else Menu.setApplicationMenu(null);
-  denyPermissions();
+  guardPermissions(() => preferences.value.voice.engine === "whisper");
   serveApp(path.join(__dirname, "../renderer"));
   const takesFocus = !process.argv.includes(NO_FOCUS);
   const update = reset === "erased" ? null : await updating(takesFocus);
@@ -214,6 +215,11 @@ async function start(): Promise<void> {
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
       ...{ claudeSetup, openDir: path.join(dir, "open"), restart, updated },
+      voice: {
+        dir: modelsDir(dir),
+        library: app.isPackaged ? path.join(process.resourcesPath, "whisper") : devWhisper(),
+        nativeDir: app.isPackaged ? process.resourcesPath : null,
+      },
       showLog: () => shell.showItemInFolder(logFile(currentOs, base)),
       reopen(next, said) {
         if (next === "empty") empty = true;
@@ -264,6 +270,7 @@ async function start(): Promise<void> {
     running?.settings.dispose();
     running?.web.dispose();
     running?.sessions.dispose();
+    running?.voice.dispose();
     preferences.flush();
     store?.close();
   });
@@ -298,6 +305,12 @@ function askBeforeQuitting(window: BrowserWindow, installing: () => string | nul
     });
   });
 }
+
+/** Where `node scripts/whisper.mjs` put it. */
+const devWhisper = () => {
+  const channel = { windows: "win-x64", macos: `osx-${process.arch}`, linux: "linux-x64" }[currentOs];
+  return path.join(__dirname, "../../.cache/whisper", channel);
+};
 
 /** Once a day, even when Acta stays open for days: asked every hour, which costs one look at a folder. */
 function maintain(window: BrowserWindow, store: Store, changed: () => void): void {

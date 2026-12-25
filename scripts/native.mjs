@@ -42,7 +42,8 @@ function copy(name, to, keep) {
 
 /** npm installs the build of this machine only: for another one, its published package. */
 function copyBuild(name, to) {
-  const isBuild = (file) => file.endsWith(".node");
+  // Koffi's comes with the file that picks it, and with a build for musl.
+  const isBuild = (file) => (file.endsWith(".node") && !file.startsWith("musl")) || file === "index.js";
   if (fs.existsSync(path.join(from, name))) return copy(name, to, isBuild);
   const { version, integrity } = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8")).packages[
     `node_modules/${name}`
@@ -70,11 +71,9 @@ export function layOutNative(channel, dir, { app }) {
     const build = `lib/native/velopack_nodeffi_${target.velopack}.node`;
     copy("velopack", to, (file) => (file.endsWith(".js") && !file.includes("test")) || file === build);
     copy("@neon-rs/load", to, (file) => file.endsWith(".js"));
-    // Calls Windows itself, for the vault (main/vault).
-    if (target.platform === "win32") {
-      copy("koffi", to, (file) => file === "index.cjs" || (file.startsWith("src/koffi/") && file.endsWith(".cjs")));
-      copyBuild(`@koromix/koffi-${target.platform}-${target.arch}`, to);
-    }
+    // Calls Windows itself, for the vault (main/vault), and whisper.cpp for dictation (main/voice).
+    copy("koffi", to, (file) => file === "index.cjs" || (file.startsWith("src/koffi/") && file.endsWith(".cjs")));
+    copyBuild(`@koromix/koffi-${target.platform}-${target.arch}`, to);
     // The terminal: on Windows with its own console host, on macOS with its helper.
     const pty = `prebuilds/${target.platform}-${target.arch}/`;
     copy(

@@ -11,6 +11,7 @@ import { NetworkSettings } from "../settings/network.tsx";
 import { ProfileSettings } from "../settings/profile.tsx";
 import { SECTIONS, type Section, wanted } from "../settings/state.ts";
 import { VaultSettings } from "../vault/settings.tsx";
+import { VoiceSettings } from "../voice/settings.tsx";
 
 const elementOf = (section: Section) => document.getElementById(`settings-${section}`);
 
@@ -102,6 +103,7 @@ export function SettingsPage() {
       <ProfileSettings profile={profile.data} />
       <ClaudeSettings asUser={asUser.data === true} />
       {lost.length > 0 && <FolderSettings lost={lost} />}
+      <VoiceSettings />
       <VaultSettings info={vault.data ?? null} />
       <NetworkSettings settings={proxy.data} />
       <DataSettings stored={stored.data} />

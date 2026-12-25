@@ -7,6 +7,7 @@ import { type StoredLayout, tidyStored, withoutPages } from "./layout.ts";
 import { type KeptPlaces, parsePlaces } from "./places.ts";
 import { KEPT_MAX, parsePage } from "./sessions.ts";
 import { LOCK_AFTER, type LockAfter } from "./vault.ts";
+import { MODELS, SPOKEN, VOICE_DEFAULTS, type VoicePreferences } from "./voice.ts";
 
 export const THEMES = ["system", "light", "dark"] as const;
 /** Of what is read: timelines, notes, documents. */
@@ -63,6 +64,7 @@ export interface Preferences {
   chatHelpRead: boolean;
   /** What opening a file in another app does was said once. */
   openNoticeSeen: boolean;
+  voice: VoicePreferences;
   /** The version that ran last. Null: none that wrote it down. */
   lastVersion: string | null;
 }
@@ -94,6 +96,7 @@ export const DEFAULTS: Preferences = {
   chatStarted: false,
   chatHelpRead: false,
   openNoticeSeen: false,
+  voice: VOICE_DEFAULTS,
   lastVersion: null,
 };
 
@@ -121,6 +124,9 @@ const UNFOLDED_MAX = 200;
 export function parsePreferences(value: unknown): Preferences {
   const v = isObject(value) ? value : {};
   const w = isObject(v.window) ? v.window : {};
+  // What 0.7 wrote.
+  const { voice_engine: engine, voice_model: model, voice_language: language, voice_no_gpu: noGpu } = v;
+  const voice = isObject(v.voice) ? v.voice : { engine, model, language, gpu: !noGpu };
   const position = Number.isSafeInteger(w.x) && Number.isSafeInteger(w.y) ? { x: w.x as number, y: w.y as number } : {};
   return {
     version: 1,
@@ -158,6 +164,12 @@ export function parsePreferences(value: unknown): Preferences {
     chatStarted: v.chatStarted === true,
     chatHelpRead: v.chatHelpRead === true,
     openNoticeSeen: v.openNoticeSeen === true,
+    voice: {
+      engine: voice.engine === "whisper" || voice.engine === "off" ? voice.engine : null,
+      model: MODELS.find((model) => model === voice.model) ?? null,
+      language: pick(SPOKEN, voice.language, VOICE_DEFAULTS.language),
+      gpu: voice.gpu !== false,
+    },
     lastVersion: lastVersion(v),
   };
 }

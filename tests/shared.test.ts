@@ -72,6 +72,17 @@ test("the last version is kept, also from Acta 0.7, and nothing else in its plac
   expect(last({})).toBeNull();
 });
 
+test("what was chosen for dictation in Acta 0.7 is kept, except the macOS recogniser", () => {
+  const { voice } = parsePreferences({
+    voice_engine: "whisper",
+    voice_model: "small",
+    voice_language: "fr",
+    voice_no_gpu: true,
+  });
+  expect(voice).toEqual({ engine: "whisper", model: "small", language: "fr", gpu: false });
+  expect(parsePreferences({ voice_engine: "macos" }).voice).toEqual(parsePreferences({}).voice);
+});
+
 test("preferences are kept", () => {
   const dir = tempDir();
   const file = new PreferencesFile(dir);

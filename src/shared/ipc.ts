@@ -11,6 +11,7 @@ import type { Preferences } from "./preferences.ts";
 import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
 import type { VaultState } from "./vault.ts";
+import type { VoiceBridge } from "./voice.ts";
 import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
 
@@ -49,6 +50,7 @@ export interface Bridge {
   sessions: SessionsBridge;
   web: WebBridge;
   files: FilesBridge;
+  voice: VoiceBridge;
   exchange: ExchangeBridge;
   network: {
     /** What applies now. */
