@@ -461,6 +461,9 @@ export function repair(broken: Layout, pages: PageTab[], has: Has): Layout {
       group.active = activeAmong(fits, group.active);
       group.tabs = group.tabs.filter((_, i) => fits[i]);
     }
+    if (place === "page") {
+      next.focused -= at.groups.slice(0, Math.max(0, next.focused)).filter(({ tabs }) => tabs.length === 0).length;
+    }
     const whole = at.shares.length === at.groups.length && at.shares.every((share) => share > 0);
     at.shares = at.shares.filter((_, i) => (at.groups[i]?.tabs.length ?? 0) > 0);
     at.groups = at.groups.filter(({ tabs }) => tabs.length > 0);
