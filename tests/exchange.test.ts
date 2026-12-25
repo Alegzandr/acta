@@ -533,6 +533,24 @@ describe("a merge", () => {
     expect(back.value("SELECT count(*) FROM folders WHERE epic_id IS NOT NULL AND deleted_at IS NULL")).toBe(1);
   });
 
+  it("carries sources that changed while the text did not", () => {
+    const store = openStore();
+    const project = records.createProject(store, { title: "Acta" }, H);
+    const owner: Owner = { level: "project", id: project };
+    const commit = (commit: string) => ({ replaceSources: true, sources: [{ type: "commit", commit }] }) as const;
+    const fact = kb.create(store, { owner, kind: "memory", title: "Fact", summary: "A fact" }, H, commit("aaaaaaa"));
+    const copy = openStore();
+    importFile(copy, exported(store));
+    later();
+    const { rev, updatedAt } = kb.entry(store, fact);
+    kb.update(store, fact, {}, C, commit("aaaaaaa"));
+    expect(kb.entry(store, fact).updatedAt).toBe(updatedAt);
+    kb.update(store, fact, {}, C, commit("bbbbbbb"));
+    expect(kb.entry(store, fact).rev).toBe(rev);
+    importFile(copy, exported(store));
+    expect(links(copy, 1).map(({ text }) => text)).toContain("bbbbbbb");
+  });
+
   it("adds the sources of the knowledge it writes, each once", () => {
     const { store, fact } = populated();
     const copy = copyOf(store);

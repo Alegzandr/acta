@@ -2,7 +2,7 @@
 
 Each milestone ends with a working, tested, released build. Status: `todo`, `doing`, `done`.
 
-**Electron rewrite (ADR 0021).** The app is being rewritten in Electron, React and TypeScript, up to parity with the Rust `main` at 026e1aa. Items below that name Rust files describe what is left of the behaviour, not where to build it. After parity they are resumed in TypeScript, first those with a stopped Rust branch.
+**Electron rewrite (ADR 0021).** `main` is the Electron app since 2026-12-25, with the features of the Rust one and those that were left unfinished in it. Items below that name Rust files describe what is left of the behaviour, not where to build it.
 
 Only what is open lives here, one line per item: what is left, never how it was built. Build notes, measurements and done items go to [docs/plan-history.md](docs/plan-history.md) (its "Snapshot of PLAN.md, 2026-12-12" holds the detail of every item below under the same heading). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user", not under each item.
 
