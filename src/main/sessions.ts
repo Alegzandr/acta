@@ -132,7 +132,12 @@ export class SessionManager {
     this.#skipped = resuming && sessions.length > 0;
     if (resuming) host.preferences.update({ resuming: false, sessions: [] });
     else for (const one of sessions) this.#keep(one);
-    if (host.store.writable) endAllSessions(host.store);
+    try {
+      if (host.store.writable) endAllSessions(host.store);
+    } catch (error) {
+      // Busy: what an earlier run left goes at a later start.
+      log(`sessions: launch records not cleaned (${errorKind(error)})`);
+    }
     this.#watch();
   }
 

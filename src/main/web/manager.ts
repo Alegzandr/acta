@@ -497,7 +497,11 @@ export class WebManager implements Pages {
     for (const [page, text] of store.localValues(keptPrefix(kind))) {
       if (!this.#exists(page)) {
         // A record gone for good leaves nothing to reopen.
-        if (store.writable) store.setLocalValue(keptKey(kind, page), null);
+        try {
+          if (store.writable) store.setLocalValue(keptKey(kind, page), null);
+        } catch (error) {
+          log(`web: addresses not cleaned (${errorKind(error)})`);
+        }
         continue;
       }
       for (const { n, address, site = "claude" } of readKept(kind, text, BROWSER_POLICY)) {

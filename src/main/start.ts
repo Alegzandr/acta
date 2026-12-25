@@ -287,6 +287,12 @@ export async function start({
   }, AFTER_START_MS);
 }
 
+/** Before Acta gives up: without it, nothing ever shows. */
+export function sayStartFailed(): void {
+  const t = translator(preferences.value.language, preferences.value.providers);
+  dialog.showErrorBox(t("start_failed.title"), t("start_failed.text", { file: logFile(currentOs, base) }));
+}
+
 /** An install cannot be stopped, and quitting loses what it says. */
 function askBeforeQuitting(window: BrowserWindow, installing: () => string | null): void {
   let answered = false;

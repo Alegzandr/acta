@@ -170,6 +170,17 @@ function app(dir = tempDir()) {
   };
 }
 
+test("a database that is busy at the start does not keep the sessions from being there", () => {
+  const a = app();
+  a.store.setLocalValue("launch.old", "{}");
+  const busy = vi.spyOn(a.store, "setLocalValue").mockImplementation(() => {
+    throw Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+  });
+  expect(() => a.restartApp()).not.toThrow();
+  busy.mockRestore();
+  a.sessions.dispose();
+});
+
 test("a session of a page, from the folder question to its end", { timeout: 30_000 }, async () => {
   const a = app();
   const { onProject } = levels(a.store);
