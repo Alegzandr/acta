@@ -16,6 +16,7 @@ import {
   ListGroup,
   ListPage,
   type MenuOpener,
+  NoMatch,
   Page,
   PageHead,
   PageState,
@@ -34,11 +35,11 @@ import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
 
 export function ContactPage({ id }: { id: number }) {
-  const { go } = useApp();
+  const { t, go } = useApp();
   return (
     <Loaded query={useQuery("people.contact", { id })}>
       {(contact) => (
-        <ReaderPage>
+        <ReaderPage crumbs={[{ label: t("contacts.title"), onOpen: () => go({ page: "contacts" }) }]}>
           <ContactReader
             contact={contact}
             onGone={(into) => go(into === null ? { page: "contacts" } : { page: "contact", id: into })}
@@ -193,11 +194,11 @@ function Contacts({ all }: { all: ContactSummary[] }) {
       }
     >
       {shown.length === 0 && (
-        <p className="a-quiet">
+        <NoMatch onClear={query.trim() ? () => setQuery("") : undefined}>
           {query.trim()
             ? t("contacts.no_match", { query: query.trim() })
             : t("contacts.none_here", { project: places.levelLabel(t, level) })}
-        </p>
+        </NoMatch>
       )}
       {groups.map(({ level: group, people }) => (
         // biome-ignore lint/a11y/noStaticElementInteractions: the keys of its header and its rows

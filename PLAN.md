@@ -34,7 +34,6 @@ Only what is open lives here, one line per item: what is left, never how it was 
 
 ## M7 - Polish
 - [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), and the launch still above the 400 ms target of interaction.md 6.3
-- [ ] Empty and error states of the Electron pages: each looked at once in the running app
 - [ ] The Guide (`docs/guide/`, `docs/guide/fr/`): its chapters updated as the queue lands
 
 ## Memory quality (ADR 0015)

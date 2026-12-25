@@ -29,27 +29,34 @@ type PageHeadProps = {
   title: ReactNode;
   actions?: ReactNode;
   facts?: ReactNode;
+  /** The record is in the trash: it is read, and nothing of the head can be used. */
+  still?: boolean;
 };
 
-export function PageHead({ crumbs, meta, id, title, actions, facts }: PageHeadProps) {
+/** The way up from a page, each part a link. */
+export function Crumbs({ crumbs }: { crumbs: Crumb[] }) {
+  return (
+    <nav className="a-crumbs">
+      {crumbs.map((crumb, i) => (
+        <Fragment key={crumb.label}>
+          {i > 0 && <span aria-hidden>/</span>}
+          <button type="button" className="a-truncate" onClick={crumb.onOpen}>
+            {crumb.label}
+          </button>
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
+
+export function PageHead({ crumbs, meta, id, title, actions, facts, still }: PageHeadProps) {
   return (
     <header className="a-head">
-      {crumbs && crumbs.length > 0 && (
-        <div className="a-crumbs">
-          {crumbs.map((crumb, i) => (
-            <Fragment key={crumb.label}>
-              {i > 0 && <span aria-hidden>/</span>}
-              <button type="button" className="a-truncate" onClick={crumb.onOpen}>
-                {crumb.label}
-              </button>
-            </Fragment>
-          ))}
-        </div>
-      )}
+      {crumbs && crumbs.length > 0 && <Crumbs crumbs={crumbs} />}
       <h1 className="a-title a-truncate">{title}</h1>
-      {actions && <div className="a-head-actions">{actions}</div>}
+      {actions && !still && <div className="a-head-actions">{actions}</div>}
       {(facts || meta || id) && (
-        <div className="a-facts">
+        <div className="a-facts" inert={still}>
           {facts}
           {(meta || id) && (
             <span className="a-head-meta">
@@ -336,26 +343,51 @@ export function PageSkeleton() {
 
 type PageStateProps = { title: string; text?: string; action?: ReactNode };
 
+/** The first sentence is the title, without its full stop. The others go under it. */
+export function headline(sentences: string): [title: string, rest: string] {
+  const [, title = sentences, rest = ""] = /^(.*?[^.\s])\.(?:\s+(.*))?$/s.exec(sentences) ?? [];
+  return [title, rest];
+}
+
 /** A whole page or column that is empty, or could not be read. */
 export function PageState({ title, text, action }: PageStateProps) {
+  const [first, rest] = headline(title);
   return (
     <div className="a-state">
-      <h2 className="a-state-title">{title}</h2>
+      <h2 className="a-state-title">{first}</h2>
+      {rest && <p>{rest}</p>}
       {text && <p>{text}</p>}
       {action}
     </div>
   );
 }
 
-/** The load-error form of PageState. */
+/** In the place of the rows a search or a filter left out, with the way back to them. */
+export function NoMatch({ children, onClear }: { children: ReactNode; onClear?: () => void }) {
+  const t = useStrings();
+  return (
+    <div className="a-no-match">
+      <p>{children}</p>
+      {onClear && (
+        <Button compact onClick={onClear}>
+          {t("search.clear")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** In place of a page whose data could not be read. */
 export function LoadError({ onRetry }: { onRetry: () => void }) {
   const t = useStrings();
   return (
-    <PageState
-      title={t("page.load_failed")}
-      text={t("page.load_failed_body")}
-      action={<Button onClick={onRetry}>{t("common.try_again")}</Button>}
-    />
+    <Page head={null}>
+      <PageState
+        title={t("page.load_failed")}
+        text={t("page.load_failed_body")}
+        action={<Button onClick={onRetry}>{t("common.try_again")}</Button>}
+      />
+    </Page>
   );
 }
 

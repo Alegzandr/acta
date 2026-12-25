@@ -317,28 +317,31 @@ function FileOf({ folder, path, page }: FileProps) {
     const open = { actions, program: view.program };
     switch (view.kind) {
       case "text":
-        content = rendered ? (
-          <Rendered
-            folder={folder.id}
-            path={path}
-            article={article}
-            onDrawn={() => setDrawing((n) => n + 1)}
-            version={`${text?.generation}-${text?.size}`}
-            onOpenPath={(named) => {
-              const target = namedPath(folder.path, parentOf(path), named);
-              if (target) go({ page: "file", folder: folder.id, path: target, from: page });
-            }}
-          />
-        ) : (
-          <Text
-            folder={folder.id}
-            path={path}
-            view={view}
-            rows={rows}
-            onDrawn={lineFind.paint}
-            onCopySpan={(from, to) => void copySpan(from, to)}
-          />
-        );
+        content =
+          view.size === 0 ? (
+            <PageState title={nameOf(path)} text={t("viewer.empty")} />
+          ) : rendered ? (
+            <Rendered
+              folder={folder.id}
+              path={path}
+              article={article}
+              onDrawn={() => setDrawing((n) => n + 1)}
+              version={`${text?.generation}-${text?.size}`}
+              onOpenPath={(named) => {
+                const target = namedPath(folder.path, parentOf(path), named);
+                if (target) go({ page: "file", folder: folder.id, path: target, from: page });
+              }}
+            />
+          ) : (
+            <Text
+              folder={folder.id}
+              path={path}
+              view={view}
+              rows={rows}
+              onDrawn={lineFind.paint}
+              onCopySpan={(from, to) => void copySpan(from, to)}
+            />
+          );
         break;
       case "image":
         content = <Picture folder={folder.id} path={path} view={view} actual={actual} />;

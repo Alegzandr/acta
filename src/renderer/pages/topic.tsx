@@ -238,7 +238,8 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
     );
   };
   const edit = (field: Field, label: string) =>
-    !open[field] && (
+    !open[field] &&
+    !notice && (
       <IconButton
         icon={Pencil}
         compact
@@ -262,6 +263,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
       <TopicScreen
         head={
           <PageHead
+            still={Boolean(notice)}
             crumbs={crumbs}
             meta={t("meta.record", {
               id: place,

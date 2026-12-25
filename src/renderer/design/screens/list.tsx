@@ -2,7 +2,7 @@ import { ArrowLeft, ChevronDown, ChevronRight } from "lucide-react";
 import type { CSSProperties, ReactNode, TextareaHTMLAttributes } from "react";
 import { Button, Icon, tip } from "../components/controls";
 import { UnreadDot } from "../components/marks";
-import { Column, Page } from "../components/page";
+import { Column, type Crumb, Crumbs, Page } from "../components/page";
 import { useStrings } from "../strings";
 
 export type ListPageProps = {
@@ -150,8 +150,13 @@ export function Reader({ title, summary, facts, actions, notice, outline, childr
   );
 }
 
-export function ReaderPage({ children }: { children: ReactNode }) {
-  return <main className="a-reader-page">{children}</main>;
+export function ReaderPage({ crumbs, children }: { crumbs?: Crumb[]; children: ReactNode }) {
+  return (
+    <main className="a-reader-page">
+      {crumbs && <Crumbs crumbs={crumbs} />}
+      {children}
+    </main>
+  );
 }
 
 type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "children"> & {

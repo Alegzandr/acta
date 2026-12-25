@@ -143,11 +143,14 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
   const imported = useImportNotice(level === "project" ? projectId : null);
   const startSteps = useStartSteps(level === "project" ? tree : undefined, place);
   const { toCheck, commands: _, ...lines } = overview;
+  // The lists leave out what is in the trash: that a project there has no topic would be wrong.
+  const topicsAway = <p className="a-quiet">{t("deleted.topics")}</p>;
   return (
     <>
       <ProjectScreen
         head={
           <PageHead
+            still={Boolean(notice)}
             crumbs={
               level === "epic"
                 ? [
@@ -215,7 +218,8 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
           ))
         }
         descriptionEnd={
-          !describing && (
+          !describing &&
+          !notice && (
             <IconButton
               icon={Pencil}
               compact
@@ -242,6 +246,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
         }
         shelf={level === "epic" && <TranscriptsSection owner={owner} />}
         {...topics.props}
+        {...(notice && { chip: false, topicCount: undefined, onNewTopic: undefined, empty: topicsAway })}
       />
       {head.layer}
       {topics.layer}
