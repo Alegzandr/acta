@@ -79,7 +79,7 @@ export function textChange(
   return between(projectId, side(from, to), side(to, from));
 }
 
-/** One character of the text: what else was written in it since stays. */
+/** One character of the text: what else was written in it since stays. Where several tasks say the same, it is refused then. */
 export function tickChange(projectId: number, of: TaskText, tick: Tick): DataChange {
   const back: Tick = { ...tick, was: tickedLine(tick), checked: !tick.checked };
   const step = (one: Tick): Step => ({

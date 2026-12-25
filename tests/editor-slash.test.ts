@@ -218,3 +218,16 @@ test("dictated words go on inside the block that is chosen", () => {
     if (block !== "h2") editor.destroy();
   }
 });
+
+test("words dictated at the end of the paragraph stay in it, whatever block comes after", () => {
+  for (const block of ["code", "table", "divider"] as const) {
+    open("Say words|");
+    const place = editor.dictate(() => {});
+    editor.view.dispatch({ selection: { anchor: 4 } });
+    type("/");
+    editor.choose(block, "Column");
+    place.write("Hello.");
+    expect(editor.value()).toMatch(/^Say words Hello\.\n\n(```\n\n```|\| Column .*\| {2}\| {2}\| {2}\||---)\s*$/s);
+    if (block !== "divider") editor.destroy();
+  }
+});

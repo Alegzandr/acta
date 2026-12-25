@@ -270,6 +270,11 @@ export class Editor {
     // Words dictated where the menu was called go on inside the block.
     const { head } = state.selection.main;
     const here = [...this.dictated].filter(({ at }) => slash <= at && at <= head);
+    // A block that comes after the paragraph leaves those at its end where they are.
+    const isApart = block === "code" || block === "table" || block === "divider";
+    const others = isApart
+      ? [...this.dictated].filter((one) => !here.includes(one)).map((one) => ({ one, at: one.at }))
+      : [];
     this.closeSlash();
     const typed = state.changes({ from: slash, to: head });
     const without = state.update({ changes: typed, selection: { anchor: slash } }).state;
@@ -277,6 +282,7 @@ export class Editor {
     const written = change ? typed.compose(without.changes(change.edits)) : typed;
     this.dispatch({ changes: written, selection: change?.selection ?? { anchor: slash } }, "input.command");
     for (const dictated of here) dictated.at = this.view.state.selection.main.to;
+    for (const { one, at } of others) one.at = written.mapPos(at, -1);
   }
 
   closeSlash(): void {
