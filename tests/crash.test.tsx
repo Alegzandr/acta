@@ -19,6 +19,6 @@ test("a page that cannot be drawn leaves words and a way back, not a blank windo
       </CrashScreen>,
     ),
   );
-  expect(host.querySelector("h2")?.textContent).toBe("Acta n’a pas pu afficher cette fenêtre");
+  expect(host.querySelector("h1")?.textContent).toBe("Acta n’a pas pu afficher cette fenêtre");
   expect(host.querySelector("button")?.textContent).toBe("Réessayer");
 });
