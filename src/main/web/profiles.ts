@@ -32,8 +32,8 @@ export function forgetProfiles(dataDir: string, kept: readonly string[]): void {
 /** What Chromium keeps of an extension in a profile, each in a folder named after its id. */
 const OF_EXTENSIONS = ["Local Extension Settings", "Sync Extension Settings", "DNR Extension Rules", "IndexedDB"];
 
-/** Of the extensions that are no longer installed, in the profiles that Chromium did not open since the start. */
-export function forgetExtensions(dataDir: string, installed: readonly string[], open: readonly string[]): void {
+/** Of the extensions that are `gone`, but in the folders that Chromium holds. */
+export function forgetExtensions(dataDir: string, gone: (id: string) => boolean, held: ReadonlySet<string>): void {
   const browser = path.join(dataDir, FOLDERS.browser);
   const profiles = [browser, ...entries(path.join(browser, OTHERS)).map((id) => path.join(browser, OTHERS, id))];
   const folders = profiles.flatMap((dir) =>
@@ -41,11 +41,11 @@ export function forgetExtensions(dataDir: string, installed: readonly string[], 
       .filter(isNumber)
       .map((n) => path.join(dir, n)),
   );
-  for (const folder of folders.filter((one) => !open.includes(one))) {
+  for (const folder of folders.filter((one) => !held.has(one))) {
     for (const kind of OF_EXTENSIONS) {
       for (const name of entries(path.join(folder, kind))) {
         const id = /^(?:chrome-extension_)?([a-p]{32})(?:_|$)/.exec(name)?.[1];
-        if (id && !installed.includes(id)) deleted(path.join(folder, kind, name));
+        if (id && gone(id)) deleted(path.join(folder, kind, name));
       }
     }
   }

@@ -35,6 +35,7 @@ Nothing without an extension. With Level up on a page: 20 to 30 MB, 45 with its 
 - Claude in Chrome itself cannot run here: it needs `debugger`, native messaging and tab groups. Acta's own tools do that work, in every profile.
 - claude.ai stays refused in the browser (ADR 0010). It is in the chat panel.
 - Extension settings are written in clear by Chromium in the profile's folder, as cookies are. What Acta shares is in the encrypted database, as are the names of the profiles. A folder is named by an opaque id.
+- In a new profile, what is set in an extension in its first three seconds gives way to what the others have: until then nothing tells the choice of a user from the defaults that it writes.
 - Removed, an extension empties what it kept in the profiles opened since the start. In the others its files go at once, and whatever is left goes at the next start.
 - A backup holds neither profiles nor extensions.
 

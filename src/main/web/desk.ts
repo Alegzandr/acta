@@ -46,6 +46,8 @@ interface Opened {
 export class BrowserDesk {
   readonly #options: DeskOptions;
   readonly #opened = new Map<string, Opened>();
+  /** Every folder that Chromium opened: it lets go of them when Acta quits. */
+  readonly #held = new Set<string>();
   readonly #keys = new Map<Tab, string>();
   readonly #asks = new Map<number, { ask: ExtensionAsk; from: Tab; answer(text: string | null): void }>();
   readonly #library: ExtensionLibrary;
@@ -64,7 +66,7 @@ export class BrowserDesk {
       store.dir,
       this.book.profiles.map(({ id }) => id),
     );
-    this.#forgetExtensions();
+    forgetExtensions(store.dir, (id) => !this.book.extension(id), this.#held);
     this.#library = new ExtensionLibrary({
       dir: extensionsDir(store.dir),
       book: this.book,
@@ -146,6 +148,7 @@ export class BrowserDesk {
   }
 
   #start(profile: string, folder: ProfileFolder): Omit<Opened, "folder"> {
+    this.#held.add(folder.path);
     const session = openProfile(folder.path);
     if (this.#extensionsWork) {
       session.registerPreloadScript({ type: "service-worker", filePath: this.#options.preload });
@@ -236,14 +239,11 @@ export class BrowserDesk {
   /** In the profiles that Chromium holds, their own workers do it. In the others, their files go. */
   async #forget(extension: Installed): Promise<void> {
     const { ran } = this.book.kept(extension.id);
-    const held = [...this.#opened].filter(([profile]) => ran[profile] !== undefined);
-    await Promise.all(held.map(([, { runtime }]) => runtime.forget(extension)));
-    this.#forgetExtensions();
-  }
-
-  #forgetExtensions(): void {
-    const installed = this.book.extensions.map(({ id }) => id);
-    forgetExtensions(this.#options.store.dir, installed, this.folders);
+    forgetExtensions(this.#options.store.dir, (id) => id === extension.id, this.#held);
+    // They run nowhere then: what is left goes at the next start.
+    if (!this.#extensionsWork) return;
+    const opened = [...this.#opened].filter(([profile]) => ran[profile] !== undefined);
+    await Promise.all(opened.map(([, { runtime }]) => runtime.forget(extension)));
   }
 
   async #update(asked: boolean): Promise<UpdateAnswer> {

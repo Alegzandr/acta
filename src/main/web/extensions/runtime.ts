@@ -20,6 +20,7 @@ const WELCOME_MS = 10_000;
 const START_MS = 15_000;
 /** For a removed extension to empty what it kept. Else it goes at the next start. */
 const EMPTY_MS = 3_000;
+const ANSWERED_LEAVING = new Set<unknown>(["listen", "heard", "settings.start", "settings.cleared"]);
 const MISSED_MAX = 100;
 const ANSWER_MS = 2_000;
 const TRIES_MAX = 4;
@@ -88,6 +89,8 @@ interface Loaded {
   /** To be told once, when it listens. */
   installed: Json | null;
   started: boolean;
+  /** Removed already: see `forget`. */
+  leaves: boolean;
   /** Its worker emptied what it kept. */
   emptied: (() => void) | null;
 }
@@ -163,15 +166,9 @@ export class ExtensionRuntime {
   }
 
   async #sync(): Promise<void> {
-    const { book, profile, session } = this.#options;
+    const { book, profile } = this.#options;
     const wanted = this.#tabs.size > 0 ? book.in(profile) : [];
-    for (const [id, { unheard }] of this.#loaded) {
-      if (wanted.some((one) => one.id === id)) continue;
-      for (const timer of unheard.values()) clearTimeout(timer);
-      for (const tab of this.#tabs) tab.forget(id);
-      this.#loaded.delete(id);
-      session.extensions.removeExtension(id);
-    }
+    for (const id of this.#loaded.keys()) if (!wanted.some((one) => one.id === id)) this.#unload(id);
     if (wanted.length === 0) this.#gate.toRequests();
     // Extensions that change requests do not then, and the rest of them works.
     else await this.#gate.toRules().catch((error) => log(`web: the gate (${errorKind(error)})`));
@@ -180,7 +177,15 @@ export class ExtensionRuntime {
     this.#options.changed();
   }
 
-  async #load(extension: Installed): Promise<void> {
+  #unload(id: string): void {
+    for (const timer of this.#loaded.get(id)?.unheard.values() ?? []) clearTimeout(timer);
+    for (const tab of this.#tabs) tab.forget(id);
+    this.#loaded.delete(id);
+    this.#options.session.extensions.removeExtension(id);
+  }
+
+  /** `leaves`: only for its worker to empty what it kept. Nothing else is told or answered. */
+  async #load(extension: Installed, leaves = false): Promise<void> {
     const { book, profile, session, folder } = this.#options;
     const { id, version } = extension;
     const { ran, settings } = book.kept(id);
@@ -190,12 +195,12 @@ export class ExtensionRuntime {
       ...{ button: new Map(), panel: new Map(), onClick: false, actedAt: Number.NEGATIVE_INFINITY },
       ...{ loadedAt: performance.now(), shares: false, isNew: before === undefined && settings !== null },
       installed:
-        before === undefined
-          ? { reason: "install" }
-          : before === version
-            ? null
+        leaves || before === version
+          ? null
+          : before === undefined
+            ? { reason: "install" }
             : { reason: "update", previousVersion: before },
-      ...{ started: false, emptied: null },
+      ...{ started: leaves, leaves, emptied: null },
     });
     try {
       const { id: given } = await session.extensions.loadExtension(folder(extension));
@@ -248,8 +253,8 @@ export class ExtensionRuntime {
 
   /** `args` end with the id of a tab where the extension gets the tab itself. */
   tell(name: string, args: unknown[], only?: string): void {
-    for (const [id, { heard, missed, loadedAt }] of this.#loaded) {
-      if (only !== undefined && id !== only) continue;
+    for (const [id, { heard, missed, loadedAt, leaves }] of this.#loaded) {
+      if (leaves || (only !== undefined && id !== only)) continue;
       for (const [contents, page] of this.#pages) {
         if (page.extension === id && !contents.isDestroyed()) contents.send("extension.event", name, args);
       }
@@ -414,7 +419,7 @@ export class ExtensionRuntime {
   async #answer(id: string, from: Tab | null, what: unknown, given: unknown): Promise<unknown> {
     const loaded = this.#loaded.get(id);
     const args = Array.isArray(given) ? given : [];
-    if (!loaded) throw new Error("not running");
+    if (!loaded || (loaded.leaves && !ANSWERED_LEAVING.has(what))) throw new Error("not running");
     const tabWith = (one: unknown) => {
       const tab = [...this.#tabs].find((other) => other.id === one);
       if (!tab) throw new Error(`No tab with id: ${Number(one)}.`);
@@ -628,9 +633,10 @@ export class ExtensionRuntime {
 
   async #forget(extension: Installed): Promise<void> {
     const { id } = extension;
-    if (!this.#loaded.has(id)) await this.#load(extension);
+    if (!this.#loaded.has(id)) await this.#load(extension, true);
     const loaded = this.#loaded.get(id);
     if (!loaded) return;
+    loaded.leaves = true;
     if (extension.asks.includes("storage")) {
       await new Promise<void>((done) => {
         loaded.emptied = done;
@@ -638,6 +644,7 @@ export class ExtensionRuntime {
         this.#wake(id, "settings.clear", []);
       });
     }
+    this.#unload(id);
     await this.#options.session.clearStorageData({ origin: loaded.origin });
   }
 }

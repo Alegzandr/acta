@@ -78,6 +78,9 @@ const FILES = {
   "worker.js": WORKER,
   "other.js": "",
   "content.js": `document.title += " + content";
+    addEventListener("message", async ({ data }) => {
+      for (let n = data; n < data + 10; n++) await chrome.storage.local.set({ n });
+    });
     chrome.runtime.onMessage.addListener((message, sender, answer) => answer(message + " heard by " + location.pathname));`,
   "popup.html": `<body style="width:300px;height:200px;margin:0"><script src="popup.js"></script>`,
   "popup.js": "",
@@ -294,19 +297,23 @@ async function main(): Promise<void> {
 
   // Many at once, in both: they end up the same, and it stops there.
   shares = 0;
-  const count = (from: number) =>
-    run(again, `for (let n = ${from}; n < ${from + 10}; n++) void chrome.storage.local.set({ n })`);
-  await count(0);
-  await until(() => book.kept(id).settings?.local.n === 9, "the last of ten");
-  await sleep(1_500);
-  assert.ok(shares <= 10, `shared ${shares} times`);
-  assert.equal(book.kept(id).settings?.local.n, 9);
+  const count = ({ view }: { view: ExtendedView }, from: number) => run(view.contents, `postMessage(${from})`);
+  await Promise.all([count(one, 10), count(two, 20)]);
+  await until(() => shares > 1, "the changes");
+  await sleep(2_000);
+  const now = shares;
+  await sleep(500);
+  assert.ok(shares <= 20 && shares === now, `shared ${shares} times`);
+  const n = book.kept(id).settings?.local.n;
+  assert.ok(n === 19 || n === 29, `${n} is the last of neither`);
   again.close();
   await until(() => !pageOf("popup"), "the popup's end again");
-  const there = await openPopup(two.view);
-  assert.equal(await run(there, "chrome.storage.local.get().then(({ n }) => n)"), 9);
-  there.close();
-  await until(() => !pageOf("popup"), "the second popup's end again");
+  for (const { view } of [one, two]) {
+    const there = await openPopup(view);
+    assert.equal(await run(there, "chrome.storage.local.get().then(({ n }) => n)"), n);
+    there.close();
+    await until(() => !pageOf("popup"), "its end");
+  }
   ok("quick changes are shared once each, and do not come back");
 
   book.change(id, { off: ["second"] });
@@ -315,13 +322,14 @@ async function main(): Promise<void> {
   assert.equal(namesIn(second.chromium), "");
   assert.equal(namesIn(first.chromium), "Acta, Level for tests");
   one.view.close();
-  two.view.close();
   await until(() => namesIn(first.chromium) === "", "their end with the last browser");
   ok("off in one profile only, and gone with the last browser");
 
   // It runs nowhere then: installed again, it finds nothing of before.
   const removed = book.extensions[0];
   assert.ok(removed);
+  opened.length = 0;
+  // Off in the second, whose browser is still open: it does not start there as a new one.
   await library.remove(id);
   await Promise.all(runtimes.map((one) => one.sync()));
   assert.equal(namesIn(first.chromium) + namesIn(second.chromium), "");
@@ -331,6 +339,8 @@ async function main(): Promise<void> {
   const back = await library.findFile(file);
   assert.ok("found" in back && library.install(back.found.token));
   assert.equal(book.extensions[0]?.id, id);
+  assert.deepEqual(opened, []);
+  two.view.close();
   const three = await first.browser(`${site}/main.aspx?third`);
   const fresh = await until(() => book.kept(id).settings, "its settings at the start");
   assert.deepEqual(fresh.local, {});

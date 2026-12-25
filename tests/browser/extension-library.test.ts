@@ -85,7 +85,7 @@ test("what removed extensions kept goes from the profiles that are not open", ()
     }
     fs.mkdirSync(path.join(at, "IndexedDB", "https_example.com_0.indexeddb.leveldb"));
   }
-  forgetExtensions(data, [stays], [main.path]);
+  forgetExtensions(data, (id) => id === gone, new Set([main.path]));
   const left = (at: string) => fs.readdirSync(at, { recursive: true }).length;
   expect(left(main.path)).toBe(7);
   expect(left(admin.path)).toBe(5);

@@ -172,7 +172,7 @@ export interface BrowserBridge {
   install(token: string): Promise<boolean>;
   removeExtension(id: string): Promise<void>;
   switchIn(id: string, profile: string, on: boolean): Promise<void>;
-  /** Looks for new versions. False when the store did not answer. */
+  /** Looks for new versions. `failed`: the store did not answer. */
   update(): Promise<UpdateAnswer>;
   /** The new version that asks for more. */
   allow(id: string): Promise<boolean>;
