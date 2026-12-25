@@ -6,7 +6,7 @@ import { call, useQuery } from "../data.ts";
 import { Button, Icon, Region } from "../design/index.ts";
 import { today } from "../format.ts";
 import { useUnfolded } from "../record/folds.tsx";
-import { leftOpen } from "../record/page-parts.tsx";
+import { leftQuestions } from "./asked-draft.ts";
 import { rollup, sectionOf } from "./model.ts";
 import { QuestionRow } from "./row.tsx";
 
@@ -54,7 +54,7 @@ export function useLeftQuestions(questions: Question[], editing: ReturnType<type
       void (async () => {
         await call("drafts.settle", { place, projectId: Number(projectId) });
         const left = await call("drafts.of", { place });
-        if ("ok" in left) restore.current(leftOpen(Object.keys(left.ok), "question"));
+        if ("ok" in left) restore.current(await leftQuestions(place, Object.keys(left.ok)));
       })();
     }
   }, [owners]);

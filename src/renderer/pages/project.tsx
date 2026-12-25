@@ -16,11 +16,12 @@ import { useImportNotice } from "../imports/notice.tsx";
 import { KnowledgeSection } from "../knowledge/section.tsx";
 import { Markdown } from "../markdown.tsx";
 import { usePlaces } from "../places.ts";
+import { leftQuestions } from "../questions/asked-draft.ts";
 import { QuestionsSection, useEditing } from "../questions/section.tsx";
 import { rename, saveText } from "../record/actions.ts";
 import { allDone, useRecordHead } from "../record/facts.tsx";
 import { Folds, useUnfold } from "../record/folds.tsx";
-import { leftOpen, RecordPage } from "../record/page-parts.tsx";
+import { RecordPage } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
 import { useTicks } from "../record/ticks.ts";
 import { FRESH, groupsOf, type TableView } from "../record/topic-table.ts";
@@ -101,7 +102,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
 
   useLeftDrafts(place, projectId, (fields) => {
     if (fields.includes("description")) setDescribing((now) => now ?? "restored");
-    questions.restore(leftOpen(fields, "question"));
+    void leftQuestions(place, fields).then(questions.restore);
   });
 
   const progress =

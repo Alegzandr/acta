@@ -2,11 +2,12 @@
 /** The person and the day of a question corrected in place are kept as its words are. */
 import { act } from "react";
 import { expect, test } from "vitest";
+import { drafts, setDraft } from "../src/core/store/drafts.ts";
 import * as people from "../src/core/store/people.ts";
 import * as questions from "../src/core/store/questions.ts";
 import { typedPerson } from "../src/renderer/people.ts";
 import { levels } from "./helpers.ts";
-import { button, press, type, world } from "./page.tsx";
+import { button, click, press, type, world } from "./page.tsx";
 
 const words = () => document.querySelector<HTMLTextAreaElement>(".a-question-text");
 const person = () => document.querySelector<HTMLInputElement>("[role=combobox]");
@@ -55,4 +56,53 @@ test("of two contacts of a name, the nearest is meant", () => {
   expect(typedPerson(all, " alexandre ")).toEqual({ id: 2, name: "Alexandre" });
   expect(typedPerson(all, "Alex")).toEqual({ id: null, name: "Alex" });
   expect(typedPerson(all, " ")).toBeNull();
+});
+
+test("whom it is asked of and by when come back with the page, and go once saved", async () => {
+  const { store, question, alexandre, drawn, draw, Page, onTopic, id, calls } = await editing();
+  await act(async () => button("Edit")?.click());
+  await enter();
+  await type(person(), "Alexandre Dupont");
+  await act(async () => words()?.focus());
+  await click(button("Answer by"));
+  await type(document.querySelector("[data-autofocus]"), "2030-01-15");
+  await press(document.querySelector("[data-autofocus]"), "Enter");
+  await drawn.close();
+  expect(question()).toMatchObject({ askedTo: null, expectedOn: null });
+
+  const again = await draw(<Page owner={onTopic} />);
+  expect(person()?.value).toBe("Alexandre Dupont");
+  expect(button("Answer by")?.textContent).toContain("15");
+  await click(button("Save"));
+  expect(question()).toMatchObject({ askedTo: { id: alexandre }, expectedOn: "2030-01-15", text: "Which shell?" });
+  expect(drafts(store, `T-${onTopic.id}`)).toEqual({});
+  await again.close();
+
+  // Closed meanwhile, there is nothing left to correct: no draft, no note.
+  setDraft(store, { key: `T-${onTopic.id}.asked_${id}`, value: '{"expectedOn":null}', base: "" });
+  questions.answer(store, { id, answer: null }, "claude");
+  await draw(<Page owner={onTopic} />);
+  expect(drafts(store, `T-${onTopic.id}`)).toEqual({});
+  expect(calls.some(({ name }) => name === "drafts.toNote")).toBe(false);
+});
+
+test("Esc gives them up with the words", async () => {
+  const { store, question, onTopic } = await editing();
+  await act(async () => button("Edit")?.click());
+  await enter();
+  await type(person(), "Alexandre Martin");
+  await act(async () => words()?.focus());
+  await press(words(), "Escape");
+  expect(words()).toBeNull();
+  expect([question().askedTo, drafts(store, `T-${onTopic.id}`)]).toEqual([null, {}]);
+});
+
+test("a draft that cannot be read holds nothing", async () => {
+  await world();
+  const { readAsked } = await import("../src/renderer/questions/asked-draft.ts");
+  for (const text of ["", "null", "[", "[1]", '{"askedTo":{"id":"1","name":"A"},"expectedOn":"soon"}']) {
+    expect(readAsked(text)).toEqual({});
+  }
+  const asked = { askedTo: { id: null, name: "Alexandre" }, expectedOn: null };
+  expect(readAsked(JSON.stringify(asked))).toEqual(asked);
 });
