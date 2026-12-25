@@ -33,6 +33,7 @@ if (root) {
     saveNow();
     savePlaces();
   });
+  document.documentElement.lang = info.preferences.language;
   createRoot(root).render(
     <CrashScreen language={info.preferences.language}>
       <App info={info} />

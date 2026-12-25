@@ -167,7 +167,8 @@ export function KnowledgeSection({ owner, live, more }: Props) {
     inside,
   );
 
-  if (!own || !all || !scope) return <Knowledge items={[]} onOpen={() => {}} />;
+  // Of a record in the trash nothing is known: that it has none would be wrong.
+  if (!own || !all || !scope) return live ? <Knowledge items={[]} onOpen={() => {}} /> : null;
   const inherited = scope.documents + scope.memories - own.total;
   const below = all.total - own.total;
   const lines = [

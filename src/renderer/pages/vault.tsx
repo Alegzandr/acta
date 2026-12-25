@@ -13,6 +13,7 @@ import {
   Item,
   ListGroup,
   ListPage,
+  NoMatch,
   Page,
   PageHead,
   PageState,
@@ -36,14 +37,14 @@ import { Loaded } from "./loaded.tsx";
 const touch = () => void vaultCall("touch", null);
 
 export function VaultEntryPage({ id }: { id: number }) {
-  const { go } = useApp();
+  const { t, go } = useApp();
   useEffect(touch, []);
   return (
     <Loaded query={useQuery("vault.entry", { id })} record={{ kind: "vaultEntry", id }}>
       {(entry) => {
         const leave = () => go({ page: "vault", id: entry.level.projectId });
         return (
-          <ReaderPage>
+          <ReaderPage crumbs={[{ label: t("vault.title"), onOpen: leave }]}>
             <EntryReader entry={entry} onDeleted={leave} onDiscarded={leave} />
           </ReaderPage>
         );
@@ -234,7 +235,9 @@ function Vault({ projectId, info, all }: VaultProps) {
           )
         }
       >
-        {shown.length === 0 && <p className="a-quiet">{t("vault.no_match", { query: query.trim() })}</p>}
+        {shown.length === 0 && (
+          <NoMatch onClear={() => setQuery("")}>{t("vault.no_match", { query: query.trim() })}</NoMatch>
+        )}
         {groups.map(({ level, entries }) => (
           <section key={`${level.projectId} ${level.epicId}`}>
             <ListGroup

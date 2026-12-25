@@ -68,7 +68,7 @@ type ProjectPageProps = {
   /** Under the knowledge: transcripts. */
   shelf?: ReactNode;
   groups: TopicGroupData[];
-  topicCount: number;
+  topicCount?: number;
   /** In place of the table: no topic yet, or none under this filter. */
   empty?: ReactNode;
   sort?: TopicSort;

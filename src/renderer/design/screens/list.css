@@ -141,6 +141,13 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
+.a-reader-page > .a-crumbs {
+  width: min(var(--width-page), 100% - 2 * var(--s6));
+  margin: var(--s4) auto 0;
+}
+.a-reader-page > .a-crumbs + .a-reader {
+  margin-top: var(--s2);
+}
 .a-reader-page {
   flex: 1;
   container: detail / inline-size;

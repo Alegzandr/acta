@@ -37,9 +37,11 @@ export function choose(view: RepoView, page: PageId, folder: number | null): voi
 /** The folders the followed page sees, and the one `view` shows of them. */
 export function useFolders(view: RepoView) {
   const page = useFollowedPage();
-  const owner = parsePage(page);
+  const seen = parsePage(page);
   const choice = chosen.use()[choiceKey(view, page)];
-  const { data } = useQuery("folders.visible", { owner: owner ?? { level: "project", id: 0 } });
+  const { data, error } = useQuery("folders.visible", { owner: seen ?? { level: "project", id: 0 } });
+  // In the trash since: the view follows nothing.
+  const owner = error?.code === "not_found" ? null : seen;
   const folders = owner ? data : [];
   const shown = folders?.find(({ folder }) => folder.id === choice) ?? folders?.find(({ active }) => active);
   return { page: owner && page, owner, folders, shown: shown?.folder };
