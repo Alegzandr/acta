@@ -85,6 +85,7 @@ export function projectOf(route: Route | null, places: Places): number | null {
       return places.get({ level: route.page, id: route.id })?.place.projectId ?? null;
     case "questions":
     case "knowledge":
+    case "newDocument":
       return places.get(route.owner)?.place.projectId ?? null;
     default:
       return null;

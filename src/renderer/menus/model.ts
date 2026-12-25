@@ -26,6 +26,7 @@ const ONLY_WHEN_THERE = new Set([
     "kb.replace",
     "kb.history",
     "kb.edit",
+    "kb.restore",
     "kb.to_memory",
     "kb.to_document",
     "dictate",
@@ -39,7 +40,7 @@ const ONLY_WHEN_THERE = new Set([
 const INSTEAD: Record<string, string> = { dictate: "dictate.stop" };
 
 const FILE: Item[] = [
-  ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "line"],
+  ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "kb.from_file", "line"],
   ...["capture", "transcript.add", "file.attach", "line"],
   ...["data.export", "data.import", "data.handover", "data.snapshot", "line"],
   ...["tab.close", "tab.close_others", "tab.reopen"],
@@ -47,7 +48,7 @@ const FILE: Item[] = [
 const EDIT: Item[] = [
   ...["undo", "redo", "line"],
   ...["edit.cut", "edit.copy", "edit.paste", "edit.paste_plain", "edit.select_all", "line"],
-  ...["record.rename", "record.move", "line", "record.delete"],
+  ...["record.rename", "record.move", "entry.copy_markdown", "line", "record.delete"],
 ];
 const VIEW: Item[] = [
   ...VIEWS.map((view) => `view.toggle.${view}`),
@@ -118,7 +119,15 @@ const FOLDERS: Item = {
   label: "folders.title",
   items: [
     ...["folder.switch", "folder.set", "folder.add", "folder.show_all", "line"],
-    ...["folder.commit_mode", "folder.settings", "line", "folder.pull", "folder.fetch", "folder.branch"],
+    ...[
+      "folder.commit_mode",
+      "folder.settings",
+      "line",
+      "folder.pull",
+      "folder.fetch",
+      "folder.branch",
+      "folder.new_branch",
+    ],
   ],
 };
 /** By the kind of page. The others have nothing of their own. */
@@ -127,7 +136,7 @@ const PAGE: Partial<Record<string, Item[]>> = {
   epic: [...DUE, ...REPORT, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
   project: [...DUE, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
   kb: [
-    ...["kb.edit", "kb.history", "kb.save_file", "line"],
+    ...["kb.edit", "kb.history", "kb.restore", "kb.save_file", "line"],
     ...[
       "kb.verify",
       "kb.retire",
@@ -140,12 +149,27 @@ const PAGE: Partial<Record<string, Item[]>> = {
     ],
   ],
   knowledge: ["kb.review", "overview.to_check", "kb.inactive", "kb.find_duplicates"],
+  inbox: ["inbox.open", "inbox.filed"],
   questions: ["overview.questions_late"],
   contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
   transcript: ["transcript.date", "transcript.person", "transcript.copy_command", "transcript.not_processed"],
   imports: ["imports.undo"],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],
 };
+
+/** What the Edit menu names once, for a record as for a contact, a note, a question or a document. */
+const FOR_ANY: Record<string, string> = {
+  "record.rename": ".rename",
+  "record.move": ".move",
+  "record.delete": ".delete",
+};
+/** The command that does `id` to what is the closest: `handlers` go from the row with the focus out to the page. */
+export function nearest(id: string, handlers: ReadonlyMap<string, unknown>): string {
+  const ending = FOR_ANY[id];
+  if (!ending) return id;
+  const same = (one: string) => one === id || (one.endsWith(ending) && commandOf(one)?.home === "row");
+  return [...handlers.keys()].find(same) ?? id;
+}
 
 export interface MenuContext {
   t: Translate;

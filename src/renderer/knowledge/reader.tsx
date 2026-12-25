@@ -7,7 +7,7 @@ import { type KbEntry, shortId } from "../../core/model.ts";
 import type { KbReading, KbSourceView } from "../../core/store/kb-page.ts";
 import { clockTime, dateText, longTime } from "../../shared/i18n/time.ts";
 import type { Route } from "../../shared/route.ts";
-import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
@@ -86,7 +86,8 @@ type Mode = { kind: "read" | "history" } | { kind: "edit"; quiet: boolean };
 /** Mounted once for each entry. */
 export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const app = useApp();
-  const { t, go, preferences, info } = app;
+  const { t, go, preferences } = app;
+  const item = useCommandItem();
   const { language } = preferences;
   const { entry, history, kindRefusal } = reading;
   const { id, kind, owner, projectId } = entry;
@@ -205,23 +206,20 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
 
   const more = (at: HTMLElement) => {
     const all = entryMenu(
-      { t, places, commands, refusal: kindRefusal, onEdit: () => enter("edit"), onHistory: () => enter("history") },
+      {
+        ...{ t, item, places, commands, refusal: kindRefusal },
+        ...{ onEdit: () => enter("edit"), onHistory: () => enter("history") },
+      },
       entry,
     );
     openMenu(at, t("common.more"), [
       ...(outline.headings.length > 1 && mode.kind === "read"
-        ? [
-            {
-              label: t("doc.go_heading"),
-              icon: iconOf("kb.go_heading"),
-              keys: info.platform === "darwin" ? "⇧⌘O" : "Ctrl+Shift+O",
-              run: goHeading,
-            },
-            "line" as const,
-          ]
+        ? [item("kb.go_heading", { run: goHeading }), "line" as const]
         : []),
       // Its page goes with it.
-      ...all.map((one) => (one !== "line" && one.danger ? { ...one, run: () => void remove() } : one)),
+      ...all.map((one) =>
+        one !== "line" && one.danger ? item("kb.delete", { run: () => void remove(), keyless: !hidden }) : one,
+      ),
     ]);
   };
   const kinds = (at: HTMLElement) =>

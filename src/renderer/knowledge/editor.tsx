@@ -1,5 +1,5 @@
 /** The text of a document or a memory while it is written: what is typed is kept until it is saved or given up. */
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { KbEntry } from "../../core/model.ts";
 import { length } from "../../core/text.ts";
 import { useApp } from "../context.ts";
@@ -27,8 +27,12 @@ export function EntryEditor(props: Props) {
   if (draft.initial === undefined) return null;
   return (
     <Form
-      {...props}
+      entry={props.entry}
+      quiet={props.quiet}
+      compact={props.compact}
       left={readDraft(draft.initial)}
+      onSave={(base, text) => props.actions.save(props.entry, base, text)}
+      onClose={props.onClose}
       onType={(typed) => draft.typed(typed ? draftOf(typed) : "")}
       onLate={(said) => draft.late(draftOf(said))}
       onDone={draft.done}
@@ -36,7 +40,19 @@ export function EntryEditor(props: Props) {
   );
 }
 
-interface FormProps extends Props {
+interface FormProps {
+  /** As it is stored; empty for one that is not yet. */
+  entry: Pick<KbEntry, "kind" | "title" | "summary" | "body" | "rev" | "projectId">;
+  quiet?: boolean;
+  /** Under its row, in a narrow column. */
+  compact?: boolean;
+  /** Where the writing starts. */
+  focus?: "summary" | "body";
+  /** After "Editing". */
+  facts?: ReactNode;
+  /** "stale": the entry is no longer the one of `base`. */
+  onSave(base: number, text: Omit<Draft, "base">): Promise<"saved" | "stale" | "failed">;
+  onClose(): void;
   left: Draft | null;
   /** Null when it says what is stored. */
   onType(draft: Draft | null): void;
@@ -45,7 +61,19 @@ interface FormProps extends Props {
   onDone(): void;
 }
 
-function Form({ entry, actions, quiet, compact, left, onType, onLate, onDone, onClose }: FormProps) {
+export function Form({
+  entry,
+  quiet = false,
+  compact,
+  focus = "body",
+  facts,
+  left,
+  onSave,
+  onType,
+  onLate,
+  onDone,
+  onClose,
+}: FormProps) {
   const { t } = useApp();
   const [start] = useState<Draft>(() => left ?? { ...entry, base: entry.rev });
   const [title, setTitle] = useState(start.title);
@@ -78,17 +106,27 @@ function Form({ entry, actions, quiet, compact, left, onType, onLate, onDone, on
     voice.drop();
     close();
   };
+  /** From the first press: the last words may still be on their way, and one save is enough. */
+  const busy = useRef(false);
   const save = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await saveNow();
+    } finally {
+      busy.current = false;
+    }
+  };
+  const saveNow = async () => {
     if (!(await voice.finish()) || !writing.current) return;
     // As they are now: words were awaited.
     const { title, summary, base } = latest.current;
     const text = { title: title.trim(), summary: summary.trim(), body: body.current?.value() ?? start.body };
-    if (saving) return;
     if (!text.title || !text.summary) return setRefused("doc.needs");
     // One that was longer already may stay as it is.
     if (length(text.summary) > SUMMARY_MAX && text.summary !== entry.summary) return setRefused("doc.summary_too_long");
     setSaving(true);
-    const outcome = await actions.save(entry, base, text);
+    const outcome = await onSave(base, text);
     setSaving(false);
     if (outcome === "saved") close();
     else if (outcome === "stale") setConflict(true);
@@ -159,6 +197,7 @@ function Form({ entry, actions, quiet, compact, left, onType, onLate, onDone, on
         <TextField
           aria-label={summaryLabel}
           placeholder={summaryLabel}
+          autoFocus={!quiet && focus === "summary"}
           invalid={refused === "doc.summary_too_long"}
           value={summary}
           onChange={(e) => {
@@ -179,7 +218,7 @@ function Form({ entry, actions, quiet, compact, left, onType, onLate, onDone, on
           {...(role && { role })}
           projectId={entry.projectId}
           minLines={compact ? 3 : 6}
-          autoFocus={!quiet}
+          autoFocus={!quiet && focus === "body"}
           onChange={() => typed()}
           onSave={() => void save()}
           onCancel={giveUp}
@@ -214,9 +253,12 @@ function Form({ entry, actions, quiet, compact, left, onType, onLate, onDone, on
         <Reader
           title={titleField}
           facts={
-            <Fact>
-              <span className="a-quiet">{t("doc.editing")}</span>
-            </Fact>
+            <>
+              <Fact>
+                <span className="a-quiet">{t("doc.editing")}</span>
+              </Fact>
+              {facts}
+            </>
           }
           actions={buttons}
           notice={notice}

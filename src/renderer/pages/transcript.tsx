@@ -2,7 +2,6 @@
 import {
   Circle,
   CircleHelp,
-  Copy,
   Ellipsis,
   FileText,
   GitCommitHorizontal,
@@ -11,7 +10,6 @@ import {
   MessageSquare,
   Pin,
   Signpost,
-  Trash2,
   UserRound,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -19,6 +17,7 @@ import { type EntryKind, type Owner, shortId, type Transcript } from "../../core
 import type { OutputRow } from "../../core/store/transcript-outputs.ts";
 import { longTime } from "../../shared/i18n/time.ts";
 import type { Route } from "../../shared/route.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -77,6 +76,7 @@ function View({ transcript }: { transcript: Transcript }) {
   const { lines, timed } = useMemo(() => linesOf(text ?? ""), [text]);
   const [renaming, setRenaming] = useState(false);
   const [open, setOpen] = useState<{ kind: "day" | "people"; at: Anchor } | null>(null);
+  const item = useCommandItem();
   const [menu, openMenu] = useMenu();
   const facts = useRef<HTMLSpanElement>(null);
   useRowKeys();
@@ -104,10 +104,12 @@ function View({ transcript }: { transcript: Transcript }) {
   const more = (at: HTMLElement) =>
     openMenu(at, t("common.more"), [
       ...(processed
-        ? [{ label: t("transcript.mark_not_processed"), icon: Circle, run: unmark }]
-        : [{ label: t("ready.copy_command"), icon: Copy, keys: "C", run: () => copyCommand(app, id) }]),
+        ? [item("transcript.not_processed", { run: unmark })]
+        : [item("transcript.copy_command", { run: () => copyCommand(app, id) })]),
       "line",
-      { label: t("transcript.delete"), icon: Trash2, danger: true, run: drop },
+      item("transcript.rename", { run: () => setRenaming(true) }),
+      "line",
+      item("transcript.delete", { run: drop, keyless: true }),
     ]);
 
   const place = places.get(owner)?.place ?? { projectId, epicId: null };

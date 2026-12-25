@@ -108,6 +108,7 @@ export function pageOf(route: Route | null): PageId {
     case "topic":
       return `T-${route.id}`;
     case "questions":
+    case "newDocument":
       return ownerId(route.owner);
     case "file":
     case "diff":

@@ -2,6 +2,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type KbKind, type KbSummary, type Owner, ownerId } from "../../core/model.ts";
 import { compactTime } from "../../shared/i18n/time.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
@@ -11,6 +12,7 @@ import { usePane } from "../pane.ts";
 import { usePlaces } from "../places.ts";
 import { useUnfold } from "../record/folds.tsx";
 import { useView } from "../record/views.ts";
+import { NOT_THE_PAGE } from "../tree/model.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { openNext } from "./actions.ts";
 import { refusalOf, rowMenu, useEntryCommands } from "./menu.ts";
@@ -34,6 +36,7 @@ export function KnowledgeSection({ owner, live, more }: Props) {
   const at = ownerId(owner);
   const unfold = useUnfold(owner.level);
   const [menu, openMenu] = useMenu();
+  const item = useCommandItem();
   // One at a time, and still so when the page comes back.
   const [{ open }, setView] = useView<{ open: number | null }>(`knowledge.${at}`, { open: null });
   const [editing, setEditing] = useState<{ id: number; quiet: boolean } | null>(null);
@@ -104,23 +107,31 @@ export function KnowledgeSection({ owner, live, more }: Props) {
   const commands = useEntryCommands(show);
   const { actions } = commands;
   const edit = ({ id, kind }: KbSummary) => (kind === "memory" ? editHere(id) : openIn(id, "edit"));
+  // The menu bar and the palette give the row that had the focus.
   const row = useMemo(
-    () => ({
-      get current() {
-        const at = document.activeElement?.closest<HTMLElement>("[data-entry]") ?? null;
+    () =>
+      (from: Element | null = document.activeElement): HTMLElement | null => {
+        const at = from?.closest<HTMLElement>("[data-entry]") ?? null;
         return at && pane.find(".a-page")?.contains(at) ? at : null;
       },
-    }),
     [pane],
+  );
+  const last = useRef<HTMLElement | null>(null);
+  const inside = useCallback(
+    (from: Element) => {
+      last.current = row(from);
+      return last.current;
+    },
+    [row],
   );
   const remove = (entry: KbSummary) => {
     // From under the row, the focus goes with it too.
-    row.current?.querySelector<HTMLElement>(".a-item")?.focus();
+    row()?.querySelector<HTMLElement>(".a-item")?.focus();
     passRowOn();
     void actions.remove(entry).then((gone) => gone && setEditing((now) => (now?.id === entry.id ? null : now)));
   };
 
-  const rowEntry = () => own?.items.find((one) => one.id === Number(row.current?.dataset.entry));
+  const rowEntry = () => own?.items.find((one) => one.id === Number((row() ?? last.current)?.dataset.entry));
   const onRow = (run: (entry: KbSummary) => void) => ({
     run: () => {
       const entry = rowEntry();
@@ -148,11 +159,13 @@ export function KnowledgeSection({ owner, live, more }: Props) {
           "kb.verify": onRow((entry) => void actions.verify(entry)),
           "kb.move": onRow((entry) => commands.moveTo(entry)),
           "kb.delete": onRow(remove),
+          // It has no name to change from here, and the page is not what was meant.
+          "record.rename": NOT_THE_PAGE["record.rename"],
           "kb.to_memory": toKind("memory"),
           "kb.to_document": toKind("document"),
         }
       : {},
-    row,
+    inside,
   );
 
   if (!own || !all || !scope) return <Knowledge items={[]} onOpen={() => {}} />;
@@ -172,11 +185,11 @@ export function KnowledgeSection({ owner, live, more }: Props) {
     const entry = own.items.find((one) => one.id === Number(id));
     if (!entry) return;
     const options = {
-      ...{ t, places, commands, refusal: await refusalOf(entry) },
+      ...{ t, item, places, commands, refusal: await refusalOf(entry) },
       onEdit: () => edit(entry),
       onHistory: () => openIn(entry.id, "history"),
     };
-    const lines = rowMenu(options, entry, () => openPage(entry.id));
+    const lines = rowMenu(options, entry, (how) => go({ page: "kb", id: entry.id }, how));
     // Its neighbour takes the focus of the row that goes.
     openMenu(
       at,
