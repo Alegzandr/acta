@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import { Bot, ChevronDown, ChevronRight, Plus, SquareTerminal, TriangleAlert } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, ExternalLink, Plus, SquareTerminal, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 import { createContext, Fragment, use } from "react";
 import { useStrings } from "../strings";
-import { Button, Icon, tip } from "./controls";
+import { Button, Icon, IconButton, tip } from "./controls";
 import { Badge, type Tone } from "./marks";
 
 /** Fills a sheet and measures itself; everything under it can ask its size. */
@@ -29,6 +29,8 @@ type PageHeadProps = {
   title: ReactNode;
   actions?: ReactNode;
   facts?: ReactNode;
+  /** Under the facts: where the project also lives, outside the app. */
+  links?: ReactNode;
   /** The record is in the trash: it is read, and nothing of the head can be used. */
   still?: boolean;
 };
@@ -49,7 +51,7 @@ export function Crumbs({ crumbs }: { crumbs: Crumb[] }) {
   );
 }
 
-export function PageHead({ crumbs, meta, id, title, actions, facts, still }: PageHeadProps) {
+export function PageHead({ crumbs, meta, id, title, actions, facts, links, still }: PageHeadProps) {
   return (
     <header className="a-head">
       {crumbs && crumbs.length > 0 && <Crumbs crumbs={crumbs} />}
@@ -66,7 +68,42 @@ export function PageHead({ crumbs, meta, id, title, actions, facts, still }: Pag
           )}
         </div>
       )}
+      {links && !still && links}
     </header>
+  );
+}
+
+type LinkRowProps = {
+  label: string;
+  links: { name: string; tooltip: string }[];
+  onOpen: (at: number) => void;
+  onMenu: (at: number, place: HTMLElement | { x: number; y: number }) => void;
+  add?: { label: string; onAdd: () => void };
+  ref?: Ref<HTMLDivElement>;
+};
+
+/** Addresses outside the app, one click away, under the facts. */
+export function LinkRow({ label, links, onOpen, onMenu, add, ref }: LinkRowProps) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a group of links is not a fieldset
+    <div ref={ref} className="a-links" role="group" aria-label={label}>
+      {links.map(({ name, tooltip }, i) => (
+        <button
+          // biome-ignore lint/suspicious/noArrayIndexKey: two links may be the same, and nothing is kept in one
+          key={i}
+          type="button"
+          className="a-fact"
+          data-link={i}
+          onClick={() => onOpen(i)}
+          onContextMenu={(e) => openMenuAt(e, (place) => onMenu(i, place))}
+          {...tip(tooltip)}
+        >
+          <Icon of={ExternalLink} />
+          <span className="a-truncate">{name}</span>
+        </button>
+      ))}
+      {add && <IconButton compact icon={Plus} label={add.label} onClick={add.onAdd} />}
+    </div>
   );
 }
 

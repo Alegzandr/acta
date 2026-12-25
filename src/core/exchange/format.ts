@@ -8,6 +8,7 @@
  * file (which may come from anyone), and the column it is kept in. Export
  * (`export.ts`) and import (`import.ts`) both follow it.
  */
+import { cleanLinks, type ProjectLink } from "../../shared/project-links.ts";
 import { type IsoDate, parseIsoDate } from "../date.ts";
 import { ActaError, invalid } from "../error.ts";
 import { AUTHORS, type Author, COMMIT_MODES, type RecordKind, STATUSES } from "../model.ts";
@@ -66,6 +67,14 @@ const day = field<IsoDate>((v) => typeof v === "string" && parseIsoDate(v) !== n
 const oneOf = <const T extends string>(...allowed: readonly T[]) =>
   field<T>((v) => (allowed as readonly unknown[]).includes(v));
 const author = oneOf<Author>(...AUTHORS);
+/** Of a project. One that Acta would not open does not come in: a file may come from anyone. */
+const webLinks: Field<ProjectLink[]> = {
+  read(value, at) {
+    const links = cleanLinks(value);
+    if (links === null) throw wrong(at);
+    return links;
+  },
+};
 /** What a field refers to; its column is `<name>_id` unless named. */
 const ref = (table: string): Field<string> => ({ ...text, ref: table });
 
@@ -131,6 +140,8 @@ export const RECORDS = {
     ...STAMP,
     ...{ title: text, description: text, position: int },
     ...{ active_folder: optional(ref("folders")), due_on: optional(day) },
+    /** Absent from the backups of an Acta that had none: those here then stay. */
+    web_links: named("links", maybe(webLinks)),
   },
   epics: {
     ...STAMP,

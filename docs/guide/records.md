@@ -50,6 +50,16 @@ Press `S` on a topic, then `1` to `6`. Claude Code also changes the status when 
 
 You can correct anything Claude Code wrote: edit the state or an entry, change an entry's type, or delete it. To add something of your own, write a note and file it on the topic. See [Notes and the inbox](notes.md).
 
+## Links
+
+A project page keeps the addresses you go to all day, such as the environments of a client, its boards or its files. They are under the title: one click opens the link in your browser.
+
+- Add one: "Link" under the title, the `+` after the links, or Page › Add link…. Without a name, a link takes the name of its site.
+- Hover a link to read its address. Right-click it, or press `Shift+F10`, to copy the address, edit it, move it or delete it. `F2` and `Delete` work too.
+- From any page, `Mod+K` and the first letters of its name open it. Add the first letters of the project when several have the same name.
+
+Only web addresses (`http` and `https`) are accepted, without a password in them: keep passwords in the [vault](vault.md). Claude Code can read the links of a project, not change them. They are in the backups of the project.
+
 ## Due dates
 
 A project, an epic or a topic can have a due date. Press `D`, or use Page › Set due date…. You can type the date:

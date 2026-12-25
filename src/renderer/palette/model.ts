@@ -4,9 +4,10 @@
  * that results do not jump, except that a title typed whole leads.
  */
 export const GROUPS = [
-  ...["recent", "topics", "epics", "knowledge", "content", "commands", "projects", "choices"],
+  ...["recent", "links", "topics", "epics", "knowledge", "content", "commands", "projects", "choices"],
 ] as readonly Group[];
-export type Group = "recent" | "topics" | "epics" | "knowledge" | "content" | "commands" | "projects" | "choices";
+export type Group =
+  "recent" | "links" | "topics" | "epics" | "knowledge" | "content" | "commands" | "projects" | "choices";
 /** What the palette may be narrowed to. */
 export type Scope = Exclude<Group, "recent" | "choices">;
 
@@ -78,6 +79,17 @@ function holds(text: string, wanted: string[]): boolean {
     if (at === 0) return false;
   }
   return true;
+}
+
+/**
+ * A link of a project leads the list and Enter leaves the app: loose letters
+ * are not enough. Each word typed starts one of its name, or of its project's.
+ */
+export function namesLink(query: string, project: string, name: string): boolean {
+  const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const [typed, all, own] = [words(query), words(`${project} ${name}`), words(name)];
+  const starts = (list: string[]) => (word: string) => list.some((one) => one.startsWith(word));
+  return typed.some(starts(own)) && typed.every(starts(all));
 }
 
 /** What someone who types a name whole means to open. */

@@ -100,6 +100,11 @@ describe("undo and redo", () => {
     const due = steps.dueChange(project, onTopic, null, day("2026-12-31"));
     expect(both(due, () => read().dueOn)).toEqual(twice<string | null>(null, "2026-12-31"));
 
+    const links = [{ name: "Dev", url: "https://dev.example.com/" }];
+    records.setLinks(store, { projectId: project, links }, H);
+    const linked = steps.linksChange(project, [], links);
+    expect(both(linked, () => records.project(store, project).links)).toEqual(twice<typeof links>([], links));
+
     const other = records.createTopic(store, { projectId: project, title: "Second" }, H);
     const ref: RecordRef = { kind: "topic", id: other };
     const from = records.orderIndex(store, ref);

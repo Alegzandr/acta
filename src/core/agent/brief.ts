@@ -1,4 +1,5 @@
 /** `brief`: where a topic, an epic or a project stands, in at most 1,200 characters (ADR 0005). */
+import type { ProjectLink } from "../../shared/project-links.ts";
 import { INBOX_DAYS } from "../attention.ts";
 import { dueState } from "../date.ts";
 import { notFound } from "../error.ts";
@@ -198,9 +199,24 @@ function briefEpic(agent: Agent, owner: Owner, out: Text): void {
 export const looseTopics = (agent: Agent, projectId: number, limit: number): Page<TopicSummary> =>
   topics(agent.store, { projectId, epicId: null, statuses: OPEN_STATUSES }, { limit });
 
+/** Of a brief of 1,200: the lists under them matter more. */
+const LINKS_CHARS = 400;
+
+/** Whole addresses only: one cut in the middle would lead elsewhere. */
+function linksLine(links: ProjectLink[]): string {
+  const said = links.map(({ name, url }) => `${name} ${url}`);
+  let shown = 0;
+  for (let used = 0; shown < said.length; shown++) {
+    used += (said[shown] as string).length + 3;
+    if (used > LINKS_CHARS) break;
+  }
+  const more = links.length - shown;
+  return `links: ${[...said.slice(0, shown), ...(more > 0 ? [`+${more} more on its page in Acta`] : [])].join(" · ")}`;
+}
+
 function briefProject(agent: Agent, owner: Owner, out: Text): void {
   const { store, session } = agent;
-  const { id } = project(store, owner.id);
+  const { id, links } = project(store, owner.id);
   const p = projects(store).find((found) => found.id === id);
   if (!p) throw notFound(shortId("project", id));
   const today = session.today();
@@ -210,6 +226,7 @@ function briefProject(agent: Agent, owner: Owner, out: Text): void {
   // Before the lists: those are what gives way when room is short.
   const needs = attention(agent, { level: "project", id });
   if (needs) out.line(needs);
+  if (links.length > 0) out.line(linksLine(links));
   const all = epics(store, id);
   const loose = looseTopics(agent, id, 20);
   const lines = [

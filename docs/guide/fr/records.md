@@ -50,6 +50,16 @@ Sur un sujet, appuyez sur `S`, puis sur un chiffre de `1` à `6`. Claude Code ch
 
 Vous pouvez corriger tout ce que Claude Code a écrit : modifier l’état ou une entrée, changer le type d’une entrée, ou la supprimer. Pour ajouter quelque chose vous-même, écrivez une note et classez-la dans le sujet. Voir [Les notes et la boîte de réception](notes.md).
 
+## Liens
+
+La page d’un projet garde les adresses où vous allez toute la journée : les environnements d’un client, ses tableaux, ses fichiers. Elles sont sous le titre, et un clic ouvre le lien dans votre navigateur.
+
+- En ajouter un : « Lien » sous le titre, le `+` après les liens, ou Page › Ajouter un lien…. Sans nom, un lien prend celui de son site.
+- Survolez un lien pour lire son adresse. Un clic droit, ou `Shift+F10`, permet de copier l’adresse, de le modifier, de le déplacer ou de le supprimer. `F2` et `Delete` marchent aussi.
+- Depuis n’importe quelle page, `Mod+K` et les premières lettres de son nom l’ouvrent. Ajoutez les premières lettres du projet quand plusieurs liens ont le même nom.
+
+Seules les adresses web (`http` et `https`) sont acceptées, sans mot de passe dedans : gardez les mots de passe dans les [accès](vault.md). Claude Code peut lire les liens d’un projet, pas les changer. Ils sont dans les sauvegardes du projet.
+
 ## Échéances
 
 Un projet, un epic ou un sujet peut avoir une échéance. Appuyez sur `D`, ou utilisez Page › Définir l’échéance…. Vous pouvez taper la date :

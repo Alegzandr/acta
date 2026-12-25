@@ -217,6 +217,7 @@ export const COMMANDS: readonly Command[] = [
   command("page", "record.report_clear", "cmd.report_clear"),
   command("page", "record.reported", (t, args) => t(args?.done ? "cmd.unreported" : "cmd.reported")),
   command("page", "record.copy_id", "meta.copy_id"),
+  command("page", "project.link_add", "cmd.link_add"),
   command("page", "overview.blocked", "cmd.show_blocked"),
   command("page", "overview.idle", "cmd.show_idle"),
   command("page", "overview.done", "cmd.show_done_week"),

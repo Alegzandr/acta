@@ -1,4 +1,6 @@
 /** Projects, epics and topics: create, read, update, and the tree. */
+
+import { cleanLinks, LINK_NAME_MAX, LINKS_MAX, type ProjectLink } from "../../shared/project-links.ts";
 import { type IsoDate, parseIsoDate } from "../date.ts";
 import { invalid, notFound, oneOf } from "../error.ts";
 import {
@@ -50,13 +52,39 @@ export function createProject(store: Store, input: { title: string; description?
 }
 
 export function project(store: Store, id: number): Project {
-  const row = store.get<Project>(
-    `SELECT id, title, description, position, active_folder_id AS activeFolderId, due_on AS dueOn, ${STAMP_COLS}
+  const row = store.get<Omit<Project, "links"> & { links: string }>(
+    `SELECT id, title, description, position, active_folder_id AS activeFolderId, due_on AS dueOn, links, ${STAMP_COLS}
      FROM projects WHERE id = ? AND deleted_at IS NULL`,
     id,
   );
   if (!row) throw notFound(shortId("project", id));
-  return row;
+  return { ...row, links: JSON.parse(row.links) };
+}
+
+/** All of them at once, in their order. */
+export function setLinks(store: Store, input: { projectId: number; links: ProjectLink[] }, author: Author): void {
+  const links = cleanLinks(input.links);
+  if (links === null) {
+    throw invalid(
+      `links are at most ${LINKS_MAX} http or https addresses, without a password, named in ${LINK_NAME_MAX} characters`,
+    );
+  }
+  store.write(() => {
+    project(store, input.projectId);
+    store.run(
+      "UPDATE projects SET links = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+      ...[JSON.stringify(links), Date.now(), author, input.projectId],
+    );
+  });
+}
+
+/** Those of every live project, in the order of the projects. */
+export function allLinks(store: Store): (ProjectLink & { projectId: number })[] {
+  return store
+    .all<{ id: number; links: string }>(
+      "SELECT id, links FROM projects WHERE deleted_at IS NULL AND links <> '[]' ORDER BY position, id",
+    )
+    .flatMap(({ id, links }) => (JSON.parse(links) as ProjectLink[]).map((link) => ({ projectId: id, ...link })));
 }
 
 export interface ProjectPatch {

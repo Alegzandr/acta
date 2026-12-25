@@ -21,6 +21,7 @@ import { QuestionsSection, useEditing } from "../questions/section.tsx";
 import { rename, saveText } from "../record/actions.ts";
 import { allDone, useRecordHead } from "../record/facts.tsx";
 import { Folds, useUnfold } from "../record/folds.tsx";
+import { useLinks } from "../record/links.tsx";
 import { RecordPage } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
 import { useTicks } from "../record/ticks.ts";
@@ -120,7 +121,18 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
       if (next) go({ page: "project", id: next.project.id });
     },
   });
-  useCommands(notice ? {} : { ...head.commands, ...overview.commands, "topic.new": { run: topics.add } });
+  const links = useLinks(projectId, "links" in record ? record.links : []);
+  const isProject = level === "project";
+  useCommands(
+    notice
+      ? {}
+      : {
+          ...(isProject && links.commands),
+          ...head.commands,
+          ...overview.commands,
+          "topic.new": { run: topics.add },
+        },
+  );
 
   // A project holds none itself: they are on its topics and epics.
   const holder = level === "epic" ? ({ kind: "epic", id } as const) : null;
@@ -192,7 +204,13 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
                 <IconButton icon={Ellipsis} label={t("common.more")} onClick={(e) => head.more(e.currentTarget)} />
               </>
             }
-            facts={head.facts}
+            facts={
+              <>
+                {head.facts}
+                {isProject && links.fact}
+              </>
+            }
+            links={isProject && links.row}
           />
         }
         notice={notice || imported}
@@ -250,6 +268,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
         {...(notice && { chip: false, topicCount: undefined, onNewTopic: undefined, empty: topicsAway })}
       />
       {head.layer}
+      {isProject && links.layer}
       {topics.layer}
     </>
   );

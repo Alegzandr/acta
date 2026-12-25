@@ -304,7 +304,7 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
 
 type Wrote = (table: string, id: number | null, x: { active_folder: string | null }) => void;
 
-function mergeProjects({ store, file, place, report }: Merge, wrote: Wrote): void {
+function mergeProjects({ store, file, author, place, report }: Merge, wrote: Wrote): void {
   for (const x of file.projects) {
     if (place.chosen) {
       report.projects.skipped++;
@@ -313,7 +313,10 @@ function mergeProjects({ store, file, place, report }: Merge, wrote: Wrote): voi
     const action = decide(store, "projects", x);
     count(report.projects, action);
     const position = place.position("projects", action, x.position);
-    wrote("projects", put(store, "projects", action, x, { ...plain("projects", x), position }), x);
+    const { links: _, ...values } = plain("projects", x);
+    // Those of a file that says nothing of them stay as they are here, and an agent sets none.
+    if (x.web_links && !isAgent(author)) values.links = JSON.stringify(x.web_links);
+    wrote("projects", put(store, "projects", action, x, { ...values, position }), x);
   }
 }
 

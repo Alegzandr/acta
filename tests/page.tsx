@@ -69,6 +69,8 @@ export async function world() {
   vi.resetModules();
   const restarted: string[] = [];
   const copied: string[] = [];
+  /** Addresses given to the browser. */
+  const opened: string[] = [];
   /** The vault as the main process tells it, and what it answers; an error for the rest. */
   const vaultState = { unlocked: false, windowsHello: false } as VaultState;
   const vaultAnswers: Record<string, (args: never) => unknown> = { state: () => ({ ok: vaultState }) };
@@ -87,6 +89,7 @@ export async function world() {
         changed.add(listener);
         return () => changed.delete(listener);
       },
+      openLink: async (url: string) => void opened.push(url),
       copyText: async (text: string) => void copied.push(text),
       vault: async (name: string, args: never) =>
         (await vaultAnswers[name]?.(args)) ?? { error: { code: "invalid", message: "" } },
@@ -163,6 +166,7 @@ export async function world() {
     failing,
     restarted,
     copied,
+    opened,
     vaultAnswers,
     setVault,
     exchange,

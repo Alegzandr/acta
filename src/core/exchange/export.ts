@@ -3,6 +3,7 @@
  * of one project, the trash included. The contents of files are not in it:
  * `backup.ts` reads each one when it writes it, so that none waits in memory.
  */
+import type { ProjectLink } from "../../shared/project-links.ts";
 import { isProvider } from "../../shared/providers.ts";
 import { ActaError, notFound } from "../error.ts";
 import { shortId } from "../model.ts";
@@ -110,6 +111,9 @@ function parsed<T>(text: unknown): T[] {
   }
 }
 
+const projects = (store: Store, projectId: number | null) =>
+  records(store, "projects", projectId).map((row) => ({ ...row, web_links: parsed<ProjectLink>(row.web_links) }));
+
 const transcripts = (store: Store, projectId: number | null) =>
   records(store, "transcripts", projectId).map((row) => ({
     ...row,
@@ -155,6 +159,7 @@ export function exportFile(store: Store, projectId: number | null): ExportFile {
     const own = projectId === null ? profile(store) : null;
     const file: ExportFile = {
       ...(lists as { [K in XKind]: X<K>[] }),
+      projects: projects(store, projectId),
       knowledge: knowledge(store, projectId),
       transcripts: transcripts(store, projectId),
       format: FORMAT_NAME,

@@ -144,7 +144,7 @@ const FILE_ITEMS: Item[] = [
 const PAGE: Partial<Record<string, Item[]>> = {
   topic: [STATUS, ...DUE, ...REPORT, "line", FOLDERS, "line", "record.copy_id"],
   epic: [...DUE, ...REPORT, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
-  project: [...DUE, "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
+  project: [...DUE, "project.link_add", "line", OVERVIEW, "line", FOLDERS, "line", "record.copy_id"],
   kb: [
     ...["kb.edit", "kb.history", "kb.restore", "kb.save_file", "line"],
     ...[

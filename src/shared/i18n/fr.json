@@ -2891,5 +2891,17 @@
   "page.start_claude.several": "Lancer un agent",
   "knowledge.pick": "Choisissez une entrée pour la lire ici.",
   "outline.title": "Sommaire",
-  "vault.kind_hint.note": "{Agent} ne peut pas utiliser une note secrète : vous seul pouvez la lire."
+  "vault.kind_hint.note": "{Agent} ne peut pas utiliser une note secrète : vous seul pouvez la lire.",
+  "links.title": "Liens",
+  "links.one": "Lien",
+  "links.add": "Ajouter un lien",
+  "links.edit": "Modifier le lien",
+  "links.address": "Adresse",
+  "links.name": "Nom",
+  "links.name_placeholder": "Production, DevOps, SharePoint…",
+  "links.invalid": "Tapez une adresse web comme https://example.com, sans nom d’utilisateur ni mot de passe.",
+  "links.removed": "Lien « {name} » supprimé",
+  "links.move_left": "Déplacer à gauche",
+  "links.move_right": "Déplacer à droite",
+  "cmd.link_add": "Ajouter un lien…"
 }
