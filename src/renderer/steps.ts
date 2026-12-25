@@ -305,6 +305,15 @@ export function contactMove({ id, level: from }: Contact, to: Contact["level"]):
   return between(null, side(from), side(to));
 }
 
+/** The states are kept by the store, under these names. */
+export function vaultChange(projectId: number | null, id: number, from: string, to: string): DataChange {
+  const side = (state: string) => ({
+    is: [so("vault.stateOf", { id }, state)],
+    back: [run("vault.putBack", { id, state })],
+  });
+  return between(projectId, side(from), side(to));
+}
+
 export const keptApart = (a: number, b: number): DataChange => ({
   projectId: null,
   undo: { expect: [], calls: [run("people.clearDistinct", { a, b })] },

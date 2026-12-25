@@ -4,8 +4,10 @@ type ViewerProps = {
   /** The working folder, then the path inside it. */
   folder: string;
   path: string;
-  /** Lines and size, or what the change is. Find takes their place. */
+  /** Lines and size, or what the change is. */
   facts?: ReactNode;
+  /** Takes their place while it is open. */
+  find?: ReactNode;
   /** Previous and next change, Rendered or Source, history, more. */
   tools?: ReactNode;
   /** Deleted since, or too large to read whole. */
@@ -14,13 +16,14 @@ type ViewerProps = {
 };
 
 /** The tab that shows a file, or what a commit did to it. */
-export function Viewer({ folder, path, facts, tools, notice, children }: ViewerProps) {
+export function Viewer({ folder, path, facts, find, tools, notice, children }: ViewerProps) {
   return (
     <main className="a-viewer">
       <div className="a-viewer-head">
         <span className="a-viewer-folder a-truncate">{folder}</span>
         <span className="a-viewer-path a-truncate">{path}</span>
-        {facts && <span className="a-viewer-facts a-num">{facts}</span>}
+        {find}
+        {facts && !find && <span className="a-viewer-facts a-num">{facts}</span>}
         {tools && <span className="a-viewer-tools">{tools}</span>}
       </div>
       {notice}
@@ -39,9 +42,10 @@ export function Code({ digits, children }: { digits: number; children: ReactNode
   );
 }
 
-export function CodeLine({ number, children }: { number: number; children?: ReactNode }) {
+/** `row`: its place in the list, by which a selection finds it. */
+export function CodeLine({ number, row, children }: { number: number; row?: number; children?: ReactNode }) {
   return (
-    <div className="a-code-line">
+    <div className="a-code-line" data-row={row}>
       <span className="a-code-gutter">
         <span data-line={number} />
       </span>
@@ -52,11 +56,11 @@ export function CodeLine({ number, children }: { number: number; children?: Reac
 
 const SIGN = { added: "+", removed: "−", context: "" };
 
-type DiffLineProps = { kind: keyof typeof SIGN; before?: number; after?: number; children?: ReactNode };
+type DiffLineProps = { kind: keyof typeof SIGN; before?: number; after?: number; row?: number; children?: ReactNode };
 
-export function DiffLine({ kind, before, after, children }: DiffLineProps) {
+export function DiffLine({ kind, before, after, row, children }: DiffLineProps) {
   return (
-    <div className="a-code-line" data-kind={kind}>
+    <div className="a-code-line" data-kind={kind} data-row={row}>
       <span className="a-code-gutter">
         <span data-line={before} />
         <span data-line={after} />

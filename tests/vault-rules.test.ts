@@ -40,7 +40,7 @@ describe("templates and names", () => {
     expect(defaultPort("server", "other")).toBeNull();
     expect(defaultPort("database", null)).toBe(5432);
     expect(defaultPort("login", null)).toBeNull();
-    expect(BUILTIN_NAMES).toHaveLength(18);
+    expect(BUILTIN_NAMES).toHaveLength(30);
     expect(isBuiltinName("Password") && isBuiltinName("HOST")).toBe(true);
     expect(isBuiltinName("Security_answer")).toBe(false);
     expect(["password", "field:x"].every(isSecretField)).toBe(true);

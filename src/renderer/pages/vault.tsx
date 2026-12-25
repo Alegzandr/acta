@@ -1,13 +1,15 @@
 /** The vault of a project, or the whole one: its entries, and the chosen one beside them. */
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { shortId } from "../../core/model.ts";
+import { type ContactLevel, shortId } from "../../core/model.ts";
 import { VAULT_KINDS, type VaultEntry, type VaultInfo, type VaultKind } from "../../core/vault/model.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
 import {
+  Badge,
   Button,
+  IconButton,
   Item,
   ListGroup,
   ListPage,
@@ -19,11 +21,13 @@ import {
 } from "../design/index.ts";
 import { useChoice } from "../list-keys.ts";
 import { usePane } from "../pane.ts";
-import { EntryReader, openWithTitle } from "../vault/entry.tsx";
+import { ask, useChosen } from "../vault/asks.ts";
+import { EntryReader } from "../vault/entry.tsx";
+import { useEntryActions } from "../vault/entry-actions.ts";
 import { KIND_ICONS } from "../vault/kind-icons.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { problem } from "../vault/results.ts";
-import { groupsOf, hostsOf, KIND_KEYS, levelName, matches } from "../vault/rows.ts";
+import { entryExpiry, groupsOf, hostsOf, KIND_KEYS, levelName, matches } from "../vault/rows.ts";
 import { useVault, vaultCall } from "../vault/state.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
@@ -36,11 +40,14 @@ export function VaultEntryPage({ id }: { id: number }) {
   useEffect(touch, []);
   return (
     <Loaded query={useQuery("vault.entry", { id })} record={{ kind: "vaultEntry", id }}>
-      {(entry) => (
-        <ReaderPage>
-          <EntryReader entry={entry} onDeleted={() => go({ page: "vault", id: entry.level.projectId })} />
-        </ReaderPage>
-      )}
+      {(entry) => {
+        const leave = () => go({ page: "vault", id: entry.level.projectId });
+        return (
+          <ReaderPage>
+            <EntryReader entry={entry} onDeleted={leave} onDiscarded={leave} />
+          </ReaderPage>
+        );
+      }}
     </Loaded>
   );
 }
@@ -61,7 +68,7 @@ interface VaultProps {
 }
 
 function Vault({ projectId, info, all }: VaultProps) {
-  const { t, go, toast } = useApp();
+  const { t, go, toast, preferences } = useApp();
   const pane = usePane();
   const { unlocked } = useVault();
   const door = useVaultDoor();
@@ -78,13 +85,16 @@ function Vault({ projectId, info, all }: VaultProps) {
     setChosenId(id);
     if (!pane.hasReader()) openPage(id);
   };
-  const create = async (kind: VaultKind) => {
+  /** Chosen before the entry that was just made. */
+  const before = useRef<number | null>(null);
+  const create = async (kind: VaultKind, level: ContactLevel) => {
     const result = await call("vault.create", {
       ...{ title: t(KIND_KEYS[kind]), kind },
-      level: { projectId, epicId: null },
+      level,
     });
     if (!("ok" in result)) return toast(problem(t, result) ?? "", "error");
-    openWithTitle(result.ok);
+    before.current = chosenId;
+    ask(result.ok, "new");
     setQuery("");
     choose(result.ok);
   };
@@ -100,19 +110,49 @@ function Vault({ projectId, info, all }: VaultProps) {
   });
   const chosen = shown.find(({ id }) => id === at);
 
+  useChosen(
+    shown.map(({ id }) => id),
+    (id) => {
+      setChosenId(id);
+      setTimeout(() => pane.find(".a-list-scroll [aria-current]")?.scrollIntoView({ block: "center" }));
+    },
+  );
+
+  const actionsFor = useEntryActions({
+    ask(entry, what) {
+      ask(entry.id, what);
+      choose(entry.id);
+    },
+  });
+  const actions = chosen && actionsFor(chosen);
+  useCommands(actions?.commands ?? {});
+  const copyMain = useRef(actions?.copyMain);
+  copyMain.current = actions?.copyMain;
+  useEffect(() => {
+    // The key is the system's: with a row focused and no text selected, there is nothing else to copy.
+    const onCopy = () => {
+      const row = document.activeElement?.closest(".a-item[aria-current]");
+      if (!row || !pane.find(".a-list-scroll")?.contains(row) || !document.getSelection()?.isCollapsed) return;
+      copyMain.current?.();
+    };
+    document.addEventListener("copy", onCopy);
+    return () => document.removeEventListener("copy", onCopy);
+  }, [pane]);
+
   const newButton = useRef<HTMLButtonElement>(null);
-  const newMenu = () =>
-    newButton.current &&
+  const here: ContactLevel = { projectId, epicId: null };
+  const newMenu = (at: HTMLElement | null = newButton.current, level = here) =>
+    at &&
     openMenu(
-      newButton.current,
+      at,
       t("vault.new"),
       VAULT_KINDS.map((kind) => ({
         label: t(KIND_KEYS[kind]),
         icon: KIND_ICONS[kind],
-        run: () => void create(kind),
+        run: () => void create(kind, level),
       })),
     );
-  useCommands({ "vault.new": info ? { run: newMenu } : undefined });
+  useCommands({ "vault.new": info ? { run: () => newMenu() } : undefined });
 
   const project = trees.find((tree) => tree.project.id === projectId)?.project;
   const head = (
@@ -132,7 +172,7 @@ function Vault({ projectId, info, all }: VaultProps) {
                 {t("vault.unlock_ellipsis")}
               </Button>
             )}
-            <Button variant="primary" aria-haspopup="menu" ref={newButton} onClick={newMenu}>
+            <Button variant="primary" aria-haspopup="menu" ref={newButton} onClick={() => newMenu()}>
               {t("vault.new")}
             </Button>
           </>
@@ -180,24 +220,57 @@ function Vault({ projectId, info, all }: VaultProps) {
             }}
           />
         }
-        detail={chosen && <EntryReader key={chosen.id} entry={chosen} />}
+        detail={
+          chosen && (
+            <EntryReader
+              key={chosen.id}
+              beside
+              entry={chosen}
+              onDiscarded={() => {
+                setChosenId(before.current);
+                newButton.current?.focus();
+              }}
+            />
+          )
+        }
       >
         {shown.length === 0 && <p className="a-quiet">{t("vault.no_match", { query: query.trim() })}</p>}
         {groups.map(({ level, entries }) => (
           <section key={`${level.projectId} ${level.epicId}`}>
-            <ListGroup title={levelName(level, trees) ?? t("contact.level.all")} count={entries.length} />
-            <div className="a-items">
-              {entries.map((entry) => (
-                <Item
-                  key={shortId("vaultEntry", entry.id)}
-                  icon={KIND_ICONS[entry.kind]}
-                  text={entry.title}
-                  detail={[entry.username, ...hostsOf(entry)].filter(Boolean).join(", ")}
-                  end={t(KIND_KEYS[entry.kind])}
-                  selected={entry.id === chosen?.id}
-                  onOpen={() => choose(entry.id)}
+            <ListGroup
+              title={levelName(level, trees) ?? t("contact.level.all")}
+              count={entries.length}
+              end={
+                <IconButton
+                  icon={Plus}
+                  compact
+                  label={t("vault.new_here")}
+                  aria-haspopup="menu"
+                  onClick={(e) => newMenu(e.currentTarget, level)}
                 />
-              ))}
+              }
+            />
+            <div className="a-items">
+              {entries.map((entry) => {
+                const ends = entryExpiry(t, preferences.language, entry);
+                return (
+                  <Item
+                    key={shortId("vaultEntry", entry.id)}
+                    icon={KIND_ICONS[entry.kind]}
+                    text={entry.title}
+                    detail={[entry.username, ...hostsOf(entry)].filter(Boolean).join(", ")}
+                    end={
+                      <>
+                        {ends && <Badge tone={ends.tone}>{ends.short}</Badge>}
+                        {t(KIND_KEYS[entry.kind])}
+                      </>
+                    }
+                    selected={entry.id === chosen?.id}
+                    onOpen={() => choose(entry.id)}
+                    onMenu={(anchor) => openMenu(anchor, entry.title, actionsFor(entry).menu)}
+                  />
+                );
+              })}
             </div>
           </section>
         ))}

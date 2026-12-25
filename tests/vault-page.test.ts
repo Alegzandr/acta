@@ -2,9 +2,14 @@
 import { describe, expect, test } from "vitest";
 import type { ProjectTree } from "../src/core/model.ts";
 import type { ForeignKey, SecretField, VaultEntry, VaultInfo } from "../src/core/vault/model.ts";
+import { vaultChange } from "../src/renderer/steps.ts";
 import { foreignWith, otherForeign, stepAfterUnlock, unlockStep, withoutHello } from "../src/renderer/vault/flow.ts";
 import {
+  certificateText,
   codeGroups,
+  entryExpiry,
+  expiry,
+  fileProblem,
   groupsOf,
   hostsOf,
   isHostName,
@@ -16,6 +21,7 @@ import {
   secretRef,
   secretRows,
 } from "../src/renderer/vault/rows.ts";
+import { translator } from "../src/shared/i18n/index.ts";
 
 const info = (over: Partial<VaultInfo>): VaultInfo => ({
   ...{ uuid: "u", createdAt: 1, passwordChangedAt: null, recoveryMadeAt: null, hello: false, entries: 0 },
@@ -165,4 +171,56 @@ describe("the list", () => {
     for (const query of ["git", " ALEX ", "github.com", "atlas", "security"]) expect(matches(found, query)).toBe(true);
     expect(matches(found, "gitlab")).toBe(false);
   });
+});
+
+describe("a certificate", () => {
+  const t = translator("en");
+  const now = new Date(2026, 11, 25, 15).getTime();
+  const on = (month: number, day: number, hour = 12) => new Date(2027, month - 1, day, hour).getTime();
+  const left = (until: number) => expiry(t, "en", until, now)?.left ?? null;
+
+  test("says when it ends within 30 local days, and once it has", () => {
+    expect(expiry(t, "en", null, now)).toBeNull();
+    expect(left(on(1, 25))).toBeNull();
+    expect(expiry(t, "en", on(1, 24, 1), now)).toEqual({
+      ...{ tone: "warning", left: "in 30 days", short: "Expires 24 Jan" },
+    });
+    expect(left(new Date(2026, 11, 26, 0).getTime())).toBe("in 1 day");
+    expect(left(now - 1)).toBe("today");
+    expect(expiry(t, "en", new Date(2026, 11, 24, 23).getTime(), now)).toEqual({
+      ...{ tone: "danger", left: "expired 1 day ago", short: "Expired" },
+    });
+  });
+  test("counts only while the entry is of the kind that shows one", () => {
+    const fields = [field("@valid_until", "1000")];
+    expect(entryExpiry(t, "en", entry({ kind: "certificate", fields }))?.tone).toBe("danger");
+    expect(entryExpiry(t, "en", entry({ kind: "login", fields }))).toBeNull();
+  });
+  test("is read in words, and found by whom it names, not by its serial", () => {
+    expect(certificateText(t, "en", "@file_type", "pkcs12")).toBe("PKCS#12 bundle");
+    expect(certificateText(t, "en", "@valid_from", String(on(1, 3)))).toBe("3 Jan 2027");
+    const fields = [
+      field("@file_name", "client.p12"),
+      field("@subject", "CN=api.example.com"),
+      field("@issuer", "CN=Test CA"),
+      field("@serial", "0a:bc"),
+    ];
+    const one = entry({ kind: "certificate", title: "Client", fields });
+    for (const query of ["client.p12", "api.example", "test ca"]) expect(matches(one, query)).toBe(true);
+    for (const query of ["0a:bc", "@subject", "serial"]) expect(matches(one, query)).toBe(false);
+  });
+  test("a file that was not taken in says why, unless it waits for its password", () => {
+    expect(fileProblem(t, { problem: "too_large" }, "file")).toContain("256 KB");
+    expect(fileProblem(t, { problem: "too_large" }, "env")).toContain(".env");
+    expect(fileProblem(t, { problem: "unreadable", reason: "EACCES" }, "file")).toBe("Could not read the file. EACCES");
+    expect(fileProblem(t, { problem: "needs_password", name: "a.p12" }, "file")).toBeNull();
+  });
+});
+
+test("a change of an entry is undone by the name of what it held", () => {
+  const { projectId, undo, redo } = vaultChange(3, 7, "before", "after");
+  expect(projectId).toBe(3);
+  expect(undo.expect[0]).toMatchObject({ query: "vault.stateOf", args: { id: 7 }, is: "after" });
+  expect(undo.calls).toEqual([{ name: "vault.putBack", args: { id: 7, state: "before" } }]);
+  expect(redo.calls).toEqual([{ name: "vault.putBack", args: { id: 7, state: "after" } }]);
 });

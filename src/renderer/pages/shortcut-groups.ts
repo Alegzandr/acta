@@ -40,10 +40,14 @@ export function shortcutGroups(t: Translate, mac: boolean, drawn: (id: string) =
     row("common.delete", "Delete", ...(mac ? ["Mod+Backspace"] : [])),
     row("shortcuts.list.menu", "Shift+F10"),
   ];
+  const files = COMMANDS.filter(({ id }) => /^(viewer|diff|repo)\./.test(id))
+    .map((command) => ({ label: menuLabel(command, t), keys: keysOf(command, mac) }))
+    .filter(({ keys }) => keys.length > 0);
   const editors = [row("shortcuts.editor.save", "Mod+Enter"), row("shortcuts.editor.cancel", "Escape")];
   return [
     ...groups,
     { label: t("shortcuts.group.lists"), rows: lists },
+    { label: t("shortcuts.group.files"), rows: files },
     { label: t("shortcuts.group.editors"), rows: editors },
   ].filter(({ rows }) => rows.length > 0);
 }
