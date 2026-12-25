@@ -25,7 +25,7 @@ try {
     path.join(dir, "page.html"),
     '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="page.css"><script defer src="page.js"></script>',
   );
-  const args = [...(process.platform === "linux" ? ["--no-sandbox"] : []), main, dir];
+  const args = [...(process.platform === "linux" ? ["--no-sandbox"] : []), "--remote-debugging-port=0", main, dir];
   const { status } = spawnSync(electron, args, { stdio: "inherit", timeout: 60_000, killSignal: "SIGKILL" });
   process.exitCode = status ?? 1;
 } finally {
