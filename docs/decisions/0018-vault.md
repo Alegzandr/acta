@@ -179,3 +179,15 @@ Same formats: a vault, a backup or a saved recovery key of 0.7.0 opens, and the 
 - **Undo.** The states before and after a change are kept in the main process's memory, values still sealed, at most 400 states or 32 MiB. They go with the app. A value cleared by the person can thus come back until Acta quits: that is what undo means here, and nothing of it reaches the disk.
 - **A note's text** comes to the page when the person edits the note, as on a reveal, and stays while its editor is open.
 - **Printing** the recovery key uses a hidden window in memory and the system's dialog, on Windows and macOS. On Linux, Chromium prints through a file in the clear in the temporary folder, so Acta offers only "Save as file...".
+
+## Amendment (2026-12-25): the agents' side in TypeScript
+Stage 2 is built, for every agent that is on (Claude Code, Codex, Gemini): `src/main/vault/broker.ts` decides, `src/core/browser/fill.ts` fills, `src/cli/vault.ts` is the `vault` server. The rules of sections 4 to 7 hold. What was settled or changed:
+
+- **Whose session it is.** Every request carries the agent's own id of its session, whichever agent it is. "Allow for this session" and the two minutes of a sign-in are bound to it, and need one of its connections to be open. Without an id, an answer is for one field, once, and the bar says so. The id is what the caller says: another program of the same user that knows it could borrow the answer. That program could also read the screen or type in Acta, so the vault does not claim to stop it.
+- **What an answer is bound to.** The entry's access, sites, kind and level as they were. When one changes, what was allowed ends, and an undo of the change does not bring it back.
+- **No line, no value.** The line of the activity is written before the value leaves the broker. A fill that ends otherwise than planned adds a second line: "Refused by Acta", "Allowed, but it failed" or "Typed, but maybe not where it should be".
+- **The bar.** It is drawn by the page, but the main process holds the wait of 600 ms, counted from when the request is the one shown and the vault is open, and takes an answer only after a real key or click in Acta's window.
+- **Where a value goes.** Into an `<input>` of the page's own document, never into one in a frame. Its text is read as a length from the accessibility tree, without any script in the page.
+- **What is hidden from the agent.** Every value given out is kept in memory until Acta quits, 200 at most, and its known encodings are replaced in all that the browser's tools return. Once 200 are kept, no other password is filled before a restart. A site that changes a value in a way of its own (reversed, cut, encrypted) can still show it: this protects from accidents, not from a site that works against its user.
+- **JavaScript strings** cannot be wiped: a value that was given stays in the main process's memory until the collector takes it, and as a mask until Acta quits.
+- **Pages.** A request shows under the page of its session. A session without a page of Acta sees the entries of all projects only, and its requests show on the vault of all projects.

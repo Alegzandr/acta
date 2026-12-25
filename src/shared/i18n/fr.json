@@ -2331,7 +2331,7 @@
   "vault.ask.session": "Une fois par session",
   "vault.ask.hint": "Une fois par session : « Autoriser pour cette session » vaut pour le reste de la session, jusqu’au verrouillage des accès.",
   "vault.ask.run_always": "Une commande demande toujours votre accord.",
-  "vault.allowed_now.label": "Autorisé en ce moment",
+  "vault.allowed_now.label": "En ce moment",
   "vault.allowed_now": "{who} : {use}, pour cette session",
   "vault.use.short.sign_in": "connexion",
   "vault.use.short.http": "requêtes HTTPS",
