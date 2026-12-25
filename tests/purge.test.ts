@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { openDatabase } from "../src/core/db.ts";
+import { MemoryKeyStore } from "../src/core/keys.ts";
 import type { AttachOwner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import * as folders from "../src/core/store/folders.ts";
@@ -181,6 +183,23 @@ it("refuses to leave a new broken reference, and lives with an old one", () => {
   expect(purge(store, [goes]).counts).toEqual({ note: 1 });
 });
 
+it("does not let an old broken reference that goes hide a new one", () => {
+  const dir = tempDir();
+  const keys = new MemoryKeyStore();
+  const store = openStore(dir, keys);
+  const { project, topic } = levels(store);
+  const entry = insertKb(store, { project_id: project, topic_id: topic });
+  const { db } = openDatabase({ dir, keys: [keys] });
+  db.pragma("foreign_keys = OFF");
+  db.prepare("UPDATE kb_entries SET context_folder_id = 999 WHERE id = ?").run(entry);
+  db.close();
+  sql(store, "CREATE TABLE block (t INTEGER REFERENCES topics(id))");
+  sql(store, "INSERT INTO block VALUES (?)", topic);
+  moveToTrash(store, ref("topic", topic), H);
+  expect(() => purgeAll(store)).toThrow("a purge would leave references in block");
+  expect(trash(store).total).toBe(1);
+});
+
 it("is out of reach of Claude Code and the command line", () => {
   const files = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => {
@@ -201,6 +220,8 @@ it("what a delete for good looks for is found by an index", () => {
       .all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`)
       .map(({ detail }) => detail)
       .join("\n");
+  expect(plan("SELECT id FROM entries WHERE topic_id = 1 AND deleted_at IS NOT NULL")).toContain("entries_trashed");
+  expect(plan("SELECT id FROM entries WHERE deleted_at IS NOT NULL")).toContain("entries_trashed");
   expect(plan("SELECT 1 FROM questions WHERE topic_id = 1")).toContain("questions_topic");
   expect(plan("SELECT 1 FROM questions WHERE decision_entry_id = 1")).toContain("questions_decision");
   expect(plan("SELECT 1 FROM notes WHERE filed_entry_id = 1")).toContain("notes_filed_entry");

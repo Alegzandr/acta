@@ -412,15 +412,20 @@ export function purgeEach(
   }
 }
 
-/** The commit checks the references. Only when it refuses is the database read to say which tables hold them. */
+/**
+ * With no broken reference before, the commit's own check is enough, and the
+ * database is read again only when it refuses, to say which tables hold them.
+ * With an old one it is not: SQLite counts, and an old one that goes with its
+ * row would hide a new one.
+ */
 function purgeChosen(store: Store, choose: () => readonly TrashRef[]): PurgeReport {
-  const all = (check: boolean) =>
+  const all = (refused: boolean) =>
     store.write(() => {
       store.deferForeignKeys();
-      const before = check ? brokenReferences(store) : null;
+      const before = brokenReferences(store);
       const done = purgeRows(store, choose(), "hand");
       const swept = sweepBlobs(store, Date.now());
-      if (before) checkReferences(store, before);
+      if (refused || before.size > 0) checkReferences(store, before);
       dropStale(store);
       return { ...done, ...swept };
     });
