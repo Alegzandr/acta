@@ -12,10 +12,12 @@ type Play = (request: FakeRequest) => void;
 
 class FakeRequest extends EventEmitter {
   url: string;
+  headers: Record<string, string>;
   sent: string[] = [];
-  constructor(url: string) {
+  constructor(url: string, headers: Record<string, string>) {
     super();
     this.url = url;
+    this.headers = headers;
   }
   end() {
     chromium.requests.push(this);
@@ -32,8 +34,8 @@ class FakeRequest extends EventEmitter {
     if (given) this.sent.push(given);
     return given;
   }
-  answer(statusCode: number) {
-    this.emit("response", Object.assign(Readable.from([]), { statusCode }));
+  answer(statusCode: number, headers: Record<string, string> = {}) {
+    this.emit("response", Object.assign(Readable.from([]), { statusCode, headers }));
   }
 }
 
@@ -47,7 +49,7 @@ const chromium = vi.hoisted(() => ({
   verify: null as ((request: object, answer: (code: number) => void) => void) | null,
 }));
 vi.mock("electron", () => ({
-  net: { request: ({ url }: { url: string }) => new FakeRequest(url) },
+  net: { request: ({ url, headers }: FakeRequest) => new FakeRequest(url, headers) },
   session: {
     defaultSession: {
       setProxy: async () => {},
@@ -112,6 +114,13 @@ const proxied: Play = (request) => {
   request.ask();
   request.answer(407);
 };
+
+test("the rest of a file can be asked for, and the answer says what it is", async () => {
+  chromium.play = (request) => request.answer(206, { "content-range": `${request.headers.range} of 9` });
+  const answer = await network.fetch("https://huggingface.co/", { headers: { range: "bytes 4-8" } });
+  expect(answer.status).toBe(206);
+  expect(answer.headers.get("content-range")).toBe("bytes 4-8 of 9");
+});
 
 test("the password goes to its own proxy and to no other", async () => {
   chromium.play = (request) => {

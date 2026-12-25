@@ -67,6 +67,25 @@ const bridge: Bridge = {
     saveAgain: (target) => ipcRenderer.invoke("files.saveAgain", target),
     showSaved: (target) => ipcRenderer.invoke("files.showSaved", target),
   },
+  voice: {
+    state: (computer) => ipcRenderer.invoke("voice.state", computer),
+    onState: (listener) => subscribe("voice.state", listener),
+    download: (model) => ipcRenderer.invoke("voice.download", model),
+    cancelDownload: () => ipcRenderer.invoke("voice.cancelDownload"),
+    deleteModel: (model) => ipcRenderer.invoke("voice.deleteModel", model),
+    setMicrophone: (id) => ipcRenderer.invoke("voice.setMicrophone", id),
+    allowed: () => ipcRenderer.invoke("voice.allowed"),
+    begin: (take) => ipcRenderer.invoke("voice.begin", take),
+    phrase(take, samples) {
+      const heard = ipcRenderer.invoke("voice.phrase", take, samples);
+      // A copy of the page's, already sent.
+      samples.fill(0);
+      return heard;
+    },
+    end: (take) => ipcRenderer.send("voice.end", take),
+    openPrivacy: () => ipcRenderer.invoke("voice.openPrivacy"),
+    showModels: () => ipcRenderer.invoke("voice.showModels"),
+  },
   exchange: {
     backup: (what) => ipcRenderer.invoke("exchange.backup", what),
     handover: (what) => ipcRenderer.invoke("exchange.handover", what),

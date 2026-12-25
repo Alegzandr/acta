@@ -77,8 +77,10 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache
-          key: runtimes-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/cli.mjs') }}
+          key: runtimes-${{ runner.os }}-${{ hashFiles('package-lock.json', 'scripts/cli.mjs', 'scripts/whisper.mjs') }}
       - run: npm ci
+      # What dictation runs, for its tests.
+      - run: node scripts/whisper.mjs
       # The last Rust version: its database, key and command line are what the import
       # and the files we write are tested against.
       - name: Acta 0.7.0

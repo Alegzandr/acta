@@ -52,6 +52,7 @@ export class NetworkError extends Error {
 
 interface FetchOptions {
   method?: "GET" | "HEAD";
+  headers?: Record<string, string>;
   signal?: AbortSignal;
 }
 interface SignIn {
@@ -166,10 +167,10 @@ export class Network {
   }
 
   /** As the page's own, through the proxy that applies, signed in to it when it asks. */
-  async fetch(url: string, { method = "GET", signal }: FetchOptions = {}): Promise<Response> {
+  async fetch(url: string, { method = "GET", headers = {}, signal }: FetchOptions = {}): Promise<Response> {
     await this.#ready;
     return new Promise((resolve, reject) => {
-      const request = net.request({ url, method, cache: "no-store" });
+      const request = net.request({ url, method, headers, cache: "no-store" });
       let refused: NetworkFailure | null = null;
       let tried = false;
       const fail = (error: unknown) => reject(refused ? new NetworkError(refused) : error);
@@ -199,7 +200,10 @@ export class Network {
         if (refused) return fail(null);
         signal?.addEventListener("abort", () => body.destroy(signal.reason), { once: true });
         if (empty) body.resume();
-        resolve(new Response(empty ? null : (Readable.toWeb(body) as ReadableStream), { status: statusCode }));
+        // The only one that is read: others may hold what a Response refuses.
+        const range = message.headers["content-range"];
+        const headers: Record<string, string> = range === undefined ? {} : { "content-range": String(range) };
+        resolve(new Response(empty ? null : (Readable.toWeb(body) as ReadableStream), { status: statusCode, headers }));
       });
       request.end();
     });

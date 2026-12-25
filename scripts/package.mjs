@@ -16,10 +16,12 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { FuseV1Options, FuseVersion, flipFuses } from "@electron/fuses";
 import { packager } from "@electron/packager";
-import { build, root } from "./build.mjs";
+import * as esbuild from "esbuild";
+import { build, nodeOptions, root } from "./build.mjs";
 import { buildCli } from "./cli.mjs";
 import { writeLicenses } from "./licenses.mjs";
 import { currentChannel, layOutNative, TARGETS } from "./native.mjs";
+import { layOutWhisper } from "./whisper.mjs";
 
 const PACK_ID = "Acta";
 const BUNDLE_ID = "io.github.alegzandr.acta";
@@ -85,6 +87,32 @@ function checkTerminal(resources) {
   });
 }
 
+/** The same for dictation: its library loads with what is beside it, and hears that a silence is one. */
+async function checkDictation(resources) {
+  const bundle = path.join(resources, "..", "check-voice.cjs");
+  await esbuild.build({
+    ...nodeOptions(false),
+    stdin: {
+      contents: `
+        import path from "node:path";
+        import { setNativeDir } from "./src/core/native.ts";
+        import { Whisper } from "./src/main/voice/whisper.ts";
+        setNativeDir(process.argv[2]);
+        const dir = path.join(process.argv[2], "whisper");
+        const whisper = new Whisper({ dir, model: process.argv[3], threads: 1, gpu: false });
+        whisper.start("en");
+        if (whisper.hear(new Float32Array(16_000)) !== "") throw new Error("heard words in a silence");
+        whisper.close();`,
+      resolveDir: root,
+      loader: "ts",
+    },
+    outfile: bundle,
+  });
+  execFileSync(process.execPath, [bundle, resources, path.join(root, ".cache/whisper", channel, "test-model.bin")], {
+    stdio: "inherit",
+  });
+}
+
 /** Returns the directory (macOS: the bundle) that vpk packs. */
 async function stage() {
   const work = path.join(root, "dist", "stage", channel);
@@ -94,7 +122,11 @@ async function stage() {
   await build();
   layOutApp(app);
   layOutNative(channel, resources, { app: true });
-  if (channel === currentChannel()) checkTerminal(resources);
+  await layOutWhisper(channel, resources);
+  if (channel === currentChannel()) {
+    checkTerminal(resources);
+    await checkDictation(resources);
+  }
   await buildCli(channel, path.join(resources, "cli"));
   writeLicenses(path.join(resources, "licenses"));
 
@@ -129,7 +161,7 @@ async function stage() {
     prune: false,
     quiet: true,
     extraResource: [
-      ...["native", "cli", "licenses"].map((name) => path.join(resources, name)),
+      ...["native", "whisper", "cli", "licenses"].map((name) => path.join(resources, name)),
       icon,
       ...(mac ? ["en.lproj", "fr.lproj"].map((name) => path.join(root, "assets/macos", name)) : []),
     ],

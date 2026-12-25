@@ -5,7 +5,17 @@ import type { AppContext } from "../context.ts";
 import { store } from "../store.ts";
 import { forgetPlace } from "../workbench/kept-place.ts";
 
-export const SECTIONS = ["appearance", "profile", "claude", "folders", "vault", "network", "data", "about"] as const;
+export const SECTIONS = [
+  "appearance",
+  "profile",
+  "claude",
+  "folders",
+  "voice",
+  "vault",
+  "network",
+  "data",
+  "about",
+] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** Where Settings was asked to open: a section, and the field to type in. */

@@ -8,6 +8,8 @@ Added 2026-11-22 at the user's request: text fields where a person may write a l
 
 Dictation writes text into the editor, as typing would. Nothing records that a text was dictated: Claude Code, the timeline, the history and the export see ordinary text (ADR 0014, 9).
 
+In Electron (2026-12-24) the macOS recogniser and the "processor from 2013" case are gone, with their rows and texts (ADR 0014, last amendment). With no model on the disk, the line under the list is "No model downloaded yet." instead of the total.
+
 ### Where the microphone is
 
 Every multi-line editor (5) and nothing else: the places where a person writes paragraphs.

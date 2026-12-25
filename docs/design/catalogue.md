@@ -309,7 +309,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `voice.download.failed` | The download stopped. {reason} | Le téléchargement s'est arrêté. {reason} |
 | `voice.download.mismatch` | The file did not match. Try again later. | Le fichier ne correspond pas. Réessayez plus tard. |
 | `voice.download.offline` | There is no connection. | Il n'y a pas de connexion. |
-| `voice.settings.title` | Voice | Voix |
+| `settings.voice` | Voice | Voix |
 | `voice.settings.engine` | Dictation | Dictée |
 | `voice.settings.engine_hint` | Dictation in notes, descriptions and documents. Your voice never leaves this computer. | Dictée dans les notes, les descriptions et les documents. Votre voix ne quitte jamais cet ordinateur. |
 | `voice.engine.whisper` | Whisper, on this computer | Whisper, sur cet ordinateur |
@@ -343,6 +343,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `voice.model.busy` | Stop dictating before deleting the model in use. | Arrêtez la dictée avant de supprimer le modèle utilisé. |
 | `voice.models.where` | Models are kept in {path}. Free on this disk: {free}. | Les modèles sont conservés dans {path}. Libre sur ce disque : {free}. |
 | `voice.models.used` | Downloaded models: {size}. | Modèles téléchargés : {size}. |
+| `voice.models.none` | No model downloaded yet. | Aucun modèle téléchargé pour l’instant. |
 | `kb.written.document` | Written by {author} {when} | Écrit par {author} {when} |
 | `kb.written.memory` | Written by {author} {when} | Écrite par {author} {when} |
 | `kb.edited.document` | edited by {author} {when} | modifié par {author} {when} |

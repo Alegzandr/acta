@@ -1,5 +1,5 @@
-whisper.cpp and ggml, compiled into Acta's executable for dictation
-(through the whisper-rs-sys crate, which bundles whisper.cpp 1.8.3).
+whisper.cpp 1.9.2 and ggml (github.com/ggml-org/whisper.cpp), the libraries
+beside Acta's executable for dictation.
 
 MIT License
 

@@ -361,6 +361,7 @@ export const COMMANDS: readonly Command[] = [
   command("settings", "vault.make_recovery", "cmd.vault_make_recovery"),
   command("settings", "vault.change_master", "cmd.vault_change_master"),
   command("settings", "vault.settings", "cmd.vault_settings"),
+  command("settings", "voice.settings", "cmd.voice_settings"),
   ...PROXY_MODES.map((mode) =>
     command(
       "settings",
