@@ -283,7 +283,7 @@ function merge(store: Store, file: ExportFile, author: Author, place: Placing): 
     if (folderId !== null) store.run(`UPDATE ${table} SET active_folder_id = ? WHERE id = ?`, folderId, id);
   }
   nameKnowledge(store, knowledge);
-  mergeLinks(m);
+  mergeLinks(m, knowledge);
   mergePairs(m);
   return report;
 }
@@ -577,14 +577,22 @@ function nameKnowledge(store: Store, written: KnowledgeWritten[]): void {
   }
 }
 
-/** The sources not here yet, of every entry of the file. A file in a folder that is not here is left out. */
-function mergeLinks({ store, file }: Merge): void {
-  for (const x of file.knowledge) {
-    const entryId = localId(store, "kb_entries", x.uuid);
+/**
+ * The sources of the entries written that they do not name yet: one kept as it
+ * is here may have replaced its own. A file in a folder that is not here is left out.
+ */
+function mergeLinks({ store }: Merge, written: KnowledgeWritten[]): void {
+  for (const { x, id: entryId } of written) {
     for (const l of x.links) {
       const folderId = findId(store, "folders", l.folder);
       const oneTarget = (l.target_uuid === null) !== (l.target_text === null);
       if (!knownSource(l.kind) || !oneTarget || (l.kind === "file" && folderId === null)) continue;
+      const known = store.get(
+        `SELECT 1 FROM kb_links
+         WHERE entry_id = ? AND kind = ? AND target_uuid IS ? AND target_text IS ? AND folder_id IS ?`,
+        ...[entryId, l.kind, l.target_uuid, l.target_text, folderId],
+      );
+      if (known) continue;
       store.run(
         `INSERT INTO kb_links (uuid, entry_id, kind, target_uuid, target_text, folder_id, blob, created_at, created_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (uuid) DO NOTHING`,

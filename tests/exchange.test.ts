@@ -475,6 +475,30 @@ describe("a merge", () => {
     expect(copy.value("SELECT deleted_at FROM contacts WHERE id = ?", from)).not.toBeNull();
   });
 
+  it("adds the sources of the knowledge it writes, each once", () => {
+    const { store, fact } = populated();
+    const copy = copyOf(store);
+    const { uuid } = kb.entry(store, fact);
+    const there = copy.value<number>("SELECT id FROM kb_entries WHERE uuid = ?", uuid) as number;
+    const texts = () =>
+      links(copy, there)
+        .map(({ kind, text }) => text ?? kind)
+        .sort();
+    expect(texts()).toEqual(["9e92ba4", "topic"]);
+    // Replaced here: the entry is newer than the file's.
+    later();
+    const edit = { type: "body", text: "# A\nz\n" } as const;
+    kb.update(copy, there, { edit }, H, { replaceSources: true, sources: [{ type: "commit", commit: "aaaaaaa" }] });
+    importFile(copy, exported(store));
+    expect(texts()).toEqual(["aaaaaaa"]);
+    // Named on each computer: once, with what is new.
+    later();
+    const sources = ["aaaaaaa", "bbbbbbb"].map((commit) => ({ type: "commit", commit }) as const);
+    kb.update(store, fact, { edit: { type: "body", text: "# A\nw\n" } }, H, { replaceSources: true, sources });
+    importFile(copy, exported(store));
+    expect(texts()).toEqual(["aaaaaaa", "bbbbbbb"]);
+  });
+
   it("widens a contact that the file puts out of sight of its topic", () => {
     const { store, project } = populated();
     const sync = records.createEpic(store, { projectId: project, title: "Sync" }, H);
