@@ -1,6 +1,7 @@
 /** Undo and redo of what the app did, for as long as it runs. */
 import type { AppContext } from "./context.ts";
 import { call } from "./data.ts";
+import { saveError } from "./disk-reason.ts";
 import { type Change, History } from "./history.ts";
 
 export type { Change };
@@ -34,7 +35,7 @@ async function apply(change: Change, way: "undo" | "redo"): Promise<void> {
     running = true;
     const result = await call("undo.apply", step);
     running = false;
-    if ("error" in result) return toast(t("error.save"), "error");
+    if ("error" in result) return toast(saveError(t, result.error), "error");
     applied = result.ok;
   }
   history.settle(change, way, applied);

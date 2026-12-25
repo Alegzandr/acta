@@ -4,6 +4,7 @@ import { act, liftText } from "../act.ts";
 import { openCapture } from "../capture/open.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
+import { saveError } from "../disk-reason.ts";
 import { passRowOn } from "../list-keys.ts";
 import { type Person, pickedOf } from "../people.ts";
 import { deleted, questionChange, questionOrder } from "../steps.ts";
@@ -97,9 +98,10 @@ export async function revise(
   const input = { id: question.id, ...rest, ...(askedTo !== undefined && { askedTo: pickedOf(askedTo) }) };
   const before = await current(question);
   const result = await act(app, "questions.revise", input, {
-    failed: ({ code }) => {
+    failed: (error) => {
+      const { code } = error;
       person = code === "out_of_scope" || (code === "not_found" && askedTo?.id != null);
-      return person ? null : app.t("error.save");
+      return person ? null : saveError(app.t, error);
     },
   });
   if (!("ok" in result)) return person ? "person" : "failed";

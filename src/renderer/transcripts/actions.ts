@@ -6,6 +6,7 @@ import { defaultAgent } from "../../shared/providers.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
+import { saveError } from "../disk-reason.ts";
 import { type Person, pickedOf } from "../people.ts";
 import { deleted, processedCleared, transcriptChange } from "../steps.ts";
 import { pushUndo } from "../undo.ts";
@@ -16,7 +17,7 @@ const idsOf = ({ participants }: Transcript) => participants.map(({ id }) => id)
 async function edit(app: AppContext, before: Transcript, patch: TranscriptPatch, gone = false): Promise<boolean> {
   const input = { id: before.id, patch };
   const result = await act(app, "transcripts.edit", input, {
-    failed: ({ code }) => (gone && code === "not_found" ? null : app.t("error.save")),
+    failed: (error) => (gone && error.code === "not_found" ? null : saveError(app.t, error)),
   });
   if (!("ok" in result)) return false;
   // As it was stored: a title loses its double spaces.
@@ -44,10 +45,10 @@ export function addPerson(app: AppContext, before: Transcript, person: Person): 
     {
       change: (named) =>
         named ? transcriptChange(before, { participants: [...idsOf(before), named.contactId] }, named.made) : null,
-      failed: ({ code }) =>
-        code === "out_of_scope" || code === "not_found"
+      failed: (error) =>
+        error.code === "out_of_scope" || error.code === "not_found"
           ? app.t("contact.out_of_scope", { name: person.name })
-          : app.t("error.save"),
+          : saveError(app.t, error),
     },
   );
 }

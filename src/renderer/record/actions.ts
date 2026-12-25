@@ -5,6 +5,7 @@ import type { Entry, EntryKind, Owner, Report, Status, Topic } from "../../core/
 import { act, liftText } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
+import { saveError } from "../disk-reason.ts";
 import { passRowOn } from "../list-keys.ts";
 import { type Person, pickedOf } from "../people.ts";
 import {
@@ -38,7 +39,7 @@ export async function rename(
 ): Promise<boolean> {
   const said = {
     change: () => titleChange(projectId, owner, from, title),
-    failed: ({ code }: WireError) => (gone && code === "not_found" ? null : app.t("error.save")),
+    failed: (error: WireError) => (gone && error.code === "not_found" ? null : saveError(app.t, error)),
   };
   const args = { id: owner.id, patch: { title } };
   const written =
@@ -98,10 +99,10 @@ export function setReportTo(
     { record, to: pickedOf(to) },
     {
       change: (contactId) => reportChange(projectId, record, from, contactId),
-      failed: ({ code }) =>
-        code === "out_of_scope" || code === "not_found"
+      failed: (error) =>
+        error.code === "out_of_scope" || error.code === "not_found"
           ? app.t("contact.out_of_scope", { name: to?.name ?? "" })
-          : app.t("error.save"),
+          : saveError(app.t, error),
     },
   );
 }

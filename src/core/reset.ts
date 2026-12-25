@@ -26,7 +26,7 @@ import { codeOf, isBusy, sessionLive } from "./in-use.ts";
 import { findKey, KEY_FILE, type Key, type KeyStore, MARKER_FILE } from "./keys.ts";
 import { LINK_INDEX_FILE } from "./link-index.ts";
 import { PRESENCE_FILE } from "./presence.ts";
-import { isUnreadable } from "./recover.ts";
+import { isUnreadable, RESTORING_FILE } from "./recover.ts";
 import { SNAPSHOT_DIR } from "./snapshots.ts";
 import type { Store } from "./store/store.ts";
 import { vaultUuid } from "./store/vault.ts";
@@ -36,7 +36,10 @@ const REQUEST_FILE = "reset-requested";
 const TOKEN = "reset.token";
 const ASIDE = "acta.resetting.db";
 /** Unfinished work, and the copies of files that are open in other apps. */
-const LEFTOVERS = ["import.partial.db", "import.partial.db-wal", "import.partial.db-shm", "import.work", "open"];
+const LEFTOVERS = [
+  ...["import.partial.db", RESTORING_FILE].flatMap((file) => [file, `${file}-wal`, `${file}-shm`]),
+  ...["import.work", "open"],
+];
 const WEB_PROFILES = ["webview", "agent-browser"];
 
 export interface ResetOptions {

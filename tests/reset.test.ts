@@ -37,7 +37,13 @@ beforeEach(() => {
   createProject(store, { title: "Alexandre's garden" }, "human");
   store.snapshot("daily");
   for (const name of [
-    ...["usage.json", "linked-folders", "acta.unreadable-2026-11-20-101010.db", "open/T-1/plan.txt"],
+    ...[
+      "usage.json",
+      "linked-folders",
+      "acta.unreadable-2026-11-20-101010.db",
+      "acta.restoring.db",
+      "open/T-1/plan.txt",
+    ],
     ...["preferences.json", "claude/setup-record.json", "acta.log", "models/ggml-base.bin"],
     ...["webview/1/Cookies", "agent-browser/1/Cookies"],
   ]) {
@@ -48,7 +54,7 @@ beforeEach(() => {
 
 const ERASED = [
   ...["acta.db", "acta.db-wal", "presence.db", "usage.json", "linked-folders", "snapshots", "open", "keystore"],
-  ...["acta.unreadable-2026-11-20-101010.db", "acta.resetting.db", REQUEST],
+  ...["acta.unreadable-2026-11-20-101010.db", "acta.resetting.db", "acta.restoring.db", REQUEST],
 ];
 const KEPT = ["preferences.json", "claude/setup-record.json", "acta.log"];
 const SIGNED_IN = ["models/ggml-base.bin", "webview/1/Cookies", "agent-browser/1/Cookies"];

@@ -5,6 +5,7 @@ import type { Result } from "../../shared/ipc.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call, reload } from "../data.ts";
+import { saveError } from "../disk-reason.ts";
 import { passRowOn } from "../list-keys.ts";
 import type { Places } from "../places.ts";
 import { deleted, kbKindChange, kbMove, kbPairChange, kbTextChange } from "../steps.ts";
@@ -217,7 +218,7 @@ export class KbActions {
       {
         change: ({ rev, before }) => (rev === before ? null : kbTextChange(projectId, id, before, rev)),
         done: ({ merged }) => (merged ? this.#app.t("kb.save_merged") : null),
-        failed: ({ code }) => (code === "stale_revision" ? null : this.#app.t("error.save")),
+        failed: (error) => (error.code === "stale_revision" ? null : saveError(this.#app.t, error)),
       },
     );
     if ("ok" in result) return "saved";
