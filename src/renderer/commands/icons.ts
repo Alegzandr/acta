@@ -132,6 +132,7 @@ const ICONS: Record<string, LucideIcon> = {
   "file.attach": Paperclip,
   "data.export": FileOutput,
   "data.handover": UserRound,
+  "data.client": FileText,
   "data.import": FileInput,
   "data.snapshot": Archive,
   "tab.open": ArrowRight,

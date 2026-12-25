@@ -9,15 +9,17 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { app, BaseWindow, BrowserWindow, type Session, type WebContents, webContents } from "electron";
+import { app, BaseWindow, BrowserWindow, type Session, session, type WebContents, webContents } from "electron";
 import type { Reply } from "../../src/core/browser/args.ts";
 import type { Filler } from "../../src/core/browser/fill.ts";
 import { run as answer } from "../../src/core/browser/ops.ts";
 import type { VaultEntry } from "../../src/core/vault/model.ts";
+import { clientPdf } from "../../src/main/client-doc/pdf.ts";
 import { dropSwitches } from "../../src/main/switches.ts";
 import { openBundleApart } from "../../src/main/vault/bundle.ts";
 import { AgentHost } from "../../src/main/web/agent-host.ts";
 import { ElectronView, openProfile } from "../../src/main/web/electron-view.ts";
+import type { ClientDoc } from "../../src/shared/client-doc.ts";
 import { translate } from "../../src/shared/i18n/index.ts";
 import type { WebKind } from "../../src/shared/web.ts";
 
@@ -334,6 +336,16 @@ const checks: Record<string, () => Promise<void>> = {
     assert.match(new X509Certificate(opened.cert).subject, /api\.example\.test/);
     const readers = () => app.getAppMetrics().filter(({ name }) => name === "Acta Certificate Reader");
     await until(() => readers().length === 0, "the readers ended");
+  },
+  "a client's document as a PDF, from nothing but itself": async () => {
+    const runs = [{ text: "Said to the client", href: "https://example.test/" }];
+    const doc: ClientDoc = { title: "Meridel", author: "", language: "en", blocks: [{ kind: "text", runs }] };
+    // Twice: the session is the same.
+    for (const pdf of [await clientPdf(doc, dir), await clientPdf(doc, dir)]) {
+      assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+      assert.match(pdf.toString("latin1"), /example\.test/);
+    }
+    assert.equal(session.fromPartition("client-doc").isPersistent(), false);
   },
   "a selection of a transcript, and a short status bar": async () => {
     const page = new BrowserWindow({ width: 900, height: 600, show: false });

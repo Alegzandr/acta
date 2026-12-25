@@ -253,7 +253,7 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
 }
 
 type DialogProps = {
-  size?: "default" | "wide" | "palette";
+  size?: "default" | "wide" | "full" | "palette";
   label: string;
   /** A press outside closes: for what holds nothing to lose. */
   light?: boolean;

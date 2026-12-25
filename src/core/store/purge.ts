@@ -243,7 +243,7 @@ const DEPENDENTS = [
 
 /** What the app keeps for a page or a folder in local values: content, so it goes with its record. */
 const LOCAL: Record<string, (id: number) => string[]> = {
-  projects: (id) => [`pagecommit.p${id}.*`, ...page(`P-${id}`)],
+  projects: (id) => [`pagecommit.p${id}.*`, `clientdoc.P-${id}`, ...page(`P-${id}`)],
   epics: (id) => [`pagecommit.e${id}.*`, ...page(`E-${id}`)],
   topics: (id) => [`pagecommit.t${id}.*`, ...page(`T-${id}`)],
   folders: (id) => [`pagecommit.*.${id}`],

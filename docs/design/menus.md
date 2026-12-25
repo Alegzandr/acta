@@ -174,6 +174,7 @@ Below, "Mod" as everywhere; a hint is shown for Windows and Linux, then macOS wh
 | Back up… | | | `cmd.export` |
 | Import… | | | |
 | Hand over topics… | | | `cmd.handover` (built 2026-12-16) |
+| Export for the client… | | Off with no active project | `cmd.client` (ADR 0024); also in the menu of a project |
 | Restore from snapshot… | | | |
 | — | | | |
 | Close tab | `Mod+W` | Off with one tab | |

@@ -1,0 +1,38 @@
+# 0024 - Export for the client
+
+Status: accepted (hand checks pending). Amends 0006, for which a backup was the only export.
+Date: 2026-12-25
+
+## Context
+A consultant tells a client where a project stands, every week and at its end. Acta holds the answer (topics, decisions, open questions, due dates) beside what the client must never read: the vault, notes on people, rates, what was tried. Copying by hand is what Acta was meant to save, and a copy made in a hurry is how private words leave.
+
+The reader has no Acta. The words are the user's and the agents', written for themselves.
+
+## Decision
+
+**File > Export for the client…**, and the same command in the menu of a project: Word or PDF, for the whole project or the last 7 days.
+
+**What is seen is what leaves.** The project is read once, when the dialog opens. The page makes a document of it (`ClientDoc`: headings, texts, tables, and nothing else), draws it as the sheet the client will get, and sends that object to the main process, which only writes it down. Nothing is read again between the sheet and the file.
+
+**What may be offered** is a list in one place (`src/core/store/client-doc.ts`): the titles, statuses and due dates of topics, their decisions, the open questions, their current state and the tasks left in them. Never the vault, notes, progress, discussions, knowledge, transcripts, files, folders or the trash. A new kind of record is not in the document until someone adds it there.
+
+**Topics are the scope.** Unticking a topic takes away its decisions, its questions, its state, its tasks and its place in the counts. Drafts and dropped topics start unticked. So do states and tasks, always: agents write them for the next session, not for a client.
+
+**What was left out stays out.** What the user unticked is kept for each project (`clientdoc.P-<n>` in `meta`, ids only, on this computer only) and is unticked the next time. What is new since then is ticked, and on the sheet.
+
+**A text loses what does not show.** HTML comments go, a picture is its words in brackets, the address of a link is written beside it, and a link that is not to the web is its text only. References such as `T-12` that Acta adds itself are left out.
+
+**The file is not encrypted**, since its reader has nothing to open it with. It is the user's explicit choice of place, as a document saved from the knowledge base, and the dialog says so. Acta writes no other copy.
+
+**Word is written by our own code** (`src/main/client-doc/docx.ts`, about 300 lines with its archive): real headings, lists and tables that the user can go on editing. **PDF is Chromium's**, from a page without scripts or network, in a session kept in memory.
+
+## Alternatives
+- A library for Word (`docx`, 1 MB and more): most of it is for what this document does not have.
+- Turning HTML into Word: opens with warnings, and its styles cannot be edited.
+- One page of ready text by an agent: it would choose what leaves, and it costs quota.
+- Leaving out what looks private by its words: it would be wrong some day, and trusted until then.
+
+## Consequences
+- A decision written for oneself is ticked by default: the user must read the sheet. That is why it takes most of the dialog.
+- The document is in the language of the app, its content in the language it was written in.
+- To check by hand: the file in Word itself, on Windows and macOS, and saving over one that Word has open.

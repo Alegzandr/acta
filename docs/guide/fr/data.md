@@ -38,6 +38,19 @@ Avant d’écrire quoi que ce soit, l’import montre ce qu’il va faire. « 
 
 Vous pouvez transmettre de nouveau les mêmes sujets plus tard : la copie de votre collègue est mise à jour là où elle se trouve, même s’il l’a déplacée.
 
+## Exporter pour le client
+
+Pour dire à un client où en est un projet, sans lui donner Acta :
+
+1. Ouvrez le projet, puis utilisez Fichier › Exporter pour le client….
+2. Choisissez tout le projet ou les 7 derniers jours, et Word ou PDF.
+3. Décochez ce que le client ne doit pas lire. La page à côté de la liste montre exactement ce que dira le fichier : relisez-la.
+4. Enregistrez le fichier, et envoyez-le comme vous voulez.
+
+Il contient l’état des sujets, les décisions, les questions ouvertes et ce qui reste à faire. Décocher un sujet retire aussi ses décisions et ses questions. L’état actuel et les tâches d’un sujet sont décochés au départ, car Claude Code les écrit pour lui-même. Acta retient ce que vous avez laissé de côté pour la fois suivante.
+
+Les accès, les notes, l’avancement, les connaissances, les transcriptions et les fichiers n’y sont jamais. Le fichier n’est pas chiffré : quiconque l’a peut le lire.
+
 ## Instantanés
 
 Acta enregistre de lui-même un instantané de sa base de données, une fois par jour d’utilisation, et avant chaque import, restauration et mise à jour de la base. Il garde les 7 derniers jours, puis un par semaine pendant 4 semaines.
