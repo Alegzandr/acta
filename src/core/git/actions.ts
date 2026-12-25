@@ -7,13 +7,16 @@
  * (`pull`, `switch`), as a repository encrypted by git-crypt would otherwise be
  * checked out unreadable, and so does its ssh command.
  */
+import fs from "node:fs/promises";
+import path from "node:path";
 import { inspect } from "./info.ts";
 import { refOf } from "./log.ts";
 import { classify, GitError, output, programsOff, type Run, readText, text } from "./run.ts";
 
 const STATUS_LIMIT = 2_000;
-const LOCAL_LIMIT = 10_000;
 const NETWORK_LIMIT = 60_000;
+/** `tree`: git stopped halfway through writing files leaves them so, and its lock. Only what hangs for good is. */
+export const LIMITS = { local: 10_000, tree: 30 * 60_000 };
 /** The guard asks from inside a hook. */
 const ALIAS_LIMIT = 2_000;
 
@@ -25,11 +28,11 @@ async function here(dir: string): Promise<NodeJS.ProcessEnv> {
 }
 
 const local = async (dir: string, ...args: string[]) =>
-  readText(dir, args, { limit: LOCAL_LIMIT, env: await here(dir) });
+  readText(dir, args, { limit: LIMITS.local, env: await here(dir) });
 
 /** What writes: the repository's filters run, no hook does. */
 async function write(dir: string, args: string[], options: Run): Promise<void> {
-  const env = { ...(await here(dir)), ...(await programsOff(dir, { limit: LOCAL_LIMIT }, false)) };
+  const env = { ...(await here(dir)), ...(await programsOff(dir, { limit: LIMITS.local }, false)) };
   await text(dir, args, { ...options, env });
 }
 
@@ -76,13 +79,21 @@ export async function fetch(dir: string): Promise<void> {
   await write(dir, ["fetch", "--quiet"], { limit: NETWORK_LIMIT });
 }
 
-/** Fast-forwards the current branch to its upstream, or stops with nothing changed. Returns the commits gained. */
+/**
+ * Fast-forwards the current branch to its upstream, or stops with nothing
+ * changed. Returns the commits gained. Not `git pull`: only the network half
+ * may be stopped by a limit.
+ */
 export async function pull(dir: string): Promise<number> {
   const before = await statusSummary(dir);
   if (!before.branch) throw new GitError("detached");
   if (!before.upstream) throw new GitError("no_upstream");
   const old = (await local(dir, "rev-parse", "HEAD")).trim();
-  await write(dir, ["pull", "--ff-only", "--no-rebase", "--quiet"], { limit: NETWORK_LIMIT });
+  await fetch(dir);
+  // With nothing to merge, `merge` says that all is up to date.
+  const fetched = await fs.readFile(path.join((await inspect(dir))?.gitDir ?? dir, "FETCH_HEAD"), "utf8");
+  if (!/^\w+\t\t/m.test(fetched)) throw new GitError("other", "from the remote, but no such ref was fetched.");
+  await write(dir, ["merge", "--ff-only", "--quiet", "FETCH_HEAD"], { limit: LIMITS.tree });
   return Number(await local(dir, "rev-list", "--count", `${old}..HEAD`));
 }
 
@@ -121,19 +132,19 @@ function plainName(name: string): string {
 
 /** `track`: a remote branch, for which a local one is created. Local changes in the way stop it. */
 export async function switchBranch(dir: string, name: string, track = false): Promise<void> {
-  await write(dir, ["switch", track ? "--track" : "--no-guess", plainName(name)], { limit: LOCAL_LIMIT });
+  await write(dir, ["switch", track ? "--track" : "--no-guess", plainName(name)], { limit: LIMITS.tree });
 }
 
 /** From the current commit. */
 export async function createBranch(dir: string, name: string): Promise<void> {
-  const checked = await output(dir, ["check-ref-format", "--branch", plainName(name)], { limit: LOCAL_LIMIT });
+  const checked = await output(dir, ["check-ref-format", "--branch", plainName(name)], { limit: LIMITS.local });
   if (checked.code !== 0) throw new GitError("invalid_branch_name");
-  await write(dir, ["switch", "-c", name], { limit: LOCAL_LIMIT });
+  await write(dir, ["switch", "-c", name], { limit: LIMITS.tree });
 }
 
 /** The name git commits under here. */
 export async function userName(dir: string): Promise<string | null> {
-  const { code, stdout } = await output(dir, ["config", "user.name"], { limit: LOCAL_LIMIT });
+  const { code, stdout } = await output(dir, ["config", "user.name"], { limit: LIMITS.local });
   return (code === 0 && stdout.toString("utf8").trim()) || null;
 }
 
