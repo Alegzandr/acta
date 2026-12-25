@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** The vault locks under a step of its dialog. */
 import { expect, test } from "vitest";
+import type { VaultEntry } from "../src/core/vault/model.ts";
 import type { Step } from "../src/renderer/vault/flow.ts";
-import { button, click, world } from "./page.tsx";
+import { button, click, type, world } from "./page.tsx";
 
 async function dialog(start: Step, { unlocked = true } = {}) {
   const page = await world();
@@ -50,4 +51,36 @@ test("no write that the lock refused closes without a word", async () => {
   await click(button("Set up Windows Hello"));
   expect(closed).toEqual(["closed"]);
   expect(toasts).toEqual(["The vault locked before this was saved. Unlock it and try again."]);
+});
+
+test("what was typed for an open vault goes when it locks, but a dialog may start locked", async () => {
+  const { closed, toasts, setVault } = await dialog({ name: "change" }, { unlocked: false });
+  await type(document.querySelector("input[name=current]"), "made-up password");
+  await setVault({ unlocked: false });
+  expect(closed).toEqual([]);
+  await setVault({ unlocked: true });
+  expect(closed).toEqual([]);
+  await setVault({ unlocked: false });
+  expect(closed).toEqual(["closed"]);
+  expect(toasts).toEqual(["The vault locked before this was saved. Unlock it and try again."]);
+});
+
+test("a secret typed for a new field goes when the vault locks, its name stays", async () => {
+  const { draw } = await world();
+  const { FieldDialog } = await import("../src/renderer/vault/editors.tsx");
+  const props = { entry: { kind: "login", fields: [], props: [], secrets: [] } as unknown as VaultEntry };
+  const dialog = (secret: boolean, unlocked: boolean) => (
+    <FieldDialog key={`${secret}`} {...{ ...props, secret, unlocked }} onSave={async () => null} onClose={() => {}} />
+  );
+  const values = () => [...document.querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")];
+  for (const secret of [true, false]) {
+    const page = await draw(dialog(secret, false));
+    await type(values()[0] ?? null, "Token");
+    await type(values()[1] ?? null, "made-up");
+    await page.render(dialog(secret, true));
+    expect(values().map(({ value }) => value)).toEqual(["Token", "made-up"]);
+    await page.render(dialog(secret, false));
+    expect(values().map(({ value }) => value)).toEqual(["Token", secret ? "" : "made-up"]);
+    await page.close();
+  }
 });

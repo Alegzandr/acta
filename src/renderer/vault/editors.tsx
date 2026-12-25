@@ -334,6 +334,12 @@ export function FieldDialog({ entry, renamed, secret: first, unlocked, onSave, o
   const [value, setValue] = useState("");
   const [secret, setSecret] = useState(first);
   const [error, setError] = useState<string | null>(null);
+  // A lock takes with it the secret being typed.
+  const was = useRef(unlocked);
+  useEffect(() => {
+    if (was.current && !unlocked && secret) setValue("");
+    was.current = unlocked;
+  }, [unlocked, secret]);
   const variable = entry.kind === "env";
   const problem = name.trim() ? fieldNameProblem(entry, name, renamed?.uuid) : null;
   const title = renamed

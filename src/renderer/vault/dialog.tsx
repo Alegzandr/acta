@@ -92,11 +92,12 @@ function useWork(onLocked: () => void): Work {
 const INTERRUPTIBLE: Step["name"][] = ["master", "recovery"];
 const UNLOCKS: Step["name"][] = [...INTERRUPTIBLE, "hello_failed"];
 
+const OPEN: Step["name"][] = ["replace", "hello_setup", "master_setup", "change", "foreign", "import"];
 /**
- * A key on screen opens nothing once the vault locked: what the main process
- * would have kept is gone. The words of a vault not made yet stay.
+ * Once the vault locked, what was typed for it goes, and a key on screen opens nothing: what the main
+ * process would have kept is gone. The words of a vault not made yet stay.
  */
-const needsOpen = (step: Step) => step.name === "words" && step.why !== "create";
+const needsOpen = (step: Step) => OPEN.includes(step.name) || (step.name === "words" && step.why !== "create");
 
 /** The vault locks under an open step. What is being written ends first, and is told by its own answer. */
 function useLockedUnder(step: Step, busy: boolean, onLocked: () => void): void {
