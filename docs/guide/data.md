@@ -38,6 +38,19 @@ Before anything is written, the import shows what it will do. “Into” puts th
 
 You can hand the same topics over again later: your colleague’s copy is updated where it is, even if they moved it.
 
+## Export for the client
+
+To tell a client where a project stands, without giving them Acta:
+
+1. Open the project, then use File › Export for the client….
+2. Choose the whole project or the last 7 days, and Word or PDF.
+3. Untick what the client must not read. The sheet beside the list is exactly what the file will say: read it.
+4. Save the file, and send it as you like.
+
+It has the state of the topics, the decisions, the open questions and what is left to do. Unticking a topic also takes away its decisions and its questions. The current state and the tasks of a topic start unticked, because Claude Code writes them for itself. Acta remembers what you left out for the next time.
+
+The vault, notes, progress, knowledge, transcripts and files are never in it. The file is not encrypted: anyone who has it can read it.
+
 ## Snapshots
 
 Acta saves a snapshot of its database by itself, once per day of use, and before each import, restore and update of the database. It keeps the last 7 days, then one per week for 4 weeks.

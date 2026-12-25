@@ -85,6 +85,7 @@ export const COMMANDS: readonly Command[] = [
   command("file", "file.attach", "cmd.attach", { keys: "Mod+Shift+A" }),
   command("file", "data.export", "cmd.export"),
   command("file", "data.handover", "cmd.handover"),
+  command("file", "data.client", "cmd.client"),
   command("file", "data.import", "cmd.import"),
   command("file", "data.snapshot", "cmd.snapshot"),
   command("file", "tab.close", "tab.close", { keys: "Mod+W" }),

@@ -319,6 +319,14 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
         detail: t("cmd.handover_hint"),
         run: () => exchangeDialog.set({ kind: "handover", record: owner }),
       }),
+      ...(level === "project"
+        ? [
+            item("data.client", {
+              detail: t("cmd.client_hint"),
+              run: () => exchangeDialog.set({ kind: "client", projectId }),
+            }),
+          ]
+        : []),
       "line",
       item("record.rename", { run: onRename }),
       ...(topic ? [item("record.move", { submenu: epicActions(app, places, topic) })] : []),

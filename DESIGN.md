@@ -37,7 +37,7 @@ Values live in `src/renderer/design/tokens.css` and are measured by `node src/re
 | `--warning-soft` | `#fdeee6` | `rgb(190 80 20 / 20%)` | Badge |
 | `--shadow-pop` | `0 8px 24px rgb(20 22 26 / 10%)` | `0 8px 24px rgb(0 0 0 / 50%)` | Popovers and dialogs only |
 
-Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: `--room` 20 (inside a card and between two), translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, and the code, diff and terminal colours.
+Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, inputs, cards), `--radius-lg` 12 (popovers, dialogs). Spacing: `--s1` to `--s7`, 4 8 12 16 24 32 48. Added by Acta: `--room` 20 (inside a card and between two), translucent `--fill-hover`, `--fill-selected`, `--fill-pressed` for rows on any surface, `--paper` white (what will be printed, in both themes), and the code, diff and terminal colours.
 
 Accent: one saturated color. Never two. Dark theme: lighten if on-accent contrast < 4.5:1.
 

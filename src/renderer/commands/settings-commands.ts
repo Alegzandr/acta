@@ -59,6 +59,7 @@ export function useSettingsCommands(): void {
     },
     "data.export": { run: () => exchangeDialog.set({ kind: "backup" }) },
     "data.handover": { run: () => exchangeDialog.set({ kind: "handover" }), disabled: useActiveProject() === null },
+    "data.client": { run: () => exchangeDialog.set({ kind: "client" }), disabled: useActiveProject() === null },
     "data.import": { run: () => void startImport() },
     "data.snapshot": { run: () => exchangeDialog.set({ kind: "snapshots" }) },
     about: { run: () => openSettings(app, "about") },
