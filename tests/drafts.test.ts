@@ -65,6 +65,33 @@ describe("the drafts of open editors", () => {
     expect(saved()).toBe("closed window");
   });
 
+  it("go when a save ends after the editor did, but not what was typed since", async () => {
+    const { open, saved, rescued } = setup();
+    const first = await open();
+    first.type("saved");
+    first.close();
+    expect(saved()).toBe("saved");
+    first.done("saved");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved()).toBeNull();
+
+    // Typed on after Save, then closed.
+    const second = await open();
+    second.type("saved, and more");
+    second.close();
+    second.done("saved");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved()).toBe("saved, and more");
+
+    // The page opened again meanwhile, and more was typed there.
+    const third = await open();
+    third.type("newer");
+    second.done();
+    await vi.advanceTimersByTimeAsync(1000);
+    third.close();
+    expect([saved(), rescued]).toEqual(["newer", []]);
+  });
+
   it("go when the text is back to what is stored", async () => {
     const { open, saved } = setup({ "T-1.state": "half" });
     (await open()).type(null);

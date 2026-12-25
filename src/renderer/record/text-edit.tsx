@@ -48,8 +48,8 @@ export function TextEdit(props: Props) {
     place: () => editor.current?.dictate(draft.late) ?? null,
     focus: () => editor.current?.focus(),
   });
-  const close = () => {
-    draft.done();
+  const close = (text?: string) => {
+    draft.done(text);
     returnFocus(box.current);
     onClose();
   };
@@ -58,9 +58,9 @@ export function TextEdit(props: Props) {
     tray.discard();
     close();
   };
-  const saved = () => {
+  const saved = (text?: string) => {
     if (filesTo) void tray.commit(filesTo);
-    close();
+    close(text);
   };
   const save = async () => {
     if (!(await voice.finish())) return;
@@ -72,7 +72,7 @@ export function TextEdit(props: Props) {
     saving.current = true;
     const written = await onSave(text, base);
     saving.current = false;
-    if (written) saved();
+    if (written) saved(text);
   };
 
   if (draft.initial === undefined) {

@@ -48,7 +48,8 @@ export interface Draft {
   typed(text: string): void;
   /** Words that come once the editor is gone: they are kept where it kept its own. */
   late(text: string): void;
-  done(): void;
+  /** Also once the editor is gone, when a save ends after its page: `saved` is the text it was. */
+  done(saved?: string): void;
 }
 
 /** Keeps what is typed in place of `stored` under `key`. `asNote`: how a draft that is not a plain text reads. An editor is mounted once `initial` is there. */
@@ -61,6 +62,8 @@ export function useDraft(
   const { t, toast } = useApp();
   warn = () => toast(t("error.save"), "error");
   const editor = useRef<DraftEditor | null>(null);
+  /** The same, still known once it is gone. */
+  const last = useRef<DraftEditor | null>(null);
   const [found, setFound] = useState<{ key: string; draft: Kept | null } | null>(null);
   const [base, setBase] = useState(stored);
   const over = useRef(base);
@@ -70,6 +73,7 @@ export function useDraft(
   useEffect(() => {
     const own = book.open(key);
     editor.current = own;
+    last.current = own;
     let gone = false;
     void own.read().then((draft) => {
       if (gone) return;
@@ -99,7 +103,7 @@ export function useDraft(
     },
     [key],
   );
-  const done = useCallback(() => editor.current?.done(), []);
+  const done = useCallback((saved?: string) => last.current?.done(saved), []);
   const ready = found?.key === key;
   const draft = ready ? found.draft : null;
   const initial = ready ? (draft?.text ?? stored) : undefined;
