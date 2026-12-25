@@ -47,6 +47,16 @@ GitHub release.
   keeps it in the list. Before, it left the list in silence without coming back. What
   still holds things in use can be restored but not deleted for good, and the
   confirmation counts what had been deleted separately.
+- Claude Code can fill a project in one go: type `/acta:init`, or choose "Fill from this
+  folder" on an empty project. It proposes an outline of epics, topics, questions,
+  contacts and knowledge from the folder, your notes or an export, and writes nothing
+  before your yes. A folder with no project gets one. Run again, it updates what it
+  wrote and leaves what you changed.
+- "Imports by Claude Code" lists each import with what it wrote, and undoes the newest
+  one: its records go to the trash, and the values it changed go back to what they were.
+- An undone import is one row in the trash. Restore brings all of it back, its folder link included; Delete permanently
+  removes all of it. When something must be restored, undone or selected first, the
+  trash says what.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
 - Importing a colleague's handover, or a backup of one project: "Into" puts it in its own

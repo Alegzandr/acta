@@ -6,14 +6,18 @@
  * app calls it: there is no MCP tool and no agent command for it.
  */
 import { invalid } from "../error.ts";
-import { type RecordKind, type RecordRef, refId } from "../model.ts";
+import { type RecordKind, type RecordRef, refId, type TrashCounts, type TrashRef } from "../model.ts";
 import { newUuid } from "../time.ts";
 import { type Swept, sweepBlobs } from "./blobs.ts";
 import { refreshLinkIndex } from "./folders.ts";
+import { dropWaitingMarks, forgetPurged } from "./imports-purge.ts";
+import { liveBeforePurge, replacedBy } from "./kb-states.ts";
+import { followMerges } from "./people.ts";
 import type { Store } from "./store.ts";
 import { dropStale } from "./trash-dates.ts";
 import {
   ALL_KINDS,
+  CONTACT_UNNAMED,
   cascade,
   idList,
   isTrashed,
@@ -22,58 +26,158 @@ import {
   type Rows,
   roots,
   rowsUnder,
+  sameRef,
   tableOfRecord,
+  totalOf,
+  undoneCounts,
+  undoneWith,
 } from "./trash-rows.ts";
 
 /** Rows deleted for good by kind, those under the chosen ones included; kinds with none are left out. */
 export type Counts = Partial<Record<RecordKind, number>>;
 
-/** Why a chosen record stayed: restored or gone meanwhile, something live is under it, or a contact still named. */
-export type Kept = "notInTrash" | "holdsLive" | "named";
+/**
+ * Why a chosen row stayed: restored or gone meanwhile, something live is under
+ * it, a contact still named, or an undone import that holds something deleted
+ * on its own which was not chosen, or stays.
+ */
+export type Kept = "notInTrash" | "holdsLive" | "named" | "holdsSeparate";
 
 export interface PurgeReport extends Swept {
   counts: Counts;
-  skipped: { record: RecordRef; why: Kept }[];
+  skipped: { record: TrashRef; why: Kept }[];
 }
 
 export interface PurgePreview {
   /** The chosen rows that would go. */
-  chosen: RecordRef[];
-  /** Other rows of the trash that would go with them, deleted separately under one of them. */
+  chosen: TrashRef[];
+  /** Records of other rows of the trash that would go with them, deleted separately under one of them. */
   separate: number;
   /** Chosen projects, and the topics and notes in the trash under them. */
   projects: number;
   topics: number;
   notes: number;
+  /** Chosen undone imports, and their records that would go. */
+  imports: number;
+  importCounts: TrashCounts;
 }
+
+/**
+ * Who asked: the person, and then an undone import does not take what was
+ * deleted on its own under it unless that was chosen too, or its date, which
+ * waited for everything under it.
+ */
+type By = "hand" | "date";
 
 const IDS = "(SELECT value FROM json_each(?))";
 const has = (rows: Rows, table: string) => (rows.get(table)?.size ?? 0) > 0;
 
-function holdsLive(store: Store, record: RecordRef): boolean {
+function holdsLive(store: Store, record: TrashRef): boolean {
   return cascade(record).some(({ table, where, params }) =>
     store.get(`SELECT 1 FROM ${table} WHERE (${where}) AND deleted_at IS NULL LIMIT 1`, ...params),
   );
 }
 
+/**
+ * What is in the trash under an undone import and did not go with it. A
+ * contact that something still names cannot be chosen and holds nothing back.
+ */
+function separateUnder(store: Store, id: number): Rows {
+  const rows: Rows = new Map();
+  for (const { kind, table, where, params } of cascade({ kind: "import", id })) {
+    const found = store.all<{ id: number }>(
+      `SELECT x.id FROM (SELECT * FROM ${table} WHERE ${where}) x
+       WHERE x.deleted_at IS NOT NULL AND x.deleted_batch IS NOT (SELECT uuid FROM imports WHERE id = ?)
+         ${kind === "contact" ? `AND ${CONTACT_UNNAMED}` : ""}`,
+      ...params,
+      id,
+    );
+    if (found.length > 0) rows.set(table, new Set(found.map((row) => row.id)));
+  }
+  return rows;
+}
+
+/** The same as rows of the trash: those of `all` that hold them. */
+export function separateRows(store: Store, id: number, all: readonly TrashRef[]): TrashRef[] {
+  const under = separateUnder(store, id);
+  if (under.size === 0) return [];
+  const imports = new Set(
+    [...under.keys()].flatMap((table) =>
+      store
+        .all<{ id: number }>(
+          `SELECT DISTINCT i.id FROM ${table} x JOIN imports i ON i.uuid = x.deleted_batch
+           WHERE i.undone_at IS NOT NULL AND x.id IN ${IDS}`,
+          idList(under, table),
+        )
+        .map((row) => row.id),
+    ),
+  );
+  return all.filter((row) =>
+    row.kind === "import" ? imports.has(row.id) : under.get(tableOfRecord(row))?.has(row.id),
+  );
+}
+
+/** What went to the trash with an undone import, and nothing that was there before under it. */
+const batchOf = (store: Store, id: number): Rows =>
+  new Map(
+    ALL_KINDS.map((kind) => {
+      const { table } = KINDS[kind];
+      const rows = store.all<{ id: number }>(
+        `SELECT id FROM ${table} WHERE deleted_batch = (SELECT uuid FROM imports WHERE id = ?)`,
+        id,
+      );
+      return [table, new Set(rows.map((row) => row.id))];
+    }),
+  );
+
+/**
+ * `chosen` without the undone imports that hold something deleted on its own
+ * which was not chosen, neither with a record above it nor with the import it
+ * went with. Again until none is left: one may have completed another.
+ */
+function whole(store: Store, chosen: readonly TrashRef[]): TrashRef[] {
+  const isWhole = (row: TrashRef) => {
+    if (row.kind !== "import") return true;
+    const under = separateUnder(store, row.id);
+    if (under.size === 0) return true;
+    const others = chosen.filter((other) => !sameRef(other, row));
+    const goes = others.map((other) =>
+      other.kind === "import" ? batchOf(store, other.id) : rowsUnder(store, [other]),
+    );
+    return [...under].every(([table, ids]) => [...ids].every((id) => goes.some((rows) => rows.get(table)?.has(id))));
+  };
+  const out = chosen.findIndex((row) => !isWhole(row));
+  return out < 0 ? [...chosen] : whole(store, chosen.toSpliced(out, 1));
+}
+
 interface Taken {
+  /** The rows that go, but for contacts left out below. */
+  chosen: TrashRef[];
   rows: Rows;
   skipped: PurgeReport["skipped"];
   /** Contacts of a purged project or epic that a record that stays names: they go to all projects. */
   lifted: number[];
+  /** Contacts of an undone import that a record that stays names: they stay at their level. */
+  stays: number[];
 }
 
 /** What purging `records` takes, judged together. Changes nothing. */
-function taken(store: Store, records: readonly RecordRef[]): Taken {
+function taken(store: Store, records: readonly TrashRef[], by: By): Taken {
   const skipped: PurgeReport["skipped"] = [];
-  const chosen = records.filter((record) => {
+  let chosen = records.filter((record) => {
     const why = !isTrashed(store, record) ? "notInTrash" : holdsLive(store, record) ? "holdsLive" : null;
     if (why) skipped.push({ record, why });
     return !why;
   });
+  if (by === "hand") {
+    const all = chosen;
+    chosen = whole(store, all);
+    for (const record of all) if (!chosen.includes(record)) skipped.push({ record, why: "holdsSeparate" });
+  }
   const rows = rowsUnder(store, chosen);
   const contacts = rows.get("contacts") ?? new Set<number>();
   const lifted: number[] = [];
+  const stays: number[] = [];
   for (const id of [...contacts]) {
     if (namedOutside(store, id, rows) === 0) continue;
     contacts.delete(id);
@@ -86,8 +190,10 @@ function taken(store: Store, records: readonly RecordRef[]): Taken {
     const record = { kind: "contact" as const, id };
     if (levelGoes) lifted.push(id);
     else if (chosen.some((c) => refId(c) === refId(record))) skipped.push({ record, why: "named" });
+    // It went with an undone import, and its level stays.
+    else stays.push(id);
   }
-  return { rows, skipped, lifted };
+  return { chosen, rows, skipped, lifted, stays };
 }
 
 /** Table, column, and the table it names: what rows that stay may hold. */
@@ -107,6 +213,7 @@ const REFERENCES = [
   ["kb_entries", "context_folder_id", "folders"],
   ["kb_entries", "created_topic_id", "topics"],
   ["kb_links", "folder_id", "folders"],
+  ["imports", "folder_id", "folders"],
   ["attachments", "moved_from_note_id", "notes"],
   ["contacts", "merged_into", "contacts"],
   ["questions", "decision_entry_id", "entries"],
@@ -159,16 +266,14 @@ const page = (route: string) => [
  * transaction with deferred keys. File contents, dates, search index and
  * links are the caller's, once for all its records.
  */
-function purgeRows(store: Store, records: readonly RecordRef[]): Pick<PurgeReport, "counts" | "skipped"> {
-  const { rows, skipped, lifted } = taken(store, records);
-  for (const id of lifted) {
+function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<PurgeReport, "counts" | "skipped"> {
+  const { chosen, rows, skipped, lifted, stays } = taken(store, records, by);
+  for (const id of lifted) store.run("UPDATE contacts SET project_id = NULL, epic_id = NULL WHERE id = ?", id);
+  for (const id of [...lifted, ...stays]) {
     // A delete of its own from now on, so no other record's restore brings it back.
-    store.run(
-      "UPDATE contacts SET project_id = NULL, epic_id = NULL, deleted_batch = ? WHERE id = ?",
-      newUuid(Date.now()),
-      id,
-    );
+    store.run("UPDATE contacts SET deleted_batch = ? WHERE id = ?", newUuid(Date.now()), id);
   }
+  closeGaps(store, rows);
   for (const [table, column, target] of REFERENCES) {
     if (has(rows, target)) {
       store.run(`UPDATE ${table} SET ${column} = NULL WHERE ${column} IN ${IDS}`, idList(rows, target));
@@ -182,6 +287,8 @@ function purgeRows(store: Store, records: readonly RecordRef[]): Pick<PurgeRepor
       store.run("DELETE FROM meta WHERE key GLOB ?", `local.${glob}`);
     }
   }
+  markImports(store, chosen, rows);
+  forgetPurged(store, rows);
   const counts: Counts = {};
   for (const kind of ALL_KINDS) {
     const { table } = KINDS[kind];
@@ -191,7 +298,45 @@ function purgeRows(store: Store, records: readonly RecordRef[]): Pick<PurgeRepor
       idList(rows, table),
     ).changes;
   }
+  dropWaitingMarks(store);
   return { counts, skipped };
+}
+
+/** Chains that go through a purged row go on without it. */
+function closeGaps(store: Store, rows: Rows): void {
+  // Who a purged contact was merged into is who the ones merged into it are.
+  const contacts = rows.get("contacts") ?? new Set();
+  for (const id of contacts) {
+    const to = followMerges(store, id);
+    if (to !== id && !contacts.has(to)) {
+      store.run("UPDATE contacts SET merged_into = ? WHERE merged_into = ?", to, id);
+    }
+  }
+  // The same for an entry purged with an undone import: what ended in it may
+  // still be live again. One the person deleted ended it for good.
+  const entries = rows.get("kb_entries") ?? new Set();
+  liveBeforePurge(store, entries, Date.now());
+  for (const id of entries) {
+    if (undoneWith(store, { kind: "kb", id }) === null) continue;
+    const to = replacedBy(store, id).find((next) => !entries.has(next));
+    if (to !== undefined) {
+      store.run("UPDATE kb_entries SET superseded_by = ? WHERE superseded_by = ? AND id <> ?", to, id, to);
+    }
+  }
+}
+
+/** Notes on undone imports that something of them is deleted for good. */
+function markImports(store: Store, chosen: readonly TrashRef[], rows: Rows): void {
+  for (const { kind, id } of chosen) {
+    if (kind === "import") store.run("UPDATE imports SET purged = 1 WHERE id = ?", id);
+  }
+  for (const table of rows.keys()) {
+    store.run(
+      `UPDATE imports SET purged = 1 WHERE undone_at IS NOT NULL
+         AND uuid IN (SELECT deleted_batch FROM ${table} WHERE id IN ${IDS})`,
+      idList(rows, table),
+    );
+  }
 }
 
 /** The tables of the references to a missing row, one key for each. Reads the whole database. */
@@ -216,17 +361,17 @@ function checkReferences(store: Store, before: Map<string, string>): void {
  */
 export function purgeEach(
   store: Store,
-  records: readonly RecordRef[],
-): { counts: Counts; failed: { record: RecordRef; why: string }[] } {
+  records: readonly TrashRef[],
+): { counts: Counts; failed: { record: TrashRef; why: string }[] } {
   if (records.length === 0) return { counts: {}, failed: [] };
   const before = brokenReferences(store);
   const all = (checkEach: boolean) => {
     const counts: Counts = {};
-    const failed: { record: RecordRef; why: string }[] = [];
+    const failed: { record: TrashRef; why: string }[] = [];
     for (const record of records) {
       try {
         const one = store.write(() => {
-          const done = purgeRows(store, [record]);
+          const done = purgeRows(store, [record], "date");
           if (checkEach) checkReferences(store, before);
           return done.counts;
         });
@@ -248,11 +393,11 @@ export function purgeEach(
   }
 }
 
-function purgeChosen(store: Store, choose: () => readonly RecordRef[]): PurgeReport {
+function purgeChosen(store: Store, choose: () => readonly TrashRef[]): PurgeReport {
   const report = store.write(() => {
     store.deferForeignKeys();
     const before = brokenReferences(store);
-    const done = purgeRows(store, choose());
+    const done = purgeRows(store, choose(), "hand");
     const swept = sweepBlobs(store, Date.now());
     checkReferences(store, before);
     dropStale(store);
@@ -263,7 +408,7 @@ function purgeChosen(store: Store, choose: () => readonly RecordRef[]): PurgeRep
 }
 
 /** Deletes trashed records and what is in the trash under them, for good. */
-export const purge = (store: Store, records: readonly RecordRef[]) => purgeChosen(store, () => records);
+export const purge = (store: Store, records: readonly TrashRef[]) => purgeChosen(store, () => records);
 
 /** Empties the trash. */
 export const purgeAll = (store: Store) => purgeChosen(store, () => roots(store).map((root) => root.record));
@@ -275,19 +420,31 @@ export function afterPurge(store: Store): void {
 }
 
 /** What a purge of `records`, or of every row of the trash, would take. Changes nothing. */
-export function purgePreview(store: Store, records?: readonly RecordRef[]): PurgePreview {
+export function purgePreview(store: Store, records?: readonly TrashRef[]): PurgePreview {
   const all = roots(store).map((root) => root.record);
-  const { rows } = taken(store, records ?? all);
+  const { chosen: whole, rows } = taken(store, records ?? all, "hand");
   const goes = (record: RecordRef) => rows.get(tableOfRecord(record))?.has(record.id) ?? false;
-  const chosen = (records ?? all).filter(goes);
-  const ids = new Set(chosen.map(refId));
+  const chosen = whole.filter((r) => r.kind === "import" || goes(r));
+  const others = all.filter((r) => !chosen.some((c) => sameRef(c, r)));
   const projects = chosen.filter((r) => r.kind === "project").map((r) => projectContent(store, r.id));
+  const imports = chosen.filter((r) => r.kind === "import").map((r) => undoneCounts(store, r.id, rows));
+  const importCounts: TrashCounts = {};
+  for (const counts of imports) {
+    for (const [kind, n] of Object.entries(counts) as [keyof TrashCounts, number][]) {
+      importCounts[kind] = (importCounts[kind] ?? 0) + n;
+    }
+  }
   return {
     chosen,
-    separate: all.filter((r) => goes(r) && !ids.has(refId(r))).length,
+    separate: others.reduce(
+      (n, r) => n + (r.kind === "import" ? totalOf(undoneCounts(store, r.id, rows)) : goes(r) ? 1 : 0),
+      0,
+    ),
     projects: projects.length,
     topics: projects.reduce((n, p) => n + p.topics, 0),
     notes: projects.reduce((n, p) => n + p.notes, 0),
+    imports: imports.length,
+    importCounts,
   };
 }
 

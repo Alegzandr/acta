@@ -4,7 +4,15 @@ import path from "node:path";
 import { beforeEach, describe, expect, test } from "vitest";
 import { joined, lineFor } from "../../src/cli/statusline.ts";
 import { isPluginCurrent, pluginDir, pluginRoot, writePlugin } from "../../src/core/claude/plugin.ts";
-import { ALLOW_RULES, check, install, remove, type Setup, type Step } from "../../src/core/claude/setup.ts";
+import {
+  ALLOW_RULES,
+  ASK_FILL_RULE,
+  check,
+  install,
+  remove,
+  type Setup,
+  type Step,
+} from "../../src/core/claude/setup.ts";
 import { isActaStatusLine, saveRecord, statusLineCommand } from "../../src/core/claude/status-line.ts";
 import { isPast, limitsIn, readUsage, recordUsage, usageText } from "../../src/core/claude/usage.ts";
 import { invalid } from "../../src/core/error.ts";
@@ -75,6 +83,35 @@ describe("setup", () => {
     expect([claude.market, claude.plugin]).toEqual([null, null]);
   });
 
+  test("asks before a fill only when told to, and takes that out with the rest", async () => {
+    const mine = { permissions: { ask: ["Bash(git push *)"] }, model: "opus" };
+    fs.writeFileSync(settings, JSON.stringify(mine));
+    const askFill = async () => step(await install(setup, { ...all, askFill: true }), "ask rule")?.detail;
+    await install(setup, all);
+    expect(read().permissions.ask).toEqual(["Bash(git push *)"]);
+    expect(await askFill()).toContain("added");
+    expect(await askFill()).toBe("already present");
+    // Setup again without the flag leaves it, and still knows it.
+    await install(setup, all);
+    expect(read().permissions.ask).toContain(ASK_FILL_RULE);
+    await remove(setup);
+    expect(read()).toEqual(mine);
+
+    // One the user wrote is theirs.
+    const own = { permissions: { ask: [ASK_FILL_RULE] } };
+    fs.writeFileSync(settings, JSON.stringify(own));
+    expect(await askFill()).toBe("already present");
+    await remove(setup);
+    expect(read()).toEqual(own);
+
+    // A file made for it goes with it.
+    fs.rmSync(settings);
+    await install(setup, { rules: false, statusLine: false, askFill: true });
+    expect(read().permissions.ask).toEqual([ASK_FILL_RULE]);
+    await remove(setup);
+    expect(fs.existsSync(settings)).toBe(false);
+  });
+
   test("gives the user's settings back as they were, their status line included", async () => {
     const statusLine = { type: "command", command: "echo mine", padding: 2 };
     const user = { model: "haiku", permissions: { allow: ["Bash(ls)", ALLOW_RULES[0]] }, statusLine };
@@ -126,7 +163,7 @@ describe("setup", () => {
 });
 
 test("the plugin starts the CLI by its full path, and is written again when that changes", () => {
-  expect(writePlugin(setup)).toBe(8);
+  expect(writePlugin(setup)).toBe(9);
   expect(writePlugin(setup)).toBe(0);
   const at = (...names: string[]) => fs.readFileSync(path.join(pluginDir(setup.dataDir), ...names), "utf8");
   expect(JSON.parse(at(".mcp.json")).mcpServers.acta).toMatchObject({ command: setup.exe, args: ["mcp"] });

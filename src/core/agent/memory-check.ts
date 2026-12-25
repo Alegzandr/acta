@@ -108,6 +108,7 @@ const CHANGE_WORDS: Partial<Record<KbChange, string>> = {
   made_live: "made live",
   to_memory: "made a memory",
   to_document: "made a document",
+  import: "written by an import",
   checked: "task checked",
   unchecked: "task unchecked",
   unknown: "edited",

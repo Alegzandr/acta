@@ -51,11 +51,20 @@ Type these in Claude Code:
 
 | Command | What it does |
 |---|---|
+| `/acta:init` | Fills Acta from this folder and your notes, after your yes. An unlinked folder gets its project |
 | `/acta:triage` | Files the notes of the inbox, after your yes |
 | `/acta:transcript` | Turns a [meeting transcript](transcripts-and-voice.md) into decisions, questions and topics |
 | `/acta:wrap` | Logs what was done, updates the state, and tells you what was written |
 
 You can also just ask, in your own words: "log this decision", "add a question for Marie", "remember that we use tabs here".
+
+## Fill a project in one go
+
+On an empty project with a working folder, choose “Fill from this folder”, or type `/acta:init` in Claude Code. Claude Code reads the folder, and the notes or exports you point it to, then shows an outline: epics, topics, questions, contacts and knowledge. Nothing is written until you say yes. In a folder that has no project yet, it creates one and links the folder.
+
+Run it again later and it updates what it wrote. What you changed in Acta stays as you had it.
+
+Go › Go to imports lists every import and what it wrote. “Undo import…” sends its records to the trash and puts back the values it had changed. Only the newest import of a project can be undone, and the trash restores it as a whole.
 
 ## Follow your sessions
 

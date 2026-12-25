@@ -12,6 +12,7 @@ import { inboxNeedsAttention } from "../attention.ts";
 import { addDays, dayOf, daysBetween, dueState, type IsoDate, midnight } from "../date.ts";
 import { STALE_MEMORY_DAYS } from "../kb-quality.ts";
 import { isOpen, type Progress, type RecordRef, type Status } from "../model.ts";
+import { importsSince } from "./imports-page.ts";
 import { lateAnswers, type Scope, scopeIds } from "./questions.ts";
 import { topic } from "./records.ts";
 import type { Store } from "./store.ts";
@@ -64,6 +65,8 @@ export interface Overview {
   decisions: number;
   decided: number;
   created: number;
+  /** By Claude Code, of a project (ADR 0020). */
+  imports: number;
   /** The newest entry, only when nothing was done, decided or created in the last 7 days. */
   lastActivity: number | null;
   /** Those with something left to do, for a project. */
@@ -179,7 +182,7 @@ class Facts {
   }
 
   /** The first instant of a window of `days` that ends today. */
-  #since(days: number): number {
+  since(days: number): number {
     return midnight(addDays(this.#today, 1 - days));
   }
 
@@ -188,7 +191,7 @@ class Facts {
     const mine = new Set(this.topics.map((t) => t.id));
     const done = new Set<number>();
     const decisions = new Map<number, number>();
-    const rows = this.#store.all<{ id: number; kind: string }>(QUERIES.recent.sql, this.#since(WEEK_DAYS));
+    const rows = this.#store.all<{ id: number; kind: string }>(QUERIES.recent.sql, this.since(WEEK_DAYS));
     for (const { id, kind } of rows) {
       if (!mine.has(id)) continue;
       if (kind === "decision") decisions.set(id, (decisions.get(id) ?? 0) + 1);
@@ -216,7 +219,7 @@ class Facts {
           .sort((a, b) => (b.days ?? 0) - (a.days ?? 0));
       case "idle": {
         const mine = new Set(this.topics.map((t) => t.id));
-        const since = this.#since(IDLE_DAYS);
+        const since = this.since(IDLE_DAYS);
         const idle = store
           .all<{ id: number; at: number }>(QUERIES.active.sql, this.projectId)
           .filter((t) => t.at < since && mine.has(t.id))
@@ -230,9 +233,9 @@ class Facts {
       case "decided":
         return topics(this.topics.filter((t) => this.recent().decisions.has(t.id)));
       case "created":
-        return topics(this.topics.filter((t) => t.createdAt >= this.#since(WEEK_DAYS)));
+        return topics(this.topics.filter((t) => t.createdAt >= this.since(WEEK_DAYS)));
       case "staleMemories":
-        return aged("kb", store.all(QUERIES.stale.sql, this.projectId, this.#since(STALE_MEMORY_DAYS)));
+        return aged("kb", store.all(QUERIES.stale.sql, this.projectId, this.since(STALE_MEMORY_DAYS)));
     }
   }
 
@@ -256,6 +259,7 @@ export function overview(store: Store, scope: Scope, today: IsoDate): Overview {
   const inbox = facts.list("inbox");
   const done = count("done");
   const created = count("created");
+  const imports = facts.epicId === null ? importsSince(store, facts.projectId, facts.since(WEEK_DAYS)) : 0;
   const decisions = [...facts.recent().decisions.values()].reduce((sum, n) => sum + n, 0);
 
   const epics =
@@ -276,6 +280,7 @@ export function overview(store: Store, scope: Scope, today: IsoDate): Overview {
     decisions,
     decided: count("decided"),
     created,
+    imports,
     lastActivity: done + decisions + created === 0 ? facts.lastActivity() : null,
     epics: left,
     completeEpics: epics.filter((e) => e.progress.done === e.progress.total).length,

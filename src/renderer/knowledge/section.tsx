@@ -43,18 +43,32 @@ export function KnowledgeSection({ owner, live, more }: Props) {
   const scope = useQuery("kb.counts", { owner }).data;
   const unread = useQuery("seen.unread", null).data?.kb;
 
-  // What was typed and not saved comes back with the page, before what was only being read.
-  const memories = own?.items.filter(({ kind }) => kind === "memory").map(({ id }) => id);
+  // What was typed and not saved is marked on its row, and the first comes back with the page.
+  const memories = own?.items
+    .filter(({ kind }) => kind === "memory")
+    .map(({ id }) => id)
+    .join(" ");
+  const [unsaved, setUnsaved] = useState<number[]>([]);
   const looked = useRef(false);
+  const opened = useRef(open);
+  opened.current = open;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a draft is left as an editor closes or gives way
   useEffect(() => {
-    if (!live || !memories || looked.current) return;
-    looked.current = true;
-    void call("drafts.entries", { ids: memories }).then((found) => {
-      const [first] = "ok" in found ? found.ok : [];
-      // Its editor opens with it.
-      if (first !== undefined && !(open !== null && "ok" in found && found.ok.includes(open))) setView({ open: first });
+    if (!live || memories === undefined) return;
+    let stale = false;
+    void call("drafts.entries", { ids: memories.split(" ").filter(Boolean).map(Number) }).then((found) => {
+      if (stale || !("ok" in found)) return;
+      setUnsaved(found.ok);
+      const [first] = found.ok;
+      const now = opened.current;
+      // Before what was only being read. Its editor opens with it.
+      if (!looked.current && first !== undefined && (now === null || !found.ok.includes(now))) setView({ open: first });
+      looked.current = true;
     });
-  });
+    return () => {
+      stale = true;
+    };
+  }, [live, memories, open, editing?.id, setView]);
   // One that is being written stays, whatever Claude Code does with it meanwhile.
   const written = useRef<{ entry: KbSummary; at: number } | null>(null);
   const place = own?.items.findIndex(({ id, kind }) => id === editing?.id && kind === "memory") ?? -1;
@@ -103,8 +117,7 @@ export function KnowledgeSection({ owner, live, more }: Props) {
     // From under the row, the focus goes with it too.
     row.current?.querySelector<HTMLElement>(".a-item")?.focus();
     passRowOn();
-    setEditing(null);
-    void actions.remove(entry);
+    void actions.remove(entry).then((gone) => gone && setEditing((now) => (now?.id === entry.id ? null : now)));
   };
 
   const rowEntry = () => own?.items.find((one) => one.id === Number(row.current?.dataset.entry));
@@ -198,7 +211,8 @@ export function KnowledgeSection({ owner, live, more }: Props) {
         items={listed
           .filter(({ id }, i) => i < ROWS || id === open)
           .map((entry) => ({
-            ...{ id: String(entry.id), kind: entry.kind, title: entry.title, summary: entry.summary },
+            ...{ id: String(entry.id), kind: entry.kind, title: entry.title },
+            summary: unsaved.includes(entry.id) ? t("kb.unsaved") : entry.summary,
             updated: compactTime(preferences.language, entry.updatedAt),
             unread: unread?.some(({ id }) => id === entry.id) ?? false,
             ...(entry.id === open && entry.kind === "memory" && { open: unfolded(entry) }),

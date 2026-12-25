@@ -44,6 +44,7 @@ const CHANGES: ReadonlySet<string> = new Set([
   "merged",
   "to_memory",
   "to_document",
+  "import",
   "checked",
   "unchecked",
 ] satisfies KbChange[]);
@@ -71,13 +72,20 @@ export interface KbContext extends KbProvenance {
 type EntryRow = Omit<KbEntry, "owner"> & OwnerRow;
 
 export function entry(store: Store, id: number): KbEntry {
+  const found = entryAny(store, id);
+  if (found.deletedAt !== null) throw notFound(shortId("kb", id));
+  return found;
+}
+
+/** The same, in the trash too. */
+export function entryAny(store: Store, id: number): KbEntry {
   const row = store.get<EntryRow>(
     `SELECT id, kind, project_id AS projectId, epic_id AS epicId, topic_id AS topicId, title, summary, body, rev,
             created_by AS createdBy, ${STAMP_COLS}, coalesce(verified_at, updated_at) AS verifiedAt,
             coalesce(verified_by, updated_by) AS verifiedBy, state, superseded_by AS supersededBy,
             context_branch AS contextBranch, context_folder_id AS contextFolderId,
             created_session AS createdSession, created_topic_id AS createdTopicId
-     FROM kb_entries WHERE id = ? AND deleted_at IS NULL`,
+     FROM kb_entries WHERE id = ?`,
     id,
   );
   if (!row) throw notFound(shortId("kb", id));

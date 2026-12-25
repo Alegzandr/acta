@@ -66,6 +66,11 @@ function eventText(
       return event.new
         ? named(event.new, (name) => t("event.reported", { author: who, name }))
         : t("event.report_unmarked", { author: who });
+    case "import_created":
+    case "import_updated":
+      return named(event.new ?? "", (id) =>
+        t(`event.${event.kind as "import_created"}`, { id, source: event.old ?? "" }),
+      );
     default:
       return null;
   }
@@ -92,8 +97,14 @@ export const namedIn = (entries: Entry[]): string[] => [
   ),
 ];
 
+/** The imports they name, by UUID. */
+export const importsIn = (entries: Entry[]): string[] => [
+  ...new Set(entries.flatMap(({ event }) => (event?.kind.startsWith("import_") && event.new ? [event.new] : []))),
+];
+
 interface TimelineOptions {
   body: (entry: Entry) => ReactNode;
+  /** Of the contacts and the imports the events name, by UUID. */
   names: Record<string, string>;
   /** What Claude Code wrote after this is new. */
   seenAt: number | null;

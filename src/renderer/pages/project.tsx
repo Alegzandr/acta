@@ -11,6 +11,8 @@ import { useQuery } from "../data.ts";
 import { GettingStarted, IconButton, PageHead, ProjectPage as ProjectScreen } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
+import { FromImport } from "../imports/from.tsx";
+import { useImportNotice } from "../imports/notice.tsx";
 import { KnowledgeSection } from "../knowledge/section.tsx";
 import { Markdown } from "../markdown.tsx";
 import { usePlaces } from "../places.ts";
@@ -138,6 +140,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
       onClose={() => setDescribing(null)}
     />
   );
+  const imported = useImportNotice(level === "project" ? projectId : null);
   const startSteps = useStartSteps(level === "project" ? tree : undefined, place);
   const { toCheck, commands: _, ...lines } = overview;
   return (
@@ -155,11 +158,16 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
                   ]
                 : undefined
             }
-            meta={t("meta.record", {
-              id: place,
-              when: longTime(language, record.updatedAt),
-              author: authorInline(t, record.updatedBy),
-            })}
+            meta={
+              <>
+                <FromImport record={{ kind: level, id }} />
+                {t("meta.record", {
+                  id: place,
+                  when: longTime(language, record.updatedAt),
+                  author: authorInline(t, record.updatedBy),
+                })}
+              </>
+            }
             title={
               naming ? (
                 <TitleEdit
@@ -183,7 +191,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
             facts={head.facts}
           />
         }
-        notice={notice}
+        notice={notice || imported}
         {...lines}
         figures={topics.isEmpty ? undefined : lines.figures}
         start={topics.isEmpty ? <GettingStarted steps={startSteps} /> : undefined}

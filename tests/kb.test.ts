@@ -295,6 +295,18 @@ describe("the kind of an entry", () => {
     states.setKind(store, { id: survivor, kind: "memory" }, "human");
     expect(states.canUnmerge(store, trace)).toBe(true);
   });
+
+  it("keeps a replacement of its pair from being taken back", () => {
+    const [successor, old] = [add(topic, "One"), add(topic, "Two")];
+    pairs.recordPair(store, successor, old, "duplicate", 0.9, "claude");
+    const [trace] = states.replaceWith(store, successor, [old], "human");
+    if (!trace) throw new Error("nothing was replaced");
+    states.setKind(store, { id: successor, kind: "document" }, "human");
+    expect(() => states.revertState(store, trace, "human")).toThrow(`K-${successor} is now a document`);
+    states.setKind(store, { id: successor, kind: "memory" }, "human");
+    states.revertState(store, trace, "human");
+    expect(entry(old).state).toBe("live");
+  });
 });
 
 describe("superseded and retired entries", () => {
@@ -668,7 +680,9 @@ describe("the checker", () => {
     const mine = api["kb.create"](store, { ...memory(topic, ""), ...never });
     trash("kb_entries", theirs);
     api["kb.update"](store, { id: mine, patch: body("Something else.") });
-    expect(pairs.pairsOf(store, mine)[0]?.state).toBe("resolved");
+    // It could not be compared, so the pair waits as it was (ADR 0020, As built) and shows nowhere.
+    expect(pairs.pairsOf(store, mine)[0]?.state).toBe("open");
+    expect(pairs.flags(store, [mine])).toEqual({});
   });
 
   it("scans a project by pages and changes no entry", () => {

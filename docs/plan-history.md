@@ -398,6 +398,9 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Entry screens completed (2026-12-25): files, keys and `.env` files are read by `src/main/vault/files.ts`, parsed by `src/core/vault/file.ts`; the page names an entry and gets a file's name back. Menus and commands of an entry come from one place, `src/renderer/vault/entry-actions.ts`; what a command asks of a reader that may have to open first goes through `asks.ts`.
 - [x] Undo of vault edits: `vault.stateOf` before and after a write, `vault.putBack` (`src/core/store/vault-states.ts`). The states keep sealed values, in memory only, so an undo needs no unlock and shows the page nothing.
 
+## First fill in bulk in Electron
+- [x] `/acta:init`, the `fill` tool, `acta fill` and `acta imports`, undo, the undone import in the trash, and the app side (2026-12-25, ADR 0020 and its amendment): `src/core/agent/fill/`, `src/core/store/imports*.ts`, `src/renderer/imports/`, schema 15. The random-order tests of the Rust branch are ported and were run over 600 seeds on topics and 400 on people
+
 ## The editor and Markdown in Electron
 - [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
 - [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list

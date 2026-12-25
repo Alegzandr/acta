@@ -43,8 +43,9 @@ export function useHasReader(): boolean {
   const pane = usePane();
   const [has, setHas] = useState(true);
   useEffect(() => {
-    // An empty page gives way to a list: what holds them stays.
-    const around = pane.find(".a-page")?.parentElement;
+    // An empty page gives way to a list: the box they are in stays.
+    const page = pane.find(".a-page");
+    const around = page?.closest("[data-group]") ?? page;
     if (!around) return;
     const seen = new ResizeObserver(() => setHas(pane.hasReader()));
     seen.observe(around);

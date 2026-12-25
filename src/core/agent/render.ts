@@ -24,6 +24,8 @@ export const BUDGET = {
   briefing: 1_200,
   subagent: 300,
   instructions: 800,
+  fillDryRun: 1_200,
+  fillAck: 320,
 } as const;
 
 /** A field over its limit is refused, with the limit and its size. */

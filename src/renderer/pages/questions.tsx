@@ -24,6 +24,7 @@ import {
 } from "../design/index.ts";
 import { today } from "../format.ts";
 import { useGroupFolds } from "../group-folds.ts";
+import { FromImport } from "../imports/from.tsx";
 import { useChoice } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
@@ -309,6 +310,7 @@ function QuestionReader({ question, at, editing, onShow }: ReaderProps) {
               {facts.closedText && <Fact>{facts.closedText}</Fact>}
               {facts.logged && <Fact>{facts.logged}</Fact>}
               <Fact onEdit={() => go(ownerRoute(owner))}>{places.path(owner)}</Fact>
+              <FromImport record={{ kind: "question", id: question.id }} fact />
             </>
           }
           actions={
