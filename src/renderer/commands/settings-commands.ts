@@ -2,7 +2,7 @@
 
 import { PROXY_MODES } from "../../shared/network.ts";
 import { TEXT_SIZES } from "../../shared/preferences.ts";
-import { onlyAgent } from "../../shared/providers.ts";
+import { onlyAgent, tellsUsage } from "../../shared/providers.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
@@ -22,6 +22,7 @@ export function useSettingsCommands(): void {
   const vault = useQuery("vault.info", null).data;
   const proxy = useQuery("network.proxy", null).data;
   const when = (applies: boolean, run: () => void): CommandHandler | undefined => (applies ? { run } : undefined);
+  const usage = providers.some(tellsUsage);
   const windows = info.platform === "win32";
   const recovery = vault != null && vault.recoveryMadeAt !== null;
 
@@ -41,8 +42,8 @@ export function useSettingsCommands(): void {
     "resume.off": when(!newConversations, () => setPreferences({ newConversations: true })),
     "flash.on": when(windows && !flashWaiting, () => setPreferences({ flashWaiting: true })),
     "flash.off": when(windows && flashWaiting, () => setPreferences({ flashWaiting: false })),
-    "usage.on": when(hideUsage, () => setPreferences({ hideUsage: false })),
-    "usage.off": when(!hideUsage, () => setPreferences({ hideUsage: true })),
+    "usage.on": when(usage && hideUsage, () => setPreferences({ hideUsage: false })),
+    "usage.off": when(usage && !hideUsage, () => setPreferences({ hideUsage: true })),
     "vault.recovery": when(recovery && !unlocked, () => door.ask("recovery")),
     "vault.replace_recovery": when(recovery && windowsHello, () => door.ask("replace_recovery")),
     "vault.make_recovery": when(vault != null && !recovery && windowsHello, () => door.ask("make_recovery")),

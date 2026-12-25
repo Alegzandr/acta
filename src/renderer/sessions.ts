@@ -44,13 +44,26 @@ export const startSession = (page: PageId, prompt?: string, agent?: Provider): P
   showNew(page, window.acta.sessions.start(page, prompt, agent));
 export const startReview = (page: string): Promise<void> => showNew(page, window.acta.sessions.review(page));
 
+/** The conversation of `page` that is on screen, or its first: a review takes no word from anyone. */
+export const conversationOn = (
+  page: PageId,
+  chosen = selected.get(),
+  all = sessions.get().instances,
+): Instance | undefined =>
+  shownInstance(
+    all.filter(({ title }) => title === null),
+    chosen,
+    page,
+  );
+
 /**
  * Has the agent of `page` run `command`: typed for the user when its session
  * sits idle at its prompt, its first message when it is not running. "busy"
  * when it works or asks something: nothing is typed then.
  */
 export async function sendToPage(page: PageId, command: string): Promise<"sent" | "busy"> {
-  const instance = shownInstance(sessions.get().instances, selected.get(), page);
+  const instance = conversationOn(page);
+  if (instance) select(page, instance.key);
   if (!instance) await startSession(page, command);
   else if (!isRunning(instance)) await window.acta.sessions.restart(instance.key, command);
   else {

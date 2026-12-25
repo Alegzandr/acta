@@ -232,5 +232,5 @@ export const withoutAsking = (tool: ToolInfo): ToolInfo => ({
   annotations: { readOnlyHint: false, ...tool.annotations, destructiveHint: false, openWorldHint: false },
 });
 
-export const serveAgent = (cli: Cli, provider?: Provider) =>
+export const serveAgent = (cli: Cli, provider: Provider) =>
   serve(new AgentServer(cli, launchFromEnv(process.env, process.cwd(), provider)));

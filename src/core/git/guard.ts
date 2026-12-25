@@ -161,7 +161,18 @@ export async function judge(command: string, session: Session): Promise<Verdict 
 }
 
 /** What a commit takes here without a question: a message, `-a`, and paths after `--`. */
-const PLAIN_COMMIT = /^(?:-m|--message|-a|-am|--all|--message=.*)$/s;
+function isPlainCommit(args: string[]): boolean {
+  const end = args.indexOf("--");
+  const options = end < 0 ? args : args.slice(0, end);
+  for (let i = 0; i < options.length; i++) {
+    const option = options[i] ?? "";
+    // The next word is its value, whatever it looks like.
+    if (/^(?:-m|-am|--message)$/.test(option)) {
+      if (++i >= options.length) return false;
+    } else if (!/^(?:-a|--all|--message=.*)$/s.test(option)) return false;
+  }
+  return true;
+}
 
 /**
  * Whether the command does nothing but add, commit and push what the user lets
@@ -169,8 +180,12 @@ const PLAIN_COMMIT = /^(?:-m|--message|-a|-am|--all|--message=.*)$/s;
  * as Claude Code's settings do. It reads the simplest commands only: any other
  * is asked, as ever.
  */
-export async function isPermitted(command: string, session: Session): Promise<boolean> {
-  const steps = plainSteps(command);
+export async function isPermitted(
+  command: string,
+  session: Session,
+  windows = currentOs === "windows",
+): Promise<boolean> {
+  const steps = plainSteps(command, windows);
   if (!steps || steps.length === 0) return false;
   let pushes = false;
   for (const [program, sub, ...args] of steps) {
@@ -180,12 +195,7 @@ export async function isPermitted(command: string, session: Session): Promise<bo
     } else if (sub === "push") {
       if (args.length > 0) return false;
       pushes = true;
-    } else if (sub === "commit") {
-      const end = args.indexOf("--");
-      const options = end < 0 ? args : args.slice(0, end);
-      if (!options.every((arg, i) => PLAIN_COMMIT.test(arg) || /^(?:-m|-am|--message)$/.test(options[i - 1] ?? "")))
-        return false;
-    } else return false;
+    } else if (sub !== "commit" || !isPlainCommit(args)) return false;
   }
   const place = await session.place(session.cwd);
   if (place.kind !== "folder" || !isAutomatic(place.mode) || !isAutomatic(place.permitted)) return false;
@@ -193,12 +203,20 @@ export async function isPermitted(command: string, session: Session): Promise<bo
   return (await judge(command, session)) === null;
 }
 
+const PLAIN_WORD = /[ \t]+|&&|((?:[\w./@:+=,-]|'[^']*'|"[^"$`\\!]*")+)/y;
+/**
+ * On Windows the shell may be cmd.exe, PowerShell or Git Bash. A word is bare,
+ * or whole between double quotes: elsewhere a single quote, a comma, a percent
+ * sign, an empty string or two quotes in a row mean something else in one of them.
+ */
+const PLAIN_WINDOWS_WORD = /[ \t]+|&&|([\w./:+=-]+|"[^"$`\\!%\r\n]+")(?=[ \t]|&&|$)/y;
+
 /** The words of `a && b`, or null for anything that a shell could read in another way. */
-function plainSteps(command: string): string[][] | null {
+function plainSteps(command: string, windows: boolean): string[][] | null {
   // PowerShell takes the curly ones for quotes.
   if (/[\u2018-\u201f\0]/.test(command)) return null;
   const steps: string[][] = [[]];
-  const token = /[ \t]+|&&|((?:[\w./@:+=,-]|'[^']*'|"[^"$`\\!]*")+)/y;
+  const token = new RegExp(windows ? PLAIN_WINDOWS_WORD : PLAIN_WORD);
   while (token.lastIndex < command.length) {
     const found = token.exec(command);
     if (!found) return null;

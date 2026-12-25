@@ -21,21 +21,21 @@ What the programs do, tried with the real ones against made-up servers (Codex CL
 
 ## Decision
 
-**1. One list, in the user's order.** `src/shared/providers.ts` names the three. The preference `providers` holds those that are on, the first one starting by default. Without it, Claude alone: an existing install changes in nothing. The last one cannot be turned off.
+**1. One list, in the user's order.** `src/shared/providers.ts` names the three. The preference `providers` holds those that are on, the first one starting by default. Without it, Claude alone: an existing install changes in nothing, but for two sites its agent browser no longer opens (point 8). The last one cannot be turned off.
 
-**2. What is off is nowhere.** No menu, command, setting, text, network test, tab or chat names it. The one trace is a neutral row, "Other agents", at the end of Settings. Texts take the agent's name: with one agent on they name it, with several they say "an agent" (keys ending in `.several`). Turning one off closes its sessions and chats and takes Acta's plugin out of it. Its program, its sign-in and its conversations stay.
+**2. What is off is nowhere.** No menu, command, setting, text, network test, tab or chat names it. The one trace is a neutral row, "Other agents", under the agents in Settings. Texts take the agent's name: with one agent on they name it, with several they say "an agent" (keys ending in `.several`). Turning one off closes its sessions and chats and takes Acta's plugin out of it. Its program, its sign-in and its conversations stay.
 
-**3. One server, one memory.** The author of a record is the provider itself (`isAgent(author)`), so no schema changes. All three get the same tools, briefing, skills and vault rules. Claude Code's replies and plugin files stay as they were, to the byte: they are tuned. The others' skills are made from the same text by a short list of replacements (`src/core/providers/plugin.ts`), and a text that is no longer there fails a test.
+**3. One server, one memory.** The author of a record is the provider itself (`isAgent(author)`), so no schema changes. A backup that holds one of the two new authors has format version 9, any other stays at 8 for an older Acta to read. All three get the same tools, briefing, skills and vault rules. Claude Code's replies and plugin files stay as they were, to the byte: they are tuned. The others' skills are made from the same text by a short list of replacements (`src/core/providers/plugin.ts`), and a text that is no longer there fails a test.
 
 **4. Their own commands install the plugin.** `acta setup --for codex|gemini` (and `--check`, `--remove`) writes no file of theirs. Since both copy it, Acta installs it again after an update. Nothing in the hooks changes with the version, so Codex does not ask for trust again. Acta never bypasses that trust.
 
-**5. Commits.** The guard of 0011 refuses in all three. Codex cannot be told to ask, so there Acta only refuses, or allows what the page's commit mode allows. That allowance is narrow: plain `git add`, `git commit` and `git push`, nothing a shell could read in another way.
+**5. Commits.** The guard of 0011 refuses in all three. Codex cannot be told to ask, so there Acta only refuses, or allows what the page's commit mode allows. That allowance is narrow: plain `git add`, `git commit` and `git push`, nothing a shell could read in another way. On Windows, where the shell may be cmd.exe or PowerShell, a word is bare or whole between double quotes, and anything else is asked.
 
 **6. Sessions.** Codex runs with `--no-daemon` and Gemini with `--no-server`: their shared server would hold another session's variables. The conversation of a page is learnt from presence, one for each agent. What a closed terminal ran is ended at once.
 
 **7. The strengths of each.** Any agent starts on the same page from the terminal's `+` and takes over with the same state, decisions and knowledge. With Codex on, its reviewer (`codex review --uncommitted`) reads what another agent has not committed yet.
 
-**8. Chats and accounts.** Claude and ChatGPT open in the panel, each on its own site. Gemini opens in the user's browser: Google refuses sign-in inside another app. The agent browser never opens the providers' account pages. Acta reads no token of any of them.
+**8. Chats and accounts.** Claude and ChatGPT open in the panel, each on its own site. Gemini opens in the user's browser: Google refuses sign-in inside another app. The agent browser never opens the providers' chats and sign-in pages (`chatgpt.com`, `auth.openai.com`, `gemini.google.com`), as it never opened claude.ai. Acta reads no token of any of them.
 
 **9. Usage.** Claude's as before. Codex's from its own documented server, asked after a session has worked. Gemini's is not shown: the answer of a signed-in account could not be seen.
 

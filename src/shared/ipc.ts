@@ -69,7 +69,8 @@ export interface Bridge {
     check(): Promise<void>;
     /** Also turns Claude Code's own memory off in this project's folders. */
     install(agent: Provider, projectId: number | null): Promise<void>;
-    remove(agent: Provider): Promise<void>;
+    /** Whether nothing of Acta is left in it. */
+    remove(agent: Provider): Promise<boolean>;
   };
   /** What the agents need on this computer. */
   ready: ReadyBridge;

@@ -30,6 +30,7 @@ import { askCodexUsage } from "../core/providers/usage.ts";
 import { addFolder, setFolderPath, visibleFolders } from "../core/store/folders.ts";
 import { epic, topic } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
+import { translate } from "../shared/i18n/index.ts";
 import { defaultAgent, type Provider, promptFor } from "../shared/providers.ts";
 import {
   type Instance,
@@ -174,7 +175,7 @@ export class SessionManager {
     const entry = this.#add(page, n, provider, { phase: "starting" });
     entry.once = once;
     entry.review = review;
-    const title = once?.title ?? (review ? "Codex review" : null);
+    const title = once?.title ?? (review ? translate(this.#host.preferences.value, "tool.review") : null);
     if (title) entry.shown = { ...entry.shown, title };
     void this.#launch(entry, prompt);
     return entry.shown.key;
@@ -584,7 +585,7 @@ export class SessionManager {
     this.#codexAskedAt = Date.now();
     const env = { ...withoutSession(process.env), ...(await this.#host.environment()) };
     const codex = await askCodexUsage(this.#host.version, env).catch(() => null);
-    if (!codex || this.#quitting) return;
+    if (!codex || this.#quitting || !this.#host.preferences.value.providers.includes("codex")) return;
     this.#usage = { ...this.#usage, codex };
     this.#publish();
   }

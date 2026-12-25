@@ -235,7 +235,7 @@ describe("export and import", () => {
     const { store } = populated();
     const file = exported(store);
     expect(refusal(() => previewImport(store, { ...file, version: 4 }))).toMatch(/^format_too_old/);
-    expect(refusal(() => importFile(store, { ...file, version: 9 }))).toMatch(/^format_too_new/);
+    expect(refusal(() => importFile(store, { ...file, version: 10 }))).toMatch(/^format_too_new/);
     expect(store.snapshots()).toEqual([]);
   });
 

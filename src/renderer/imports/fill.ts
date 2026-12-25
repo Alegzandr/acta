@@ -5,13 +5,18 @@ import { named } from "../../shared/i18n/index.ts";
 import { defaultAgent } from "../../shared/providers.ts";
 import type { AppContext } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { sendToPage } from "../sessions.ts";
+import { conversationOn, sendToPage, useSelected, useSessions } from "../sessions.ts";
 import { setupDialog, setups } from "../settings/state.ts";
 import { focusView } from "../workbench/focus.ts";
 
 /** Null without a folder of the project's own to read. */
 export function useFill(app: Pick<AppContext, "t" | "toast" | "preferences">, projectId: number | null) {
-  const agent = defaultAgent(app.preferences.providers);
+  const { instances } = useSessions();
+  useSelected();
+  const conversation =
+    projectId === null ? undefined : conversationOn(shortId("project", projectId), undefined, instances);
+  // It goes to the conversation the page has, whoever started it.
+  const agent = conversation?.provider ?? defaultAgent(app.preferences.providers);
   const check = setups.use()[agent]?.check ?? null;
   const folders = useQuery("folders.of", { owner: { level: "project", id: projectId ?? 0 } }).data;
   if (projectId === null || !folders?.length) return null;

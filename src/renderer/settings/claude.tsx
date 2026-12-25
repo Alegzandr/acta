@@ -2,7 +2,15 @@
 import { Fragment, useState } from "react";
 import { isSetUp, NOT_CHECKED, setupStatus } from "../../shared/agent-setup.ts";
 import { named } from "../../shared/i18n/index.ts";
-import { ABOUT, defaultAgent, isProvider, onlyAgent, PROVIDERS, type Provider } from "../../shared/providers.ts";
+import {
+  ABOUT,
+  defaultAgent,
+  isProvider,
+  onlyAgent,
+  PROVIDERS,
+  type Provider,
+  tellsUsage,
+} from "../../shared/providers.ts";
 import { busyTool, type ReadyRow, signedInBy } from "../../shared/ready.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
@@ -22,8 +30,13 @@ export function AgentSettings({ asUser }: { asUser: boolean }) {
   useReadyChecks();
   const { providers } = preferences;
   const alone = onlyAgent(providers) !== null;
-  // Gemini tells its limits to nobody but the person who asks it.
-  const reports = providers.filter((agent) => agent !== "gemini");
+  const states = setups.use();
+  // One primary button for the page: the first agent that is not set up has it.
+  const toSetUp = providers.find((agent) => {
+    const check = states[agent]?.check;
+    return !check || !isSetUp(check);
+  });
+  const reports = providers.filter(tellsUsage);
   const silent = reports.find((agent) => !usage[agent]);
   return (
     <SettingsSection id="claude" title={t("settings.claude")}>
@@ -57,7 +70,7 @@ export function AgentSettings({ asUser }: { asUser: boolean }) {
               <ReadyRows rows={rows.filter(({ row }) => ownerOf(row) === agent)} />
             </>
           )}
-          <SetupRows agent={agent} quiet={hasPrimary(rows)} />
+          <SetupRows agent={agent} quiet={hasPrimary(rows) || agent !== toSetUp} />
         </Fragment>
       ))}
       {!alone && <ReadyRows rows={rows.filter(({ row }) => ownerOf(row) === null)} />}
@@ -110,7 +123,11 @@ function AgentHead({ agent }: { agent: Provider }) {
   const { name, account } = ABOUT[agent];
   return (
     <Setting label={name} hint={t("settings.agent_account", { account })} heading>
-      <Button variant="ghost" onClick={() => setupDialog.set({ ask: "off", agent })}>
+      <Button
+        variant="ghost"
+        aria-label={t("settings.agents.off", named(agent))}
+        onClick={() => setupDialog.set({ ask: "off", agent })}
+      >
         {t("settings.agent_off.confirm")}
       </Button>
     </Setting>

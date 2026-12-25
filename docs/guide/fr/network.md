@@ -17,6 +17,11 @@ Claude Code, le chat et le navigateur de l’agent se connectent par eux-mêmes�
 
 Sans connexion, tout le reste fonctionne : vos projets, les notes, les connaissances, la recherche et la dictée.
 
+<!-- only with: codex gemini -->
+### Avec Codex ou Gemini
+
+Codex et le chat de ChatGPT se connectent à OpenAI, Gemini à Google. Après le travail d’une session Codex, Acta demande à Codex la part de votre forfait déjà utilisée, et Codex la demande à OpenAI.
+
 ## Derrière un proxy
 
 Le plus souvent, il n’y a rien à faire. Chaque partie trouve le proxy à sa façon :

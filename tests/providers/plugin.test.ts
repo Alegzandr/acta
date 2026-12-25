@@ -67,6 +67,8 @@ class FakeAgent {
   market: string | null = null;
   calls: string[] = [];
   failing = false;
+  /** Its marketplace cannot be taken out. */
+  stuck = false;
   readonly setup: OtherSetup;
 
   constructor(agent: Other) {
@@ -77,6 +79,9 @@ class FakeAgent {
   #run = async (args: string[]): Promise<string> => {
     const call = args.join(" ");
     if (this.failing) throw invalid("no");
+    if (call === "plugin marketplace list --json") {
+      return JSON.stringify({ marketplaces: this.market ? [{ name: "acta", root: this.market }] : [] }, null, 2);
+    }
     if (call === "plugin list --json") {
       const ours = { pluginId: "acta@acta", name: "acta", version: this.installed, installed: this.installed !== null };
       return JSON.stringify({ installed: [{ name: "other", version: "9" }, ...(this.installed ? [ours] : [])] });
@@ -85,8 +90,11 @@ class FakeAgent {
     if (call.startsWith("plugin marketplace add")) {
       if (this.market) throw invalid("already there");
       this.market = args[3] ?? null;
-    } else if (call.startsWith("plugin marketplace remove")) this.market = null;
-    else if (/^plugin (add|install)/.test(call)) this.installed = this.setup.version;
+    } else if (call.startsWith("plugin marketplace remove")) {
+      if (this.stuck) throw invalid("busy");
+      this.market = null;
+    }
+    if (/^plugin (add|install)/.test(call)) this.installed = this.setup.version;
     else if (/^plugin (remove|uninstall)/.test(call)) this.installed = null;
     return "";
   };
@@ -119,6 +127,17 @@ test.each(OTHERS)("%s is set up, checked, brought up to date and left as it was"
   expect(failed(await removeOther(newer))).toEqual([]);
   expect(fake.installed).toBe(null);
   expect(fs.existsSync(otherRoot(setup.dataDir, agent))).toBe(false);
+});
+
+test("a removal that stopped halfway is finished by the next one", async () => {
+  const fake = new FakeAgent("codex");
+  await installOther(fake.setup);
+  fake.stuck = true;
+  expect(failed(await removeOther(fake.setup))).toEqual(["plugin", "plugin files"]);
+  expect(fake.installed).toBe(null);
+  fake.stuck = false;
+  expect(failed(await removeOther(fake.setup))).toEqual([]);
+  expect(fake.market).toBe(null);
 });
 
 test("the version of the plugin is found in either list", () => {

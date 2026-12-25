@@ -101,7 +101,8 @@ export class AgentSetups {
   install(agent: Provider, projectId: number | null): Promise<void> {
     return this.#of(agent).install(projectId);
   }
-  remove(agent: Provider): Promise<void> {
+  /** Whether nothing of Acta is left in it. */
+  remove(agent: Provider): Promise<boolean> {
     return this.#of(agent).remove();
   }
 }
@@ -136,16 +137,25 @@ class AgentSetup {
   }
 
   install(projectId: number | null): Promise<void> {
-    return this.#run(async (work) => this.#say("not done", await work.install(projectId)));
+    return this.#run(async (work) => {
+      this.#say("not done", await work.install(projectId));
+    });
   }
 
-  remove(): Promise<void> {
-    return this.#run(async (work) => this.#say("not removed", await work.remove()));
+  async remove(): Promise<boolean> {
+    // An Acta that may not touch the agent has put nothing in it.
+    let done = this.#work() === null;
+    await this.#run(async (work) => {
+      done = this.#say("not removed", await work.remove());
+    });
+    return done;
   }
 
-  #say(what: string, steps: Step[]): void {
+  /** Whether all of them went well. */
+  #say(what: string, steps: Step[]): boolean {
     const failed = steps.filter(({ ok }) => !ok).map(({ name }) => name);
     if (failed.length > 0) log(`${this.#agent} setup: ${what}: ${failed.join(", ")}`);
+    return failed.length === 0;
   }
 
   /** One at a time, each followed by a check. */

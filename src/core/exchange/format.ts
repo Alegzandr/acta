@@ -14,7 +14,9 @@ import { AUTHORS, type Author, COMMIT_MODES, type RecordKind, STATUSES } from ".
 
 export const FORMAT_NAME = "acta";
 /** What this build writes, and the newest it reads. */
-export const FORMAT_VERSION = 8;
+export const FORMAT_VERSION = 9;
+/** Version 9 adds the authors `codex` and `gemini`. A backup without them says this, for an older Acta to read. */
+export const CLAUDE_ONLY_VERSION = 8;
 /** The first one a backup held. */
 export const OLDEST_FORMAT_VERSION = 5;
 /** The largest document an import reads: 512 MiB. */

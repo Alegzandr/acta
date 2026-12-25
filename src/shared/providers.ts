@@ -47,6 +47,9 @@ export function parseProviders(value: unknown): Provider[] {
   return on.length > 0 ? on : ["claude"];
 }
 
+/** Gemini tells its limits to nobody but the person who asks it. */
+export const tellsUsage = (agent: Provider): boolean => agent !== "gemini";
+
 /** Null when there is a choice. */
 export const onlyAgent = (on: readonly Provider[]): Provider | null => (on.length === 1 ? (on[0] ?? null) : null);
 /** The one that starts when none is chosen. */

@@ -25,12 +25,12 @@ const COMMANDS: Record<string, Command> = {
   mcp: command({
     about: "Run the MCP server on stdio (started by the agent)",
     options: FOR,
-    run: (cli, _, options) => serveAgent(cli, providerOf(options)),
+    run: (cli, _, options) => serveAgent(cli, providerOf(options) ?? "claude"),
   }),
   "mcp browser": command({
     about: "Run the MCP server of Acta's browser on stdio (started by the agent)",
     options: FOR,
-    run: (cli, _, options) => serveBrowser(cli, providerOf(options)),
+    run: (cli, _, options) => serveBrowser(cli, providerOf(options) ?? "claude"),
   }),
   hook: command({
     about: "Run a hook of the plugin: session-start, pre-compact or pre-git (its JSON on stdin)",

@@ -198,5 +198,5 @@ function result({ ok, text, image }: Reply): ToolResult {
   };
 }
 
-export const serveBrowser = (cli: Cli, provider?: Provider) =>
+export const serveBrowser = (cli: Cli, provider: Provider) =>
   serve(new BrowserServer(cli, START_MS, launchFromEnv(process.env, process.cwd(), provider)));
