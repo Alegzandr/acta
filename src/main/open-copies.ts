@@ -307,6 +307,11 @@ export class OpenCopies {
         this.#add(copy, known);
         if (nowRefused) this.#refuse(this.#list.at(-1) as Copy, true);
       };
+      if (!file && !isEmpty(folder)) {
+        // Which one is the copy cannot be told.
+        keep(false, true);
+        continue;
+      }
       // An old version is never saved back.
       if (versionId === null && !isEmpty(folder)) {
         // Purged since: there is nowhere to save it. Or only something else is there.
@@ -381,7 +386,9 @@ export class OpenCopies {
   #isSaved(copy: Copy): boolean {
     if (copy.refused || copy.seen === null || stampOf(copy.file) !== copy.seen) return false;
     const hash = attempt(() => hashOfFile(copy.file));
-    return hash !== null && this.#has(copy, hash);
+    if (hash === null) return false;
+    // Never edited, and its file purged since: it goes too.
+    return this.#has(copy, hash) || (hash === copy.given && attempt(() => this.#isStored(copy)) === false);
   }
 
   #refuse(copy: Copy, refused: boolean): void {
