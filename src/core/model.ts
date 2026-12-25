@@ -401,6 +401,9 @@ export type KbChange =
   | "merged"
   /** Written by an import. */
   | "import"
+  /** A task of the text, by a click where it is read. */
+  | "checked"
+  | "unchecked"
   | "unknown";
 
 /** An entry without its body: what lists show. */

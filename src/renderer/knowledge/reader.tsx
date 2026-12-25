@@ -30,6 +30,7 @@ import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { pick } from "../pick.tsx";
 import { ownerRoute, usePlaces } from "../places.ts";
+import { useTicks } from "../record/ticks.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { opening, openNext } from "./actions.ts";
 import { EntryEditor } from "./editor.tsx";
@@ -88,6 +89,7 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const { entry, history } = reading;
   const { id, kind, owner, projectId } = entry;
   const places = usePlaces();
+  const ticks = useTicks(projectId);
   const pane = usePane();
   const around = useAround(reading);
   const [mode, setMode] = useState<Mode>({ kind: "read" });
@@ -274,7 +276,12 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
           />
         ) : (
           <div ref={body}>
-            <Markdown text={entry.body} role="document" />
+            <Markdown
+              text={entry.body}
+              role="document"
+              projectId={projectId}
+              onTick={live ? ticks({ kind: "kb", id }) : undefined}
+            />
           </div>
         )}
         {mode.kind === "read" && (

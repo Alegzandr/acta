@@ -43,6 +43,8 @@ const CHANGES: ReadonlySet<string> = new Set([
   "made_live",
   "merged",
   "import",
+  "checked",
+  "unchecked",
 ] satisfies KbChange[]);
 
 /** What a write says about where it comes from (ADR 0015, 5): nothing for the human's. */
@@ -159,7 +161,9 @@ export type KbEdit =
   | { type: "body"; text: string }
   /** One section by its outline number, renamed with `heading`. */
   | { type: "replace_section"; section: string; heading?: string; text: string }
-  | { type: "append_section"; heading: string; text: string };
+  | { type: "append_section"; heading: string; text: string }
+  /** The body with one task ticked or cleared; `item`: what it says. */
+  | { type: "task"; text: string; item: string; checked: boolean };
 
 export interface KbPatch {
   /** The revision the writer read: any other current one refuses the save. */
@@ -189,6 +193,8 @@ function applyEdit(current: KbEntry, edit?: KbEdit): { body: string; change: KbC
       const heading = required("heading", edit.heading);
       return { body: appendSection(current.body, heading, edit.text), change: "appended_section", section: heading };
     }
+    case "task":
+      return { body: edit.text, change: edit.checked ? "checked" : "unchecked", section: edit.item };
     default:
       throw invalid("unknown edit");
   }

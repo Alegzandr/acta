@@ -395,3 +395,8 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 
 ## First fill in bulk in Electron
 - [x] `/acta:init`, the `fill` tool, `acta fill` and `acta imports`, undo, the undone import in the trash, and the app side (2026-12-25, ADR 0020 and its amendment): `src/core/agent/fill/`, `src/core/store/imports*.ts`, `src/renderer/imports/`, schema 15. The random-order tests of the Rust branch are ported and were run over 600 seeds on topics and 400 on people
+
+## The editor and Markdown in Electron
+- [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
+- [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
+- [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work

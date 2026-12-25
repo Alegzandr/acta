@@ -4,9 +4,11 @@
  * and the scroll of a wide block. What is far down a long text follows when
  * the page has nothing better to do.
  */
-import { Document, normalise, type Part } from "./document.ts";
+import { lineOfTask, type Tick, tickAt } from "../../core/tasks.ts";
+import { Document, LEADS_INSIDE, normalise, type Part } from "./document.ts";
 import { highlight, paint } from "./highlight.ts";
-import { type Drawing, drawNotes, drawPart } from "./render.ts";
+import { loadPictures } from "./pictures.ts";
+import { type Drawing, drawNotes, drawPart, filesNamed, type Origin, type Origins } from "./render.ts";
 
 /** What is drawn at once: more than a window of text. */
 const AT_ONCE = 12 * 1024;
@@ -25,14 +27,29 @@ export class Surface {
   private slots: Slot[] = [];
   private notes: { key: string; node: HTMLElement | null } = { key: "", node: null };
   private idle = 0;
+  private readonly origins: Origins = new WeakMap();
 
   constructor(host: HTMLElement) {
     this.host = host;
   }
 
-  show(text: string, drawing: Drawing): void {
+  /** The text as drawn: what the offsets below point into. */
+  get text(): string {
+    return this.doc?.text ?? "";
+  }
+
+  get document(): Document | undefined {
+    return this.doc;
+  }
+
+  show(text: string, look: Omit<Drawing, "origins">): void {
+    const drawing = { ...look, origins: this.origins };
+    const { activeElement } = this.host.ownerDocument;
+    const focused = activeElement?.matches(".md-check") && this.host.contains(activeElement) ? activeElement : null;
+    const task = focused && this.tick(focused as HTMLElement);
     const kept = new Map<string, HTMLElement[][]>();
-    if (this.drawing?.t === drawing.t && this.drawing.paths === drawing.paths) {
+    const { drawing: last } = this;
+    if (last?.t === drawing.t && last.paths === drawing.paths && last.ticks === drawing.ticks) {
       for (const { key, nodes } of this.slots) {
         if (nodes) kept.set(key, [...(kept.get(key) ?? []), nodes]);
       }
@@ -43,9 +60,9 @@ export class Surface {
     const doc = new Document(normalise(text), this.doc);
     this.doc = doc;
 
-    const facts = factsKey(doc);
+    const around = surroundings(doc, drawing.files);
     this.slots = doc.parts.map((part) => {
-      const key = `${part.source.includes("[") ? facts : ""}\n${doc.key(part)}`;
+      const key = `${around(part)}\n${doc.key(part)}`;
       return { part, key, nodes: kept.get(key)?.shift() ?? null };
     });
     let budget = AT_ONCE;
@@ -55,9 +72,94 @@ export class Surface {
       budget -= slot.part.source.length;
       slot.nodes = drawPart(doc, slot.part, drawing);
     }
-    if (this.notes.key !== facts) this.notes = { key: facts, node: drawNotes(doc, drawing) };
+    const notes = [...doc.facts.notes.values()].map(({ part, cited }) => `${cited} ${around(part)}`).join("\n");
+    if (this.notes.key !== notes) this.notes = { key: notes, node: drawNotes(doc, drawing) };
     this.place();
+    // The keyboard stays on that task, never goes to another: its box may be drawn again, or its nodes used for a part that reads the same.
+    if (focused) {
+      const box = task && this.boxOf(task);
+      if (!box) (focused as HTMLElement).blur();
+      else if (box !== this.host.ownerDocument.activeElement) box.focus({ preventScroll: true });
+    }
     this.later();
+  }
+
+  /** Where `node` was drawn from in the text, or the closest thing around it that says. */
+  origin(node: Node): (Origin & { node: Node }) | null {
+    const base = this.partOf(node)?.from ?? 0;
+    for (let at: Node | null = node; at && at !== this.host; at = at.parentNode) {
+      const origin = this.origins.get(at);
+      if (origin) return { node: at, from: base + origin.from, to: base + origin.to };
+    }
+    return null;
+  }
+
+  /** What a click on a box asks for: the line as it was drawn, which the stored text may have left. */
+  tick(box: HTMLElement): Tick | null {
+    const origin = box.hasAttribute("aria-disabled") ? null : this.origin(box);
+    if (!origin) return null;
+    const line = this.text.slice(0, origin.from).split("\n").length - 1;
+    return tickAt(this.text, line, box.getAttribute("aria-checked") !== "true");
+  }
+
+  /** The box of a task of an earlier text, where it is now. */
+  private boxOf(task: Tick): HTMLElement | undefined {
+    const line = lineOfTask(this.text, task);
+    if (line === null) return;
+    const lines = this.text.split("\n");
+    const from = lines.slice(0, line).reduce((sum, { length }) => sum + length + 1, 0);
+    const to = from + (lines[line]?.length ?? 0);
+    const slot = this.slots.findLast(({ part }) => part.from <= from);
+    return [...(slot?.nodes ?? []), ...(this.notes.node ? [this.notes.node] : [])]
+      .flatMap((node) => [...node.querySelectorAll<HTMLElement>(".md-check")])
+      .find((box) => {
+        const at = this.origin(box)?.from ?? -1;
+        return from <= at && at <= to;
+      });
+  }
+
+  /** Follows a link inside the text: to a heading, to a footnote, and back. */
+  goTo({ dataset: { anchor, note, back } }: HTMLElement): void {
+    // The place to go to is right once all that is before it is there.
+    this.drawAll();
+    const target = anchor !== undefined ? this.heading(anchor) : this.noteItem(note, back);
+    if (!target) return;
+    if (anchor !== undefined) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: anchor === undefined ? "nearest" : "start" });
+  }
+
+  private heading(slug: string): HTMLElement | null {
+    const at = this.doc?.anchors.get(slug);
+    if (at === undefined) return null;
+    const slot = this.slots.findLast(({ part }) => part.from <= at);
+    const headings = slot?.nodes?.flatMap((node) => [
+      node,
+      ...node.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6"),
+    ]);
+    const found = headings?.find((node) => this.origins.get(node)?.from === at - (slot?.part.from ?? 0));
+    return found ?? null;
+  }
+
+  private noteItem(note: string | undefined, back: string | undefined): HTMLElement | null {
+    if (note === undefined) return this.host.querySelector(`[data-note="${back}"]`);
+    return this.notes.node?.querySelector(`:scope > ol > li:nth-child(${note})`) ?? null;
+  }
+
+  private partOf(node: Node): Part | undefined {
+    if (this.notes.node?.contains(node)) {
+      const items = [...(this.notes.node.firstElementChild?.children ?? [])];
+      const index = items.findIndex((item) => item.contains(node));
+      return [...(this.doc?.facts.notes.values() ?? [])][index]?.part;
+    }
+    return this.slots.find(({ nodes }) => nodes?.some((one) => one.contains(node)))?.part;
+  }
+
+  private drawAll(): void {
+    const { doc, drawing } = this;
+    if (!doc || !drawing || this.slots.every(({ nodes }) => nodes)) return;
+    for (const slot of this.slots) slot.nodes ??= drawPart(doc, slot.part, drawing);
+    this.place();
   }
 
   destroy(): void {
@@ -74,6 +176,8 @@ export class Surface {
       if (node === next) next = next.nextSibling;
       else this.host.insertBefore(node, next);
     }
+    const { files, t } = this.drawing ?? {};
+    if (files && t) loadPictures(this.host, files, t);
     for (const node of nodes) if (node instanceof Element) colour(node);
   }
 
@@ -94,8 +198,26 @@ export class Surface {
   }
 }
 
-/** What the drawing of a part with brackets depends on in the other parts. */
-export function factsKey(doc: Document): string {
+/** What the drawing of a part depends on beside its source: the other parts, and the attached files. */
+export function surroundings(doc: Document, files: Drawing["files"]): (part: Part) => string {
+  const facts = factsKey(doc);
+  const headings = doc.anchors.size > 0 ? JSON.stringify([...doc.anchors.keys()]) : "";
+  const images = (source: string) =>
+    JSON.stringify(
+      filesNamed(source).map((id) => {
+        const file = files?.get(id);
+        return file ? [id, file.hash, file.name, file.kind] : [id, file === null];
+      }),
+    );
+  return ({ source }) => {
+    if (!source.includes("[")) return "";
+    const inside = facts || LEADS_INSIDE.test(source) ? headings : "";
+    return `${facts}${inside}${files && source.includes("![") ? images(source + facts) : ""}`;
+  };
+}
+
+/** Definitions and notes, by which a part with brackets may draw differently. */
+function factsKey(doc: Document): string {
   const { definitions, notes } = doc.facts;
   if (definitions.size === 0 && notes.size === 0) return "";
   return JSON.stringify([

@@ -11,33 +11,48 @@ export const blobOf = (bytes: Uint8Array, type = "") => new Blob([bytes as Uint8
 /** One at a time: a decoded photo takes a hundred megabytes. */
 let last: Promise<unknown> = Promise.resolve();
 
-/** A PNG of at most 256 pixels a side, the first frame of a GIF. Null when it cannot be read. */
-function draw(source: () => Promise<Blob | null>): Promise<Blob | null> {
+interface Room {
+  width: number;
+  height: number;
+}
+/** A copy that fits in `room`, a small PNG unless said otherwise, the first frame of a GIF. Null when it cannot be read. */
+function draw(
+  source: () => Promise<Blob | null>,
+  room: Room = { width: SIDE, height: SIDE },
+  as: ImageEncodeOptions = { type: "image/png" },
+): Promise<Blob | null> {
   const drawn = last.then(async () => {
     const blob = await source();
     if (!blob) return null;
     const whole = await createImageBitmap(blob);
-    const scale = Math.min(1, SIDE / Math.max(whole.width, whole.height));
+    const scale = Math.min(1, room.width / whole.width, room.height / whole.height);
     const size = (side: number) => Math.max(1, Math.round(side * scale));
     const canvas = new OffscreenCanvas(size(whole.width), size(whole.height));
     const context = canvas.getContext("2d");
     if (context) context.imageSmoothingQuality = "high";
     context?.drawImage(whole, 0, 0, canvas.width, canvas.height);
     whole.close();
-    return await canvas.convertToBlob({ type: "image/png" });
+    return await canvas.convertToBlob(as);
   });
   const safe = drawn.catch(() => null);
   last = safe;
   return safe;
 }
 
-async function load({ id, hash, mediaType }: Attachment): Promise<Blob | null> {
+const contentOf = async ({ id, mediaType }: Attachment): Promise<Blob | null> => {
+  const whole = await call("files.content", { id });
+  return "ok" in whole ? blobOf(whole.ok, mediaType) : null;
+};
+
+/** The picture as a text shows it, no larger than `room`. */
+export const pictureOf = (file: Attachment, room: Room): Promise<Blob | null> =>
+  draw(() => contentOf(file), room, { type: "image/webp", quality: 0.9 });
+
+async function load(file: Attachment): Promise<Blob | null> {
+  const { hash } = file;
   const kept = await call("files.thumbnail", { hash });
   if ("ok" in kept && kept.ok) return blobOf(kept.ok, "image/png");
-  const drawn = await draw(async () => {
-    const whole = await call("files.content", { id });
-    return "ok" in whole ? blobOf(whole.ok, mediaType) : null;
-  });
+  const drawn = await draw(() => contentOf(file));
   if (drawn) void call("files.setThumbnail", { hash, png: new Uint8Array(await drawn.arrayBuffer()) });
   return drawn;
 }

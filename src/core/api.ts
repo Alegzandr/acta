@@ -52,6 +52,7 @@ import * as revise from "./store/revise.ts";
 import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
+import { canTick, type TickInput, tickText } from "./store/ticks.ts";
 import * as timeline from "./store/timeline.ts";
 import { transcriptOutputs } from "./store/transcript-outputs.ts";
 import * as transcripts from "./store/transcripts.ts";
@@ -115,6 +116,7 @@ export const queries = {
   "timeline.entry": (s: Store, a: Id) => timeline.entry(s, a.id),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
     timeline.entries(s, a.id, a.filter, page(a)),
+  "tasks.canTick": canTick,
   "notes.note": (s: Store, a: Id) => notes.note(s, a.id),
   "notes.inbox": (s: Store, a: Id & Offset) => notes.inbox(s, a.id, page(a)),
   "notes.filed": (s: Store, a: Id & Offset) => notes.filedNotes(s, a.id, page(a)),
@@ -217,6 +219,7 @@ export const queries = {
   "data.resetCounts": (s: Store, _: null) => resetCounts(s),
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
+  "files.inProject": (s: Store, a: Ids & { projectId: number }) => files.attachmentsIn(s, a),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
   "files.content": (s: Store, a: Id & { max?: number }) => files.content(s, a),
   "files.versions": (s: Store, a: Id) => files.versions(s, a.id),
@@ -248,6 +251,8 @@ const plainCommands = {
   "records.setDue": human(records.setDue),
   "records.reorder": human(records.reorder),
   "records.saveText": human(revise.saveText),
+  "tasks.tick": (s: Store, a: TickInput) =>
+    a.of.kind === "kb" ? checked(s, a.of.id, () => tickText(s, a, "human")) : tickText(s, a, "human"),
   "drafts.set": drafts.setDraft,
   "drafts.settle": human(drafts.settleDrafts),
   "drafts.toNote": human(drafts.draftToNote),
