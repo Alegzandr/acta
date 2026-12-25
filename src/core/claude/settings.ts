@@ -16,6 +16,7 @@ import { GitError } from "../git/run.ts";
 import { currentOs } from "../paths.ts";
 import { AUTO_MEMORY_PREFIX, allFolders, CLAUDE_SETTINGS_PREFIX } from "../store/folders.ts";
 import type { Store } from "../store/store.ts";
+import { withoutBom } from "../text.ts";
 import { type CommitRules, foldersAt, isAutomatic, MANUAL, parsed, rulesOf, samePath } from "./commit-rules.ts";
 
 export const LOCAL_SETTINGS = ".claude/settings.local.json";
@@ -265,7 +266,7 @@ function readSettings(file: string, name: string): Json | null {
     if (code === "ENOENT") return null;
     throw invalid(`cannot read ${name}: ${code}`);
   }
-  const value = parsed<unknown>(text);
+  const value = parsed<unknown>(withoutBom(text));
   if (!isObject(value)) throw invalid(`${name} is not a JSON object`);
   return value;
 }
@@ -358,6 +359,7 @@ function write(
 ): Outcome {
   const outcome = nothingDone();
   const ledger = readLedger(store, folder) ?? structuredClone(EMPTY);
+  const { commit: written } = ledger;
   if (wanted.autoMemoryOff !== undefined) ledger.auto_memory_off = wanted.autoMemoryOff;
   if (wanted.commit) ledger.commit = isAutomatic(wanted.commit) ? wanted.commit : null;
   const items: Item[] = [
@@ -370,7 +372,8 @@ function write(
   }
   if (!isDirectory(folder)) throw invalid("the folder is not on this computer");
   if (tracked) {
-    saveLedger(store, folder, ledger);
+    // The rules are not in the file: once git lets go of it, they still have to be written.
+    saveLedger(store, folder, { ...ledger, commit: written });
     return { ...outcome, tracked };
   }
 

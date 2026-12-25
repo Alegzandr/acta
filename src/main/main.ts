@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { app, Menu } from "electron";
+import { app, dialog, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
@@ -54,8 +54,14 @@ async function launch(): Promise<void> {
 
 app.on("window-all-closed", () => app.quit());
 if (app.requestSingleInstanceLock()) {
-  launch().catch((error) => {
+  launch().catch(async (error) => {
     log(`start failed (${errorKind(error)})`);
+    try {
+      // The words are in its file, which the launch had to read anyway.
+      (await import("./start.ts")).sayStartFailed();
+    } catch {
+      dialog.showErrorBox("Acta", errorKind(error));
+    }
     app.exit(1);
   });
 } else {

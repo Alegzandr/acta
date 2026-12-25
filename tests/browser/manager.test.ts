@@ -249,6 +249,20 @@ test("addresses come back after a restart, encrypted and without what can be a t
   ]);
 });
 
+test("a database that is busy at the start does not keep the browsers from being there", async () => {
+  const { view } = await opened("browser");
+  view.load("https://example.com/a");
+  // Kept for a record that is gone.
+  store.setLocalValue("browser.addresses.T-999", "[]");
+  const busy = vi.spyOn(store, "setLocalValue").mockImplementation(() => {
+    throw Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+  });
+  manager.dispose();
+  manager = new WebManager(host);
+  busy.mockRestore();
+  expect(manager.state.instances).toMatchObject([{ address: "https://example.com/a" }]);
+});
+
 test("one that nobody uses is closed, and comes back where it was", async () => {
   const { key, view } = await opened("browser");
   view.load("https://example.com/a?q=1");

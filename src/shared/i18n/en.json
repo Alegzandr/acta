@@ -19,6 +19,8 @@
   "common.search": "Search",
   "common.clear": "Clear",
   "common.opening": "Opening…",
+  "start_failed.title": "Acta could not start",
+  "start_failed.text": "Open Acta again. If that changes nothing, its log says why: {file}",
   "crash.title": "Acta could not draw this window",
   "crash.text": "Your data and your drafts are intact. Try again, or reopen Acta.",
   "page.gone": "This is no longer in Acta, or is in the trash.",

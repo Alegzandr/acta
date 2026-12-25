@@ -287,6 +287,12 @@ export async function start({
   }, AFTER_START_MS);
 }
 
+/** Before Acta gives up: without it, nothing ever shows. */
+export function sayStartFailed(): void {
+  const t = translator(preferences.value.language, preferences.value.providers);
+  dialog.showErrorBox(t("start_failed.title"), t("start_failed.text", { file: logFile(currentOs, base) }));
+}
+
 /** An install cannot be stopped, and quitting loses what it says. */
 function askBeforeQuitting(window: BrowserWindow, installing: () => string | null): void {
   let answered = false;
@@ -383,7 +389,8 @@ async function afterStart(store: Store | null): Promise<void> {
     if (fs.existsSync(DEV_CLI)) updatePlugin(DEV_CLI);
     return;
   }
-  await exportCliInBackground();
+  // The CLI of an earlier start may still be there: the rest does not wait for a better one.
+  await exportCliInBackground().catch((error) => log(`cli: not exported (${errorKind(error)})`));
   updatePlugin(exportedCli());
   const { APPIMAGE } = process.env;
   const started = APPIMAGE ?? process.execPath;

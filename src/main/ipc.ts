@@ -470,17 +470,22 @@ export function handleSessions(sessions: SessionManager, handle: Register, on: R
 
 const isShown = (window: BrowserWindow) => !window.isDestroyed() && window.isVisible() && !window.isMinimized();
 
-/** Tells the page when another process (an agent, the CLI) committed. */
-function watch(window: BrowserWindow, store: Store, changed: () => void): void {
-  let last = store.dataVersion();
-  const tick = () => {
+/** Tells the page when another process (an agent, the CLI) committed. A failure, as of a busy database, is tried again. */
+export function watch(window: BrowserWindow, store: Pick<Store, "dataVersion">, changed: () => void): void {
+  let last: number | null = null;
+  let failing = false;
+  const tick = (first = false) => {
     if (window.isDestroyed()) return;
-    const now = store.dataVersion();
-    if (now !== last) {
+    try {
+      const now = store.dataVersion();
+      if (now !== last && !first) changed();
       last = now;
-      changed();
+      failing = false;
+    } catch (error) {
+      if (!failing) log(`watch: not told (${errorKind(error)})`);
+      failing = true;
     }
     setTimeout(tick, isShown(window) ? POLL_MS : POLL_HIDDEN_MS);
   };
-  tick();
+  tick(true);
 }

@@ -19,6 +19,8 @@
   "common.search": "Rechercher",
   "common.clear": "Effacer",
   "common.opening": "Ouverture…",
+  "start_failed.title": "Acta n’a pas pu démarrer",
+  "start_failed.text": "Rouvrez Acta. Si rien ne change, son journal dit pourquoi : {file}",
   "crash.title": "Acta n’a pas pu afficher cette fenêtre",
   "crash.text": "Vos données et vos brouillons sont intacts. Réessayez, ou rouvrez Acta.",
   "page.gone": "Cet élément n’est plus dans Acta, ou est dans la corbeille.",

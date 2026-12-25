@@ -301,6 +301,22 @@ describe("the stored form", () => {
     expect(layout.last.chat).toEqual({ place: "right", group: 0, index: 1 });
   });
 
+  test("a tab dropped before the active one leaves that one active", () => {
+    const layout = base();
+    const [group] = layout.page.groups;
+    if (group) group.active = 1;
+    expect(focusedPage(repair(layout, [P(2), P(3)], all))).toBe(P(2));
+    if (group) group.active = 2;
+    // Dropped itself, the one before it is.
+    expect(focusedPage(repair(layout, [P(1), P(2)], all))).toBe(P(2));
+
+    const stored = toStored(base(), (tab) => `t:${tab.slice(4)}`);
+    const [kept] = stored.page.groups;
+    if (kept) Object.assign(kept, { tabs: ["t:1", "gone", "t:2", "t:3"], active: 2 });
+    const { layout: read, pages } = fromStored(stored, all, (key) => key.startsWith("t:"));
+    expect(pages.get(focusedPage(read) as PageTab)).toBe("t:2");
+  });
+
   test("every open page is somewhere", () => {
     const layout = repair(base(), [P(2), P(4)], all);
     expect(pageTabs(layout)).toEqual([P(2), P(4)]);

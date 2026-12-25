@@ -71,6 +71,37 @@ test("a pull fast-forwards, or stops with nothing changed", async () => {
   await expect(actions.pull(clone)).rejects.toMatchObject(problem("detached"));
 });
 
+test("a limit never stops git while it writes files", { timeout: 20_000 }, async () => {
+  const { r, clone, inClone, push, read } = remoteAndClone();
+  r.git("switch", "-q", "-c", "feature");
+  r.git("push", "-q", "-u", "origin", "feature");
+  r.commit(".gitattributes", "*.slow filter=slow\n", "Attributes");
+  push("a.slow", "one\n");
+  await actions.fetch(clone);
+  inClone("config", "filter.slow.smudge", "sleep 3; cat");
+  const { local } = actions.LIMITS;
+  actions.LIMITS.local = 2_000;
+  try {
+    await actions.switchBranch(clone, "origin/feature", true);
+    expect(read("a.slow")).toBe("one\n");
+    push("a.slow", "two\n");
+    expect(await actions.pull(clone)).toBe(1);
+    expect(read("a.slow")).toBe("two\n");
+  } finally {
+    actions.LIMITS.local = local;
+  }
+  expect(fs.existsSync(path.join(clone, ".git", "index.lock"))).toBe(false);
+});
+
+test("a pull says it when the branch is gone from the remote", async () => {
+  const { r, clone } = remoteAndClone();
+  r.git("push", "-q", "origin", "main:side");
+  r.gitIn(clone, "fetch", "-q");
+  await actions.switchBranch(clone, "origin/side", true);
+  r.git("push", "-q", "origin", ":side");
+  await expect(actions.pull(clone)).rejects.toThrow("no such ref was fetched");
+});
+
 test("branches are listed, switched and created", async () => {
   const { r, clone, inClone, push, read } = remoteAndClone();
   r.git("switch", "-q", "-c", "feature");

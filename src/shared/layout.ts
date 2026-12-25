@@ -429,6 +429,10 @@ export function reset(layout: Layout, has: Has): Layout {
   return next;
 }
 
+/** The place among those kept of the tab that was active, else of the one before it. */
+const activeAmong = (kept: boolean[], active: number): number =>
+  Math.max(0, kept.slice(0, active + 1).filter(Boolean).length - 1);
+
 /**
  * Makes a layout whole: each view once and only if it exists here, no empty
  * group, everything in range, and each page of `pages` somewhere.
@@ -444,16 +448,18 @@ export function repair(broken: Layout, pages: PageTab[], has: Has): Layout {
   for (const place of PLACES) {
     const at = next[place];
     for (const group of at.groups) {
-      group.tabs = group.tabs.filter((tab) => {
+      const fits = group.tabs.map((tab) => {
         const view = viewOf(tab);
-        const fits =
+        const isPlaced =
           view === null
             ? place === "page" && pages.includes(tab as PageTab)
             : has(view) && !(place === "page" && isPageView(view));
-        if (!fits || seen.has(tab)) return false;
+        if (!isPlaced || seen.has(tab)) return false;
         seen.add(tab);
         return true;
       });
+      group.active = activeAmong(fits, group.active);
+      group.tabs = group.tabs.filter((_, i) => fits[i]);
     }
     const whole = at.shares.length === at.groups.length && at.shares.every((share) => share > 0);
     at.shares = at.shares.filter((_, i) => (at.groups[i]?.tabs.length ?? 0) > 0);
@@ -506,9 +512,8 @@ export function toStored(layout: Layout, keyOf: (tab: PageTab) => string | null)
   const groups = (place: Place): StoredGroup[] =>
     layout[place].groups.map(({ tabs, active }) => {
       const kept = tabs.map((tab) => (isPageTab(tab) ? keyOf(tab) : tab));
-      // The tab that was active, else the one before it.
-      const before = kept.slice(0, active + 1).filter((key) => key !== null).length;
-      return { tabs: kept.filter((key) => key !== null), active: Math.max(0, before - 1) };
+      const isKept = kept.map((key) => key !== null);
+      return { tabs: kept.filter((key) => key !== null), active: activeAmong(isKept, active) };
     });
   const side = (place: Side): StoredArea => {
     const { shown, size, shares } = layout[place];
@@ -560,7 +565,9 @@ export function fromStored(value: unknown, has: Has, isPage = isPageKey): Loaded
   const groups = (raw: unknown): Group[] =>
     list(raw).map((group) => {
       const { tabs, active } = object(group);
-      return { tabs: list(tabs).flatMap((key) => tabOf(key) ?? []), active: count(active) ?? 0 };
+      const read = list(tabs).map(tabOf);
+      const isKept = read.map((tab) => tab !== null);
+      return { tabs: read.filter((tab) => tab !== null), active: activeAmong(isKept, count(active) ?? 0) };
     });
   const shares = (raw: unknown) => list(raw).filter((share) => Number.isFinite(share)) as number[];
   for (const side of SIDES) {
