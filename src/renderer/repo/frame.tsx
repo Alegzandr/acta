@@ -4,6 +4,8 @@ import { Fragment, type ReactNode, type RefObject, useEffect, useLayoutEffect, u
 import { type Folder, folderName } from "../../core/model.ts";
 import { useApp } from "../context.ts";
 import { Button, Icon, PageState, tip } from "../design/index.ts";
+import { addFolder } from "../folders/actions.ts";
+import { usePlaces } from "../places.ts";
 import { ownerLabel, useTitles } from "../titles.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { ViewFrame } from "../workbench/frame.tsx";
@@ -18,8 +20,16 @@ interface FrameProps {
 }
 
 export function Frame({ view, items, children }: FrameProps) {
-  const { t } = useApp();
-  const { page, folders, shown } = useFolders(view);
+  const app = useApp();
+  const { t } = app;
+  const places = usePlaces();
+  const { page, owner, folders, shown } = useFolders(view);
+  const projectId = owner && places.get(owner)?.place.projectId;
+  /** With no folder anywhere, it is the project's: every page then has one. */
+  const setFolder = async (id: number) => {
+    const path = await window.acta.pickFolder();
+    if (path) await addFolder(app, id, { level: "project", id }, path);
+  };
   const [menu, openMenu] = useMenu();
   const titles = useTitles();
   const title = t(`view.${view}`);
@@ -53,7 +63,11 @@ export function Frame({ view, items, children }: FrameProps) {
       {!page ? (
         <PageState title={title} text={t(`${view}.no_page`)} />
       ) : folders && !shown ? (
-        <PageState title={title} text={t("files.no_folder")} />
+        <PageState
+          title={title}
+          text={t("files.no_folder")}
+          action={projectId && <Button onClick={() => void setFolder(projectId)}>{t("folders.set")}</Button>}
+        />
       ) : (
         // Another folder is another view: its rows, its scroll.
         shown && <Fragment key={shown.id}>{children(shown, page)}</Fragment>

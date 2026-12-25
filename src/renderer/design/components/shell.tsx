@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { ChevronDown, ChevronRight, Menu, PenLine, Plus, Search, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Ellipsis, Menu, PenLine, Plus, Search, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { useStrings } from "../strings";
@@ -191,6 +191,9 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
             tabIndex={tab.id === active ? 0 : -1}
             className="a-tab"
             data-tab={tab.id}
+            data-view={onClose ? undefined : ""}
+            aria-label={onClose ? undefined : tab.title}
+            {...(onClose ? {} : tip(tab.title))}
             onClick={() => onSelect(tab.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") onSelect(tab.id);
@@ -281,6 +284,8 @@ export type TreeRowProps = {
   /** Space above: after a project's places, between two projects. */
   gap?: "places" | "project";
   addLabel?: string;
+  /** Names the button of the row's menu, for rows that have one. */
+  moreLabel?: string;
   /** Being renamed: the field, in place of the title. */
   naming?: ReactNode;
   /** While a row is dragged: that one, or the one that would take it. */
@@ -331,6 +336,23 @@ export function TreeRow(props: TreeRowProps) {
       )}
       <span className="a-tree-title a-truncate">{props.naming || props.title}</span>
       {!props.naming && props.trailing && <span className="a-tree-trail a-num">{props.trailing}</span>}
+      {props.moreLabel && (
+        <button
+          type="button"
+          className="a-tree-more"
+          tabIndex={-1}
+          aria-label={props.moreLabel}
+          onClick={(e) => {
+            // The menu of the right click, under the button.
+            e.stopPropagation();
+            const { left, bottom } = e.currentTarget.getBoundingClientRect();
+            const at = { clientX: left, clientY: bottom, bubbles: true, cancelable: true };
+            e.currentTarget.dispatchEvent(new window.MouseEvent("contextmenu", at));
+          }}
+        >
+          <Icon of={Ellipsis} />
+        </button>
+      )}
       {props.onAdd && (
         <button
           type="button"

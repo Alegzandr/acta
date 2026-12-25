@@ -42,7 +42,7 @@ export function useFolders(view: RepoView) {
   const { data } = useQuery("folders.visible", { owner: owner ?? { level: "project", id: 0 } });
   const folders = owner ? data : [];
   const shown = folders?.find(({ folder }) => folder.id === choice) ?? folders?.find(({ active }) => active);
-  return { page: owner && page, folders, shown: shown?.folder };
+  return { page: owner && page, owner, folders, shown: shown?.folder };
 }
 
 /** A value of its own for each folder, kept while Acta runs. */

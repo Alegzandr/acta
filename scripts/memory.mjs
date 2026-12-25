@@ -18,23 +18,31 @@ import { root } from "./build.mjs";
 const SETTLE_MS = 8_000;
 const { values: options } = parseArgs({ options: { app: { type: "string" }, max: { type: "string" } } });
 
-/** Every process started under `pid`, itself included. */
+/**
+ * Every process started under `pid`, itself included. Windows keeps the id of a
+ * parent that is gone and gives it to another process: only what started after
+ * its parent is its child.
+ */
 function family(pid) {
   const all =
     process.platform === "win32"
       ? execFileSync("powershell", [
           "-NoProfile",
           "-Command",
-          'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }',
+          'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.Ticks)" }',
         ])
       : execFileSync("ps", ["-A", "-o", "pid=,ppid="]);
-  const pairs = all
+  const processes = all
     .toString()
     .trim()
     .split(/\r?\n/)
     .map((line) => line.trim().split(/\s+/).map(Number));
   const found = [pid];
-  for (const parent of found) found.push(...pairs.filter(([, of]) => of === parent).map(([child]) => child));
+  const started = new Map(processes.map(([id, , at = 0]) => [id, at]));
+  for (const parent of found) {
+    const children = processes.filter(([, of, at = 0]) => of === parent && at >= (started.get(parent) ?? 0));
+    found.push(...children.map(([child]) => child).filter((child) => !found.includes(child)));
+  }
   return found;
 }
 

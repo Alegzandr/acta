@@ -3,7 +3,11 @@
   max-width: 400px;
 }
 .p-shortcuts {
-  columns: 4 320px;
+  padding: var(--s5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  columns: 4 280px;
   column-gap: var(--s6);
 }
 .p-shortcuts > section {
