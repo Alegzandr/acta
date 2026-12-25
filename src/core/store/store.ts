@@ -9,6 +9,7 @@ import type { Database, Statement } from "better-sqlite3";
 import { copyFrom } from "../copy.ts";
 import {
   BUSY_TIMEOUT_MS,
+  checkWhole,
   closing,
   connect,
   migrate,
@@ -20,7 +21,7 @@ import {
 import { ActaError, invalid } from "../error.ts";
 import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
-import { listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
+import { listSnapshots, replaceSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
 
 /** An import of 5,000 topics writes for 5 s: this leaves room for a slow disk. */
 const IMPORT_TIMEOUT_MS = 120_000;
@@ -220,6 +221,28 @@ export class Store {
 
   snapshots(): Snapshot[] {
     return listSnapshots(this.dir);
+  }
+
+  /**
+   * One new snapshot in place of all the others, which hold what was purged since. They go only once the new one is
+   * read whole: the data that stays is never without one. How many could not go.
+   */
+  renewSnapshots(): number {
+    this.checkWritable();
+    // The words of deleted rows stay in the search indexes until these are merged.
+    const indexes = this.all<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%USING fts5%'",
+    );
+    for (const { name } of indexes) this.#db.exec(`INSERT INTO ${name} (${name}) VALUES ('optimize')`);
+    const check = (file: string) => {
+      const copy = connect(file, this.#key, { readonly: true });
+      try {
+        checkWhole(copy);
+      } finally {
+        copy.close();
+      }
+    };
+    return replaceSnapshots(this.#db, this.dir, check, (drop) => withInitLock(this.dir, drop));
   }
 
   /** After a purge: merges the search index of files and gives the free pages back to the disk. */

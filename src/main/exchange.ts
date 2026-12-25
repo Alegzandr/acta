@@ -15,11 +15,14 @@ import { BACKUP_EXTENSION, checkBackupFile, recordExport } from "../core/exchang
 import type { XVaultKey } from "../core/exchange/format.ts";
 import type { Handover } from "../core/exchange/handover.ts";
 import type { ImportInto } from "../core/exchange/place.ts";
-import { readableSnapshot, startEmpty, startFromSnapshot } from "../core/recover.ts";
+import type { TrashRef } from "../core/model.ts";
+import { isUnreadable, readableSnapshot, startEmpty, startFromSnapshot } from "../core/recover.ts";
 import { eraseHere, type ResetOptions, requestReset } from "../core/reset.ts";
 import { refreshLinkIndex } from "../core/store/folders.ts";
+import type { Erased } from "../core/store/maintenance.ts";
 import { project } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
+import { KINDS } from "../core/store/trash-rows.ts";
 import type { BackupKey } from "../core/vault/backup.ts";
 import { MODELS_DIR } from "../core/voice/models.ts";
 import { backupName, handoverName } from "../shared/backup-name.ts";
@@ -44,6 +47,8 @@ interface Desk {
   restart(): void;
   /** Copies the database, before an import. */
   snapshotFirst(): Promise<void>;
+  /** In a thread: deletes `records` from the trash for good, then the older snapshots. */
+  eraseSnapshots(records: TrashRef[]): Promise<Erased>;
   /** Where the long work is done: a thread, ended with `end`. */
   work(): ExchangeWork;
   /** The folders' Claude Code settings are no longer Acta's to write, or are again. */
@@ -83,6 +88,8 @@ export class ExchangeDesk {
   #docs: string | null = null;
   /** An import may be writing, be it to undo it all after a preview. Never fails. */
   #writing: Promise<unknown> | null = null;
+  /** Cut short, it would leave in the snapshots what is gone from the database. */
+  #erasing = false;
   readonly #works = new Set<ExchangeWork>();
 
   constructor(desk: Desk) {
@@ -129,9 +136,9 @@ export class ExchangeDesk {
     this.#works.delete(work);
   }
 
-  /** As Acta quits, before anything else writes: an import that is not done is undone. */
+  /** As Acta quits, before anything else writes: an import that is not done is undone, an erase goes to its end. */
   get atWork(): boolean {
-    return this.#works.size > 0;
+    return this.#works.size > 0 || this.#erasing;
   }
 
   async stop(): Promise<void> {
@@ -318,6 +325,19 @@ export class ExchangeDesk {
     this.#desk.restart();
   }
 
+  async eraseSnapshots(records: TrashRef[]): Promise<Erased> {
+    const store = this.#store;
+    store.checkWritable();
+    this.#erasing = true;
+    const erased = await this.#write(this.#desk.eraseSnapshots(records)).finally(() => {
+      this.#erasing = false;
+    });
+    // The thread has written it for the hooks. Here, for what the Folders page says of it.
+    refreshLinkIndex(store);
+    this.#desk.dataChanged({ folders: true });
+    return erased;
+  }
+
   async reset(options: ResetOptions, anyway: boolean): Promise<number> {
     const { store, config, lost, keepSettings, restart, reopen } = this.#desk;
     if (!store) {
@@ -343,11 +363,15 @@ export class ExchangeDesk {
     return 0;
   }
 
-  resetScope(): { models: boolean; earlier: string | null } {
+  resetScope(): Awaited<ReturnType<ExchangeBridge["resetScope"]>> {
     const { dir, legacy } = this.#desk.config;
     const models = path.join(dir, MODELS_DIR);
     return {
       models: fs.existsSync(models) && fs.readdirSync(models).length > 0,
+      aside: fs
+        .readdirSync(dir)
+        .filter(isUnreadable)
+        .map((name) => path.join(dir, name)),
       earlier: legacy && fs.existsSync(path.join(legacy.dir, DB_FILE)) ? legacy.dir : null,
     };
   }
@@ -424,6 +448,10 @@ export const mayWrite = (channel: string, name: unknown): boolean =>
 /** What opens a window of the system's needs the user's own key or click; a wrong argument is refused. */
 export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Register, asked: () => boolean): void {
   const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+  const isTrashRef = (value: unknown): value is TrashRef => {
+    const { kind, id } = (value ?? {}) as { kind?: unknown; id?: unknown };
+    return isId(id) && typeof kind === "string" && (kind === "import" || Object.hasOwn(KINDS, kind));
+  };
   const ids = (value: unknown): value is number[] => Array.isArray(value) && value.every(isId);
   const wrong = () => invalid("wrong arguments");
   const withPassphrase = async <T>(value: unknown, action: (passphrase: Buffer) => Promise<T>): Promise<T> => {
@@ -483,6 +511,10 @@ export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Re
     if (!asked() || typeof name !== "string") throw wrong();
     desk.restore(name);
     return null;
+  });
+  answer("exchange.eraseSnapshots", (records) => {
+    if (!asked() || !Array.isArray(records) || !records.every(isTrashRef)) throw wrong();
+    return desk.eraseSnapshots(records.map(({ kind, id }) => ({ kind, id })));
   });
   answer("exchange.reset", (what, anyway) => {
     if (!asked()) throw wrong();

@@ -188,9 +188,11 @@ test("an undone import is one row of the trash, restored and deleted as a whole"
   );
   expect(importHolds(t, [row], ["I-1", "T-3"])).toBeNull();
   const both = [row.record, { kind: "topic", id: 3 } as const];
-  const [counted] = confirmLines(t, queries["trash.purgePreview"](w.store, { records: both }), false);
+  const [counted] = confirmLines(t, queries["trash.purgePreview"](w.store, { records: both }), false, true);
   expect(counted).toMatch(/^1 import with 1 project, 1 epic, 2 topics, .*\.$/);
-  expect(confirmLines(t, queries["trash.purgePreview"](w.store, {}), true)[0]).toMatch(/^2 items\. 1 import with/);
+  expect(confirmLines(t, queries["trash.purgePreview"](w.store, {}), true, true)[0]).toMatch(
+    /^2 items\. 1 import with/,
+  );
 
   const back = await commands["trash.restoreRows"](w.store, { records: [row.record] });
   expect(back.imports).toMatchObject([{ importId: 1, unlinked: null, values: 0, settingsLeft: false }]);

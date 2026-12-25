@@ -11,6 +11,7 @@ export type Asked =
   | { kind: "client"; projectId?: number }
   | { kind: "import"; name: string; refused: WireError | null }
   | { kind: "snapshots" }
+  | { kind: "eraseSnapshots" }
   | { kind: "reset" };
 
 export const exchangeDialog = store<Asked | null>(null);

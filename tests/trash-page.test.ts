@@ -100,11 +100,12 @@ describe("what a row says", () => {
       imports: 0,
       importCounts: {},
     };
-    const end = t("trash.confirm_body");
+    const end = `${t("trash.confirm_body")} ${t("trash.confirm_held")}`;
     expect(confirmTitle(t, 2, false)).toBe("Delete 2 items permanently?");
-    expect(confirmLines(t, goes, false)).toEqual([end]);
-    expect(confirmLines(t, goes, true)).toEqual(["2 items.", end]);
-    expect(confirmLines(t, { ...goes, projects: 1, topics: 31, notes: 12, separate: 3 }, true)).toEqual([
+    expect(confirmLines(t, goes, false, true)).toEqual([end]);
+    expect(confirmLines(t, goes, true, true)).toEqual(["2 items.", end]);
+    expect(confirmLines(t, goes, false, false)).toEqual([t("trash.confirm_body")]);
+    expect(confirmLines(t, { ...goes, projects: 1, topics: 31, notes: 12, separate: 3 }, true, true)).toEqual([
       "2 items. 1 project with 31 topics, 12 notes.",
       "This includes 3 records deleted separately.",
       end,
