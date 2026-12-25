@@ -148,7 +148,9 @@ function Approval({ request, onAllow, onRead, onAllowSession, onDeny, onUnlock, 
   const canAllow = armed && read;
   return (
     <section className="a-approval" aria-label={t("vault.title")} data-state={state}>
-      <Icon of={state === "late" ? Clock : KeyRound} />
+      <span className="a-approval-mark">
+        <Icon of={state === "late" ? Clock : KeyRound} />
+      </span>
       <div className="a-approval-text" role="status">
         <p>{message}</p>
         {command && state !== "late" && (

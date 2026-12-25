@@ -2388,7 +2388,7 @@
   "vault.out.unconfirmed": "Saisi, mais peut-être pas au bon endroit",
   "vault.out.unknown": "Fin inconnue de cette version",
   "vault.who": "{session} sur {record}",
-  "vault.record": "{id} « {title} »",
+  "vault.record": "{id} « {title} »",
   "vault.use_phrase.sign_in": "se connecter à {site}",
   "vault.use_phrase.http": "envoyer une requête à {host}",
   "vault.use_phrase.run": "exécuter une commande",

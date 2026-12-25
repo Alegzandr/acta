@@ -48,28 +48,38 @@
   min-height: var(--height-control-compact);
 }
 
-/* --- Approval bar, docked under a page --- */
+/* --- Approval bar, docked under a page: a card of the page, on its measure --- */
 .a-approval {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s2) var(--s3);
+  width: calc(100% - 2 * var(--s6));
+  max-width: var(--width-page);
   max-height: 40%;
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--border);
-  background: var(--warning-soft);
+  margin: var(--s2) auto var(--s3);
+  padding: var(--s3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  background: var(--surface);
   overflow: hidden auto;
   flex: none;
 }
 .a-approval[data-state="late"] {
-  background: var(--surface);
+  border-color: var(--border);
   color: var(--text-muted);
 }
-.a-approval > svg {
-  margin-top: 6px;
+.a-approval-mark {
+  display: grid;
+  place-items: center;
+  width: var(--height-control);
+  height: var(--height-control);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
   color: var(--warning);
 }
-.a-approval[data-state="late"] > svg {
+.a-approval[data-state="late"] > .a-approval-mark {
+  background: var(--surface-muted);
   color: var(--text-subtle);
 }
 .a-approval-text {
@@ -78,17 +88,22 @@
   gap: var(--s1);
   flex: 1 1 320px;
   min-width: 0;
-  padding-top: var(--s1);
+  padding-top: 8px;
+}
+.a-approval-text > p:first-child {
+  font: var(--type-ui-medium);
 }
 .a-approval-detail {
   color: var(--text-muted);
   font: var(--type-small);
 }
 .a-approval-command {
-  max-height: 176px;
+  /* Low windows keep the answers in sight. It is read to its end either way. */
+  max-height: clamp(60px, 100vh - 600px, 176px);
+  margin: var(--s1) 0;
   padding: var(--s2) var(--s3);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--surface-muted);
   font: var(--type-code);
   /* In the order it is written, whatever its letters. */
   direction: ltr;

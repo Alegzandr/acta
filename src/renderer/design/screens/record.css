@@ -39,6 +39,8 @@
   display: flex;
   flex-direction: column;
   gap: 0;
+  /* In a side that scrolls, nothing is squeezed over what follows it. */
+  flex: none;
 }
 @container page (width >= 960px) {
   .a-topic,
