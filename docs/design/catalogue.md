@@ -319,6 +319,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `voice.engine.whisper` | Whisper, on this computer | Whisper, sur cet ordinateur |
 | `voice.engine.macos` | macOS recogniser, on this computer (M) | Reconnaissance de macOS, sur cet ordinateur (M) |
 | `voice.engine.off` | Off | Désactivée |
+| `voice.engine.none` | Not set up | Pas encore configurée |
 | `voice.settings.model` | Model | Modèle |
 | `voice.settings.model_hint` | Recommended for this computer: {model}. Larger models are more accurate and slower. | Recommandé pour cet ordinateur : {model}. Les modèles plus grands sont plus précis et plus lents. |
 | `voice.settings.model_hint_gpu` | This computer's graphics can run the large model quickly. | La carte graphique de cet ordinateur fait tourner le grand modèle rapidement. |
@@ -1308,11 +1309,17 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `keyloss.untouched` | Acta has not changed the file: | Acta n'a pas modifié le fichier : |
 | `keyloss.import` | Import a backup... | Importer une sauvegarde... |
 | `keyloss.limit` | Without the key or a backup, the content cannot be read. You can start empty; the file is kept as {file}. | Sans la clé ni sauvegarde, le contenu ne peut pas être lu. Vous pouvez repartir de zéro ; le fichier est conservé sous le nom {file}. |
+| `keyloss.limit.snapshot` | Acta can still read its snapshot from {datetime}. Going back to it loses what was written since. You can also start empty. Either way, the file is kept as {file}. | Acta peut encore lire son instantané du {datetime}. Y revenir fait perdre ce qui a été écrit depuis. Vous pouvez aussi repartir de zéro. Dans les deux cas, le fichier est conservé sous le nom {file}. |
+| `keyloss.snapshot` | Go back to the snapshot | Revenir à l'instantané |
 | `keyloss.start_empty` | Start empty | Repartir de zéro |
 | `openfail.title` | Acta could not open its database | Acta n'a pas pu ouvrir sa base de données |
 | `openfail.body` | Something on this computer kept Acta from reading its data. Nothing was changed. Try again; if it keeps failing, the log in the data folder says what failed. | Quelque chose sur cet ordinateur empêche Acta de lire ses données. Rien n'a été modifié. Réessayez ; si l'échec se répète, le journal du dossier de données indique la cause. |
 | `openfail.nodir` | Acta could not find where to keep its data on this computer. | Acta ne trouve pas où conserver ses données sur cet ordinateur. |
 | `openfail.show_log` | Show the log | Afficher le journal |
+| `damaged.title` | Acta's database is damaged | La base de données d'Acta est endommagée |
+| `damaged.body` | Part of it cannot be read, so some lists may look empty. Restart Acta to check the whole file and see what can be recovered. | Une partie ne peut pas être lue : des listes peuvent paraître vides. Redémarrez Acta pour vérifier tout le fichier et voir ce qui peut être récupéré. |
+| `damaged.restart` | Restart and check | Redémarrer et vérifier |
+| `damaged.later` | Later | Plus tard |
 | `firstrun.title` | Start with a project | Commencez par un projet |
 | `firstrun.body` | A project is a folder you work on with Claude Code. Acta keeps its topics, decisions and notes. | Un projet est un dossier sur lequel vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes. |
 | `firstrun.choose` | Choose a folder | Choisir un dossier |

@@ -60,6 +60,7 @@ import { transcriptOutputs } from "./store/transcript-outputs.ts";
 import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
 import { trashDetails } from "./store/trash-details.ts";
+import { isTrashed } from "./store/trash-rows.ts";
 import * as vault from "./store/vault.ts";
 import * as vaultStates from "./store/vault-states.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
@@ -201,6 +202,7 @@ export const queries = {
   "kb.canUnmerge": (s: Store, a: kbStates.KbMergeTrace) => kbStates.canUnmerge(s, a),
   "trash.list": (s: Store, { limit, ...at }: Offset & { limit?: number }) =>
     trash.trash(s, { ...page(at), ...(limit !== undefined && { limit }) }),
+  "trash.has": (s: Store, a: RecordRef) => isTrashed(s, a) === true,
   "trash.details": (s: Store, a: { records: RecordRef[] }) => trashDetails(s, a.records),
   /** Of the records given, or of the whole trash. */
   "trash.purgePreview": (s: Store, a: { records?: TrashRef[] }) => purgePreview(s, a.records),

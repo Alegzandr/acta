@@ -11,7 +11,7 @@ import { setNativeDir } from "../core/native.ts";
 import { proxyAtLaunch } from "../core/net/settings.ts";
 import { userStore } from "../core/open.ts";
 import { APP_KEY, currentOs, exportedCli, linuxDataHome, logFile, NO_FOCUS } from "../core/paths.ts";
-import { unreadableName } from "../core/recover.ts";
+import { readableSnapshot, unreadableName } from "../core/recover.ts";
 import { dropRequest, eraseIfRequested, forgetRequest } from "../core/reset.ts";
 import { dailyDue } from "../core/snapshots.ts";
 import { Store } from "../core/store/store.ts";
@@ -52,10 +52,11 @@ interface OpenedStore {
 const config = () => userStore({ released: app.isPackaged });
 
 /** `empty`: the data of an earlier Acta is not brought over, as after a reset. */
-function openStore({ empty = false } = {}): OpenedStore {
+function openStore({ empty = false, whole = false } = {}): OpenedStore {
   try {
     const started = performance.now();
-    const { legacy, ...own } = config();
+    const { legacy, ...found } = config();
+    const own = { ...found, whole };
     const store = Store.open(legacy && !empty ? { ...own, legacy } : own);
     log(`database: ${store.outcome} (${Math.round(performance.now() - started)} ms)`);
     return { store, openError: null, lost: null };
@@ -65,7 +66,12 @@ function openStore({ empty = false } = {}): OpenedStore {
     const lost = openError.code === "key_missing" || openError.code === "key_wrong";
     return {
       ...{ store: null, openError },
-      lost: lost ? { file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()) } : null,
+      lost: lost
+        ? {
+            ...{ file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()) },
+            snapshot: readableSnapshot(config())?.takenAt ?? null,
+          }
+        : null,
     };
   }
 }
@@ -117,11 +123,31 @@ function takeNotice(store: Store | null): Notice | null {
   }
 }
 
+/** Given to the next start: the database is damaged somewhere. */
+const CHECK_DATA = "--check-data";
+
 /** The system starts the AppImage, not what is mounted from it. */
-function restart(): void {
+function restart({ check = false } = {}): void {
   const { APPIMAGE } = process.env;
-  app.relaunch(app.isPackaged ? { args: [], ...(APPIMAGE && { execPath: APPIMAGE }) } : undefined);
+  const same = app.isPackaged ? [] : process.argv.slice(1).filter((arg) => arg !== CHECK_DATA);
+  app.relaunch({
+    args: check ? [...same, CHECK_DATA] : same,
+    ...(app.isPackaged && APPIMAGE && { execPath: APPIMAGE }),
+  });
   app.quit();
+}
+
+/** Said once: the lists that show nothing do not say why. */
+let damageSaid = false;
+async function sayDamaged(window: BrowserWindow): Promise<void> {
+  if (damageSaid || window.isDestroyed()) return;
+  damageSaid = true;
+  const t = translator(preferences.value.language, preferences.value.providers);
+  const { response } = await dialog.showMessageBox(window, {
+    ...{ type: "warning" as const, message: t("damaged.title"), detail: t("damaged.body") },
+    ...{ buttons: [t("damaged.restart"), t("damaged.later")], defaultId: 0, cancelId: 1, noLink: true },
+  });
+  if (response === 0) restart({ check: true });
 }
 
 /** The end to end test of the packaged app serves its feed on this machine. */
@@ -203,7 +229,8 @@ export async function start({
         });
   if (update === true) return;
   let empty = reset === "erased";
-  const first = openStore({ empty });
+  const whole = process.argv.includes(CHECK_DATA);
+  const first = openStore({ empty, whole });
   update?.giveWayTo(window);
   page.allowShow();
   tellReady = () => !window.isDestroyed() && window.webContents.send("update.ready");
@@ -214,7 +241,9 @@ export async function start({
     store = open;
     running = handleIpc({
       ...{ window, zoom, preferences, network, config: config(), ...opened, notice, fresh },
-      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), restart, snapshotFirst, updated },
+      ...{ readerThread, agentWork, openDir: path.join(dir, "open"), snapshotFirst, updated },
+      restart: () => restart(),
+      damaged: () => void sayDamaged(window),
       updateReady: () => downloaded,
       voice: {
         dir: modelsDir(dir),
@@ -225,7 +254,7 @@ export async function start({
       reopen(next, said) {
         if (next === "empty") empty = true;
         const given = next instanceof Store ? next : null;
-        const again = given ? { store: given, openError: null, lost: null } : openStore({ empty });
+        const again = given ? { store: given, openError: null, lost: null } : openStore({ empty, whole });
         const begun = begin(again, said ?? null, next !== undefined);
         window.webContents.reload();
         if (begun) void begun.agents.check();

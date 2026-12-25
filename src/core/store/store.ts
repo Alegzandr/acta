@@ -7,7 +7,7 @@
  */
 import type { Database, Statement } from "better-sqlite3";
 import { copyFrom } from "../copy.ts";
-import { connect, migrate, type OpenConfig, type Opened, openDatabase, withInitLock } from "../db.ts";
+import { closing, connect, migrate, type OpenConfig, type Opened, openDatabase, withInitLock } from "../db.ts";
 import { ActaError, invalid } from "../error.ts";
 import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
@@ -27,7 +27,8 @@ export class Store {
   #trial = false;
 
   static open(config: OpenConfig): Store {
-    return new Store(openDatabase(config));
+    const opened = openDatabase(config);
+    return closing(opened.db, () => new Store(opened));
   }
 
   private constructor(opened: Opened) {

@@ -12,8 +12,8 @@ import {
   shell,
 } from "electron";
 import { type Answer, isText } from "../core/answer.ts";
-import { api, isApiName, isCommand } from "../core/api.ts";
-import { DB_FILE, type OpenConfig } from "../core/db.ts";
+import { type ApiName, api, isApiName, isCommand } from "../core/api.ts";
+import { DB_FILE, type OpenConfig, saysDamaged } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
 import { allFolders, folder } from "../core/store/folders.ts";
@@ -81,6 +81,8 @@ export interface Context {
   fresh: boolean;
   /** Quits, then starts Acta again. */
   restart(): void;
+  /** Part of the open database cannot be read. */
+  damaged(): void;
   /** Before an import, away from the main process. */
   snapshotFirst(): Promise<void>;
   /** A new version is on the disk. */
@@ -160,7 +162,11 @@ export function handleIpc(context: Context): Running | null {
       if (trusted(event)) action(...args);
     });
 
-  const reader = store && new Reader(store, context.readerThread);
+  const failed = (name: ApiName, kind: string) => {
+    log(`${name}: ${kind}`);
+    if (saysDamaged(kind)) context.damaged();
+  };
+  const reader = store && new Reader(store, context.readerThread, failed);
   const askFirst = () =>
     Promise.all(
       [...FIRST, ...opening(fresh ? null : preferences.value.layout)].map(async (asked) => ({
@@ -208,7 +214,7 @@ export function handleIpc(context: Context): Running | null {
       return { ok };
     } catch (error) {
       const wire = toWire(error);
-      if (wire.code === "internal") log(`${name}: ${errorKind(error)}`);
+      if (wire.code === "internal") failed(name, errorKind(error));
       return { error: wire };
     }
   });

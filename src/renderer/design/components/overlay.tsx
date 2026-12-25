@@ -261,7 +261,7 @@ type DialogProps = {
   children: ReactNode;
 };
 
-/** Mount it to open it: `data-autofocus` marks where the focus starts. The focus goes back where it was on unmount. */
+/** Mount it to open it: `data-autofocus` marks where the focus starts, in each of its steps. The focus goes back where it was on unmount. */
 export function Dialog({ size = "default", label, light, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -310,8 +310,18 @@ type DialogFormProps = {
  * Enter in a field presses the one button of type submit.
  */
 export function DialogForm({ title, text, children, aside, actions, onSubmit }: DialogFormProps) {
+  const ref = useRef<HTMLFormElement>(null);
+  // A later step of an open dialog: the control that led here is gone, and the focus with it.
+  useEffect(() => {
+    const form = ref.current;
+    const dialog = form?.closest("dialog");
+    if (!dialog?.open || dialog.contains(document.activeElement)) return;
+    const marked = form?.querySelector<HTMLElement>("[data-autofocus]");
+    (marked ?? form?.querySelector<HTMLElement>("input:enabled, button:enabled"))?.focus();
+  }, []);
   return (
     <form
+      ref={ref}
       className="a-dialog-form"
       onSubmit={(e) => {
         e.preventDefault();

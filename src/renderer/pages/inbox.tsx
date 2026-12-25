@@ -28,7 +28,6 @@ import {
   type MenuOpener,
   Page,
   PageHead,
-  PageState,
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
@@ -43,7 +42,7 @@ import { found } from "../pickers/choose.tsx";
 import { PersonPicker } from "../pickers/person-field.tsx";
 import { ownerRoute, usePlaces } from "../places.ts";
 import { useEditing } from "../questions/section.tsx";
-import { leftOpen } from "../record/page-parts.tsx";
+import { GoneState, leftOpen } from "../record/page-parts.tsx";
 import { TextEdit } from "../record/text-edit.tsx";
 import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
@@ -72,7 +71,7 @@ export function InboxPage({ id }: { id: number }) {
   if (project.error?.code === "not_found") {
     return (
       <Page head={<PageHead title={t("tree.inbox")} />}>
-        <PageState title={t("deleted.notice.project")} />
+        <GoneState owner={{ level: "project", id }} />
       </Page>
     );
   }

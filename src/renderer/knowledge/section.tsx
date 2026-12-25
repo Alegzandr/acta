@@ -171,10 +171,19 @@ export function KnowledgeSection({ owner, live, more }: Props) {
   if (!own || !all || !scope) return live ? <Knowledge items={[]} onOpen={() => {}} /> : null;
   const inherited = scope.documents + scope.memories - own.total;
   const below = all.total - own.total;
+  const above = places.get(owner)?.place;
+  const fromProject = {
+    n: inherited,
+    name: above ? places.title({ level: "project", id: above.projectId }) : "",
+  };
   const lines = [
     own.total > ROWS && t("common.show_all_n", { n: own.total }),
     below > 0 && t(owner.level === "project" ? "kb.more_project" : "kb.more_epic", { n: below }),
-    inherited > 0 && t("kb.more_inherited", { n: inherited }),
+    inherited > 0 &&
+      // An epic's own page, or a topic in no epic: only the project is above.
+      (owner.level === "topic" && above?.epicId != null
+        ? t("kb.more_inherited", { n: inherited })
+        : t("kb.more_inherited.project", fromProject)),
   ].filter((line) => line !== false);
 
   const fold = () => {

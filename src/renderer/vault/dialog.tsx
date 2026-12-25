@@ -99,10 +99,6 @@ export default function VaultDialog({ start, onClose }: { start: Step; onClose: 
     work.setError(null);
     setStep(next);
   };
-  // The dialog itself gives the focus to its first step only.
-  useEffect(() => {
-    if (step !== start) document.querySelector<HTMLElement>("dialog [data-autofocus]")?.focus();
-  }, [step, start]);
   const props: StepProps = {
     go,
     async goOn(after) {
@@ -292,7 +288,7 @@ function useNewPassword() {
   const [value, setValue] = useState("");
   const [repeat, setRepeat] = useState("");
   const strength = masterPasswordStrength(value);
-  const differs = repeat.length >= value.length && repeat !== value;
+  const differs = !value.startsWith(repeat);
   const note = !value
     ? undefined
     : differs

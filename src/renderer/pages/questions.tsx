@@ -33,7 +33,7 @@ import { FILTERS, isOverdue, pageOf, type QuestionFilter } from "../questions/mo
 import { NEW_QUESTIONS, type QuestionsView, questionsView } from "../questions/open.ts";
 import { type Editing, useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { GLYPHS, Joined, useQuestion } from "../questions/use-question.tsx";
-import { useSeen } from "../record/page-parts.tsx";
+import { GoneState, useSeen } from "../record/page-parts.tsx";
 import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
 import { Loaded } from "./loaded.tsx";
@@ -47,7 +47,7 @@ export function QuestionsPage({ owner }: { owner: Owner }) {
     if (places.trees.length === 0) return null;
     return (
       <Page head={<PageHead title={t("section.questions")} />}>
-        <PageState title={t(`deleted.notice.${owner.level}`)} />
+        <GoneState owner={owner} />
       </Page>
     );
   }

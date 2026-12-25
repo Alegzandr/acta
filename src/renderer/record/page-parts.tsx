@@ -3,18 +3,34 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import type { Owner, RecordRef } from "../../core/model.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
-import { call, type Query, reload } from "../data.ts";
+import { call, type Query, reload, useQuery } from "../data.ts";
 import { Button, LoadError, Notice, Page, PageState } from "../design/index.ts";
 import { useMark } from "../marks.ts";
 
-/** Puts a record back from the page that still shows it. */
+/** Puts a record back from the page that still shows it. Nothing once it was deleted permanently. */
 export function Restore({ record }: { record: RecordRef }) {
   const app = useApp();
+  const inTrash = useQuery("trash.has", record).data;
+  if (!inTrash) return null;
   const restore = () => void act(app, "trash.restore", record);
   return (
     <Button compact onClick={restore}>
       {app.t("common.restore")}
     </Button>
+  );
+}
+
+/** What a page of a record that is not there says instead. */
+export function GoneState({ owner: { level, id } }: { owner: Owner }) {
+  const { t } = useApp();
+  const record = { kind: level, id };
+  const inTrash = useQuery("trash.has", record).data;
+  if (inTrash === undefined) return null;
+  return (
+    <PageState
+      title={t(inTrash ? `deleted.notice.${level}` : "page.deleted")}
+      action={inTrash && <Restore record={record} />}
+    />
   );
 }
 
@@ -32,18 +48,21 @@ export function RecordPage<T>({ owner, query, children }: RecordPageProps<T>) {
   if (query.data !== undefined) last.current = query.data;
   useMark("page", last.current !== undefined);
   const gone = query.error?.code === "not_found";
-  const title = t(`deleted.notice.${owner.level}`);
   if (query.error && !gone) return <LoadError onRetry={reload} />;
   if (last.current !== undefined) {
     return children(
       last.current,
-      gone && <Notice actions={<Restore record={{ kind: owner.level, id: owner.id }} />}>{title}</Notice>,
+      gone && (
+        <Notice actions={<Restore record={{ kind: owner.level, id: owner.id }} />}>
+          {t(`deleted.notice.${owner.level}`)}
+        </Notice>
+      ),
     );
   }
   if (!gone) return null;
   return (
     <Page head={null}>
-      <PageState title={title} action={<Restore record={{ kind: owner.level, id: owner.id }} />} />
+      <GoneState owner={owner} />
     </Page>
   );
 }

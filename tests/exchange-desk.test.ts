@@ -176,7 +176,7 @@ describe("without the key", () => {
     createProject(store, { title: "Lost" }, "human");
     store.close();
     keys = new MemoryKeyStore();
-    return { file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()) };
+    return { file: path.join(dir, DB_FILE), keptAs: unreadableName(Date.now()), snapshot: null };
   };
 
   it("a backup starts a new database beside the unreadable one", async () => {
@@ -198,7 +198,9 @@ describe("without the key", () => {
 
   it("a reset erases on the spot and goes on empty", async () => {
     lose();
-    expect(await desk(null, { file: "", keptAs: "" }).reset({ signOut: false, voiceModels: false }, false)).toBe(0);
+    expect(
+      await desk(null, { file: "", keptAs: "", snapshot: null }).reset({ signOut: false, voiceModels: false }, false),
+    ).toBe(0);
     // The data of an earlier Acta is not brought over again.
     expect(reopened).toEqual([{ store: "empty", notice: undefined }]);
     expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(false);
