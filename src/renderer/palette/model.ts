@@ -70,8 +70,8 @@ export function fuzzy(query: string, text: string): { score: number; matches: Ra
 }
 
 /**
- * Letters scattered in the words of a title: "siret" in "Saisir une note". A
- * command is not proposed for so little, once a few letters are typed.
+ * Letters scattered in the words of a title: "siret" in "Saisir une note". Too
+ * little to propose it, once a few letters are typed.
  */
 export function isScattered(query: string, title: string, matches: readonly Range[]): boolean {
   const typed = query.replaceAll(/\s/g, "").length;

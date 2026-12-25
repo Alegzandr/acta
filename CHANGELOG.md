@@ -207,6 +207,10 @@ GitHub release.
 - "Add a transcript" proposes the day of the meeting written at the top of the text or in
   the name of the file, instead of today.
 - While a project has no topic, "Getting started" has the meeting to process.
+- Each result of the search quotes its own text: several results of a kind all quoted the
+  first one. Commands and topics that only have the letters typed scattered in their
+  words are no longer proposed.
+- The terminal's button hides it again, and its sidebar with it, as its key does.
 
 ## 0.7.0 (2026-12-16)
 

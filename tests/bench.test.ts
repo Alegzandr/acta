@@ -19,6 +19,7 @@ import {
   move,
   moveViewTo,
   openBench,
+  putAway,
   reopenTab,
   resizeArea,
   resized,
@@ -386,4 +387,18 @@ test("what a view among the pages opens does not cover it", () => {
   expect(currentHistory().routes).toEqual([file("a"), file("b")]);
   vi.unstubAllGlobals();
   vi.stubGlobal("window", globalThis);
+});
+
+test("the terminal put away takes its sidebar with it, and comes back in front", () => {
+  open();
+  bring("terminal");
+  expect(isShown("terminal")).toBe(true);
+  putAway("terminal");
+  expect([isShown("terminal"), isAreaSeen("right"), isShown("chat")]).toEqual([false, false, false]);
+  bring("terminal");
+  expect(isShown("terminal")).toBe(true);
+  // Another view leaves the sidebar as it is.
+  bring("chat");
+  putAway("chat");
+  expect([isShown("chat"), isAreaSeen("right")]).toEqual([false, true]);
 });

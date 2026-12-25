@@ -471,6 +471,15 @@ export function toggleArea(side: Side): void {
   else if (seen && !windowed.get().over.includes(side)) change(setAreaShown(layout, side, false));
 }
 export const hide = (view: ViewId) => change(hideView(bench.get().layout, view));
+/**
+ * Out of sight, as someone who is done with it asks. The terminal takes its
+ * sidebar with it: what is beside it there, the chat, was not asked for.
+ */
+export function putAway(view: ViewId): void {
+  const spot = locate(bench.get().layout, viewTab(view));
+  if (view === "terminal" && spot && spot.place !== "page") toggleArea(spot.place);
+  else hide(view);
+}
 export const splitOffView = (view: ViewId) => change(splitOff(bench.get().layout, view));
 export const split = (direction: Direction) => change(splitActive(bench.get().layout, direction));
 export const moveToGroup = (by: -1 | 1) => change(moveActiveToGroup(bench.get().layout, by));

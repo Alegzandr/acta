@@ -158,6 +158,11 @@ function grouped(items: Item[], t: Translate) {
   }));
 }
 
+function close(query: string, title: string) {
+  const match = fuzzy(query, title);
+  return match && isScattered(query, title, match.matches) ? null : match;
+}
+
 function recordItems(places: Places, scope: Scope | null, query: string): Item[] {
   const { recent } = bench.get();
   return places.trees.flatMap(({ project, looseTopics, epics }: ProjectTree) => {
@@ -174,7 +179,7 @@ function recordItems(places: Places, scope: Scope | null, query: string): Item[]
           const idle = idleTopic(recent.indexOf(id), scope, updatedAt);
           return idle ? [{ ...idle, title, matches: [], of }] : [];
         }
-        const match = fuzzy(query, title);
+        const match = close(query, title);
         // Between equal matches, the last written first.
         const score = match && match.score * 1_000_000 + (Math.trunc(updatedAt / 1_000) % 1_000_000);
         return match ? [{ group: "topics" as const, title, matches: match.matches, score: score ?? 0, of }] : [];
@@ -186,7 +191,7 @@ function recordItems(places: Places, scope: Scope | null, query: string): Item[]
       icon: LucideIcon,
       path = "",
     ): Item[] => {
-      const match = fuzzy(query, title);
+      const match = close(query, title);
       const of: Target = { id: `${group}-${route.id}`, row: { icon, path }, route };
       return match ? [{ group, title, ...match, of }] : [];
     };
@@ -224,8 +229,8 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
   return commands.flatMap((answer) => {
     const { command, handler } = answer;
     const title = paletteLabel(command, t, handler);
-    const match = fuzzy(query, title);
-    if (!match || isScattered(query, title, match.matches)) return [];
+    const match = close(query, title);
+    if (!match) return [];
     const hint = handler.keyless ? "" : keys(command.id);
     const home = command.home === "row" || command.home === "settings" ? "" : t(`menu.${command.home}`);
     const of: Target = {

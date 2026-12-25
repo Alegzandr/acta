@@ -26,7 +26,7 @@ Every command is one entry of the command registry (`commands.rs`, menus.md 4.10
 | Close tab | `Ctrl+W` | `Cmd+W` |
 | Reopen closed tab | `Ctrl+Shift+T` | `Cmd+Shift+T` |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
-| Terminal (show and focus; if focused, hide: the toggle rule of 4.8.5) | ``Ctrl+` `` or `Ctrl+Shift+J` | ``Ctrl+` `` or `Cmd+Shift+J` |
+| Terminal (show and focus; if focused, hide: the toggle rule of 4.8.5, its sidebar with it; its button hides it whenever it is seen) | ``Ctrl+` `` or `Ctrl+Shift+J` | ``Ctrl+` `` or `Cmd+Shift+J` |
 | Start Claude Code on the current page (layout.md 4.5.1) | ``Ctrl+Shift+` `` | ``Ctrl+Shift+` `` |
 | Show Claude Code (no project), or hide it when focused | `Ctrl+Alt+J` | `Cmd+Option+J` |
 | Chat (same rule; on Linux, opens claude.ai in the browser) | `Ctrl+Shift+H` | `Cmd+Shift+H` |
