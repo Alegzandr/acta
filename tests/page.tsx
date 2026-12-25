@@ -72,6 +72,7 @@ export async function world() {
       copyText: async (text: string) => void copied.push(text),
       vault: async () => ({ error: { code: "invalid", message: "" } }),
       agents: silent({ setups: async () => ({}) }),
+      web: silent({ state: async () => ({ instances: [], unreachable: null }) }),
       sessions: silent({
         state: async () => ({ instances: [], live: [], usage: {}, skipped: false }),
         restart: async (key: string) => void restarted.push(key),

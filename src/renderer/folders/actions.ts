@@ -28,16 +28,21 @@ export async function addFolder(
   return "ok" in result ? result.ok : null;
 }
 
-export async function activate(app: AppContext, projectId: number, owner: Owner, folderId: number): Promise<void> {
+/** Whether it was done. */
+export async function activate(app: AppContext, projectId: number, owner: Owner, folderId: number): Promise<boolean> {
   const page = await call(`records.${owner.level}`, { id: owner.id });
-  if (!("ok" in page)) return app.toast(app.t("error.save"), "error");
+  if (!("ok" in page)) {
+    app.toast(app.t("error.save"), "error");
+    return false;
+  }
   const from = page.ok.activeFolderId;
-  await act(
+  const done = await act(
     app,
     "folders.setActive",
     { owner, folderId },
     { change: () => activeChange(projectId, owner, from, folderId) },
   );
+  return "ok" in done;
 }
 
 /** Its undo gives the page its active folder back. */
