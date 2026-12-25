@@ -55,7 +55,7 @@ describe("transcripts", () => {
   });
 
   it("are listed the newest meeting first, for a place and for a contact", () => {
-    const { store, project, topic, onTopic, onEpic, marie, add } = setup();
+    const { store, topic, onTopic, onEpic, onProject, marie, add } = setup();
     const undated = add(onTopic, "No date", null);
     const old = add(onTopic, "Kick-off", "2026-10-02");
     const recent = add(onEpic, "Review", "2026-12-01");
@@ -64,8 +64,8 @@ describe("transcripts", () => {
     expect(ids(transcripts.transcripts(store, onEpic))).toEqual([recent]);
     expect(ids(transcripts.transcripts(store, onTopic))).toEqual([old, undated]);
     const all = [recent, old, undated];
-    expect(ids(transcripts.transcriptsUnder(store, onEpic))).toEqual(all);
-    expect(ids(transcripts.transcriptsUnder(store, { level: "project", id: project }))).toEqual(all);
+    expect(ids(transcripts.transcriptsUnder(store, onEpic).items)).toEqual(all);
+    expect(ids(transcripts.transcriptsUnder(store, onProject).items)).toEqual(all);
     expect(ids(transcripts.transcriptsWith(store, marie))).toEqual(all);
     transcripts.markProcessed(store, { id: recent, outputs: [] }, C);
     const page = transcripts.transcriptsPage(store, onEpic, 2);
@@ -80,6 +80,38 @@ describe("transcripts", () => {
     expect(ids(transcripts.transcriptsWith(store, marie))).toEqual(all);
   });
 
+  it("go on a whole project, whose list has its own first and is read by pages", () => {
+    const { store, project, topic, onTopic, onEpic, onProject, alexandre, marie } = setup();
+    const add = (owner: Owner, title: string, metOn: string, participants = [alexandre]) =>
+      transcripts.addTranscript(store, { owner, title, metOn, participants, text: TEXT }, H);
+    const steering = add(onProject, "Steering", "2026-10-01");
+    const design = add(onTopic, "Design", "2026-12-01");
+    const review = add(onEpic, "Review", "2026-11-01");
+    const kickOff = add(onProject, "Kick-off", "2026-09-01");
+    expect(transcripts.transcript(store, steering)).toMatchObject({ projectId: project, owner: onProject });
+    expect(ids(transcripts.transcripts(store, onProject))).toEqual([steering, kickOff]);
+    const first = transcripts.transcriptsUnder(store, onProject, { limit: 3 });
+    expect([ids(first.items), first.total]).toEqual([[steering, kickOff, design], 4]);
+    expect(first.items[2]).toEqual({
+      ...{ id: design, owner: onTopic, title: "Design", metOn: "2026-12-01", processed: false },
+    });
+    expect(ids(transcripts.transcriptsUnder(store, onProject, { limit: 3, offset: 3 }).items)).toEqual([review]);
+    expect(ids(transcripts.transcriptsUnder(store, onEpic).items)).toEqual([review, design]);
+    // A contact of one epic is not seen from the project.
+    expect(refusal(() => add(onProject, "Sync", "2026-12-02", [marie]))).toMatch(/^out_of_scope/);
+    const out = [ref("topic", topic)];
+    transcripts.markProcessed(store, { id: steering, outputs: out }, C);
+    expect(transcripts.transcript(store, steering).outputs.map((o) => o.record)).toEqual(out);
+
+    moveToTrash(store, ref("topic", topic), H);
+    expect(ids(transcripts.transcriptsUnder(store, onProject).items)).toEqual([steering, kickOff, review]);
+    moveToTrash(store, ref("project", project), H);
+    restore(store, ref("project", project), H);
+    expect(ids(transcripts.transcripts(store, onProject))).toEqual([steering, kickOff]);
+    moveToTrash(store, ref("transcript", kickOff), H);
+    expect(purge(store, [ref("transcript", kickOff)]).counts).toEqual({ transcript: 1 });
+  });
+
   it("are the user's to add and edit, within the limits", () => {
     const { store, project, onTopic, add, marie } = setup();
     const id = add(onTopic, "Sync");
@@ -88,7 +120,6 @@ describe("transcripts", () => {
       refusal(() => transcripts.addTranscript(store, { ...input, ...change }, author)).replace("invalid: ", "");
     expect(why({}, C)).toMatch(/^only the user adds/);
     expect(refusal(() => transcripts.editTranscript(store, id, { title: "x" }, C))).toMatch(/only the user edits/);
-    expect(why({ owner: { level: "project", id: project } })).toMatch(/goes on a topic or an epic/);
     expect(why({ title: " " })).toBe("a transcript needs a title");
     expect(why({ title: "t".repeat(121) })).toMatch(/121 chars/);
     expect(why({ text: " \n " })).toBe("a transcript must not be empty");

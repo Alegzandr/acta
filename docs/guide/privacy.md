@@ -38,7 +38,7 @@ Your working folders are yours. Acta writes only one file there, `.claude/settin
 
 **What Claude Code reads goes to Anthropic.** When Claude Code works with Acta, the briefing and the records it looks up become part of its conversation, like the files it reads. This includes your name and job title, and the contacts named in the work. Your Claude plan's terms apply.
 
-To keep something away from Claude Code, do not write it in a project it works on. Values in the vault are never given to it.
+To keep something away from Claude Code, do not write it in a project it works on. Values in the vault are never shown to it, but a command you allow can [receive one](vault.md#claude-code-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
 
 The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
 

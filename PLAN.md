@@ -64,6 +64,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Chat panel, Electron app, on Windows and macOS: a real sign-in by e-mail (then Google and Apple), still there after a restart; typing, IME, copy and paste (`Cmd+C`, `Cmd+V` on macOS); Acta's keys while the page has the focus; a dialog, a menu and the palette over it; Sign out and clear; memory with a real conversation (`npm run memory` measures without it)
 - [ ] Agent browser, Electron app, with a signed-in Claude Code: open a local site, a hand-over for a real sign-in then Done, Stop and Resume, DevTools (`F12`), a browser in a page that is not shown; Acta closed, then started by the tools from an installed package
 - [ ] Codex and Gemini (ADR 0023), signed in, on Windows and macOS: install and sign-in from Settings, `acta setup --for codex` and `--for gemini`, Codex's question about the hooks, briefing, presence, a commit allowed and one refused, resume after a restart, Codex's review, the ChatGPT chat's sign-in, Codex's usage in the status bar
+- [ ] Export for the client (ADR 0024), on Windows and macOS: the file opened in Word itself (headings, lists, tables, links), saving over one that Word has open, the PDF in a reader
 - [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
 - [ ] Electron, on Windows and macOS: first run on a clean account, an install that goes on after Acta quits, the question before quitting, macOS's own window for Git; key loss and Reset Acta on a copy of the data
 - [ ] Settings in Electron: Set up Claude Code and Remove in your own Claude Code; behind a company proxy, "Test connection", an update, and Claude Code in the terminal with a proxy password from the vault
@@ -76,7 +77,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Dictation in Electron, with a real microphone on Windows and macOS: French and English with Small, push to talk, blocked microphone, the system's permission prompt on macOS, focus loss, Large turbo on the GPU, 5 s phrase timing
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
-- [ ] Transcripts: real Teams, Zoom and Meet exports
+- [ ] Transcripts: real Teams, Zoom and Meet exports; "Process with Claude Code" with a signed-in Claude Code, on a transcript of a whole project and on one of a topic
 - [ ] A damaged database on Windows, on a copy: "Go back to the snapshot" puts it in place, and is refused while an agent session is open
 - [ ] Attachments, Electron app: an earlier version opened in Word or a PDF reader is read-only and carries the mark of a downloaded file (Windows and macOS)
 - [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential` (tried on Linux on a made-up site), the approval bar while typing elsewhere, the mark on the taskbar button while an agent waits

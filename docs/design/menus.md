@@ -52,7 +52,7 @@ How often each is used is a judgment from the workflow the docs describe (readin
 | Folder switcher, branch menu | The page's folder row | Folders; Pull, Fetch, branches, New branch… | New branch… is **not in the palette**. |
 | Document page (kb_page.rs:2902) | `ellipsis` (no tooltip) | Go to heading, Save as file, Move to…, Delete | Edit and History are text buttons; "Edit", "Show history", "Restore this version", "Open document or memory…", "Search knowledge…", "New document from file…", "Change kind to…" are in 6.1's list but **not in `commands.rs`**. |
 | Contacts row, contact page | Right click, `Shift+F10`, `ellipsis` | Open, Rename (`F2`), Move to (`M`), Merge into…, Delete / Delete contact | Same command, "Delete" in one, "Delete contact" in the other. |
-| Transcript page | `ellipsis`, `Shift+F10` | Mark as not processed, Delete transcript | |
+| Transcript page | `ellipsis`, `Shift+F10` | Process with Claude Code, Copy command, or Mark as not processed; Rename, Delete transcript | |
 | Chat, agent browser headers | `ellipsis` "More" | Sign-in help, Sign out and clear chat data…; Open developer tools (`F12`), Clear browser data…; then the view menu | Clear browser data… is **not in the palette**. |
 | Files row (files_view.rs:896) | Right click | Open, Open in default app, Show in Explorer, Show changes, Show file history, Copy path, Copy relative path | None of these is in the palette (acceptable: they act on a file row, 4.10.6). |
 | File chip (attach_ui.rs:1638) | Right click, `Shift+F10` | View, Open in another app, Save as… (`Mod+S`), Remove | `Mod+S` is bound here only. |
@@ -168,12 +168,13 @@ Below, "Mod" as everywhere; a hint is shown for Windows and Linux, then macOS wh
 | New document from file… | | Off with no active project | In 6.1, **new** in `commands.rs` |
 | — | | | |
 | Capture a note | `Mod+N` | Off with no active project | |
-| Add a transcript… | | Off unless a topic or epic page is open | |
+| Add a transcript… | | Off unless a project, epic or topic page is open | |
 | Attach files… | `Mod+Shift+A` | Off unless an editor that takes files has or last had focus | |
 | — | | | |
 | Back up… | | | `cmd.export` |
 | Import… | | | |
 | Hand over topics… | | | `cmd.handover` (built 2026-12-16) |
+| Export for the client… | | Off with no active project | `cmd.client` (ADR 0024); also in the menu of a project |
 | Restore from snapshot… | | | |
 | — | | | |
 | Close tab | `Mod+W` | Off with one tab | |

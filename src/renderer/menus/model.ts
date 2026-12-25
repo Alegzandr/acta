@@ -45,7 +45,7 @@ const INSTEAD: Record<string, string> = { dictate: "dictate.stop" };
 const FILE: Item[] = [
   ...["topic.new", "epic.new", "project.new", "contact.new", "vault.new", "kb.from_file", "line"],
   ...["capture", "transcript.add", "file.attach", "line"],
-  ...["data.export", "data.import", "data.handover", "data.snapshot", "line"],
+  ...["data.export", "data.import", "data.handover", "data.client", "data.snapshot", "line"],
   ...["tab.close", "tab.close_others", "tab.reopen"],
 ];
 const EDIT: Item[] = [
@@ -164,7 +164,7 @@ const PAGE: Partial<Record<string, Item[]>> = {
   contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
   transcript: [
     ...["transcript.find", "line", "transcript.date", "transcript.person"],
-    ...["transcript.copy_command", "transcript.not_processed"],
+    ...["line", "transcript.process", "transcript.copy_command", "transcript.not_processed"],
   ],
   imports: ["imports.undo"],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],

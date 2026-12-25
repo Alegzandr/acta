@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ExportFile, readDocument, type X, type XKind } from "../src/core/exchange/format.ts";
+import { handoverFile } from "../src/core/exchange/handover.ts";
 import { importFile, previewImport } from "../src/core/exchange/import.ts";
 import { MemoryKeyStore } from "../src/core/keys.ts";
 import type { AttachOwner, Author, Owner, RecordRef } from "../src/core/model.ts";
@@ -19,7 +20,13 @@ import * as questions from "../src/core/store/questions.ts";
 import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { entryBySeq, log } from "../src/core/store/timeline.ts";
-import { addTranscript, markProcessed, transcript, transcriptText } from "../src/core/store/transcripts.ts";
+import {
+  addTranscript,
+  markProcessed,
+  transcript,
+  transcripts,
+  transcriptText,
+} from "../src/core/store/transcripts.ts";
 import { moveToTrash, restore, restoreMany, trash } from "../src/core/store/trash.ts";
 import { createEntry } from "../src/core/store/vault.ts";
 import { MS_PER_DAY as DAY } from "../src/core/time.ts";
@@ -245,11 +252,35 @@ describe("export and import", () => {
     expect(exported(copy).version).toBe(9);
   });
 
+  it("say version 10 only when a transcript is on a project, and bring it back there", () => {
+    const { store } = populated();
+    const project = records.trees(store).find(({ looseTopics }) => looseTopics.length > 0)?.project.id ?? 0;
+    const input = { title: "Steering", text: "Alexandre: hello" };
+    const id = addTranscript(store, { ...input, owner: { level: "project", id: project } }, H);
+    const file = exported(store);
+    expect(file.version).toBe(10);
+    const copy = openStore();
+    importFile(copy, file);
+    importFile(copy, file);
+    const uuid = store.value<string>("SELECT uuid FROM projects WHERE id = ?", project) ?? "";
+    const there = copy.value<number>("SELECT id FROM projects WHERE uuid = ?", uuid) ?? 0;
+    expect(transcripts(copy, { level: "project", id: there })).toMatchObject([{ title: "Steering" }]);
+    // It is not one of the topics handed over: any Acta can read them.
+    const [topic = 0] = store
+      .all<{ id: number }>("SELECT id FROM topics WHERE project_id = ?", project)
+      .map((t) => t.id);
+    const given = handoverFile(store, { projectId: project, epics: [], topics: [topic] });
+    expect(given.transcripts.map(({ title }) => title)).not.toContain("Steering");
+    expect(given.version).toBe(8);
+    moveToTrash(store, { kind: "transcript", id }, H);
+    expect(exported(store).version).toBe(10);
+  });
+
   it("refuse another format in memory too", () => {
     const { store } = populated();
     const file = exported(store);
     expect(refusal(() => previewImport(store, { ...file, version: 4 }))).toMatch(/^format_too_old/);
-    expect(refusal(() => importFile(store, { ...file, version: 10 }))).toMatch(/^format_too_new/);
+    expect(refusal(() => importFile(store, { ...file, version: 11 }))).toMatch(/^format_too_new/);
     expect(store.snapshots()).toEqual([]);
   });
 

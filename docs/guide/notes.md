@@ -38,7 +38,7 @@ Answer in the terminal: say yes, or say what to change. Nothing is written befor
 
 Each note has two actions:
 
-- **Make topic** creates a topic from the note, in one click. The first line becomes the title.
+- **Make topic** creates a topic from the note, in one click. The first line becomes the title. You stay in the inbox: choose Open in the message to go to the topic.
 - **File…** lets you choose where it goes: a new topic or epic, an entry on a topic, or a question.
 
 ### Change your mind

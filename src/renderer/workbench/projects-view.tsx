@@ -9,6 +9,8 @@ import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { IconButton, Sidebar, TreeRow, type TreeRowProps } from "../design/index.ts";
+import { usePlaces } from "../places.ts";
+import { startFromFolder } from "../start-folder.ts";
 import { NO_RECORD } from "../tree/model.ts";
 import { onPinnedKeyDown, Tree } from "../tree/tree.tsx";
 import { useMenu } from "../vault/use-menu.tsx";
@@ -16,7 +18,9 @@ import { GroupStrip, useViewFocus, useViewMenu } from "./frame.tsx";
 import { GroupContext } from "./group.ts";
 
 export function ProjectsView() {
-  const { t, route, go } = useApp();
+  const app = useApp();
+  const { t, route, go } = app;
+  const places = usePlaces();
   const keys = useKeys();
   const { menu, button } = useViewMenu("projects");
   const [rowMenu, openMenu] = useMenu();
@@ -60,7 +64,7 @@ export function ProjectsView() {
         label={t("view.projects")}
         captureLabel={t("cmd.capture")}
         captureKeys={keys("capture")}
-        onCapture={() => openCapture()}
+        onCapture={() => (places.known && places.trees.length === 0 ? void startFromFolder(app) : openCapture())}
         actions={
           <>
             <IconButton icon={ChevronsDownUp} compact label={t("tree.collapse_all")} onClick={foldAll} />

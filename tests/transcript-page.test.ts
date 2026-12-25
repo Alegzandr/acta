@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { commands, queries } from "../src/core/api.ts";
 import { type IsoDate, parseIsoDate } from "../src/core/date.ts";
 import type { ActaError } from "../src/core/error.ts";
-import type { ContactSummary, Transcript } from "../src/core/model.ts";
+import type { ContactSummary } from "../src/core/model.ts";
 import { contact, createContact } from "../src/core/store/people.ts";
 import { ask } from "../src/core/store/questions.ts";
 import { log } from "../src/core/store/timeline.ts";
@@ -21,7 +21,6 @@ import {
   matchSpeakers,
   readable,
   refusalText,
-  sectionRows,
   shortTime,
   withPerson,
 } from "../src/renderer/transcripts/model.ts";
@@ -191,13 +190,6 @@ describe("the page", () => {
     [245, 3600, "0:04:05"],
     [3845, 3845, "1:04:05"],
   ])("writes %i s of %i as the last time needs", (at, last, text) => expect(shortTime(at, last)).toBe(text));
-
-  it("lists an epic's own first, then its topics'", () => {
-    const one = (id: number, level: "epic" | "topic", owner: number) =>
-      ({ id, owner: { level, id: owner } }) as Transcript;
-    const all = [one(1, "topic", 7), one(2, "epic", 1), one(3, "topic", 8), one(4, "epic", 1)];
-    expect(sectionRows({ level: "epic", id: 1 }, all).map(({ id }) => id)).toEqual([2, 4, 1, 3]);
-  });
 
   it("lists what came out of it, with what was deleted since", () => {
     const store = openStore();

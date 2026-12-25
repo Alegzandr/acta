@@ -161,7 +161,7 @@ export const TOOLS: readonly Tool[] = [
   }),
   tool("transcript", {
     name: "transcript",
-    description: "Meeting transcripts (R-n) of a topic or epic: list, read by lines, mark processed.",
+    description: "Meeting transcripts (R-n) of a topic, epic or project: list, read by lines, mark processed.",
     run: transcripts,
   }),
   tool("update", {

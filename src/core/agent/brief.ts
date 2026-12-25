@@ -229,6 +229,8 @@ function briefProject(agent: Agent, owner: Owner, out: Text): void {
   const needs = attention(agent, { level: "project", id });
   if (needs) out.line(needs);
   if (links.length > 0) out.line(linksLine(links));
+  const transcripts = transcriptsLine(agent, owner);
+  if (transcripts) out.line(transcripts);
   const all = epics(store, id);
   const loose = looseTopics(agent, id, 20);
   const lines = [

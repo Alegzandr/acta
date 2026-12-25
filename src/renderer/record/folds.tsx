@@ -4,11 +4,11 @@ import { useApp } from "../context.ts";
 import { FoldsProvider } from "../design/index.ts";
 import { toggled } from "../group-folds.ts";
 
-const PLAN = ["overview", "week", "description", "topics", "questions", "knowledge"];
+const PLAN = ["overview", "week", "description", "topics", "questions", "knowledge", "transcripts"];
 /** What folds on the pages of a kind. */
 const SECTIONS = {
   project: PLAN,
-  epic: [...PLAN, "transcripts"],
+  epic: PLAN,
   topic: ["description", "timeline", "questions", "knowledge", "transcripts"],
 };
 type Kind = keyof typeof SECTIONS;

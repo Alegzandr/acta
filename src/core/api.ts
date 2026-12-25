@@ -30,6 +30,7 @@ import { onDisk } from "./on-disk.ts";
 import { resetCounts } from "./reset.ts";
 import type { Snapshot } from "./snapshots.ts";
 import * as files from "./store/attachments.ts";
+import * as clientDoc from "./store/client-doc.ts";
 import { contactWork } from "./store/contact-page.ts";
 import * as drafts from "./store/drafts.ts";
 import * as filing from "./store/filing.ts";
@@ -151,6 +152,7 @@ export const queries = {
   "overview.figures": (s: Store, a: questions.Scope) => overview.overview(s, a, today()),
   "overview.lists": (s: Store, a: { scope: questions.Scope; filters: overview.OverviewFilter[] }) =>
     overview.overviewLists(s, a.scope, a.filters, today()),
+  "clientDoc.source": (s: Store, a: Id) => clientDoc.docSource(s, a.id, today()),
   "search.search": (s: Store, a: search.SearchQuery & Offset) => search.search(s, a, page(a)),
   "folders.folder": (s: Store, a: Id) => folders.folder(s, a.id),
   "folders.of": (s: Store, a: { owner: Owner }) => folders.folders(s, a.owner),
@@ -244,7 +246,8 @@ export const queries = {
   "transcripts.text": (s: Store, a: Id) => transcripts.transcriptText(s, a.id),
   "transcripts.outputs": (s: Store, a: Id) => transcriptOutputs(s, a.id),
   "transcripts.of": (s: Store, a: { owner: Owner }) => transcripts.transcripts(s, a.owner),
-  "transcripts.under": (s: Store, a: { owner: Owner }) => transcripts.transcriptsUnder(s, a.owner),
+  "transcripts.under": (s: Store, a: { owner: Owner } & Offset & { limit?: number }) =>
+    transcripts.transcriptsUnder(s, a.owner, a),
   "transcripts.with": (s: Store, a: Id) => transcripts.transcriptsWith(s, a.id),
   "transcripts.unprocessed": (s: Store, a: { owner: Owner }) => transcripts.unprocessedTranscripts(s, a.owner),
   "transcripts.parseFile": (_: Store, a: { name: string; bytes: Uint8Array }) =>
@@ -269,6 +272,7 @@ const plainCommands = {
     a.of.kind === "kb" ? checked(s, a.of.id, () => tickText(s, a, "human")) : tickText(s, a, "human"),
   "drafts.set": drafts.setDraft,
   "openFiles.keep": keepOpenFiles,
+  "clientDoc.keepLeftOut": clientDoc.keepLeftOut,
   "drafts.settle": human(drafts.settleDrafts),
   "drafts.toNote": human(drafts.draftToNote),
   "timeline.log": human(timeline.log),

@@ -349,6 +349,9 @@ button.a-fact:active {
   top: var(--s1);
   right: var(--s1);
   display: flex;
+  border-radius: var(--radius-sm);
+  /* The text it covers does not show through. */
+  background: var(--surface);
   opacity: 0;
 }
 .a-item:hover .a-item-actions,

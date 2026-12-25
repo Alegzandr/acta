@@ -39,6 +39,9 @@ GitHub release.
   they took part in.
 - A meeting transcript shows its words on the left and its date, people and what Claude
   Code made of it on the right.
+- A meeting transcript can be added to a whole project, when the meeting was about more
+  than one topic. "Process with Claude Code", on its page, starts the work in a session
+  there: no command to copy any more.
 - In a meeting transcript, `Mod+F` finds a word or a name, and what you select is copied with
   the time and the speaker of each line.
 - A file you save from another app beside the one Acta opened for it is no longer deleted when
@@ -183,6 +186,23 @@ GitHub release.
   master password or its recovery key.
 - What you asked of a locked vault (reveal, copy, set a password) is done as soon as you
   unlock it.
+- Acta starts in French on a system in French, the first time. Before, it always started
+  in English.
+- "New project…" offers to choose the folder of the project, or takes a name alone. While
+  there is no project, "Capture a note", `Mod+N`, `Mod+O` and the empty tree all lead to
+  choosing the first folder, whatever page is open.
+- On a narrow page, or with a tool docked beside it, what needs attention in a project comes
+  before its topics.
+- "Overdue" at the top of a project counts late questions as well as late topics.
+- A topic made from a note no longer takes you out of the inbox: a message names it and
+  opens it.
+- Dates less than six months old keep their day after New Year ("18 Dec", not "Dec 2026").
+- A new vault entry made from the vault's own page goes to the project you are working on,
+  not to all projects.
+- "Export for the client…", in the File menu and in the menu of a project, writes a Word or
+  PDF document that anyone can read: the state of the topics, decisions, open questions and
+  what is left to do, for the whole project or the last 7 days. You see the sheet and choose
+  what goes in; the vault, notes and files never do.
 
 ## 0.7.0 (2026-12-16)
 

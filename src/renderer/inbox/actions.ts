@@ -1,5 +1,5 @@
 /** What a person does to a note, each with what undoes it. */
-import type { Note } from "../../core/model.ts";
+import { type Note, shortId } from "../../core/model.ts";
 import type { FilingPlace } from "../../core/store/filing.ts";
 import type { Route } from "../../shared/route.ts";
 import { act } from "../act.ts";
@@ -10,7 +10,7 @@ import { type Person, pickedOf } from "../people.ts";
 import { deleted, filingChange, noteReportChange, noteTextChange, unfiled } from "../steps.ts";
 import { pushUndo } from "../undo.ts";
 
-/** Files a note. A topic or an epic made of it opens: its title is only a first line. */
+/** Files a note. The reader stays with the notes left: what was made of this one is named, and opens from there. */
 export async function file(app: AppContext, note: Note, to: FilingPlace): Promise<void> {
   passRowOn();
   const result = await act(app, "notes.fileAt", { id: note.id, to });
@@ -20,7 +20,13 @@ export async function file(app: AppContext, note: Note, to: FilingPlace): Promis
   const answered = before && after && "ok" in after ? { before, after: after.ok } : null;
   pushUndo(filingChange(filed, { created, answered, carried }));
   if (created?.kind === "topic" || created?.kind === "epic") {
-    app.go({ page: created.kind, id: created.id } satisfies Route);
+    const { kind, id } = created;
+    const made = await call(`records.${kind}`, { id });
+    const words = [app.t("inbox.filed_as"), shortId(kind, id), "ok" in made && made.ok.title];
+    app.toast(words.filter(Boolean).join(" "), {
+      label: app.t("common.open"),
+      run: () => app.go({ page: kind, id } satisfies Route),
+    });
   }
 }
 

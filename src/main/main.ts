@@ -5,6 +5,7 @@ import { app, dialog, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
+import { languageOf } from "../shared/preferences.ts";
 import { drawsOnCpu, isSmall } from "./graphics.ts";
 import { holdPage } from "./hold-page.ts";
 import { dir, preferences } from "./home.ts";
@@ -26,7 +27,8 @@ app.setPath("crashDumps", path.join(dir, "chromium", "crashes"));
 
 const { lastVersion } = preferences.value;
 const updated = lastVersion !== null && lastVersion !== app.getVersion();
-if (lastVersion !== app.getVersion()) preferences.update({ lastVersion: app.getVersion() });
+// On a first start, with the language: a file written before it would keep the start that failed in English.
+if (!preferences.isNew && lastVersion !== app.getVersion()) preferences.update({ lastVersion: app.getVersion() });
 const acceleration = preferences.value.hardwareAcceleration;
 if (acceleration === "off" || (acceleration === "auto" && drawsOnCpu(currentOs, os.totalmem()))) {
   app.disableHardwareAcceleration();
@@ -47,6 +49,10 @@ async function launch(): Promise<void> {
     nativeDir: app.isPackaged ? process.resourcesPath : null,
   });
   await app.whenReady();
+  if (preferences.isNew) {
+    const language = languageOf(app.getPreferredSystemLanguages());
+    preferences.update({ language, lastVersion: app.getVersion() });
+  }
   // macOS has its own in start.ts.
   if (currentOs !== "macos") Menu.setApplicationMenu(null);
   guardPermissions(() => preferences.value.voice.engine === "whisper");

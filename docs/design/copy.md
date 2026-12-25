@@ -39,7 +39,7 @@ Plain, specific, short. Acta talks like a careful colleague's notes: it names th
 
 ## 10. Languages
 
-The interface exists in English (the default on a new install) and in French. The language is chosen in Settings or with the palette ("Language: English", "Language: Français"), applies at once without a restart, and is stored in the preferences file (4.7). Acta does not follow the OS language on its own: the default is English until the user chooses.
+The interface exists in English and in French. The language is chosen in Settings or with the palette ("Language: English", "Language: Français"), applies at once without a restart, and is stored in the preferences file (4.7). A new install starts in the first language of the system that Acta speaks, else in English (Alex, 2026-12-25). After that first start Acta no longer looks at the system: the language is the one in the preferences.
 
 **What is translated and what never is.** Translated: every string Acta itself puts on screen, the date, time and number formats, and the key names in shortcut hints. Never translated, reformatted or re-punctuated: anything the user or Claude Code wrote (titles, states, entries, notes, documents, memories, summaries), project, epic and topic names inside Acta's sentences, paths, ids, code, terminal content, the claude.ai page, and the proper names "Acta", "Claude Code", "claude.ai", "WebView2", "Markdown". Agent-facing output (MCP, CLI, hooks; ADR 0005) stays in English whatever the interface language: it is a protocol, not an interface.
 
@@ -66,7 +66,7 @@ Both languages use the 24-hour clock and day-month-year order; neither follows t
 | Earlier today | 2 h ago | il y a 2 h | 2 h ago | Il y a 2 h |
 | Yesterday | yesterday 18:42 | hier à 18:42 | Yesterday | Hier |
 | 2 to 6 days ago | Tue 14:05 | mardi à 14:05 | Tue | Mar. |
-| Older, this year | 12 Nov 2026 | le 12 nov. 2026 | 12 Nov | 12 nov. |
+| Older, this year (compact: or under 183 days old) | 12 Nov 2026 | le 12 nov. 2026 | 12 Nov | 12 nov. |
 | Older, another year | 3 Feb 2025 | le 3 févr. 2025 | Feb 2025 | Févr. 2025 |
 
 - **Long form, `{when}`**: used inside sentences and meta lines ("Updated 2 h ago by Claude Code", "Modifié mardi à 14:05 par Claude Code"). The French forms carry their own preposition or article, so a string never adds one. Lower case inside a sentence, capitalised when it starts a string or stands alone ("Yesterday 18:42", "Hier à 18:42", "Mardi à 14:05", "Le 12 nov. 2026").

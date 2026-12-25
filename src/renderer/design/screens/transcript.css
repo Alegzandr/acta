@@ -43,18 +43,8 @@
 .a-outcome[data-done] > svg {
   color: var(--success);
 }
-.a-command {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-  padding: var(--s1) var(--s1) var(--s1) var(--s3);
-  border-radius: var(--radius);
-  background: var(--surface-muted);
-}
-.a-command code {
-  font: var(--type-code);
-  user-select: text;
+.a-outcome-action {
+  margin-top: var(--s3);
 }
 
 @container page (width < 640px) {

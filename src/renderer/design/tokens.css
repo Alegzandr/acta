@@ -75,6 +75,9 @@
   --motion-out: 60ms ease-out;
   --motion-fade: 1600ms ease-out;
 
+  /* What will be printed is shown on paper, in both themes. */
+  --paper: #ffffff;
+
   --focus-ring: var(--accent-text);
   --caption-close-hover: #c42b1c;
 }

@@ -277,7 +277,7 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
     ...own,
     "record.rename": { run: onRename },
     "record.due": { run: () => pickAt("due", anchor("due")) },
-    ...(level !== "project" && { "transcript.add": { run: () => openAddTranscript(owner) } }),
+    "transcript.add": { run: () => openAddTranscript(owner) },
     "folder.show_all": { run: () => setFolders({}) },
     "folder.set": { run: () => void newFolder(), disabled: !none },
     "folder.add": { run: () => void newFolder(), disabled: !folder },
@@ -311,14 +311,21 @@ export function useRecordHead({ record, onRename, onDeleted }: HeadProps) {
       item("record.due", { run: () => pickAt("due", anchor("due")), ...(!dueOn && { label: t("prop.add_due") }) }),
       ...(report && !person ? [item("record.report", { run: () => pickAt("report", anchor("report")) })] : []),
       ...(level === "project" ? [] : [item("record.copy_id", { run: () => own["record.copy_id"]?.run() })]),
-      ...(level === "project"
-        ? []
-        : ["line" as const, item("transcript.add", { run: () => openAddTranscript(owner) })]),
+      "line",
+      item("transcript.add", { run: () => openAddTranscript(owner) }),
       "line",
       item("data.handover", {
         detail: t("cmd.handover_hint"),
         run: () => exchangeDialog.set({ kind: "handover", record: owner }),
       }),
+      ...(level === "project"
+        ? [
+            item("data.client", {
+              detail: t("cmd.client_hint"),
+              run: () => exchangeDialog.set({ kind: "client", projectId }),
+            }),
+          ]
+        : []),
       "line",
       item("record.rename", { run: onRename }),
       ...(topic ? [item("record.move", { submenu: epicActions(app, places, topic) })] : []),

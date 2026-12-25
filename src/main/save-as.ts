@@ -29,11 +29,14 @@ export async function writeReplacing(file: string, chunks: Iterable<Uint8Array |
   }
 }
 
-/** The name proposed for a document or a memory. */
-export function documentFileName(title: string): string {
+/** `title` as the name of a file on the three systems, without its extension. */
+export function fileNameOf(title: string): string {
   const name = [...title.replace(/[<>:"/\\|?*\p{Cc}]/gu, "-")].slice(0, 80).join("").trim();
-  return `${name.replace(/^\.+|\.+$/g, "").trim() || "document"}.md`;
+  return name.replace(/^\.+|\.+$/g, "").trim() || "document";
 }
+
+/** The name proposed for a document or a memory. */
+export const documentFileName = (title: string) => `${fileNameOf(title)}.md`;
 
 /** The body under its title, unless it starts with one. */
 export function documentFileText(title: string, body: string): string {

@@ -6,9 +6,9 @@
 import { useEffect } from "react";
 import type { LogQuery } from "../../core/git/log.ts";
 import type { Folder } from "../../core/model.ts";
-import { type PageId, pageOf, parsePage } from "../../shared/sessions.ts";
-import { useApp } from "../context.ts";
+import { type PageId, parsePage } from "../../shared/sessions.ts";
 import { useQuery } from "../data.ts";
+import { useSessionPage } from "../session-page.ts";
 import { store } from "../store.ts";
 import { focusView } from "../workbench/focus.ts";
 
@@ -18,7 +18,7 @@ export type RepoView = "files" | "commits";
 const followed = store<PageId>(null);
 
 export function useFollowedPage(): PageId {
-  const page = pageOf(useApp().route);
+  const page = useSessionPage();
   const last = followed.use();
   useEffect(() => {
     if (page) followed.set(page);

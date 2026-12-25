@@ -50,6 +50,7 @@ const instance = (page: string | null, n: number, state: InstanceState): Instanc
     leftOut: [],
     rules: null,
     token: null,
+    waiting: null,
     state,
   },
 });

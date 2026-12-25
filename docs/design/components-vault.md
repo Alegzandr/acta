@@ -192,7 +192,7 @@ The access region (Claude Code access region, below) offers only the uses the ki
 
 An entry lives at exactly one level, all projects, a project or an epic, and is seen there and below (ADR 0018, 1), as contacts are (components-contacts.md 5, Levels): a Claude Code session focused on a topic of epic Terminal of project Acta can ask for the entries of Epic Terminal, of Project Acta and of All projects.
 
-- **Default level of a new entry**: the level of the group whose `plus` was used; else, from a project's Vault page, that project; else (the all-projects page, the palette with no project page open) All projects.
+- **Default level of a new entry**: the level of the group whose `plus` was used; else, from a project's Vault page, that project; else (the all-projects page) the project worked on, the one of the last page that had one, or the only one there is, and All projects otherwise (changed 2026-12-25: a secret goes no further than it must).
 - **Moving** ("Move to...", `M` on a row or the entry page, palette "Move vault entry to..."): the palette lists the levels as for contacts ("All projects", each project followed by its epics "Acta / Terminal", the current one marked "Current", `contact.level.current`). Nothing refers to an entry except Claude Code's session allowances, so a move is never refused. Moving an entry out of a session's sight ends that session's allowance for it. One `Mod+Z` step, no toast.
 - **Deleting a project or an epic** sends its entries to the trash with it and restores them with it, as for contacts.
 

@@ -81,11 +81,16 @@ export const conversationOn = (
 /**
  * Has the agent of `page` run `command`: typed for the user when its session
  * sits idle at its prompt, its first message when it is not running. "busy"
- * when it works or asks something: nothing is typed then.
+ * when it starts, works or asks something: nothing is typed then, and what it
+ * was asked before stays.
  */
 export async function sendToPage(page: PageId, command: string): Promise<"sent" | "busy"> {
   const instance = conversationOn(page);
   if (instance) select(page, instance.key);
+  const phase = instance?.state.phase;
+  // One waits for a folder or a program: another would take its place.
+  const waits = (instance?.waiting ?? command) !== command;
+  if (phase === "starting" || phase === "ready" || waits) return "busy";
   if (!instance) await startSession(page, command);
   else if (!isRunning(instance)) await window.acta.sessions.restart(instance.key, command);
   else {

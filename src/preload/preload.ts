@@ -100,6 +100,7 @@ const bridge: Bridge = {
   exchange: {
     backup: (what) => invoke("exchange.backup", what),
     handover: (what) => invoke("exchange.handover", what),
+    clientDoc: (what) => invoke("exchange.clientDoc", what),
     showSaved: () => invoke("exchange.showSaved"),
     chooseImport: () => invoke("exchange.chooseImport"),
     openImport: (passphrase) => invoke("exchange.openImport", passphrase),

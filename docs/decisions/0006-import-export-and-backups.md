@@ -1,6 +1,6 @@
 # 0006 - Import, export and backups
 
-Status: accepted
+Status: accepted. Amended by 0024: a document for a client is a second export, in clear.
 Date: 2026-11-20
 
 ## Context

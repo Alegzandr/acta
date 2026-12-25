@@ -686,7 +686,6 @@ export interface TranscriptOutput {
 export interface Transcript extends Stamp {
   id: number;
   projectId: number;
-  /** A topic or an epic. */
   owner: Owner;
   title: string;
   metOn: IsoDate | null;

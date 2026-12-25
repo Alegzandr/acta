@@ -23,11 +23,15 @@ import type { Store } from "../core/store/store.ts";
 import type { BackupKey } from "../core/vault/backup.ts";
 import { MODELS_DIR } from "../core/voice/models.ts";
 import { backupName, handoverName } from "../shared/backup-name.ts";
+import { type ClientDoc, DOC_FORMATS, type DocFormat, isClientDoc } from "../shared/client-doc.ts";
 import type { ExchangeBridge, Imported, Lost, Notice, OpenedBackup, Preview, SavedFile } from "../shared/exchange.ts";
 import type { Result } from "../shared/ipc.ts";
+import { clientDocx } from "./client-doc/docx.ts";
+import { clientPdf } from "./client-doc/pdf.ts";
 import { type ExchangeWork, type Merged, NOTICE_KEY, type Saving } from "./exchange-work.ts";
 import type { Register } from "./ipc.ts";
 import { errorKind, log } from "./log.ts";
+import { fileNameOf, writeReplacing } from "./save-as.ts";
 import type { VaultSession } from "./vault/session.ts";
 
 /** How long quitting waits for a thread that writes nothing: it may be held by a drive that does not answer. */
@@ -63,12 +67,20 @@ interface Chosen {
   key: BackupKey | null;
 }
 
+/** The page's own fonts, beside the main process once built. */
+const ASSETS = path.join(__dirname, "../renderer/assets");
+const DOC_TYPES: Record<DocFormat, string> = { docx: "Word", pdf: "PDF" };
 const TYPES = [{ name: "Acta", extensions: [BACKUP_EXTENSION] }];
 
 export class ExchangeDesk {
   readonly #desk: Desk;
   #chosen: Chosen | null = null;
+  /** The last file written, to show it. */
   #saved: string | null = null;
+  /** Where the last backup or handover went. */
+  #backups: string | null = null;
+  /** Where the last document for a client went: not where backups are kept. */
+  #docs: string | null = null;
   /** An import may be writing, be it to undo it all after a preview. Never fails. */
   #writing: Promise<unknown> | null = null;
   readonly #works = new Set<ExchangeWork>();
@@ -159,7 +171,7 @@ export class ExchangeDesk {
     wrapping: Promise<XVaultKey | null> | null,
   ): Promise<SavedFile | null> {
     const { filePath } = await dialog.showSaveDialog(this.#desk.window, {
-      defaultPath: path.join(this.#saved ? path.dirname(this.#saved) : app.getPath("home"), name),
+      defaultPath: path.join(this.#backups ?? app.getPath("home"), name),
       filters: TYPES,
     });
     if (!filePath) return null;
@@ -168,10 +180,29 @@ export class ExchangeDesk {
     try {
       const saved = await work.save({ ...what, target: filePath, wrap });
       this.#saved = filePath;
+      this.#backups = path.dirname(filePath);
       return saved;
     } finally {
       void this.#end(work);
     }
+  }
+
+  /** What the page shows is what is written: nothing is read again. */
+  async clientDoc(doc: ClientDoc, format: DocFormat, name: string): Promise<{ name: string } | null> {
+    const { filePath } = await dialog.showSaveDialog(this.#desk.window, {
+      defaultPath: path.join(this.#docs ?? app.getPath("documents"), `${fileNameOf(name)}.${format}`),
+      filters: [{ name: DOC_TYPES[format], extensions: [format] }],
+    });
+    if (!filePath) return null;
+    try {
+      await writeReplacing(filePath, [format === "pdf" ? await clientPdf(doc, ASSETS) : clientDocx(doc)]);
+    } catch (error) {
+      log(`client document: not written (${errorKind(error)})`);
+      throw new ActaError("disk", "the file could not be written", { problem: errorKind(error) });
+    }
+    this.#docs = path.dirname(filePath);
+    this.#saved = filePath;
+    return { name: path.basename(filePath) };
   }
 
   showSaved(): void {
@@ -432,6 +463,12 @@ export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Re
     const { projectId, epics, topics, passphrase } = (what ?? {}) as Record<string, unknown>;
     if (!asked() || !isId(projectId) || !ids(epics) || !ids(topics)) throw wrong();
     return withPassphrase(passphrase, (secret) => desk.handover({ projectId, epics, topics }, secret));
+  });
+  answer("exchange.clientDoc", (what) => {
+    const { doc, format, name } = (what ?? {}) as Record<string, unknown>;
+    const known = DOC_FORMATS.find((one) => one === format);
+    if (!asked() || !known || typeof name !== "string" || !isClientDoc(doc)) throw wrong();
+    return desk.clientDoc(doc, known, name);
   });
   handle("exchange.showSaved", () => asked() && desk.showSaved());
   handle("exchange.chooseImport", () => (asked() ? desk.choose() : null));

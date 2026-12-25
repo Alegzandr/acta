@@ -15,8 +15,10 @@ import { AUTHORS, type Author, COMMIT_MODES, type RecordKind, STATUSES } from ".
 
 export const FORMAT_NAME = "acta";
 /** What this build writes, and the newest it reads. */
-export const FORMAT_VERSION = 9;
-/** Version 9 adds the authors `codex` and `gemini`. A backup without them says this, for an older Acta to read. */
+export const FORMAT_VERSION = 10;
+/** Version 10 puts transcripts on projects. A backup without one says an earlier version, for an older Acta to read. */
+export const NO_PROJECT_TRANSCRIPT_VERSION = 9;
+/** Version 9 adds the authors `codex` and `gemini`: without them either, it says this. */
 export const CLAUDE_ONLY_VERSION = 8;
 /** The first one a backup held. */
 export const OLDEST_FORMAT_VERSION = 5;

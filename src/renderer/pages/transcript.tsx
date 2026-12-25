@@ -1,5 +1,6 @@
 /** A meeting's transcript: what was said, who was there and what came out of it. */
 import {
+  Bot,
   Circle,
   CircleHelp,
   Ellipsis,
@@ -13,17 +14,18 @@ import {
   UserRound,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { type EntryKind, type Owner, shortId, type Transcript } from "../../core/model.ts";
+import { type EntryKind, type Owner, ownerId, shortId, type Transcript } from "../../core/model.ts";
 import type { OutputRow } from "../../core/store/transcript-outputs.ts";
 import { longTime } from "../../shared/i18n/time.ts";
-import { defaultAgent } from "../../shared/providers.ts";
 import type { Route } from "../../shared/route.ts";
+import { useAskAgent } from "../ask-agent.ts";
 import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import {
   AddFact,
+  Button,
   Fact,
   FieldRow,
   Fields,
@@ -41,6 +43,7 @@ import { DatePicker } from "../pickers/date-picker.tsx";
 import { ownerRoute, type Places, usePageProject, usePlaces } from "../places.ts";
 import { TitleEdit } from "../record/text-edit.tsx";
 import { fromRow, type Searched, useFind } from "../repo/find.tsx";
+import { useTranscriptOn } from "../session-page.ts";
 import { addPerson, copyCommand, markNotProcessed, remove, rename, setDay, takeOff } from "../transcripts/actions.ts";
 import { Lines, type LinesHandle } from "../transcripts/lines.tsx";
 import { dayText, findLines, linesOf, processCommand, TITLE_MAX, type TranscriptMatch } from "../transcripts/model.ts";
@@ -62,7 +65,7 @@ function crumbsOf(places: Places, { owner, projectId }: Transcript, go: (route: 
   const above: Owner[] = [
     { level: "project", id: projectId },
     ...(epicId ? [{ level: "epic", id: epicId } as const] : []),
-    owner,
+    ...(owner.level === "project" ? [] : [owner]),
   ];
   return above.map((one) => ({ label: places.title(one), onOpen: () => go(ownerRoute(one)) }));
 }
@@ -96,6 +99,9 @@ function View({ transcript }: { transcript: Transcript }) {
   const facts = useRef<HTMLSpanElement>(null);
   useRowKeys();
   usePageProject(projectId);
+  useTranscriptOn(id, owner);
+  const { ready, agent, ask } = useAskAgent(app, ownerId(owner));
+  const process = () => void ask(processCommand(id), "transcript.process_busy");
 
   const processed = processedAt !== null;
   const show = (kind: "day" | "people", at: HTMLElement) => setOpen({ kind, at: at.getBoundingClientRect() });
@@ -113,6 +119,7 @@ function View({ transcript }: { transcript: Transcript }) {
     "transcript.rename": { run: () => setRenaming(true) },
     "transcript.date": { run: () => showFrom("day") },
     "transcript.person": { run: () => showFrom("people") },
+    "transcript.process": { run: process, disabled: processed },
     "transcript.copy_command": { run: () => copyCommand(app, id), disabled: processed },
     "transcript.not_processed": { run: unmark, disabled: !processed },
     "transcript.delete": { run: drop, keyless: true },
@@ -121,7 +128,10 @@ function View({ transcript }: { transcript: Transcript }) {
     openMenu(at, t("common.more"), [
       ...(processed
         ? [item("transcript.not_processed", { run: unmark })]
-        : [item("transcript.copy_command", { run: () => copyCommand(app, id) })]),
+        : [
+            item("transcript.process", { run: process, label: t("transcript.process", agent) }),
+            item("transcript.copy_command", { run: () => copyCommand(app, id) }),
+          ]),
       "line",
       item("transcript.rename", { run: () => setRenaming(true) }),
       "line",
@@ -183,8 +193,12 @@ function View({ transcript }: { transcript: Transcript }) {
                     })
                   : undefined
               }
-              command={processCommand(id, defaultAgent(app.preferences.providers))}
-              onCopy={() => copyCommand(app, id)}
+              hint={ready ? t("transcript.process_hint") : t("onboarding.fill_needs_setup", agent)}
+              action={
+                <Button icon={Bot} variant="primary" onClick={process}>
+                  {t("transcript.process", agent)}
+                </Button>
+              }
             >
               {outputs.length > 0 && outputs.map((output) => <Output key={output.uuid} output={output} />)}
             </TranscriptOutcome>

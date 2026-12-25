@@ -17,6 +17,7 @@ import {
   FORMAT_VERSION,
   LINK_SHAPE,
   MAX_DOCUMENT_BYTES,
+  NO_PROJECT_TRANSCRIPT_VERSION,
   RECORDS,
   REVISION_SHAPE,
   type Shape,
@@ -149,6 +150,12 @@ function namesOthers(value: unknown): boolean {
   );
 }
 
+/** The earliest version that says all of it. */
+export function versionOf(file: ExportFile): number {
+  if (file.transcripts.some(({ epic, topic }) => epic === null && topic === null)) return FORMAT_VERSION;
+  return namesOthers(file) ? NO_PROJECT_TRANSCRIPT_VERSION : CLAUDE_ONLY_VERSION;
+}
+
 /** Everything, or one project. */
 export function exportFile(store: Store, projectId: number | null): ExportFile {
   return store.read(() => {
@@ -172,7 +179,7 @@ export function exportFile(store: Store, projectId: number | null): ExportFile {
       kb_pairs: pairs(store, projectId),
       vault: exportVault(store, projectId),
     };
-    return namesOthers(file) ? file : { ...file, version: CLAUDE_ONLY_VERSION };
+    return { ...file, version: versionOf(file) };
   });
 }
 

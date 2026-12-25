@@ -38,7 +38,7 @@ Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claud
 
 **Ce que Claude Code lit va chez Anthropic.** Quand Claude Code travaille avec Acta, le résumé et les éléments qu’il consulte entrent dans sa conversation, comme les fichiers qu’il lit. Cela comprend votre nom, votre fonction et les contacts cités dans le travail. Les conditions de votre forfait Claude s’appliquent.
 
-Pour garder quelque chose hors de portée de Claude Code, ne l’écrivez pas dans un projet sur lequel il travaille. Les valeurs des accès ne lui sont jamais données.
+Pour garder quelque chose hors de portée de Claude Code, ne l’écrivez pas dans un projet sur lequel il travaille. Les valeurs des accès ne lui sont jamais montrées, mais une commande que vous autorisez peut en [recevoir une](vault.md#claude-code-et-les-accès). Il lit le titre, le nom d’utilisateur et les sites des accès que vous lui avez ouverts.
 
 Les autres connexions sont dans [Réseaux et proxys](network.md#à-quoi-acta-se-connecte). Aucune ne transporte vos éléments. La recherche d’une mise à jour n’envoie aucun identifiant de vous ou de votre installation. GitHub voit votre adresse IP, comme tout site que vous visitez.
 
