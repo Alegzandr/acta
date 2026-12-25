@@ -26,6 +26,8 @@ import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
+import { useFill } from "../imports/fill.ts";
+import { openImports, undoDialog } from "../imports/state.ts";
 import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
 import { openPalette } from "../palette/open.ts";
 import { details } from "../people.ts";
@@ -34,6 +36,7 @@ import { useActiveProject } from "../places.ts";
 import { openQuestions } from "../questions/open.ts";
 import { startReview, startSession } from "../sessions.ts";
 import { canRedo, canUndo, redo, undo, undoThis } from "../undo.ts";
+import { pickEntry } from "../vault/entry-actions.ts";
 import { useVaultDoor } from "../vault/provider.tsx";
 import { useVault, vaultCall } from "../vault/state.ts";
 import {
@@ -77,6 +80,9 @@ export function useAppCommands(): void {
   const door = useVaultDoor();
   const { unlocked } = useVault();
   const hasVault = Boolean(useQuery("vault.info", null).data);
+  const hasImports = (useQuery("imports.total", null).data ?? 0) > 0;
+  const toUndo = useQuery("imports.toUndo", { id: projectId ?? 0 }).data ?? null;
+  const fill = useFill(app, projectId);
   const state = bench.use();
   windowed.use();
   const { applied, limit } = zoom.use();
@@ -177,10 +183,13 @@ export function useAppCommands(): void {
     "go.questions": inProject((id) => go({ page: "questions", owner: { level: "project", id } })),
     "go.contacts": { run: () => go({ page: "contacts" }) },
     "go.contact": { run: () => void pickContact(app) },
+    "go.imports": hasImports ? { run: () => openImports({ go }) } : undefined,
+    "imports.undo": toUndo === null ? undefined : { run: () => undoDialog.set(toUndo) },
     "go.trash": { run: () => go({ page: "trash" }) },
     "overview.to_check": inProject((id) => showKnowledge(go, id, { chip: "to_check" })),
     "overview.questions_late": inProject((id) => openQuestions(go, { level: "project", id }, "overdue")),
     "go.vault": { run: () => go({ page: "vault", id: null }) },
+    "vault.entry_go": hasVault ? { run: () => void pickEntry(app) } : undefined,
     back: { run: () => step(-1), disabled: at === 0 },
     forward: { run: () => step(1), disabled: at >= routes.length - 1 },
     "focus.projects": { run: () => void focusView("projects") },
@@ -194,6 +203,7 @@ export function useAppCommands(): void {
     "claude.start_with": onlyAgent(preferences.providers) === null ? { run: chooseAgent } : undefined,
     "codex.review":
       page !== null && preferences.providers.includes("codex") ? { run: () => void startReview(page) } : undefined,
+    "claude.fill": fill?.ready ? { run: () => void fill.run() } : undefined,
     "claude.free_new": { run: () => void startSession(null) },
     "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
     "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,

@@ -43,6 +43,16 @@ GitHub release.
   keeps it in the list. Before, it left the list in silence without coming back. What
   still holds things in use can be restored but not deleted for good, and the
   confirmation counts what had been deleted separately.
+- Claude Code can fill a project in one go: type `/acta:init`, or choose "Fill from this
+  folder" on an empty project. It proposes an outline of epics, topics, questions,
+  contacts and knowledge from the folder, your notes or an export, and writes nothing
+  before your yes. A folder with no project gets one. Run again, it updates what it
+  wrote and leaves what you changed.
+- "Imports by Claude Code" lists each import with what it wrote, and undoes the newest
+  one: its records go to the trash, and the values it changed go back to what they were.
+- An undone import is one row in the trash. Restore brings all of it back, its folder link included; Delete permanently
+  removes all of it. When something must be restored, undone or selected first, the
+  trash says what.
 - Importing a backup that adds to something in the trash brings that project, epic or
   topic back, and the preview says how many.
 - Importing a colleague's handover, or a backup of one project: "Into" puts it in its own
@@ -71,6 +81,19 @@ GitHub release.
   password. It locks itself after 30 minutes without use, when the session locks and
   when Acta quits. Reveal shows a value for 15 seconds; Copy clears the clipboard after
   30 seconds. Find it under Go › Go to vault and in the sidebar.
+- Certificates and key files in the vault: choose or drop a PEM, DER or PKCS#12 file, a VPN
+  profile or a kubeconfig. Acta reads who a certificate is for and until when, seals its
+  key, and offers to move the file left on the disk to the trash. A certificate that ends
+  within 30 days says so in the list and on its project's page. "Save as…" gives the file
+  back. A `.env` file can be imported, and a private key pasted or chosen.
+- Vault entries can be renamed, moved, changed of kind, copied and deleted from a right
+  click on their row, by keys or from the palette, which also opens any of them by name.
+  `Ctrl+Z` undoes a change to an entry, a password included. `Esc` on a new entry whose
+  title was not typed removes it.
+- Your recovery key can be printed, on Windows and macOS.
+- Files and Commits: find in a file or a diff, copy a part of it or mention it to Claude
+  Code, see an image before and after, show only the changed files, and go back and
+  forward through what you read.
 - A menu bar: File, Edit, View, Go, Page, Tools and Help hold every command with its
   key. On Windows and Linux it sits in the titlebar (press `Alt` or `F10` to reach it
   by keyboard, `Alt+F` and the other underlined letters to open a menu; on a narrow

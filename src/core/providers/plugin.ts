@@ -83,6 +83,15 @@ const WORDS: Record<Other, Record<string, readonly Change[]>> = {
       ["Use Claude in Chrome when", "Use your own browser tool, if you have one, when"],
       ["not in your own memory files (MEMORY.md)", "not in your own memories"],
     ],
+    init: [
+      ["Run as /acta:init,", "Only when the user runs $acta:init,"],
+      [`The arguments of this command are: ${ARGUMENTS}.`, `The sources to read may be named: ${SAID}.`],
+      [
+        ", link the folder and turn Claude Code's auto memory off in it (`· link keep-memory` leaves it on)",
+        " and link the folder",
+      ],
+      ["An existing Claude Code `MEMORY.md`", "An agent's `MEMORY.md`"],
+    ],
     triage: [
       ["Run as /acta:triage;", "Only when the user runs $acta:triage;"],
       [ARGUMENTS, SAID],
@@ -99,6 +108,15 @@ const WORDS: Record<Other, Record<string, readonly Change[]>> = {
       ["Use Claude in Chrome when", "Use your own browser tool, if you have one, when"],
       ["not in your own memory files (MEMORY.md)", "not in your own memory files (GEMINI.md)"],
     ],
+    init: [
+      ["Run as /acta:init,", "Only when the user asks for it,"],
+      [`The arguments of this command are: ${ARGUMENTS}.`, `The sources to read may be named: ${SAID}.`],
+      [
+        ", link the folder and turn Claude Code's auto memory off in it (`· link keep-memory` leaves it on)",
+        " and link the folder",
+      ],
+      ["An existing Claude Code `MEMORY.md`", "An agent's `MEMORY.md`"],
+    ],
     triage: [
       ["Run as /acta:triage;", "Only when the user asks for it;"],
       [ARGUMENTS, SAID],
@@ -111,7 +129,7 @@ const WORDS: Record<Other, Record<string, readonly Change[]>> = {
 };
 
 export function skillFor(agent: Other, name: string, text: string): string {
-  let said = text.replace(/^(?:argument-hint|disable-model-invocation): .*\n/gm, "");
+  let said = text.replace(/^(?:argument-hint|disable-model-invocation|allowed-tools): .*\n/gm, "");
   for (const [from, to] of WORDS[agent][name] ?? []) {
     if (!said.includes(from)) throw new Error(`the ${name} skill no longer says ${from}`);
     said = said.replace(from, to);

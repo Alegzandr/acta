@@ -140,6 +140,7 @@ export const ARGS = {
     cursor: int(),
   }),
   create: object({ items: list(createItem), dismiss: list(text(), "N-ids to close unfiled.") }),
+  fill: object({ outline: text("Dry run."), confirm: text("Its code."), batch: text("I-n, to continue.") }),
   kb: object({ query: text(), kind: text(), id: text("Default: the focus."), cursor: int() }),
   kbRead: object({
     id: required(text("K-n.")),
@@ -173,12 +174,12 @@ export const ARGS = {
     processed: text('Mark id processed: ids filed from it (T-12#14, Q-3), or "".'),
   }),
   hook: object({
-    event: required(
-      text("clear, compact or subagent (briefings); prompt, tool, waiting, stop or end (session presence)."),
-    ),
+    /** `clear`, `compact` or `subagent` are briefings; `prompt`, `tool`, `waiting`, `stop` or `end` the session's presence. */
+    event: required(text()),
     session: text(),
     agent: text(),
-    detail: text("tool: the tool name; end: the reason."),
+    /** The name of the tool, or the reason of the end. */
+    detail: text(),
   }),
 };
 

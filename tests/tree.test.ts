@@ -7,6 +7,7 @@ import {
   drawn,
   dropAt,
   dueMark,
+  hasNewImport,
   isUnread,
   layRows,
   neighbourPlace,
@@ -81,7 +82,7 @@ test("a page shows its row: its project, its epic and the closed topics open", (
 });
 
 test("the unread dot goes up to what is folded, no further", () => {
-  const unread = { topics: [4, 2], kb: [{ projectId: 2 }] };
+  const unread = { topics: [4, 2], kb: [{ projectId: 2 }], imports: [{ projectId: 1 }] };
   const is = (rows: TreeRow[], key: string) => {
     const one = row(rows, key);
     const tree = trees.find((t) => t.project.id === one.projectId);
@@ -93,6 +94,9 @@ test("the unread dot goes up to what is folded, no further", () => {
   const folded = rowsOf({ folded: ["E-1", "P-2"], unfolded: ["P-1.tree"] });
   expect(["E-1", "P-2", "T-2"].every((key) => is(folded, key))).toBe(true);
   expect(is(folded, "P-1.tree")).toBe(false);
+  // A new import is said on the project, open or not, and only there.
+  const said = (rows: TreeRow[]) => rows.filter((one) => hasNewImport(one, unread)).map(({ key }) => key);
+  expect([said(open), said(folded)]).toEqual([["P-1"], ["P-1"]]);
 });
 
 test("due marks: late or today, while there is something left to do", () => {

@@ -1,11 +1,14 @@
 /** The Commits view (docs/design/components-repo.md 5.R.5): the history of the working folder's repository. */
 import { ChevronDown, GitBranch, Search, X } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useReducer, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
 import { type GraphRow, lanesOf } from "../../core/git/graph.ts";
 import type { Commit } from "../../core/git/log.ts";
 import { type Folder, folderName } from "../../core/model.ts";
 import { clockTime, compactTime, dateText } from "../../shared/i18n/time.ts";
+import { useKeyNames } from "../commands/hints.ts";
+import { iconOf } from "../commands/icons.ts";
+import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import {
   Button,
@@ -19,9 +22,13 @@ import {
   TextField,
   tip,
 } from "../design/index.ts";
+import { pick as choose } from "../pick.tsx";
+import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
+import { claimFocus, focusView } from "../workbench/focus.ts";
 import { CHANGES, DetailsPane, type Pick } from "./details.tsx";
 import { Frame, isMod, useListFocus, useSlow } from "./frame.tsx";
 import { chipsOf, rootPath, short, shortPath } from "./history.ts";
+import { useMention } from "./mention.ts";
 import { type Range, Rows, type RowsHandle } from "./rows.tsx";
 import { filtersOf, NO_FILTERS, perFolder } from "./state.ts";
 import { type Log, useLog } from "./use-log.ts";
@@ -44,7 +51,10 @@ export function CommitsView() {
   const { t } = useApp();
   const refresh = useRef<(() => void) | null>(null);
   return (
-    <Frame view="commits" items={() => [{ label: t("files.refresh"), run: () => refresh.current?.() }]}>
+    <Frame
+      view="commits"
+      items={() => [{ label: t("files.refresh"), icon: iconOf("files.refresh"), run: () => refresh.current?.() }]}
+    >
       {(folder, page) => <FolderCommits folder={folder} page={page} refresh={refresh} />}
     </Frame>
   );
@@ -59,6 +69,7 @@ interface FolderCommitsProps {
 function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
   const { t, preferences, setPreferences } = useApp();
   const { language, commitsDetails } = preferences;
+  const keyNames = useKeyNames();
   const kept = filtersOf(folder.id);
   const filters = kept.use();
   const cursor = cursorOf(folder.id);
@@ -69,6 +80,8 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
   const focus = useListFocus(list);
   const [opened, setOpened] = useState(false);
   const held = useRef(0);
+  /** Its files take the keyboard, at once or as soon as they are read. */
+  const enter = useRef(false);
   const { log, error, loading, moreFailed, loadMore, reload } = useLog(folder.id, filters, () =>
     Math.max(rowsHandle.current?.seen().to ?? 0, held.current),
   );
@@ -109,7 +122,13 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
     rowsHandle.current?.show(Math.max(0, at));
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once there are rows
+  useEffect(() => {
+    if (count > 0 && claimFocus("commits")) focus.focus();
+  }, [count > 0]);
+
   const step = (to: number) => {
+    enter.current = false;
     const next = Math.max(0, Math.min(to, count - 1));
     const id = pickAt(next);
     if (!id) return;
@@ -121,13 +140,101 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
     // The list is back in the page after this render.
     requestAnimationFrame(focus.focus);
   };
+  const isNarrow = () => (view.current?.querySelector(".a-view")?.clientWidth ?? NARROW) < NARROW;
   /** Where the details have no room beside the list, they take its place. */
   const open = () => {
-    if ((view.current?.querySelector(".a-view")?.clientWidth ?? NARROW) >= NARROW) return;
+    if (!isNarrow()) return;
     setOpened(true);
     requestAnimationFrame(() => view.current?.querySelector<HTMLElement>(".a-commit-back button")?.focus());
   };
   const input = () => view.current?.querySelector("input");
+  const [, look] = useReducer((n: number) => n + 1, 0);
+  const openFiles = () => {
+    if (isNarrow()) setOpened(true);
+    enter.current = true;
+    look();
+  };
+
+  const mentionIt = useMention();
+  const mention = (id: string) => mentionIt(page, { commit: id });
+  const [menu, openMenu] = useMenu();
+  const only = (select: typeof filters.select) => kept.set({ ...filters, select });
+  const menuOf = (i: number, anchor: HTMLElement | { x: number; y: number }) => {
+    const commit = commits[i - offset];
+    if (!commit) return;
+    const branches = commit.refs.flatMap(({ kind, name }) => (kind === "tag" ? [] : [{ kind, name }]));
+    const onlyThis = branches.map(({ kind, name }) => ({
+      label: name,
+      icon: GitBranch,
+      run: () => only(`refs/${kind === "remote" ? "remotes" : "heads"}/${name}`),
+    }));
+    const label = t("commits.only_branch");
+    const items: MenuAction[] = [
+      {
+        label: t("commits.copy_hash"),
+        icon: iconOf("commits.copy_hash"),
+        keys: keyNames("Mod+C"),
+        run: () => window.acta.copyText(commit.id),
+      },
+      { label: t("commits.copy_subject"), icon: iconOf("edit.copy"), run: () => window.acta.copyText(commit.subject) },
+      "line",
+      {
+        label: t("files.mention"),
+        icon: iconOf("repo.mention"),
+        keys: keyNames("Shift+Enter"),
+        run: () => mention(commit.id),
+      },
+      ...(onlyThis.length === 1 && onlyThis[0] ? [{ ...onlyThis[0], label }] : []),
+      ...(onlyThis.length > 1 ? [{ label, icon: GitBranch, submenu: onlyThis }] : []),
+    ];
+    openMenu(anchor, commit.subject, items);
+  };
+  const onContextMenu = (e: MouseEvent) => {
+    const row = (e.target as Element).closest<HTMLElement>("[data-row]");
+    if (!row) return;
+    e.preventDefault();
+    const i = Number(row.dataset.row);
+    step(i);
+    menuOf(i, { x: e.clientX, y: e.clientY });
+  };
+
+  const toHead = () => {
+    const head = commits.find((commit) => commit.head);
+    cursor.set(head?.id ?? null);
+    if (head) rowsHandle.current?.show(indexOf(head.id), "middle");
+    else kept.set({ ...NO_FILTERS, path: filters.path });
+    focusView("commits");
+    focus.focus();
+  };
+  const branchRows = (log?.state.refs.refs ?? []).flatMap(({ kind, name }) =>
+    kind === "tag"
+      ? []
+      : [{ id: `refs/${kind === "remote" ? "remotes" : "heads"}/${name}`, icon: GitBranch, title: name }],
+  );
+  useCommands({
+    "commits.branch":
+      branchRows.length > 0
+        ? {
+            run: () =>
+              choose({
+                ...{ label: t("cmd.commits_branch"), rows: branchRows },
+                onPick: (id) => only(id as typeof filters.select),
+              }),
+          }
+        : undefined,
+    "commits.all": filters.select === "all" ? undefined : { run: () => only("all") },
+    "commits.head": { run: toHead },
+    "commits.clear_path":
+      log && rootPath(log.state.prefix, filters.path) ? { run: () => kept.set({ ...filters, path: null }) } : undefined,
+  });
+  const chosen = pick === CHANGES ? null : pick;
+  useCommands(
+    {
+      "commits.copy_hash": chosen ? { run: () => void window.acta.copyText(chosen) } : undefined,
+      "repo.mention": chosen ? { run: () => void mention(chosen) } : undefined,
+    },
+    list,
+  );
 
   const onKeyDown = (e: KeyboardEvent) => {
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
@@ -144,11 +251,14 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
     };
     const move = moves[key];
     if (plain && move !== undefined) step(move);
-    else if (plain && key === "Enter") open();
+    else if (plain && (key === "Enter" || key === "ArrowRight")) openFiles();
     else if (plain && key === "F5") refresh.current?.();
     else if (key === "/" || (isMod(e) && !e.altKey && key === "f")) input()?.select();
     else if (isMod(e) && !e.shiftKey && !e.altKey && key === "c" && pick && pick !== CHANGES) {
       window.acta.copyText(pick);
+    } else if ((key === "F10" && e.shiftKey) || key === "ContextMenu") {
+      const row = list.current?.querySelector<HTMLElement>("[aria-selected=true]");
+      if (row) menuOf(at, row);
     } else return;
     e.preventDefault();
     e.stopPropagation();
@@ -185,6 +295,7 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
           subject={t("commits.uncommitted")}
           author={String(changed)}
           label={`${t("commits.uncommitted")}, ${t("commits.files_changed", { n: changed })}`}
+          row={0}
           selected={at === 0}
           onOpen={onOpen}
         />
@@ -214,6 +325,7 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
         })}
         hash={short(commit.id)}
         label={words.join(", ")}
+        row={i}
         selected={i === at}
         onOpen={onOpen}
       />
@@ -262,6 +374,9 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
             pick={pick}
             changed={changed}
             refs={selected && refs ? chipsOf(t, selected, refs) : []}
+            prefix={log?.state.prefix ?? ""}
+            enter={enter}
+            onLeave={opened ? back : focus.focus}
             onParent={(id) => indexOf(id) >= 0 && step(indexOf(id))}
           />
         }
@@ -274,6 +389,7 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
           aria-label={t("view.commits")}
           tabIndex={at === -1 ? 0 : -1}
           onKeyDown={onKeyDown}
+          onContextMenu={onContextMenu}
           onFocus={focus.onFocus}
         >
           <Rows
@@ -301,6 +417,7 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
         {log?.capped && !moreFailed && <FileNote>{t("commits.capped")}</FileNote>}
         {!loading && count === 0 && <Empty folder={folder.id} log={log} />}
       </CommitsFrame>
+      {menu}
     </div>
   );
 }

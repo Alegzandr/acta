@@ -1,7 +1,7 @@
 import { ClipboardCopy, Ellipsis, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Entry, EntryKind, Topic } from "../../core/model.ts";
-import { shortId } from "../../core/model.ts";
+import { importId, shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
 import { Files, useFiles } from "../attach/strip.tsx";
 import { useKeyNames } from "../commands/hints.ts";
@@ -18,7 +18,7 @@ import {
   TopicPage as TopicScreen,
 } from "../design/index.ts";
 import { useLeftDrafts } from "../drafts.ts";
-import { authorInline, namedIn, timelineDays } from "../format.ts";
+import { authorInline, importsIn, namedIn, timelineDays } from "../format.ts";
 import { focusedRow } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
@@ -67,7 +67,12 @@ function useTimeline(topic: Topic, live: boolean) {
   const decisions = useQuery("timeline.entries", count("decision")).data?.total ?? 0;
   const discussions = useQuery("timeline.entries", count("discussion")).data?.total ?? 0;
   const entries = data?.items ?? [];
-  const names = useQuery("people.names", { uuids: namedIn(entries) }).data ?? {};
+  const people = useQuery("people.names", { uuids: namedIn(entries) }).data;
+  const imports = useQuery("imports.names", { uuids: importsIn(entries) }).data ?? {};
+  const names = {
+    ...people,
+    ...Object.fromEntries(Object.entries(imports).map(([uuid, id]) => [uuid, importId(id)])),
+  };
   const seenAt = useSeen({ kind: "topic", id: topic.id }, topic.updatedAt);
 
   const files = useFiles(entries.map(({ id }) => ({ kind: "entry", id })));

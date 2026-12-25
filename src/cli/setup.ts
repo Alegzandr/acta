@@ -34,7 +34,10 @@ function executable(): string {
 async function run(
   cli: Cli,
   agent: Provider,
-  options: Record<"check" | "remove" | "no-allow" | "no-statusline" | "files-only" | "no-prereqs", boolean>,
+  options: Record<
+    "check" | "remove" | "no-allow" | "no-statusline" | "files-only" | "no-prereqs" | "ask-fill",
+    boolean
+  >,
 ): Promise<Step[]> {
   const source = { dataDir: cli.dataDir(), exe: executable(), version: cli.version };
   if (agent !== "claude") return runOther({ ...source, agent, run: (args) => runAgent(agent, args) }, options);
@@ -50,7 +53,11 @@ async function run(
     return [...tools, ...own, linkIndexStep(cli)];
   }
   if (!options.remove) {
-    return install(setup, { rules: !options["no-allow"], statusLine: !options["no-statusline"] });
+    return install(setup, {
+      rules: !options["no-allow"],
+      statusLine: !options["no-statusline"],
+      askFill: options["ask-fill"],
+    });
   }
   const steps = await remove(setup);
   const store = cli.existingStore();
@@ -101,6 +108,7 @@ export const SETUP: Command = command({
     undo: { type: "flag", about: "The same as --remove" },
     "no-allow": { type: "flag", about: "Do not add the allow and deny rules to Claude Code's settings.json" },
     "no-statusline": { type: "flag", about: "Do not set Acta's status line (plan usage) in Claude Code" },
+    "ask-fill": { type: "flag", about: "Have Claude Code ask before every bulk import call (/acta:init)" },
     "files-only": { type: "flag", about: "Only write the plugin's files; nothing in Claude Code is changed" },
     "no-prereqs": {
       type: "flag",
@@ -116,6 +124,8 @@ export const SETUP: Command = command({
     if (modes.filter((mode) => options[mode]).length > 1)
       throw new Usage("--check, --remove and --files-only exclude each other");
     if (options["no-prereqs"] && !options.check) throw new Usage("--no-prereqs goes with --check");
+    if (options["ask-fill"] && modes.some((mode) => options[mode]))
+      throw new Usage("--ask-fill goes with none of --check, --remove and --files-only");
     const steps = await run(cli, agent, options);
     cli.print(json ? stepsJson(steps) : stepsText(steps));
     if (steps.some(({ ok }) => !ok)) throw new Failed();

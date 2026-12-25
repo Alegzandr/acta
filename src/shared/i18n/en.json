@@ -79,6 +79,18 @@
     "one": "{n} contact",
     "other": "{n} contacts"
   },
+  "count.records": {
+    "one": "{n} record",
+    "other": "{n} records"
+  },
+  "count.epics": {
+    "one": "{n} epic",
+    "other": "{n} epics"
+  },
+  "count.questions": {
+    "one": "{n} question",
+    "other": "{n} questions"
+  },
   "tree.inbox": "Inbox",
   "tree.knowledge": "Knowledge",
   "tree.trash": "Trash",
@@ -90,6 +102,8 @@
   "tree.move_epic": "Move to epic",
   "tree.unread": "New changes by {agent}",
   "tree.unread.several": "New changes by an agent",
+  "tree.import_unread": "New import by {agent}",
+  "tree.import_unread.several": "New import by an agent",
   "tree.empty": "No projects yet.",
   "tree.collapse_all": "Collapse all",
   "status.draft": "Draft",
@@ -105,6 +119,8 @@
   "event.reported": "Marked as reported to {name} by {author}",
   "event.report_unmarked": "Marked as not reported by {author}",
   "event.report_cleared": "Report to removed by {author}",
+  "event.import_created": "Created by import {id} ({source})",
+  "event.import_updated": "Updated by import {id} ({source})",
   "prop.status": "Status",
   "prop.epic": "Epic",
   "prop.folders": "Folders",
@@ -118,6 +134,7 @@
   "meta.record": "{id} · Updated {when} by {author}",
   "meta.updated": "Updated {when} by {author}",
   "meta.copy_id": "Copy id",
+  "meta.from_import": "From import {id}",
   "due.none": "None",
   "due.today": "Today",
   "due.tomorrow": "Tomorrow",
@@ -195,6 +212,14 @@
     "one": "{n} new topic",
     "other": "{n} new topics"
   },
+  "overview.week.imports": {
+    "one": "{n} import by {agent}",
+    "other": "{n} imports by {agent}"
+  },
+  "overview.week.imports.several": {
+    "one": "{n} import by an agent",
+    "other": "{n} imports by agents"
+  },
   "overview.week.none": "Nothing done, decided or opened this week. Last activity {when}.",
   "overview.epics": "Epics",
   "overview.epics.more": {
@@ -212,6 +237,14 @@
   "overview.questions_late": {
     "one": "{n} question past its answer date",
     "other": "{n} questions past their answer date"
+  },
+  "overview.certs": {
+    "one": "{n} certificate expires within 30 days",
+    "other": "{n} certificates expire within 30 days"
+  },
+  "overview.certs_expired": {
+    "one": "{n} certificate expired or expiring",
+    "other": "{n} certificates expired or expiring"
   },
   "section.timeline": "Timeline",
   "resume.sessions_skipped": "{Agent} sessions were not restarted: Acta stopped while restarting them last time.",
@@ -720,6 +753,8 @@
   "history.made_live.document": "Made live again",
   "history.made_live.memory": "Made live again",
   "history.merged": "Merged {id} into this",
+  "history.import": "Written by import {id}",
+  "history.import_gone": "Written by an import",
   "history.checked": "Checked “{item}”",
   "history.unchecked": "Unchecked “{item}”",
   "folders.title": "Working folders",
@@ -1004,6 +1039,7 @@
   "cmd.question_move": "Move question to…",
   "cmd.question_delete": "Delete question",
   "cmd.contacts_open": "Go to contacts",
+  "cmd.imports_go": "Go to imports",
   "cmd.contact_go": "Go to contact…",
   "cmd.contact_new": "New contact",
   "cmd.contact_rename": "Rename contact",
@@ -1051,6 +1087,8 @@
   "cmd.layout_reset": "Reset layout",
   "cmd.setup": "Set up {agent}",
   "cmd.setup.several": "Set up the agents",
+  "cmd.fill": "Fill from this folder with {agent}",
+  "cmd.fill.several": "Fill from this folder with an agent",
   "cmd.restart_update": "Restart to update",
   "cmd.terminal_larger": "Increase terminal text size",
   "cmd.terminal_smaller": "Decrease terminal text size",
@@ -1083,6 +1121,7 @@
   "cmd.handover": "Hand over topics…",
   "cmd.handover_hint": "The topics one person takes over, in one file",
   "cmd.import": "Import…",
+  "cmd.import_undo": "Undo import…",
   "cmd.snapshot": "Restore from snapshot…",
   "cmd.folders_add": "Add working folder…",
   "cmd.folders_show": "Show working folders",
@@ -1521,6 +1560,97 @@
   "import.wrong_passphrase": "Wrong passphrase.",
   "import.damaged": "This backup is damaged or incomplete. Nothing was imported.",
   "import.open": "Open",
+  "imports.title": "Imports by {agent}",
+  "imports.title.several": "Imports by agents",
+  "imports.hint": "Only the newest import of a project can be undone.",
+  "imports.count": {
+    "one": "{n} import",
+    "other": "{n} imports"
+  },
+  "imports.show": "Show import",
+  "imports.undo": "Undo import…",
+  "imports.notice.created": "{Agent} created this project from the folder {folder}: {records}.",
+  "imports.notice.created.several": "An agent created this project from the folder {folder}: {records}.",
+  "imports.notice.filled": "{Agent} imported {records} into this project.",
+  "imports.notice.filled.several": "An agent imported {records} into this project.",
+  "imports.notice.updated": "{Agent} updated {records} in this project.",
+  "imports.notice.updated.several": "An agent updated {records} in this project.",
+  "imports.state.undone": "undone",
+  "imports.by": "{when} by {author}",
+  "imports.parts": {
+    "one": "{n} part, the last {when}",
+    "other": "{n} parts, the last {when}"
+  },
+  "imports.part": "Part {n}",
+  "imports.created": "Created",
+  "imports.updated": "Updated",
+  "imports.kept": {
+    "one": "{n} value kept as you had it",
+    "other": "{n} values kept as you had them"
+  },
+  "imports.kept_label": "Kept",
+  "imports.linked": "Linked folder",
+  "imports.records": "What it wrote",
+  "imports.record_updated": "Updated",
+  "imports.undo_first": "Undo {id} first: it is newer.",
+  "imports.undo_project": "Restore {project} from the trash first.",
+  "imports.undone_by": "Undone {when} by {author}.",
+  "imports.undone_gone": "Undone {when} by {author}. Its records were deleted permanently.",
+  "imports.show_trash": "Show in trash",
+  "imports.empty.title": "No imports yet",
+  "imports.empty.body": "When {agent} fills a project from its folder and your notes, the import is listed here.",
+  "imports.empty.body.several": "When an agent fills a project from its folder and your notes, the import is listed here.",
+  "imports.undo.title": "Undo import {id}?",
+  "imports.undo.project": "The project {project} goes to the trash, with everything in it.",
+  "imports.undo.records": {
+    "one": "{n} record goes to the trash.",
+    "other": "{n} records go to the trash."
+  },
+  "imports.undo.records_more": "{n} records go to the trash, {more} of them added since the import.",
+  "imports.undo.edited": {
+    "one": "{n} of the import’s records was changed since it was written.",
+    "other": "{n} of the import’s records were changed since they were written."
+  },
+  "imports.undo.values": {
+    "one": "{n} value goes back to what it was before the import.",
+    "other": "{n} values go back to what they were before the import."
+  },
+  "imports.undo.values_kept": {
+    "one": "{n} value stays: it was changed since.",
+    "other": "{n} values stay: they were changed since."
+  },
+  "imports.undo.contacts_kept": {
+    "one": "{n} contact stays: it is named elsewhere.",
+    "other": "{n} contacts stay: they are named elsewhere."
+  },
+  "imports.undo.link": "The folder {folder} is no longer linked, and Acta’s settings for Claude Code are removed from it.",
+  "imports.undo.link_only": "The folder {folder} is no longer linked.",
+  "imports.undo.link_shared": "The folder {folder} is no longer linked here. It stays linked elsewhere in Acta, with its settings.",
+  "imports.undo.settings_only": "Acta’s settings for Claude Code are removed from the folder {folder}.",
+  "imports.undo.settings_kept": {
+    "one": "{n} setting stays: it was changed since.",
+    "other": "{n} settings stay: they were changed since."
+  },
+  "imports.undo.nothing": "Nothing of it is left to take back. It is marked undone.",
+  "imports.undo.restore": "You can restore the import from the trash for 30 days.",
+  "imports.undo.restore_values": "You can restore the records from the trash for 30 days, but not these values.",
+  "imports.undo.values_lost": "Nothing goes to the trash: these values cannot be brought back afterwards.",
+  "imports.undo.confirm": "Undo import",
+  "imports.undo.keep": "Keep import",
+  "imports.undo.changed": "This changed while you were reading. Check the numbers, then undo again.",
+  "imports.undo.running": "Undoing…",
+  "imports.undo.failed": "Could not undo the import. Nothing was changed. Try again.",
+  "imports.undo.unreachable": "The folder could not be reached; it keeps Acta’s settings for Claude Code.",
+  "imports.undone": "Import {id} undone.",
+  "imports.restoring": "Restoring…",
+  "imports.restored": "Import {id} restored.",
+  "imports.restored.unlinked": "The folder stays unlinked: it now belongs to {project}.",
+  "imports.restored.unlinked_gone": "The folder stays unlinked.",
+  "imports.restored.values": {
+    "one": "The {n} value the undo put back stays as it is.",
+    "other": "The {n} values the undo put back stay as they are."
+  },
+  "imports.restored.settings": "The folder’s settings for Claude Code could not be written.",
   "reset.title": "Reset Acta?",
   "reset.body": "Erases everything in Acta. This cannot be undone.",
   "reset.kept": "The snapshots go too. Your settings, layout and voice models stay.",
@@ -1579,6 +1709,21 @@
   "trash.delete_failed": "Could not delete. The database is busy; try again.",
   "trash.kept_tip": "Still named in Acta, so it cannot be deleted.",
   "trash.kept_live": "Kept: holds live records",
+  "trash.import": "Import {id}, {records}",
+  "trash.import_first": "Restore {id} first: this import adds to it.",
+  "trash.import_rebound": "{id} has imported the same things since. Undo it first.",
+  "trash.import_holds": {
+    "one": "To delete it permanently, also select the {n} record deleted before the undo: {ids}.",
+    "other": "To delete it permanently, also select the {n} records deleted before the undo: {ids}."
+  },
+  "trash.confirm_import": {
+    "one": "{n} import with {content}",
+    "other": "{n} imports with {content}"
+  },
+  "trash.confirm_import_empty": {
+    "one": "{n} import, with nothing left in it",
+    "other": "{n} imports, with nothing left in them"
+  },
   "trash.confirm_separate": {
     "one": "This includes {n} record deleted separately.",
     "other": "This includes {n} records deleted separately."
@@ -1623,6 +1768,11 @@
   "onboarding.capture": "Capture a note",
   "onboarding.triage": "{Agent} turns your notes into topics: use File with {agent} in the inbox.",
   "onboarding.triage.several": "An agent turns your notes into topics: use File with an agent in the inbox.",
+  "onboarding.fill": "Fill from this folder",
+  "onboarding.fill_tip": "{Agent} proposes an outline first. Nothing is written until you agree.",
+  "onboarding.fill_tip.several": "The agent proposes an outline first. Nothing is written until you agree.",
+  "onboarding.fill_needs_setup": "Set up {agent} first",
+  "onboarding.fill_busy": "{Agent} is busy in this project’s session. Try again once it has finished.",
   "firstrun.title": "Start with a project",
   "firstrun.body": "A project is a folder you work on with {agent}. Acta keeps its topics, decisions and notes.",
   "firstrun.body.several": "A project is a folder you work on with your agents. Acta keeps its topics, decisions and notes, and all of them read it.",
@@ -1637,6 +1787,7 @@
   "shortcuts.none": "No shortcut matches \"{query}\".",
   "shortcuts.group.lists": "Lists and tree",
   "shortcuts.group.editors": "Editors",
+  "shortcuts.group.files": "Files and changes",
   "shortcuts.group.terminal": "Terminal and chat",
   "shortcuts.palette": "Command palette",
   "shortcuts.next_tab": "Next tab",
@@ -1895,6 +2046,10 @@
   "viewer.source": "Source",
   "viewer.find": "Find",
   "viewer.find_none": "No results",
+  "viewer.find_next": "Next match",
+  "viewer.find_prev": "Previous match",
+  "viewer.selection_too_large": "The selection is too large to copy (over 16 MB).",
+  "viewer.selection_changed": "The file changed. Select the text again.",
   "diff.tab_uncommitted": "{name} · changes",
   "diff.prev_change": "Previous change",
   "diff.next_change": "Next change",
@@ -1947,6 +2102,7 @@
   "cmd.commits_head": "Go to current commit",
   "cmd.commits_copy_hash": "Copy commit hash",
   "cmd.viewer_find": "Find in file",
+  "cmd.viewer_go_to_line": "Go to line…",
   "cmd.viewer_source": "Show source",
   "cmd.viewer_rendered": "Show rendered",
   "cmd.diff_next_file": "Next changed file",
@@ -2077,6 +2233,8 @@
   "vault.recovery.hint": "Keep it off this computer: anything running as you, {agent} included, can read files here.",
   "vault.recovery.hint.several": "Keep it off this computer: anything running as you, the agents included, can read files here.",
   "vault.recovery.save": "Save as file…",
+  "vault.recovery.print": "Print…",
+  "vault.recovery.print_failed": "Could not print. Check the printer and its paper size, then try again.",
   "vault.recovery.file_name": "Acta vault recovery key",
   "vault.recovery.saved": "Saved as {file}",
   "vault.recovery.save_failed": "Could not save the file. {reason}",
@@ -2201,6 +2359,15 @@
   "cmd.vault_rename": "Rename vault entry",
   "cmd.vault_delete": "Delete vault entry",
   "cmd.vault_env_paste": "Paste .env",
+  "cmd.vault_entry_go": "Go to vault entry…",
+  "cmd.vault_reveal": "Reveal password",
+  "cmd.vault_reveal.secret": "Reveal secret",
+  "cmd.vault_reveal.note": "Reveal note",
+  "cmd.vault_generate": "Generate password…",
+  "cmd.vault_move": "Move vault entry to…",
+  "cmd.vault_change_kind": "Change kind…",
+  "cmd.vault_env_import": "Import .env file…",
+  "cmd.vault_file_choose": "Choose file…",
   "trash.kind_vault": "Vault entry",
   "vault.title": "Vault",
   "vault.scope_project": "{level} · {entries}",
@@ -2215,6 +2382,7 @@
   "vault.search": "Search the vault",
   "vault.unlock_ellipsis": "Unlock…",
   "vault.new": "New entry",
+  "vault.new_here": "New entry here",
   "vault.open": "Open",
   "vault.col.title": "Title",
   "vault.col.username": "Username",
@@ -2225,6 +2393,11 @@
   "vault.copy_main.secret": "Copy secret",
   "vault.copy_main.note": "Copy note",
   "vault.copy_username": "Copy username",
+  "vault.copy_totp": "Copy one-time code",
+  "vault.unlock_and_copy": "Unlock and copy password",
+  "vault.unlock_and_copy.secret": "Unlock and copy secret",
+  "vault.unlock_and_copy.note": "Unlock and copy note",
+  "vault.move": "Move to…",
   "vault.delete": "Delete entry",
   "vault.deleted": "Vault entry deleted.",
   "vault.none.title": "No vault yet",
@@ -2263,6 +2436,13 @@
   "vault.prop.database": "Database",
   "vault.prop.level": "Level",
   "vault.prop.public_key": "SSH public key",
+  "vault.prop.file_type": "Type",
+  "vault.prop.subject": "Subject",
+  "vault.prop.issuer": "Issuer",
+  "vault.prop.serial": "Serial",
+  "vault.prop.fingerprint": "Fingerprint",
+  "vault.prop.valid_from": "Valid from",
+  "vault.prop.valid_until": "Valid until",
   "vault.add.username": "Username",
   "vault.add.sites": "Sites",
   "vault.add.field": "Field",
@@ -2343,6 +2523,12 @@
   "vault.section.variables": "Variables",
   "vault.env.empty": "Paste the text of a .env file, or import the file.",
   "vault.env.paste": "Paste .env",
+  "vault.env.import": "Import file…",
+  "vault.env.done": {
+    "one": "Added {n} variable.",
+    "other": "Added {n} variables."
+  },
+  "vault.env.plain_warning": "{file} still holds every value in plain text.",
   "vault.env.preview_title": {
     "one": "{n} variable read",
     "other": "{n} variables read"
@@ -2366,6 +2552,51 @@
   "vault.env.limit": "200 variables at most.",
   "vault.unlock_recovery_ellipsis": "Unlock with recovery key…",
   "vault.file.none": "No file",
+  "vault.file.choose": "Choose file…",
+  "vault.file.drop": "Drop the file here",
+  "vault.file.summary": "{name}, {size}",
+  "vault.file.replace": "Replace file…",
+  "vault.file.save_as": "Save as…",
+  "vault.file.remove": "Remove file",
+  "vault.file.saved": "Saved as {file}.",
+  "vault.file.saved_key": "Saved as {file}. Keep it off this computer: anything running as you, {agent} included, can read files here.",
+  "vault.file.saved_key.several": "Saved as {file}. Keep it off this computer: anything running as you, agents included, can read files here.",
+  "vault.file.save_failed": "Could not save the file. {reason}",
+  "vault.file.read_failed": "Could not read the file. {reason}",
+  "vault.file.too_large": "This file is larger than 256 KB, the most the vault keeps.",
+  "vault.env.too_large": "This file is too large to be a .env file.",
+  "vault.file.type.pem_pair": "Certificate and private key (PEM)",
+  "vault.file.type.pem_cert": "Certificate (PEM)",
+  "vault.file.type.der_cert": "Certificate (DER)",
+  "vault.file.type.pem_key": "Private key (PEM)",
+  "vault.file.type.der_key": "Private key (DER)",
+  "vault.file.type.pkcs12": "PKCS#12 bundle",
+  "vault.file.type.openvpn": "OpenVPN profile",
+  "vault.file.type.wireguard": "WireGuard configuration",
+  "vault.file.type.kubeconfig": "Kubernetes config",
+  "vault.file.type.file": "File",
+  "vault.file.password_title": "Password of {file}",
+  "vault.file.password_body": "Acta needs it to read the file. It is kept sealed with it.",
+  "vault.file.open": "Open",
+  "vault.file.password_wrong": "Wrong password for this file.",
+  "vault.file.source_notice": "{file} is still on this computer, readable by anything running as you.",
+  "vault.import.keep": "Keep the file",
+  "vault.import.trash": "Move it to the trash",
+  "vault.import.trash_failed": "The file could not be moved to the trash. Delete it yourself: {path}",
+  "vault.key.paste": "Paste key",
+  "vault.key.paste_none": "The clipboard holds no private key.",
+  "vault.key.file_none": "This file holds no private key.",
+  "vault.cert.in_days": {
+    "one": "in {n} day",
+    "other": "in {n} days"
+  },
+  "vault.cert.today": "today",
+  "vault.cert.expired_ago": {
+    "one": "expired {n} day ago",
+    "other": "expired {n} days ago"
+  },
+  "vault.cert.expires_short": "Expires {date}",
+  "vault.cert.expired": "Expired",
   "vault.show_typing": "Show while typing",
   "vault.totp_placeholder": "otpauth:// link or setup key",
   "vault.totp_invalid": "Paste the otpauth:// link or the setup key the site shows.",

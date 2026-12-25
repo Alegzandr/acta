@@ -11,7 +11,7 @@ import type { Preferences } from "./preferences.ts";
 import type { Provider } from "./providers.ts";
 import type { ReadyBridge } from "./ready.ts";
 import type { PageId, Sessions, Size } from "./sessions.ts";
-import type { VaultState } from "./vault.ts";
+import type { FileKept, FileProblem, VaultState } from "./vault.ts";
 import type { VoiceBridge } from "./voice.ts";
 import type { Rect, WebKind, WebState } from "./web.ts";
 import type { ZoomState } from "./zoom.ts";
@@ -40,6 +40,8 @@ export interface Bridge {
     name: N,
     args: Parameters<VaultApi[N]>[0],
   ): Promise<Result<Awaited<ReturnType<VaultApi[N]>>>>;
+  /** A file dropped on a certificate, read by the main process. */
+  vaultDrop(id: number, file: File): Promise<Result<FileKept | FileProblem | null>>;
   onVault(listener: (state: VaultState) => void): () => void;
   setPreferences(patch: Partial<Preferences>): Promise<Preferences>;
   /** The data changed, here or in another process. Returns the unsubscribe. */

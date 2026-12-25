@@ -26,6 +26,8 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | Overview: "More" unfolds the week and the epics | "Last 7 days" is a section of its own, one row per count, and it folds like any other. Epics are the table's group rows, with their progress | Two sections that fold replace a third way of hiding things. |
 | Topic table: columns by width alone | Columns that no row fills are not drawn; Entries is the first to go when room is short (1160), then Current state (1000), Report to (640), Questions (520) | The two texts get the room that rows of dashes took. |
 | Trash: a list, restored blind | The trash is a list and reader page too: what a deleted record held is read before it is restored | "Which of these two was it" no longer takes a restore and a delete. |
+| Imports by Claude Code: rows that unfold one at a time, "Show records" inside | A list and reader page, as the trash: the import read beside the list, its records under "What it wrote" | An import is read before it is undone, and one arrangement serves every list. |
+| Imports: a permanent count and "Show imports" in Settings, Go and the palette | The same places, only once an import exists | Nothing to look at before Claude Code has filled a project. |
 | Diff: line numbers scroll away sideways | Numbers stay at the left while the code scrolls, and a selection copies the code without numbers or signs | A long line keeps its number, and copied code can be pasted. |
 | Seven menus along the title bar | One button beside the sidebar's, which opens them; Alt and their letter still go straight to one | The title bar is quiet, and the menus are for what one looks up. |
 | Dialogs name a field by its placeholder | The name stays above the field, and every secret can be shown while it is typed | A placeholder is gone as soon as one types, in the dialogs where a mistake costs most. |
@@ -63,6 +65,18 @@ Under 960 the reader takes the place of the list, with a button back to it. A co
 - **Inbox.** One note at a time: filing goes to the next one. `File...` offers the answer to its question, a new topic or epic, an entry of a topic, a question.
 - **Keys.** `Delete` acts on the row with the focus, or on what a list has chosen, never on the page itself: a page is deleted from its menu or the palette (`keyless` in `src/renderer/commands/use-commands.ts`). `E` and `Delete` act on an entry of the timeline. When a row goes, its neighbour takes the focus, and an editor that closes gives it back to its row or its pencil. Where a list is too narrow for its reader, a key that edits or picks shows the reader first.
 - **Working folders.** One dialog, opened from the folder under the title or by "Set working folder...", lists what the page sees by level, with git's state, the branch menu and Pull. A folder that is gone shows "Locate..."; the others that the same move explains are then offered at once. A page chooses how Claude Code commits in a folder it inherits from the folder's menu.
+
+## The vault's entries
+
+What components-vault.md says holds, drawn with the parts of this page:
+
+- **One set of actions.** The row's menu (right click), the reader's menu and the palette offer the same, by the same names: copy by kind, copy username and one-time code, rename, move, kind, delete. While the vault is locked the first reads "Unlock and copy password". The keys act on the chosen row: `Mod+C` with the focus on it and no text selected.
+- **A certificate** reads as rows under its kind. Its end shows as a badge: warning within 30 days ("in 12 days", "Expires 6 Jan" in the list), danger once past. The project's Needs attention counts them; one alone is named and opens.
+- **A file** is chosen, or dropped anywhere on the reader. Its row holds its name and size; Replace, Save as and Remove are in its menu. While the copy on the disk lets one in, a notice above the secrets offers the trash or to keep it. After a `.env` import the dialog itself asks.
+- **A private key** is pasted from the clipboard or chosen, never typed: a masked field of 40 lines helps nobody. One locked by a passphrase asks for it next.
+- **A note** opens on its text, in the open, to be corrected. The other secrets are typed anew.
+- **A new entry** opens with its title selected. `Esc` before anything is typed removes it. The `+` of a level makes one there.
+- **Undo** covers every change to an entry, its secrets included, and asks for no unlock.
 
 ## Constraints of the app
 

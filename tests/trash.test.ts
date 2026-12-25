@@ -147,7 +147,7 @@ describe("restoring several records", () => {
     expect(restoreMany(store, all, H)).toEqual({
       restored: [ref("epic", epic), ref("topic", topic)],
       refused: [{ record: ref("topic", 99), why: "gone" }],
-      lifts: [],
+      ...{ lifts: [], imports: [] },
     });
     moveToTrash(store, ref("project", project), H);
     expect(restoreMany(store, [ref("topic", loose)], H).refused).toEqual([

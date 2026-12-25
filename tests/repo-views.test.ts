@@ -1,11 +1,14 @@
 /** What the Files and Commits views and the viewer work out from what the core says. */
 import { expect, test } from "vitest";
 import type { Commit } from "../src/core/git/log.ts";
-import { diffRows } from "../src/renderer/repo/diff-rows.ts";
-import { chipsOf, rootPath, shortPath } from "../src/renderer/repo/history.ts";
-import { type Dirs, namedPath, openDirs, visibleRows } from "../src/renderer/repo/tree.ts";
+import type { Marks } from "../src/core/on-disk.ts";
+import { changesIn, diffRows, textOf } from "../src/renderer/repo/diff-rows.ts";
+import { chipsOf, inFolder, rootPath, shortPath } from "../src/renderer/repo/history.ts";
+import { spanOf } from "../src/renderer/repo/selection.ts";
+import { changedDirs, type Dirs, isUnder, namedPath, openDirs, visibleRows } from "../src/renderer/repo/tree.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 import { sizeText } from "../src/shared/i18n/size.ts";
+import { mentionText } from "../src/shared/mention.ts";
 import { parsePreferences } from "../src/shared/preferences.ts";
 import { isKept, type Route, routeKey } from "../src/shared/route.ts";
 import { pageOf } from "../src/shared/sessions.ts";
@@ -122,4 +125,63 @@ test("an open file is never kept in the preferences, and the tool windows follow
   expect(routeKey(route)).toBeNull();
   expect(parsePreferences({ commitsDetails: 0 }).commitsDetails).toBe(0);
   expect(parsePreferences({ commitsDetails: 9999 }).commitsDetails).toBe(520);
+});
+
+test("only what changed is one tree, deleted files and whole new folders in it", () => {
+  const marks: Marks = {
+    ...{ "src/ui/b.ts": { mark: "M" }, "src/a10.ts": { mark: "D" }, "src/a9.ts": { mark: "A" } },
+    ...{ new: { mark: "U", isDir: true }, "z.md": { mark: "U" } },
+  };
+  const read: Dirs = new Map([
+    ["", { stamp: "1", entries: [dir("new"), dir("src"), file("unchanged")] }],
+    ["src", { stamp: "2", entries: [file("unchanged")] }],
+    ["new", { stamp: "3", entries: [dir("deep"), file("c.ts")] }],
+  ]);
+  const { dirs, folders, added } = changedDirs(marks, read);
+  expect(folders).toEqual(["src/ui", "src"]);
+  expect(added).toEqual(["new"]);
+  const open = new Set([...folders, "new"]);
+  expect(visibleRows(dirs, open).map(({ path }) => path)).toEqual([
+    ...["new", "new/deep", "new/c.ts", "src", "src/ui", "src/ui/b.ts", "src/a9.ts", "src/a10.ts", "z.md"],
+  ]);
+  expect(isUnder("new/deep", added)).toBe(true);
+  expect(isUnder("newer", added)).toBe(false);
+  expect(visibleRows(changedDirs({}, read).dirs, open)).toEqual([]);
+});
+
+test("a diff knows where its changes start, and gives the text of a selection", () => {
+  const line = (kind: "context" | "added" | "removed", text: string) => ({ kind, text });
+  const { rows } = diffRows({
+    hunks: [
+      { header: "@@ -1 +1 @@", lines: [line("context", "a"), line("removed", "b"), line("added", "c")] },
+      { header: "@@ -9 +9 @@", lines: [line("added", "d"), line("context", "e"), line("added", "f")] },
+    ],
+  });
+  expect(changesIn(rows)).toEqual([2, 5, 7]);
+  const text = (row: number) => textOf(rows[row] as (typeof rows)[number]);
+  expect(spanOf(rows.length, text, { row: 1, column: 0 }, { row: 3, column: 1 })).toBe("a\nb\nc");
+  expect(spanOf(3, () => "Alexandre", { row: 0, column: 4 }, { row: 1, column: 4 })).toBe("andre\nAlex");
+  expect(spanOf(3, () => "Alexandre", { row: 1, column: 4 }, { row: 1, column: 6 })).toBe("an");
+  expect(spanOf(2, () => "Alexandre", { row: 1, column: 0 }, { row: 5, column: 1 })).toBe("Alexandre");
+});
+
+test("a path of the repository is named from the folder, or is not in it", () => {
+  expect(inFolder("", "a/b.ts")).toBe("a/b.ts");
+  expect(inFolder("app", "app/b.ts")).toBe("b.ts");
+  expect(inFolder("app", "apps/b.ts")).toBeNull();
+});
+
+test("a mention is typed as Claude Code reads it, and never presses a key", () => {
+  const text = (path: string, cwd: string | null, platform = "linux") => mentionText({ path }, cwd, platform);
+  expect(text("/work/acta/src/a.ts", "/work/acta")).toBe("@src/a.ts ");
+  expect(text("/work/acta/my notes/a.md", "/work/acta/")).toBe('@"my notes/a.md" ');
+  expect(text("/work/acta", "/work/acta")).toBe("@. ");
+  expect(text("/work/acta-2/a.ts", "/work/acta")).toBe("@/work/acta-2/a.ts ");
+  expect(text("/work/Acta/a.ts", "/work/acta")).toBe("@/work/Acta/a.ts ");
+  expect(text("/work/a.ts", null)).toBe("@/work/a.ts ");
+  expect(text("C:\\Work\\acta\\src\\a.ts", "c:\\work\\acta", "win32")).toBe("@src/a.ts ");
+  expect(text("D:\\a.ts", "C:\\work", "win32")).toBe("@D:\\a.ts ");
+  for (const name of ["a\nrm", "a\u001b[A", "a\u007f", 'a"b', "a\u2028b"])
+    expect(text(`/w/${name}`, "/w"), name).toBeNull();
+  expect(mentionText({ commit: "0123456789abcdef0123" }, null, "linux")).toBe("commit 0123456789ab ");
 });

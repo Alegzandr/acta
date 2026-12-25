@@ -1,5 +1,16 @@
 /** The Overview of a project or an epic: what needs its reader, the last 7 days, and the figures. */
-import { CircleCheck, CircleDot, CircleHelp, CirclePause, CirclePlus, ClockAlert, Inbox, Signpost } from "lucide-react";
+import {
+  CircleCheck,
+  CircleDot,
+  CircleHelp,
+  CirclePause,
+  CirclePlus,
+  ClockAlert,
+  FileBadge,
+  Import,
+  Inbox,
+  Signpost,
+} from "lucide-react";
 import type { Owner, ProjectTree, Question, TopicSummary } from "../../core/model.ts";
 import { ownerId } from "../../core/model.ts";
 import type { Scope } from "../../core/store/questions.ts";
@@ -8,13 +19,23 @@ import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import type { Attention, Figure, WeekLine } from "../design/index.ts";
 import { due, today } from "../format.ts";
+import { openImports } from "../imports/state.ts";
 import { usePlaces } from "../places.ts";
 import { isOverdue } from "../questions/model.ts";
 import { openQuestions } from "../questions/open.ts";
+import { ask } from "../vault/asks.ts";
+import { expiry } from "../vault/rows.ts";
 import { attentionOf, type LineKind, NAMED } from "./overview-model.ts";
 import type { Chip, TableView } from "./topic-table.ts";
 
-const ICONS = { blocked: CirclePause, overdue: ClockAlert, questions: CircleHelp, idle: CircleDot, inbox: Inbox };
+const ICONS = {
+  blocked: CirclePause,
+  overdue: ClockAlert,
+  questions: CircleHelp,
+  certs: FileBadge,
+  idle: CircleDot,
+  inbox: Inbox,
+};
 
 const CHIPS: Chip[] = ["blocked", "idle", "done", "decided", "created"];
 
@@ -36,11 +57,18 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
     projectId,
     filter: { statuses: ["open"], ...(owner.level === "epic" && { epicId: owner.id }) },
   }).data;
-  if (!o || !lists || !questions) {
+  const certificates = useQuery("vault.certificateEnds", { projectId }).data;
+  if (!o || !lists || !questions || !certificates) {
     return { attention: [], onAttention: () => {}, week: [], figures: [], toCheck: 0, commands: {} };
   }
 
   const late = questions.filter((question: Question) => isOverdue(question, today()));
+  // The vault belongs to the project: an epic does not say it twice.
+  const ending = (owner.level === "project" ? certificates : []).flatMap((certificate) => {
+    const ends = expiry(t, language, certificate.validUntil);
+    return ends ? [{ ...certificate, ends }] : [];
+  });
+  const [soonest] = ending;
   const chip = (id: Chip) => onFilter({ chip: id, filter: "open", sort: null });
   const overdue = () => onFilter({ chip: null, filter: "overdue", sort: null });
 
@@ -55,6 +83,7 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
     blocked: (n) => t("overview.blocked", { n }),
     overdue: (n) => t("overview.overdue", { n }),
     questions: (n) => t("overview.questions_late", { n }),
+    certs: (n) => t(soonest?.ends.tone === "danger" ? "overview.certs_expired" : "overview.certs", { n }),
     idle: (n) => t("overview.idle", { n }),
     inbox: (n) => t("overview.inbox", { n, days: o.inboxOldestDays ?? 0 }),
   };
@@ -62,11 +91,15 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
     blocked: () => chip("blocked"),
     overdue,
     questions: () => openQuestions(go, owner, "overdue"),
+    certs() {
+      if (soonest) ask(soonest.id, "choose");
+      go({ page: "vault", id: projectId });
+    },
     idle: () => chip("idle"),
     inbox: () => go({ page: "inbox", id: projectId }),
   };
 
-  const lines = attentionOf(o, owner.level).map(({ kind, n }) => {
+  const lines = attentionOf(o, owner.level, ending.length).map(({ kind, n }) => {
     const base = { id: kind, icon: ICONS[kind] };
     const [question] = late;
     if (kind === "questions" && n === 1 && question) {
@@ -74,6 +107,11 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
       const line: Attention = { ...base, text: question.text, detail: places.path(question.owner) };
       if (when) line.badge = { tone: "danger", text: when.text };
       return { line, open: () => openQuestions(go, owner, "overdue") };
+    }
+    if (kind === "certs" && n === 1 && soonest) {
+      const { tone, short } = soonest.ends;
+      const line: Attention = { ...base, text: soonest.title, badge: { tone, text: short } };
+      return { line, open: () => go({ page: "vaultEntry", id: soonest.id }) };
     }
     const one = n === 1 ? only(kind) : null;
     if (!one?.topic) return { line: { ...base, text: counted[kind](n) }, open: several[kind] };
@@ -100,6 +138,12 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
       ...{ text: t("overview.week.new", { n: o.created }), chip: "created" as const },
     },
   ].flatMap(({ n, chip: to, ...line }) => (n > 0 ? [{ ...line, onOpen: () => chip(to) }] : []));
+  if (o.imports > 0) {
+    week.push({
+      ...{ id: "imports", icon: Import, text: t("overview.week.imports", { n: o.imports }) },
+      onOpen: () => openImports({ go }),
+    });
+  }
 
   const { done, total } = progressIn(places.tree(projectId), owner);
   const figures: Figure[] = [

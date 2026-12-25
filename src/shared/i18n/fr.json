@@ -79,6 +79,18 @@
     "one": "{n} contact",
     "other": "{n} contacts"
   },
+  "count.records": {
+    "one": "{n} élément",
+    "other": "{n} éléments"
+  },
+  "count.epics": {
+    "one": "{n} epic",
+    "other": "{n} epics"
+  },
+  "count.questions": {
+    "one": "{n} question",
+    "other": "{n} questions"
+  },
   "tree.inbox": "Boîte de réception",
   "tree.knowledge": "Connaissances",
   "tree.trash": "Corbeille",
@@ -90,6 +102,8 @@
   "tree.move_epic": "Déplacer vers un epic",
   "tree.unread": "Nouvelles modifications de {agent}",
   "tree.unread.several": "Nouvelles modifications d’un agent",
+  "tree.import_unread": "Nouvel import de {agent}",
+  "tree.import_unread.several": "Nouvel import d’un agent",
   "tree.empty": "Aucun projet pour l’instant.",
   "tree.collapse_all": "Tout replier",
   "status.draft": "Brouillon",
@@ -105,6 +119,8 @@
   "event.reported": "Marqué comme rapporté à : {name}, par {author}",
   "event.report_unmarked": "Marqué comme non rapporté par {author}",
   "event.report_cleared": "« À rapporter à » retiré par {author}",
+  "event.import_created": "Créé par l’import {id} ({source})",
+  "event.import_updated": "Modifié par l’import {id} ({source})",
   "prop.status": "Statut",
   "prop.epic": "Epic",
   "prop.folders": "Dossiers",
@@ -118,6 +134,7 @@
   "meta.record": "{id} · Modifié {when} par {author}",
   "meta.updated": "Modifié {when} par {author}",
   "meta.copy_id": "Copier l’identifiant",
+  "meta.from_import": "De l’import {id}",
   "due.none": "Aucune",
   "due.today": "Aujourd’hui",
   "due.tomorrow": "Demain",
@@ -195,6 +212,14 @@
     "one": "{n} nouveau sujet",
     "other": "{n} nouveaux sujets"
   },
+  "overview.week.imports": {
+    "one": "{n} import de {agent}",
+    "other": "{n} imports de {agent}"
+  },
+  "overview.week.imports.several": {
+    "one": "{n} import d’un agent",
+    "other": "{n} imports d’agents"
+  },
   "overview.week.none": "Rien de terminé, décidé ni ouvert cette semaine. Dernière activité {when}.",
   "overview.epics": "Epics",
   "overview.epics.more": {
@@ -212,6 +237,14 @@
   "overview.questions_late": {
     "one": "{n} question dont la date de réponse est passée",
     "other": "{n} questions dont la date de réponse est passée"
+  },
+  "overview.certs": {
+    "one": "{n} certificat expire dans les 30 jours",
+    "other": "{n} certificats expirent dans les 30 jours"
+  },
+  "overview.certs_expired": {
+    "one": "{n} certificat expiré ou bientôt expiré",
+    "other": "{n} certificats expirés ou bientôt expirés"
   },
   "section.timeline": "Journal",
   "resume.sessions_skipped": "Les sessions {agent} n’ont pas été relancées : Acta s’est arrêté pendant leur relance la dernière fois.",
@@ -757,6 +790,8 @@
   "history.made_live.document": "Rétabli",
   "history.made_live.memory": "Rétablie",
   "history.merged": "Fusion de {id}",
+  "history.import": "Écrit par l’import {id}",
+  "history.import_gone": "Écrit par un import",
   "history.checked": "« {item} » coché",
   "history.unchecked": "« {item} » décoché",
   "folders.title": "Dossiers de travail",
@@ -1050,6 +1085,7 @@
   "cmd.question_move": "Déplacer la question vers…",
   "cmd.question_delete": "Supprimer la question",
   "cmd.contacts_open": "Aller aux contacts",
+  "cmd.imports_go": "Aller aux imports",
   "cmd.contact_go": "Aller à un contact…",
   "cmd.contact_new": "Nouveau contact",
   "cmd.contact_rename": "Renommer le contact",
@@ -1097,6 +1133,8 @@
   "cmd.layout_reset": "Réinitialiser la disposition",
   "cmd.setup": "Configurer {agent}",
   "cmd.setup.several": "Configurer les agents",
+  "cmd.fill": "Remplir depuis ce dossier avec {agent}",
+  "cmd.fill.several": "Remplir depuis ce dossier avec un agent",
   "cmd.restart_update": "Redémarrer pour mettre à jour",
   "cmd.terminal_larger": "Augmenter la taille du texte du terminal",
   "cmd.terminal_smaller": "Réduire la taille du texte du terminal",
@@ -1129,6 +1167,7 @@
   "cmd.handover": "Transmettre des sujets…",
   "cmd.handover_hint": "Les sujets que quelqu’un reprend, dans un fichier",
   "cmd.import": "Importer…",
+  "cmd.import_undo": "Annuler l’import…",
   "cmd.snapshot": "Restaurer depuis un instantané…",
   "cmd.folders_add": "Ajouter un dossier de travail…",
   "cmd.folders_show": "Afficher les dossiers de travail",
@@ -1570,6 +1609,97 @@
   "import.wrong_passphrase": "Phrase secrète incorrecte.",
   "import.damaged": "Cette sauvegarde est endommagée ou incomplète. Rien n’a été importé.",
   "import.open": "Ouvrir",
+  "imports.title": "Imports de {agent}",
+  "imports.title.several": "Imports des agents",
+  "imports.hint": "Seul l’import le plus récent d’un projet peut être annulé.",
+  "imports.count": {
+    "one": "{n} import",
+    "other": "{n} imports"
+  },
+  "imports.show": "Afficher l’import",
+  "imports.undo": "Annuler l’import…",
+  "imports.notice.created": "{Agent} a créé ce projet à partir du dossier {folder} : {records}.",
+  "imports.notice.created.several": "Un agent a créé ce projet à partir du dossier {folder} : {records}.",
+  "imports.notice.filled": "{Agent} a importé {records} dans ce projet.",
+  "imports.notice.filled.several": "Un agent a importé {records} dans ce projet.",
+  "imports.notice.updated": "{Agent} a mis à jour {records} dans ce projet.",
+  "imports.notice.updated.several": "Un agent a mis à jour {records} dans ce projet.",
+  "imports.state.undone": "annulé",
+  "imports.by": "{when} par {author}",
+  "imports.parts": {
+    "one": "{n} partie, la dernière {when}",
+    "other": "{n} parties, la dernière {when}"
+  },
+  "imports.part": "Partie {n}",
+  "imports.created": "Créés",
+  "imports.updated": "Mis à jour",
+  "imports.kept": {
+    "one": "{n} valeur gardée telle que vous l’aviez",
+    "other": "{n} valeurs gardées telles que vous les aviez"
+  },
+  "imports.kept_label": "Gardées",
+  "imports.linked": "Dossier rattaché",
+  "imports.records": "Ce qu’il a écrit",
+  "imports.record_updated": "Mis à jour",
+  "imports.undo_first": "Annulez d’abord {id} : il est plus récent.",
+  "imports.undo_project": "Restaurez d’abord ce projet depuis la corbeille : {project}.",
+  "imports.undone_by": "Annulé {when} par {author}.",
+  "imports.undone_gone": "Annulé {when} par {author}. Ses éléments ont été supprimés définitivement.",
+  "imports.show_trash": "Afficher dans la corbeille",
+  "imports.empty.title": "Aucun import pour l’instant",
+  "imports.empty.body": "Quand {agent} remplit un projet à partir de son dossier et de vos notes, l’import figure ici.",
+  "imports.empty.body.several": "Quand un agent remplit un projet à partir de son dossier et de vos notes, l’import figure ici.",
+  "imports.undo.title": "Annuler l’import {id} ?",
+  "imports.undo.project": "Le projet {project} va à la corbeille, avec tout ce qu’il contient.",
+  "imports.undo.records": {
+    "one": "{n} élément va à la corbeille.",
+    "other": "{n} éléments vont à la corbeille."
+  },
+  "imports.undo.records_more": "{n} éléments vont à la corbeille ; ajoutés depuis l’import : {more}.",
+  "imports.undo.edited": {
+    "one": "{n} élément de l’import a été modifié depuis.",
+    "other": "{n} éléments de l’import ont été modifiés depuis."
+  },
+  "imports.undo.values": {
+    "one": "{n} valeur redevient ce qu’elle était avant l’import.",
+    "other": "{n} valeurs redeviennent ce qu’elles étaient avant l’import."
+  },
+  "imports.undo.values_kept": {
+    "one": "{n} valeur reste : elle a été modifiée depuis.",
+    "other": "{n} valeurs restent : elles ont été modifiées depuis."
+  },
+  "imports.undo.contacts_kept": {
+    "one": "{n} contact reste : il est cité ailleurs.",
+    "other": "{n} contacts restent : ils sont cités ailleurs."
+  },
+  "imports.undo.link": "Le dossier {folder} n’est plus rattaché, et les réglages d’Acta pour Claude Code en sont retirés.",
+  "imports.undo.link_only": "Le dossier {folder} n’est plus rattaché.",
+  "imports.undo.link_shared": "Le dossier {folder} n’est plus rattaché ici. Il reste rattaché ailleurs dans Acta, avec ses réglages.",
+  "imports.undo.settings_only": "Les réglages d’Acta pour Claude Code sont retirés du dossier {folder}.",
+  "imports.undo.settings_kept": {
+    "one": "{n} réglage reste : il a été modifié depuis.",
+    "other": "{n} réglages restent : ils ont été modifiés depuis."
+  },
+  "imports.undo.nothing": "Il n’en reste rien à reprendre. Il est marqué comme annulé.",
+  "imports.undo.restore": "Vous pouvez restaurer l’import depuis la corbeille pendant 30 jours.",
+  "imports.undo.restore_values": "Vous pouvez restaurer les éléments depuis la corbeille pendant 30 jours, mais pas ces valeurs.",
+  "imports.undo.values_lost": "Rien ne va à la corbeille : ces valeurs ne pourront pas être rétablies ensuite.",
+  "imports.undo.confirm": "Annuler l’import",
+  "imports.undo.keep": "Garder l’import",
+  "imports.undo.changed": "Cela a changé pendant votre lecture. Vérifiez les nombres, puis relancez l’annulation.",
+  "imports.undo.running": "Annulation…",
+  "imports.undo.failed": "Impossible d’annuler l’import. Rien n’a été modifié. Réessayez.",
+  "imports.undo.unreachable": "Le dossier est injoignable ; il garde les réglages d’Acta pour Claude Code.",
+  "imports.undone": "Import {id} annulé.",
+  "imports.restoring": "Restauration…",
+  "imports.restored": "Import {id} restauré.",
+  "imports.restored.unlinked": "Le dossier reste détaché : il appartient désormais au projet {project}.",
+  "imports.restored.unlinked_gone": "Le dossier reste détaché.",
+  "imports.restored.values": {
+    "one": "La valeur rétablie par l’annulation reste telle quelle ({n}).",
+    "other": "Les {n} valeurs rétablies par l’annulation restent telles quelles."
+  },
+  "imports.restored.settings": "Les réglages du dossier pour Claude Code n’ont pas pu être écrits.",
   "reset.title": "Réinitialiser Acta ?",
   "reset.body": "Efface tout ce que contient Acta. C’est irréversible.",
   "reset.kept": "Les instantanés aussi. Vos réglages, votre disposition et les modèles vocaux sont conservés.",
@@ -1631,6 +1761,21 @@
   "trash.delete_failed": "Suppression impossible. La base de données est occupée ; réessayez.",
   "trash.kept_tip": "Encore cité dans Acta : il ne peut pas être supprimé.",
   "trash.kept_live": "Conservé : contient des éléments actifs",
+  "trash.import": "Import {id}, {records}",
+  "trash.import_first": "Restaurez d’abord {id} : cet import le complète.",
+  "trash.import_rebound": "{id} a importé les mêmes éléments depuis. Annulez-le d’abord.",
+  "trash.import_holds": {
+    "one": "Pour le supprimer définitivement, sélectionnez aussi l’élément supprimé avant l’annulation : {ids}.",
+    "other": "Pour le supprimer définitivement, sélectionnez aussi les {n} éléments supprimés avant l’annulation : {ids}."
+  },
+  "trash.confirm_import": {
+    "one": "{n} import avec {content}",
+    "other": "{n} imports avec {content}"
+  },
+  "trash.confirm_import_empty": {
+    "one": "{n} import, qui ne contient plus rien",
+    "other": "{n} imports, qui ne contiennent plus rien"
+  },
   "trash.confirm_separate": {
     "one": "Cela comprend {n} élément supprimé séparément.",
     "other": "Cela comprend {n} éléments supprimés séparément."
@@ -1675,6 +1820,11 @@
   "onboarding.capture": "Saisir une note",
   "onboarding.triage": "{Agent} transforme vos notes en sujets : utilisez Classer avec {agent} dans la boîte de réception.",
   "onboarding.triage.several": "Un agent transforme vos notes en sujets : utilisez Classer avec un agent dans la boîte de réception.",
+  "onboarding.fill": "Remplir depuis ce dossier",
+  "onboarding.fill_tip": "{Agent} propose d’abord un plan. Rien n’est écrit sans votre accord.",
+  "onboarding.fill_tip.several": "L’agent propose d’abord un plan. Rien n’est écrit sans votre accord.",
+  "onboarding.fill_needs_setup": "Configurez d’abord {agent}",
+  "onboarding.fill_busy": "{Agent} travaille dans la session de ce projet. Réessayez quand il aura terminé.",
   "firstrun.title": "Commencez par un projet",
   "firstrun.body": "Un projet est un dossier sur lequel vous travaillez avec {agent}. Acta en garde les sujets, les décisions et les notes.",
   "firstrun.body.several": "Un projet est un dossier sur lequel vous travaillez avec vos agents. Acta en garde les sujets, les décisions et les notes, que tous relisent.",
@@ -1689,6 +1839,7 @@
   "shortcuts.none": "Aucun raccourci ne correspond à « {query} ».",
   "shortcuts.group.lists": "Listes et arborescence",
   "shortcuts.group.editors": "Éditeurs",
+  "shortcuts.group.files": "Fichiers et modifications",
   "shortcuts.group.terminal": "Terminal et chat",
   "shortcuts.palette": "Palette de commandes",
   "shortcuts.next_tab": "Onglet suivant",
@@ -1959,6 +2110,10 @@
   "viewer.source": "Source",
   "viewer.find": "Rechercher",
   "viewer.find_none": "Aucun résultat",
+  "viewer.find_next": "Résultat suivant",
+  "viewer.find_prev": "Résultat précédent",
+  "viewer.selection_too_large": "La sélection est trop grande pour être copiée (plus de 16 Mo).",
+  "viewer.selection_changed": "Le fichier a changé. Sélectionnez de nouveau le texte.",
   "diff.tab_uncommitted": "{name} · modifications",
   "diff.prev_change": "Modification précédente",
   "diff.next_change": "Modification suivante",
@@ -2011,6 +2166,7 @@
   "cmd.commits_head": "Aller au commit courant",
   "cmd.commits_copy_hash": "Copier le hash du commit",
   "cmd.viewer_find": "Rechercher dans le fichier",
+  "cmd.viewer_go_to_line": "Aller à la ligne…",
   "cmd.viewer_source": "Afficher la source",
   "cmd.viewer_rendered": "Afficher le rendu",
   "cmd.diff_next_file": "Fichier modifié suivant",
@@ -2141,6 +2297,8 @@
   "vault.recovery.hint": "Gardez-la hors de cet ordinateur : tout ce qui s’exécute sous votre compte, {agent} compris, peut lire les fichiers qui s’y trouvent.",
   "vault.recovery.hint.several": "Gardez-la hors de cet ordinateur : tout ce qui s’exécute sous votre compte, agents compris, peut lire les fichiers qui s’y trouvent.",
   "vault.recovery.save": "Enregistrer dans un fichier…",
+  "vault.recovery.print": "Imprimer…",
+  "vault.recovery.print_failed": "Impression impossible. Vérifiez l’imprimante et la taille du papier, puis réessayez.",
   "vault.recovery.file_name": "Clé de récupération des accès Acta",
   "vault.recovery.saved": "Enregistrée sous {file}",
   "vault.recovery.save_failed": "Impossible d’enregistrer le fichier. {reason}",
@@ -2265,6 +2423,15 @@
   "cmd.vault_rename": "Renommer l’accès",
   "cmd.vault_delete": "Supprimer l’accès",
   "cmd.vault_env_paste": "Coller un .env",
+  "cmd.vault_entry_go": "Aller à un accès…",
+  "cmd.vault_reveal": "Afficher le mot de passe",
+  "cmd.vault_reveal.secret": "Afficher le secret",
+  "cmd.vault_reveal.note": "Afficher la note",
+  "cmd.vault_generate": "Générer un mot de passe…",
+  "cmd.vault_move": "Déplacer l’accès vers…",
+  "cmd.vault_change_kind": "Changer de catégorie…",
+  "cmd.vault_env_import": "Importer un fichier .env…",
+  "cmd.vault_file_choose": "Choisir un fichier…",
   "trash.kind_vault": "Accès",
   "vault.title": "Accès",
   "vault.scope_project": "{level} · {entries}",
@@ -2279,6 +2446,7 @@
   "vault.search": "Rechercher dans les accès",
   "vault.unlock_ellipsis": "Déverrouiller…",
   "vault.new": "Nouvel accès",
+  "vault.new_here": "Nouvel accès ici",
   "vault.open": "Ouvrir",
   "vault.col.title": "Titre",
   "vault.col.username": "Nom d’utilisateur",
@@ -2289,6 +2457,11 @@
   "vault.copy_main.secret": "Copier le secret",
   "vault.copy_main.note": "Copier la note",
   "vault.copy_username": "Copier le nom d’utilisateur",
+  "vault.copy_totp": "Copier le code à usage unique",
+  "vault.unlock_and_copy": "Déverrouiller et copier le mot de passe",
+  "vault.unlock_and_copy.secret": "Déverrouiller et copier le secret",
+  "vault.unlock_and_copy.note": "Déverrouiller et copier la note",
+  "vault.move": "Déplacer vers…",
   "vault.delete": "Supprimer l’accès",
   "vault.deleted": "Accès supprimé.",
   "vault.none.title": "Accès pas encore activés",
@@ -2327,6 +2500,13 @@
   "vault.prop.database": "Base de données",
   "vault.prop.level": "Niveau",
   "vault.prop.public_key": "Clé publique SSH",
+  "vault.prop.file_type": "Format",
+  "vault.prop.subject": "Sujet",
+  "vault.prop.issuer": "Émetteur",
+  "vault.prop.serial": "Numéro de série",
+  "vault.prop.fingerprint": "Empreinte",
+  "vault.prop.valid_from": "Valide à partir du",
+  "vault.prop.valid_until": "Valide jusqu’au",
   "vault.add.username": "Nom d’utilisateur",
   "vault.add.sites": "Sites",
   "vault.add.field": "Champ",
@@ -2407,6 +2587,12 @@
   "vault.section.variables": "Variables",
   "vault.env.empty": "Collez le texte d’un fichier .env, ou importez le fichier.",
   "vault.env.paste": "Coller un .env",
+  "vault.env.import": "Importer un fichier…",
+  "vault.env.done": {
+    "one": "{n} variable ajoutée.",
+    "other": "{n} variables ajoutées."
+  },
+  "vault.env.plain_warning": "{file} contient toujours chaque valeur en clair.",
   "vault.env.preview_title": {
     "one": "{n} variable lue",
     "other": "{n} variables lues"
@@ -2430,6 +2616,51 @@
   "vault.env.limit": "200 variables au maximum.",
   "vault.unlock_recovery_ellipsis": "Déverrouiller avec la clé de récupération…",
   "vault.file.none": "Aucun fichier",
+  "vault.file.choose": "Choisir un fichier…",
+  "vault.file.drop": "Déposez le fichier ici",
+  "vault.file.summary": "{name}, {size}",
+  "vault.file.replace": "Remplacer le fichier…",
+  "vault.file.save_as": "Enregistrer sous…",
+  "vault.file.remove": "Retirer le fichier",
+  "vault.file.saved": "Enregistré sous {file}.",
+  "vault.file.saved_key": "Enregistré sous {file}. Gardez-le hors de cet ordinateur : tout ce qui s’exécute sous votre compte, {agent} compris, peut lire les fichiers ici.",
+  "vault.file.saved_key.several": "Enregistré sous {file}. Gardez-le hors de cet ordinateur : tout ce qui s’exécute sous votre compte, agents compris, peut lire les fichiers ici.",
+  "vault.file.save_failed": "Impossible d’enregistrer le fichier. {reason}",
+  "vault.file.read_failed": "Impossible de lire le fichier. {reason}",
+  "vault.file.too_large": "Ce fichier dépasse 256 Ko, le maximum qu’un accès peut garder.",
+  "vault.env.too_large": "Ce fichier est trop gros pour être un fichier .env.",
+  "vault.file.type.pem_pair": "Certificat et clé privée (PEM)",
+  "vault.file.type.pem_cert": "Certificat (PEM)",
+  "vault.file.type.der_cert": "Certificat (DER)",
+  "vault.file.type.pem_key": "Clé privée (PEM)",
+  "vault.file.type.der_key": "Clé privée (DER)",
+  "vault.file.type.pkcs12": "Conteneur PKCS#12",
+  "vault.file.type.openvpn": "Profil OpenVPN",
+  "vault.file.type.wireguard": "Configuration WireGuard",
+  "vault.file.type.kubeconfig": "Configuration Kubernetes",
+  "vault.file.type.file": "Fichier",
+  "vault.file.password_title": "Mot de passe de {file}",
+  "vault.file.password_body": "Acta en a besoin pour lire le fichier. Il est gardé scellé avec lui.",
+  "vault.file.open": "Ouvrir",
+  "vault.file.password_wrong": "Mot de passe incorrect pour ce fichier.",
+  "vault.file.source_notice": "{file} est toujours sur cet ordinateur, lisible par tout ce qui s’exécute sous votre compte.",
+  "vault.import.keep": "Garder le fichier",
+  "vault.import.trash": "Le mettre à la corbeille",
+  "vault.import.trash_failed": "Le fichier n’a pas pu être mis à la corbeille. Supprimez-le vous-même : {path}",
+  "vault.key.paste": "Coller la clé",
+  "vault.key.paste_none": "Le presse-papiers ne contient aucune clé privée.",
+  "vault.key.file_none": "Ce fichier ne contient aucune clé privée.",
+  "vault.cert.in_days": {
+    "one": "dans {n} jour",
+    "other": "dans {n} jours"
+  },
+  "vault.cert.today": "aujourd’hui",
+  "vault.cert.expired_ago": {
+    "one": "expiré depuis {n} jour",
+    "other": "expiré depuis {n} jours"
+  },
+  "vault.cert.expires_short": "Expire le {date}",
+  "vault.cert.expired": "Expiré",
   "vault.show_typing": "Afficher pendant la saisie",
   "vault.totp_placeholder": "Lien otpauth:// ou clé de configuration",
   "vault.totp_invalid": "Collez le lien otpauth:// ou la clé de configuration que le site affiche.",

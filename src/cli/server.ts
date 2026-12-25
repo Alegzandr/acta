@@ -6,6 +6,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Agent, INSTRUCTIONS } from "../core/agent/agent.ts";
 import { ARGS } from "../core/agent/args.ts";
+import { Desk } from "../core/agent/fill/desk.ts";
 import { withPresence } from "../core/agent/place.ts";
 import {
   adoptSessionId,
@@ -43,7 +44,9 @@ export class AgentServer implements McpServer {
   #tracked: boolean | null = null;
   /** The calls run one after the other: they share the session. */
   #last: Promise<unknown> = Promise.resolve();
-  #beating = false;
+  #beat: "waiting" | "going" | "resting" = "waiting";
+  /** The dry runs of `fill`: they outlive the session's rebinding. */
+  readonly #desk = new Desk();
   readonly #stop = new AbortController();
 
   constructor(cli: Cli, launch = launchFromEnv()) {
@@ -61,15 +64,13 @@ export class AgentServer implements McpServer {
       const id = (tool.internal ? sessionId(args) : null) ?? sessionOf(this.#launch.provider, meta);
       if (id) void this.#queued(async () => this.#identify(id));
     }
-    if (tool.aside) return this.#queued(() => this.#open()).then((agent) => tool.run(agent, args), refused);
+    if (tool.aside) return this.#queued(() => this.#open()).then((agent) => tool.run(agent, args, this.#desk), refused);
     return this.#queued(() => this.#run(tool, args)).catch(refused);
   }
 
   /** Not before: on Linux, a locked key store stops this whole process until the user answers. */
   started(): void {
-    if (this.#beating) return;
-    this.#beating = true;
-    void this.#beat();
+    if (this.#beat === "waiting") void this.#keepBeating();
   }
 
   /** The session ended with its connection: Claude Code runs no hook of ours then. */
@@ -116,6 +117,18 @@ export class AgentServer implements McpServer {
     if (found) this.#identify(found);
   }
 
+  /** Its folder may be linked now: the tools, the focus and presence start anew (ADR 0020, 3). */
+  async #rebind({ store, session: { sessionId } }: Agent): Promise<Agent> {
+    const session = await resolveSession(store, placed(store, { ...this.#launch, sessionId }), this.#launch.provider);
+    this.#agent = { store, session };
+    if (session.projectId !== null) {
+      this.#tracker = null;
+      this.#tracked = null;
+      if (this.#beat === "resting") void this.#keepBeating();
+    }
+    return this.#agent;
+  }
+
   /** Registered on first use. Null when it cannot be, now or ever (`#untracked`). */
   async #presence(): Promise<Tracker | null> {
     if (this.#tracker) return this.#tracker;
@@ -147,9 +160,10 @@ export class AgentServer implements McpServer {
       const answered = await this.#presenceHook(args);
       if (answered) return answered;
     }
-    const agent = await this.#open();
-    const result = await tool.run(agent, args);
+    let agent = await this.#open();
+    const result = await tool.run(agent, args, this.#desk);
     if (result.isError) return result;
+    if (tool.binds && agent.session.projectId === null) agent = await this.#rebind(agent);
     const tracker = await this.#presence();
     try {
       if (tracker) {
@@ -184,8 +198,9 @@ export class AgentServer implements McpServer {
     return isSubagent(event) ? null : { content: [{ type: "text", text: "" }] };
   }
 
-  /** Until the end, or until it is sure that this session is not shown. */
-  async #beat(): Promise<void> {
+  /** Until the end, or until it is sure that this session is not shown: it rests then, unless `fill` links its folder. */
+  async #keepBeating(): Promise<void> {
+    this.#beat = "going";
     let retry = RETRY_MS;
     while (!this.#stop.signal.aborted) {
       const tracker = await this.#queued(() => this.#presence());
@@ -194,13 +209,14 @@ export class AgentServer implements McpServer {
       } catch {
         // Busy: at the next beat.
       }
-      if (!tracker && this.#untracked) return;
+      if (!tracker && this.#untracked) break;
       // Only `presence.db` failed: soon again, not to stay unseen for a whole beat. When the
       // database itself did not open, a locked key store is not asked again and again.
       const soon = !tracker && this.#agent !== null;
       await sleep(soon ? retry : HEARTBEAT_MS, null, { signal: this.#stop.signal }).catch(() => {});
       if (soon) retry = Math.min(retry * 2, HEARTBEAT_MS);
     }
+    this.#beat = "resting";
   }
 }
 

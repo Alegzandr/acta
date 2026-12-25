@@ -4,11 +4,15 @@
  * are kept, so a restore puts back exactly what one delete took. The trash
  * lists what was deleted on its own. Records leave it for good after 30 days
  * (`trash-dates.ts`) or on demand (`purge.ts`).
+ *
+ * An undone import (ADR 0020, 5) is one row, whatever its delete batch holds:
+ * it comes back (`imports-restore.ts`) and goes for good as a whole.
  */
 import { ActaError, invalid, notFound } from "../error.ts";
 import {
   type Author,
   clampPage,
+  importSources,
   isAgent,
   type Lift,
   type Page,
@@ -17,10 +21,15 @@ import {
   refId,
   shortId,
   type TrashItem,
+  type TrashRef,
 } from "../model.ts";
 import { newUuid } from "../time.ts";
 import { refreshLinkIndex } from "./folders.ts";
+import { importRecord } from "./imports.ts";
+import { importAbove, type RestoredImport, reboundTo, restoreImport } from "./imports-restore.ts";
+import { liveWithoutSuccessor } from "./kb-states.ts";
 import { contactAny, liftOutOfScope } from "./people.ts";
+import { separateRows } from "./purge.ts";
 import type { Store } from "./store.ts";
 import { systemEvent } from "./timeline.ts";
 import { dropStale, forgetNearDates, leaves } from "./trash-dates.ts";
@@ -29,12 +38,17 @@ import {
   cascade,
   isTrashed,
   KINDS,
+  labelOf,
   namedOutside,
   parentOf,
+  type Root,
   rank,
   roots,
   tableOfRecord,
+  totalOf,
   trashedAbove,
+  undoneCounts,
+  undoneWith,
 } from "./trash-rows.ts";
 
 /** ADR 0016, 4 and ADR 0018, 5: these are the user's to delete and to bring back. */
@@ -81,8 +95,9 @@ export function restore(store: Store, record: RecordRef, author: Author): Lift[]
         throw invalid(`${refId(record)} was merged into ${shortId("contact", mergedInto)}; its uses are there`);
       }
     }
-    // Named from the outside in, the way they can be brought back.
-    const outermost = trashedAbove(store, record).at(-1);
+    // With the whole import it went with, else from the outside in, the way they can be brought back.
+    const undone = undoneWith(store, record);
+    const outermost = undone === null ? trashedAbove(store, record).at(-1) : ({ kind: "import", id: undone } as const);
     if (outermost) {
       throw new ActaError("parent_deleted", `${refId(outermost)} is in the trash; restore it first`, {
         ...{ kind: outermost.kind, id: outermost.id },
@@ -102,15 +117,23 @@ function restoreRows(store: Store, record: RecordRef, author: Author): void {
     `SELECT ${batch("x")} FROM ${tableOfRecord(record)} x WHERE id = ?`,
     record.id,
   ) as string;
-  for (const { table, where, params } of cascade(record)) {
-    store.run(
+  for (const { kind, table, where, params } of cascade(record)) {
+    const back = store.all<{ id: number }>(
       `UPDATE ${table} SET deleted_at = NULL, deleted_by = NULL, deleted_batch = NULL, updated_at = ?, updated_by = ?
-       WHERE (${where}) AND deleted_at IS NOT NULL AND ${batch(table)} = ?`,
+       WHERE (${where}) AND deleted_at IS NOT NULL AND ${batch(table)} = ? RETURNING id`,
       now,
       author,
       ...params,
       id,
     );
+    if (kind === "kb") {
+      liveWithoutSuccessor(
+        store,
+        back.map((row) => row.id),
+        author,
+        now,
+      );
+    }
   }
   if (record.kind === "topic") {
     systemEvent(store, record.id, { kind: "restored", old: null, new: null }, author, now);
@@ -136,72 +159,112 @@ function toEndOfStrip(store: Store, id: number): void {
   );
 }
 
-/** Why a record did not come back: what holds it is still in the trash, it was merged, or it is gone. */
-export type Refused = "parentInTrash" | "merged" | "gone";
+/**
+ * Why a row did not come back: what holds it is still in the trash, it was
+ * merged, it is gone, or another import has imported the same things since.
+ */
+export type Refused = "parentInTrash" | "merged" | "gone" | "rebound";
 
 export interface RestoredMany {
   /** In the order they came back: containers first. */
-  restored: RecordRef[];
-  refused: { record: RecordRef; why: Refused }[];
+  restored: TrashRef[];
+  /** Of the imports among them, what did not come back. */
+  imports: RestoredImport[];
+  refused: { record: TrashRef; why: Refused }[];
   lifts: Lift[];
 }
 
 /**
- * Restores several records at once, containers first, so that a topic comes
- * back after the epic chosen with it. What cannot come back stays in the
- * trash; what is already back is neither restored nor refused.
+ * Restores several rows at once, containers first, so that a topic comes back
+ * after the epic or the import chosen with it. What cannot come back stays in
+ * the trash; what is already back is neither restored nor refused. The
+ * settings of an import's folder are `restoreRows`'s, in `imports-settings.ts`.
  */
-export function restoreMany(store: Store, records: readonly RecordRef[], author: Author): RestoredMany {
+export function restoreMany(store: Store, records: readonly TrashRef[], author: Author): RestoredMany {
   const all = store.write(() => {
-    const done: RestoredMany = { restored: [], refused: [], lifts: [] };
-    for (const record of records.toSorted((a, b) => rank(a) - rank(b))) {
-      const trashed = isTrashed(store, record);
-      if (trashed === null) done.refused.push({ record, why: "gone" });
-      if (!trashed) continue;
-      if (record.kind === "contact" && contactAny(store, record.id).mergedInto !== null) {
-        done.refused.push({ record, why: "merged" });
-      } else if (trashedAbove(store, record).length > 0) {
-        done.refused.push({ record, why: "parentInTrash" });
-      } else {
-        checkAuthor(record, author);
-        restoreRows(store, record, author);
-        done.restored.push(record);
-      }
+    const done: RestoredMany = { restored: [], imports: [], refused: [], lifts: [] };
+    let left = records.toSorted((a, b) => rank(a) - rank(b));
+    // An import and an epic can each hold the other's: again while something came back.
+    for (let before = left.length + 1; left.length > 0 && left.length < before; ) {
+      before = left.length;
+      done.refused = left.flatMap((record) => {
+        const why = restoreOne(store, record, author, done);
+        return why ? [{ record, why }] : [];
+      });
+      left = done.refused.map(({ record }) => record);
     }
-    if (done.restored.length > 0) done.lifts = afterRestore(store, author);
+    if (done.restored.length > 0) done.lifts.push(...afterRestore(store, author));
     return done;
   });
   refreshLinkIndex(store);
   return all;
 }
 
-const labelOf = (store: Store, record: RecordRef) =>
-  store.value<string>(
-    `SELECT ${KINDS[record.kind].label} FROM ${KINDS[record.kind].table} x WHERE id = ?`,
-    record.id,
-  ) ?? null;
+/** Null when it is back, now or before. */
+function restoreOne(store: Store, record: TrashRef, author: Author, done: RestoredMany): Refused | null {
+  if (record.kind === "import") {
+    const back = restoreImport(store, record.id, author);
+    if (typeof back === "string") return back;
+    if (back) {
+      done.imports.push(back.restored);
+      done.lifts.push(...back.lifts);
+      done.restored.push(record);
+    }
+    return null;
+  }
+  const trashed = isTrashed(store, record);
+  if (trashed === null) return "gone";
+  if (!trashed) return null;
+  if (record.kind === "contact" && contactAny(store, record.id).mergedInto !== null) return "merged";
+  if (undoneWith(store, record) !== null || trashedAbove(store, record).length > 0) return "parentInTrash";
+  checkAuthor(record, author);
+  restoreRows(store, record, author);
+  done.restored.push(record);
+  return null;
+}
 
-/** What was deleted on its own, newest first. */
+/** What was deleted on its own, and undone imports, newest first. */
 export function trash(store: Store, page?: PageRequest, now = Date.now()): Page<TrashItem> {
   const { offset, limit } = clampPage(page);
   const all = roots(store);
   const rows = new Set(all.map((root) => refId(root.record)));
   const items = all.slice(offset, offset + limit).map(({ record, projectId, label, deletedAt, deletedBy }) => {
     // What went with a project has no row: it comes back with it.
-    const above = trashedAbove(store, record).filter((r) => rows.has(refId(r)));
+    const holders = record.kind === "import" ? importAbove(store, record.id) : trashedAbove(store, record);
+    const above = holders.filter((r) => rows.has(refId(r)));
     const last = above.at(-1);
     return {
-      ...{ record, projectId, label, deletedAt, deletedBy: deletedBy ?? "human" },
+      ...{ record, projectId, deletedAt, deletedBy: deletedBy ?? "human" },
+      ...(record.kind === "import" ? importRow(store, record.id, all) : { label }),
       leaves: leaves(store, record, now),
       named: record.kind === "contact" ? namedOutside(store, record.id) : 0,
       above,
-      parentLabel: last ? labelOf(store, last) : null,
+      parentLabel: last && last.kind !== "import" ? labelOf(store, last) : null,
     };
   });
   return { items, total: all.length, offset };
 }
 
-// ---- for an import ----
+function importRow(store: Store, id: number, all: readonly Root[]): Required<Pick<TrashItem, "label" | "import">> {
+  const found = importRecord(store, id);
+  const counts = undoneCounts(store, id);
+  return {
+    label: importSources(found).join(", "),
+    import: {
+      projectTitle: labelOf(store, { kind: "project", id: found.projectId }) ?? "",
+      records: totalOf(counts),
+      counts,
+      separate: separateRows(
+        store,
+        id,
+        all.map((root) => root.record),
+      ),
+      rebound: reboundTo(store, id),
+    },
+  };
+}
+
+// ---- for the import of a backup ----
 
 /** Every record in the trash that can hold others, by short id, with its delete. */
 export function trashedContainers(store: Store): Map<string, { record: RecordRef; batch: string }> {

@@ -18,11 +18,12 @@ type Item = "line" | string | { id: string; label: Key; items: Item[]; keysOf?: 
 
 /** Absent, not disabled, while nothing answers them: they belong to a system, a state or a page. */
 const ONLY_WHEN_THERE = new Set([
-  ...["vault.new", "vault.lock", "vault.unlock", "vault.create"],
+  ...["vault.new", "vault.entry_go", "vault.lock", "vault.unlock", "vault.create"],
   ...["view.toggle.chat", "view.toggle.agent_browser", "focus.chat"],
   ...["chat.new", "chat.browser", "chat.sign_out", "browser.new", "browser.devtools", "browser.clear"],
   ...["kb.keep_both", "kb.replace", "kb.history", "kb.edit", "dictate", "dictate.stop", "claude.setup"],
   ...["claude.start_with", "codex.review"],
+  ...["claude.fill", "go.imports"],
   ...["overview.to_check", "voice.settings", "update.restart", ...ZOOMS.map((zoom) => `zoom.${zoom}`)],
 ]);
 /** One line for two commands: the first while the second does not answer. */
@@ -64,13 +65,23 @@ const VIEW: Item[] = [
   ...["line", "sections.collapse", "sections.expand", "editor.source"],
 ];
 const GO: Item[] = [
-  ...["palette", "go.topic", "go.project", "go.kb_entry", "go.contact", "go.file", "kb.go_heading", "line"],
-  ...["go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.trash", "line"],
+  ...[
+    "palette",
+    "go.topic",
+    "go.project",
+    "go.kb_entry",
+    "go.contact",
+    "vault.entry_go",
+    "go.file",
+    "kb.go_heading",
+    "line",
+  ],
+  ...["go.inbox", "go.knowledge", "go.questions", "go.contacts", "go.vault", "go.imports", "go.trash", "line"],
   ...["back", "forward", "line", "tab.next", "tab.previous", "line"],
   ...["focus.projects", "focus.page", "focus.terminal", "focus.chat", "area.next", "area.previous"],
 ];
 const TOOLS: Item[] = [
-  ...["claude.start", "claude.start_with", "codex.review", "claude.restart", "claude.free_new", "line"],
+  ...["claude.start", "claude.start_with", "codex.review", "claude.restart", "claude.free_new", "claude.fill", "line"],
   ...["chat.new", "chat.browser", "chat.sign_out", "line"],
   ...["browser.new", "browser.devtools", "browser.clear", "line"],
   ...["dictate", "line", "folder.vscode", "line"],
@@ -114,6 +125,7 @@ const PAGE: Partial<Record<string, Item[]>> = {
   questions: ["overview.questions_late"],
   contact: ["contact.job_title", "contact.company", "contact.address", "contact.merge"],
   transcript: ["transcript.date", "transcript.person", "transcript.copy_command", "transcript.not_processed"],
+  imports: ["imports.undo"],
   trash: ["trash.restore", "trash.delete", "line", "trash.empty"],
 };
 

@@ -6,7 +6,9 @@ import { defaultAgent, onlyAgent } from "../../shared/providers.ts";
 import { openCapture } from "../capture/open.ts";
 import { useKeys } from "../commands/hints.ts";
 import { useApp } from "../context.ts";
+import { useQuery } from "../data.ts";
 import type { StartStep } from "../design/index.ts";
+import { useFill } from "../imports/fill.ts";
 import { startSession, useSessions } from "../sessions.ts";
 import { openSettings, setupDialog, setups } from "../settings/state.ts";
 
@@ -23,12 +25,24 @@ export function useStartSteps(tree: ProjectTree | undefined, page: string): Star
     return check != null && isSetUp(check);
   });
   const { instances } = useSessions();
+  const projectId = tree?.project.id ?? null;
+  const fill = useFill(app, projectId);
+  const filled = useQuery("imports.toUndo", { id: projectId ?? 0 }).data != null;
   const setup: StartStep = {
     ...{ id: "claude", title: t("cmd.setup"), done },
     onOpen: () => (only ? setupDialog.set({ ask: "install", agent: only }) : openSettings(app, "claude")),
   };
   return [
     ...(tree ? [setup] : []),
+    ...(fill
+      ? [
+          {
+            ...{ id: "fill", title: t("onboarding.fill"), done: filled },
+            hint: t(fill.ready ? "onboarding.fill_tip" : "onboarding.fill_needs_setup", fill.agent),
+            onOpen: () => void fill.run(),
+          },
+        ]
+      : []),
     {
       ...{ id: "note", title: t("onboarding.capture"), hint: t("onboarding.triage"), keys: keys("capture") },
       ...{ done: (tree?.project.inbox ?? 0) > 0, onOpen: () => openCapture() },

@@ -14,6 +14,7 @@ import { type AppContext, Context } from "./context.ts";
 import { StringsProvider, type Toast, Toasts, TooltipLayer, type Translate } from "./design/index.ts";
 import { ExchangeLayer } from "./exchange/layer.tsx";
 import { noticeText } from "./exchange/notice.ts";
+import { ImportsLayer } from "./imports/layer.tsx";
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
@@ -127,6 +128,7 @@ export function App({ info }: { info: AppInfo }) {
             <SetupDialog />
             <ReadyDialog />
             <ExchangeLayer />
+            <ImportsLayer />
           </VaultProvider>
         )}
         <Toasts

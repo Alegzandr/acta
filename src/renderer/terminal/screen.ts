@@ -151,9 +151,14 @@ export class Screen {
     return agentIdle(screen, plain, performance.now() - this.#lastOutput);
   }
 
+  /** At the prompt, without Enter. */
+  paste(text: string): void {
+    if (!this.#ended) this.#terminal.paste(text);
+  }
+
   /** Types a command for the user, as a paste, then Enter. */
   send(command: string): void {
-    this.#terminal.paste(command);
+    this.paste(command);
     window.setTimeout(() => {
       if (!this.#ended) window.acta.sessions.input(this.#key, "\r");
     }, ENTER_AFTER_MS);

@@ -27,6 +27,8 @@ const EVENTS: ReadonlySet<string> = new Set([
   "due",
   "report",
   "reported",
+  "import_created",
+  "import_updated",
 ]);
 
 type EntryRow = Omit<Entry, "event"> & { eventKind: string | null; old: string | null; new: string | null };

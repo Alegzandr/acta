@@ -7,7 +7,7 @@ import { agentIn, launchFromEnv, resolveSession } from "../core/agent/session.ts
 import { ActaError, invalid } from "../core/error.ts";
 import { type Author, isAgent } from "../core/model.ts";
 import type { Store } from "../core/store/store.ts";
-import { isProvider, type Provider } from "../shared/providers.ts";
+import { ABOUT, isProvider, type Provider } from "../shared/providers.ts";
 
 export interface Cli {
   version: string;
@@ -116,7 +116,8 @@ export const author = (env: NodeJS.ProcessEnv = process.env): Author => agentIn(
 
 /** For what only the user does. `what` is the sentence that the agent reads. */
 export function onlyTheUser(what: string): void {
-  if (isAgent(author())) throw invalid(what);
+  const who = author();
+  if (isAgent(who)) throw invalid(who === "claude" ? what : what.replace("Claude Code", ABOUT[who].name));
 }
 
 /** The session is about the directory the user is in: `CLAUDE_PROJECT_DIR` is for the server. */
@@ -190,6 +191,20 @@ export async function* lines(stream: NodeJS.ReadableStream): AsyncGenerator<stri
   }
   rest += decoder.end();
   if (rest) yield rest;
+}
+
+/** Of stdin, which is closed after it. */
+export async function firstLine(): Promise<string> {
+  for await (const line of lines(process.stdin)) return line.replace(/\r$/, "");
+  return "";
+}
+
+/** Asks on the terminal. `--yes` answers for a script, which has none. */
+export async function confirmed(question: string, { yes, what }: { yes: boolean; what: string }): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY) throw invalid(`no terminal to ask on; pass --yes to ${what} without asking`);
+  process.stderr.write(`${question} [y/N] `);
+  return /^\s*y(es)?\s*$/i.test(await firstLine());
 }
 
 /** One JSON object from a text; `what` starts the refusal. */
