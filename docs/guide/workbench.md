@@ -77,7 +77,7 @@ Acta asks for confirmation only for what cannot be undone.
 - **Text size**, in Settings › Appearance, changes only timelines, notes and documents.
 - **Terminal text**: the last two items of View › Zoom.
 - **Sections** of a page can be folded. `Mod+Shift+[` folds them all, and `Mod+Shift+]` unfolds them.
-- **Language**: Settings › Appearance. What you and Claude Code write is never translated.
+- **Language**: Settings › Appearance. At its first start, Acta takes the language of your system. What you and Claude Code write is never translated.
 
 ## Where you left off
 

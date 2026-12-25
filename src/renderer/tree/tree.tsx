@@ -12,7 +12,7 @@ import { useCommandItem } from "../commands/menu-item.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
-import { Icon, TreeRow as Row, tip, UnreadDot } from "../design/index.ts";
+import { Button, Icon, PageState, TreeRow as Row, tip, UnreadDot } from "../design/index.ts";
 import { due, today } from "../format.ts";
 import { useMark } from "../marks.ts";
 import { usePlaces } from "../places.ts";
@@ -29,6 +29,7 @@ import { useRecordMenu } from "../record/record-menu.ts";
 import { TitleEdit } from "../record/text-edit.tsx";
 import { SessionGlyph } from "../session-glyph.tsx";
 import { useSessions } from "../sessions.ts";
+import { startFromFolder } from "../start-folder.ts";
 import { isAsking, vaultAsks } from "../vault/requests.ts";
 import { type MenuAction, useMenu } from "../vault/use-menu.tsx";
 import { focusPage, takeFocus, useFocusAsked } from "../workbench/focus.ts";
@@ -454,7 +455,12 @@ export function Tree() {
         ))}
         {drag.line && <div className="w-tree-line" style={{ top: drag.line.top, left: 8 + drag.line.depth * 16 }} />}
       </div>
-      {data.length === 0 && <p className="a-quiet">{t("tree.empty")}</p>}
+      {data.length === 0 && (
+        <PageState
+          title={t("tree.empty")}
+          action={<Button onClick={() => void startFromFolder(app)}>{t("firstrun.choose")}</Button>}
+        />
+      )}
       {menu}
       {pickers}
       {drag.chip}

@@ -6,7 +6,9 @@
 /* Sections that belong together share one card, a line between them. */
 .a-brief,
 .a-topic-side,
-.a-project-side {
+.a-project-side,
+.a-project-first,
+.a-project-rest {
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -19,7 +21,8 @@
   overflow: clip;
 }
 /* In the trash, a topic may have nothing to put there. */
-.a-topic-side:not(:has(.a-region)) {
+.a-topic-side:not(:has(.a-region)),
+.a-project-rest:not(:has(.a-region)) {
   display: none;
 }
 :is(.a-brief, .a-topic-side, .a-project-side) .a-region {
@@ -35,7 +38,7 @@
 }
 .a-topic-asks,
 .a-topic-shelf,
-.a-project-side > .a-column {
+.a-project-rest > .a-column {
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -63,9 +66,30 @@
     scrollbar-width: none;
   }
 }
-/* The table comes first at every width: figures, then what they count. */
+/* Beside the topics, one card. */
 .a-project-side {
   order: 1;
+}
+@container page (width >= 960px) {
+  .a-project-side > .a-column {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+  }
+}
+/* In one column, two: what needs the reader comes before the topics, the rest after. */
+@container page (width < 960px) {
+  .a-project-side {
+    display: contents;
+  }
+  .a-project-topics {
+    order: 1;
+  }
+  .a-project-clear,
+  .a-project-rest {
+    order: 2;
+  }
 }
 
 /* --- Questions on a page and on theirs --- */

@@ -19,7 +19,7 @@ Acta then shows your **recovery key**: 24 words that open the vault if Windows H
 
 Use File › New vault entry and choose its kind: login, API key, server, database, environment variables, certificate or secret note.
 
-- An entry belongs to one project, or to all projects.
+- An entry belongs to one project, or to all projects. A new one goes to the project you are working on.
 - "Set…" writes a secret value. "Generate…" makes a strong one for you.
 - For environment variables, copy the text of your `.env` file, then choose "Paste .env". Acta reads the clipboard, empties it, and shows the names it found before adding them.
 
@@ -49,7 +49,17 @@ Tools › Lock vault locks it at once. Do it when you step away: while the vault
 
 ## Claude Code and the vault
 
-Claude Code has no access to your entries. It cannot see or use a value.
+Claude Code does not know an entry exists until you turn on its access, in the entry itself. Access is off for every new entry.
+
+Once it is on, sessions that work where the entry belongs can ask to use it, in the ways you allow:
+
+- sign in to the entry's sites, in the agent browser;
+- call an API, only on the hosts you list;
+- run a command that needs the value. You approve each command.
+
+Acta shows the request and waits for your answer. You choose whether it asks each time or once per session, except for commands: they always ask. The entry's activity keeps every request.
+
+Claude Code is never shown the value: Acta fills the field or makes the call itself. A command you allow does receive it, so read the command before you accept.
 
 ## Backups
 

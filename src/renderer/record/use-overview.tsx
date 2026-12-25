@@ -71,6 +71,7 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
   const [soonest] = ending;
   const chip = (id: Chip) => onFilter({ chip: id, filter: "open", sort: null });
   const overdue = () => onFilter({ chip: null, filter: "overdue", sort: null });
+  const lateQuestions = () => openQuestions(go, owner, "overdue");
 
   /** The one record of a line, named. */
   const only = (kind: LineKind): { owner: Owner; topic?: TopicSummary | undefined } | null => {
@@ -90,7 +91,7 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
   const several: Record<LineKind, () => void> = {
     blocked: () => chip("blocked"),
     overdue,
-    questions: () => openQuestions(go, owner, "overdue"),
+    questions: lateQuestions,
     certs() {
       if (soonest) ask(soonest.id, "choose");
       go({ page: "vault", id: projectId });
@@ -106,7 +107,7 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
       const when = due(t, language, question.expectedOn);
       const line: Attention = { ...base, text: question.text, detail: places.path(question.owner) };
       if (when) line.badge = { tone: "danger", text: when.text };
-      return { line, open: () => openQuestions(go, owner, "overdue") };
+      return { line, open: lateQuestions };
     }
     if (kind === "certs" && n === 1 && soonest) {
       const { tone, short } = soonest.ends;
@@ -153,11 +154,16 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
       ...(o.blocked > 0 && { onOpen: () => chip("blocked") }),
     },
     {
-      ...{ id: "overdue", label: t("table.filter.overdue"), value: o.overdue },
-      ...{ pressed: !view.chip && view.filter === "overdue", ...(o.overdue > 0 && { onOpen: overdue }) },
+      ...{ id: "overdue", label: t("table.filter.overdue"), value: o.overdue + late.length },
+      pressed: !view.chip && view.filter === "overdue",
+      // The table holds topics: late questions alone are read on their own page.
+      ...(o.overdue > 0 ? { onOpen: overdue } : late.length > 0 && { onOpen: lateQuestions }),
     },
     {
       ...{ id: "questions", label: t("section.questions"), value: questions.length },
+      ...(late.length > 0 && {
+        badge: { tone: "danger" as const, text: t("overview.figure_late", { n: late.length }) },
+      }),
       ...(questions.length > 0 && { onOpen: () => openQuestions(go, owner, "open") }),
     },
   ];
@@ -165,7 +171,7 @@ export function useOverview({ owner, projectId, view, onFilter }: Props) {
     ...Object.fromEntries(
       CHIPS.map((id) => [`overview.${id}`, { run: () => chip(id), checked: view.chip === id }] as const),
     ),
-    "overview.questions_late": { run: () => openQuestions(go, owner, "overdue") },
+    "overview.questions_late": { run: lateQuestions },
   };
   return {
     commands,

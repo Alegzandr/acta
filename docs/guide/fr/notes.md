@@ -38,7 +38,7 @@ Répondez dans le terminal : dites oui, ou dites ce qu’il faut changer. Rien 
 
 Chaque note a deux actions :
 
-- **Créer un sujet** fait un sujet de la note, en un clic. La première ligne devient le titre.
+- **Créer un sujet** fait un sujet de la note, en un clic. La première ligne devient le titre. Vous restez dans la boîte de réception : choisissez Ouvrir dans le message pour aller au sujet.
 - **Classer…** vous laisse choisir où elle va : un nouveau sujet ou epic, une entrée sur un sujet, ou une question.
 
 ### Changer d’avis

@@ -22,6 +22,7 @@ import {
 } from "../design/index.ts";
 import { useChoice } from "../list-keys.ts";
 import { usePane } from "../pane.ts";
+import { useActiveProject } from "../places.ts";
 import { ask, useChosen } from "../vault/asks.ts";
 import { EntryReader } from "../vault/entry.tsx";
 import { useEntryActions } from "../vault/entry-actions.ts";
@@ -74,6 +75,7 @@ function Vault({ projectId, info, all }: VaultProps) {
   const { unlocked } = useVault();
   const door = useVaultDoor();
   const trees = useQuery("records.trees", null).data ?? [];
+  const active = useActiveProject();
   const [menu, openMenu] = useMenu();
   const [query, setQuery] = useState("");
   const [chosenId, setChosenId] = useState<number | null>(null);
@@ -141,7 +143,8 @@ function Vault({ projectId, info, all }: VaultProps) {
   }, [pane]);
 
   const newButton = useRef<HTMLButtonElement>(null);
-  const here: ContactLevel = { projectId, epicId: null };
+  /** From the page of every vault, in the project worked on: a secret goes no further than it must. */
+  const here: ContactLevel = { projectId: projectId ?? active, epicId: null };
   const newMenu = (at: HTMLElement | null = newButton.current, level = here) =>
     at &&
     openMenu(

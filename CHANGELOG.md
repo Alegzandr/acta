@@ -181,6 +181,19 @@ GitHub release.
   master password or its recovery key.
 - What you asked of a locked vault (reveal, copy, set a password) is done as soon as you
   unlock it.
+- Acta starts in French on a system in French, the first time. Before, it always started
+  in English.
+- "New project…" offers to choose the folder of the project, or takes a name alone. While
+  there is no project, "Capture a note", `Mod+N`, `Mod+O` and the empty tree all lead to
+  choosing the first folder, whatever page is open.
+- On a narrow page, or with a tool docked beside it, what needs attention in a project comes
+  before its topics.
+- "Overdue" at the top of a project counts late questions as well as late topics.
+- A topic made from a note no longer takes you out of the inbox: a message names it and
+  opens it.
+- Dates less than six months old keep their day after New Year ("18 Dec", not "Dec 2026").
+- A new vault entry made from the vault's own page goes to the project you are working on,
+  not to all projects.
 
 ## 0.7.0 (2026-12-16)
 

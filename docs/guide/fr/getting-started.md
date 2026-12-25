@@ -31,7 +31,7 @@ Les versions d’Acta ne sont pas signées. Si vous téléchargez plutôt un fic
 
 Un projet est un dossier sur lequel vous travaillez avec Claude Code. Au premier lancement, choisissez « Choisir un dossier » et indiquez le vôtre. Le projet prend le nom du dossier ; vous pourrez le renommer. Acta ne modifie pas vos fichiers.
 
-Pour ajouter un autre projet, utilisez Fichier › Nouveau projet… et choisissez son dossier. `Mod+O` passe d’un projet à l’autre.
+Pour ajouter un autre projet, utilisez Fichier › Nouveau projet…, puis « Choisir un dossier ». Un projet sans dossier n’a besoin que d’un nom : tapez-le au même endroit. `Mod+O` passe d’un projet à l’autre.
 
 Un projet peut aussi avoir plusieurs dossiers, et un epic ou un sujet peut avoir le sien. Voir [Dossiers de travail](files-and-commits.md#dossiers-de-travail).
 

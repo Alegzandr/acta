@@ -5,6 +5,7 @@ import { app, dialog, Menu } from "electron";
 import { setNativeDir } from "../core/native.ts";
 import { currentOs, NO_FOCUS } from "../core/paths.ts";
 import { addedNames } from "../shared/env.ts";
+import { languageOf } from "../shared/preferences.ts";
 import { drawsOnCpu, isSmall } from "./graphics.ts";
 import { holdPage } from "./hold-page.ts";
 import { dir, preferences } from "./home.ts";
@@ -47,6 +48,7 @@ async function launch(): Promise<void> {
     nativeDir: app.isPackaged ? process.resourcesPath : null,
   });
   await app.whenReady();
+  if (preferences.isNew) preferences.update({ language: languageOf(app.getPreferredSystemLanguages()) });
   // macOS has its own in start.ts.
   if (currentOs !== "macos") Menu.setApplicationMenu(null);
   guardPermissions(() => preferences.value.voice.engine === "whisper");

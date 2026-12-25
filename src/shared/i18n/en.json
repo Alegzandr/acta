@@ -107,6 +107,7 @@
   "tree.unread.several": "New changes by an agent",
   "tree.import_unread": "New import by {agent}",
   "tree.import_unread.several": "New import by an agent",
+  "project.new.placeholder": "Or type a name, without a folder",
   "tree.empty": "No projects yet.",
   "tree.collapse_all": "Collapse all",
   "status.draft": "Draft",
@@ -237,6 +238,7 @@
     "one": "{n} memory to check",
     "other": "{n} memories to check"
   },
+  "overview.figure_late": "{n} overdue",
   "overview.questions_late": {
     "one": "{n} question past its answer date",
     "other": "{n} questions past their answer date"

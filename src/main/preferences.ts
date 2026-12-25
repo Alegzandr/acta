@@ -9,17 +9,22 @@ const WRITE_DELAY_MS = 500;
 export class PreferencesFile {
   readonly #path: string;
   #value: Preferences;
+  /** There was no file: nothing has been chosen on this computer yet. */
+  readonly isNew: boolean;
   #timer: NodeJS.Timeout | null = null;
 
   constructor(dir: string) {
     this.#path = path.join(dir, "preferences.json");
     let raw: unknown = null;
+    let missing = false;
     try {
       raw = JSON.parse(fs.readFileSync(this.#path, "utf8"));
     } catch (error) {
-      if (errorKind(error) !== "ENOENT") log(`preferences: not read (${errorKind(error)}), using the defaults`);
+      missing = errorKind(error) === "ENOENT";
+      if (!missing) log(`preferences: not read (${errorKind(error)}), using the defaults`);
     }
     this.#value = parsePreferences(raw);
+    this.isNew = missing;
   }
 
   get value(): Preferences {

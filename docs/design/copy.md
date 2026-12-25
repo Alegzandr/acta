@@ -39,7 +39,7 @@ Plain, specific, short. Acta talks like a careful colleague's notes: it names th
 
 ## 10. Languages
 
-The interface exists in English (the default on a new install) and in French. The language is chosen in Settings or with the palette ("Language: English", "Language: Français"), applies at once without a restart, and is stored in the preferences file (4.7). Acta does not follow the OS language on its own: the default is English until the user chooses.
+The interface exists in English and in French. The language is chosen in Settings or with the palette ("Language: English", "Language: Français"), applies at once without a restart, and is stored in the preferences file (4.7). A new install starts in the first language of the system that Acta speaks, else in English (Alex, 2026-12-25). After that first start Acta no longer looks at the system: the language is the one in the preferences.
 
 **What is translated and what never is.** Translated: every string Acta itself puts on screen, the date, time and number formats, and the key names in shortcut hints. Never translated, reformatted or re-punctuated: anything the user or Claude Code wrote (titles, states, entries, notes, documents, memories, summaries), project, epic and topic names inside Acta's sentences, paths, ids, code, terminal content, the claude.ai page, and the proper names "Acta", "Claude Code", "claude.ai", "WebView2", "Markdown". Agent-facing output (MCP, CLI, hooks; ADR 0005) stays in English whatever the interface language: it is a protocol, not an interface.
 

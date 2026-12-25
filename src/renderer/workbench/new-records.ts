@@ -1,10 +1,12 @@
 /** New topics, epics and projects from anywhere: named in the field of the palette, then opened. */
 
+import { FolderOpen } from "lucide-react";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { pick } from "../pick.tsx";
 import { useActiveProject, usePlaces } from "../places.ts";
 import { createTopic } from "../record/actions.ts";
+import { projectFromFolder } from "../start-folder.ts";
 import { created } from "../steps.ts";
 
 const asTyped = (query: string) => query;
@@ -56,11 +58,20 @@ export function useNewRecords() {
   };
   const ask = (label: string, run: (title: string) => void) =>
     pick({ label, placeholder: t("table.title"), rows: [], create: { label: asTyped, run } });
-  const newProject = () => ask(t("cmd.new_project"), (title) => void createProject(title));
+  /** From its folder, or by its name alone. */
+  const newProject = () =>
+    pick({
+      label: t("cmd.new_project"),
+      placeholder: t("project.new.placeholder"),
+      rows: [{ id: "folder", title: t("firstrun.choose"), icon: FolderOpen }],
+      onPick: () => void projectFromFolder(app).then((id) => id !== null && go({ page: "project", id })),
+      create: { label: asTyped, run: (title) => void createProject(title) },
+    });
   return {
     hasProject: projectId !== null,
     createTopicHere,
-    newTopic: () => ask(t("cmd.new_topic"), (title) => void createTopicHere(title)),
+    newTopic: () =>
+      projectId === null ? newProject() : ask(t("cmd.new_topic"), (title) => void createTopicHere(title)),
     newTopicIn,
     newEpic: () => ask(t("cmd.new_epic"), (title) => void createEpic(title)),
     newProject,

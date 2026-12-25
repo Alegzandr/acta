@@ -107,6 +107,7 @@
   "tree.unread.several": "Nouvelles modifications d’un agent",
   "tree.import_unread": "Nouvel import de {agent}",
   "tree.import_unread.several": "Nouvel import d’un agent",
+  "project.new.placeholder": "Ou tapez un nom, sans dossier",
   "tree.empty": "Aucun projet pour l’instant.",
   "tree.collapse_all": "Tout replier",
   "status.draft": "Brouillon",
@@ -237,6 +238,7 @@
     "one": "{n} mémoire à vérifier",
     "other": "{n} mémoires à vérifier"
   },
+  "overview.figure_late": "{n} en retard",
   "overview.questions_late": {
     "one": "{n} question dont la date de réponse est passée",
     "other": "{n} questions dont la date de réponse est passée"
