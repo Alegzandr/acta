@@ -363,14 +363,21 @@ export function PageState({ title, text, action }: PageStateProps) {
 }
 
 /** In the place of the rows a search or a filter left out, with the way back to them. */
-export function NoMatch({ children, onClear }: { children: ReactNode; onClear?: () => void }) {
+type NoMatchProps = {
+  children: ReactNode;
+  onClear?: () => void;
+  /** What the button says, when it is not a search that it clears. */
+  clear?: string | undefined;
+};
+
+export function NoMatch({ children, onClear, clear }: NoMatchProps) {
   const t = useStrings();
   return (
     <div className="a-no-match">
       <p>{children}</p>
       {onClear && (
         <Button compact onClick={onClear}>
-          {t("search.clear")}
+          {clear ?? t("search.clear")}
         </Button>
       )}
     </div>

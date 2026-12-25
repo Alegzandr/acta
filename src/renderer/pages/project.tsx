@@ -182,7 +182,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
                 />
               ) : (
                 // biome-ignore lint/a11y/noStaticElementInteractions: F2 and the menu do the same
-                <span onDoubleClick={() => setNaming(true)}>{record.title}</span>
+                <span onDoubleClick={() => !notice && setNaming(true)}>{record.title}</span>
               )
             }
             actions={

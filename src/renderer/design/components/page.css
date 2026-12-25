@@ -158,7 +158,7 @@ button.a-fact:active {
 .a-facts:not(:has(.a-fact:not([data-add]))) .a-fact[data-add] {
   opacity: 1;
 }
-.a-facts[inert] > [data-add] {
+.a-facts[inert] [data-add] {
   display: none;
 }
 

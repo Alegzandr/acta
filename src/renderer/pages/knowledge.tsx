@@ -488,6 +488,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
             <p className="a-quiet">{line}</p>
           ) : (
             <NoMatch
+              clear={query.trim() ? undefined : t("commits.clear_filters")}
               onClear={() => {
                 setView(key, { query: "" });
                 setFilters({ level: null, kind: null, author: null, chip: null });

@@ -286,6 +286,7 @@
   "deleted.notice.topic": "This topic is in the trash.",
   "deleted.notice.epic": "This epic is in the trash.",
   "deleted.notice.project": "This project is in the trash.",
+  "deleted.timeline": "Restore it to see its timeline again.",
   "deleted.topics": "Restore it to see its topics again.",
   "topic.new": "New topic",
   "topic.needs_title": "A topic needs a title.",

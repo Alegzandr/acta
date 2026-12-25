@@ -350,7 +350,8 @@ function FolderCommits({ folder, page, refresh }: FolderCommitsProps) {
       }}
     >
       <CommitsFrame
-        opened={opened}
+        // Without a row, its details are gone, and the list says why.
+        opened={opened && count > 0}
         onBack={back}
         detailsWidth={commitsDetails || undefined}
         onResize={(delta) => {

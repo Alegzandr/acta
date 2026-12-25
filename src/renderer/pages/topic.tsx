@@ -281,7 +281,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
                 />
               ) : (
                 // biome-ignore lint/a11y/noStaticElementInteractions: F2 and the menu do the same
-                <span onDoubleClick={() => setNaming(true)}>{topic.title}</span>
+                <span onDoubleClick={() => !notice && setNaming(true)}>{topic.title}</span>
               )
             }
             actions={
@@ -313,6 +313,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
         description={text("description", t("section.description"))}
         descriptionEnd={edit("description", t("section.description"))}
         {...timeline.props}
+        {...(notice && { noDays: t("deleted.timeline") })}
         asks={<QuestionsSection owner={owner} projectId={projectId} editing={questions} />}
         questions={[]}
         onQuestion={() => {}}
