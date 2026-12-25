@@ -369,6 +369,7 @@ export function Tree() {
       selected: to !== null && (sameRoute(to, route) || row.key === open.key),
       onPath: open.path.includes(row.key),
       dragging: stuck ? undefined : drag.stateOf(row),
+      moreLabel: stuck || to === null ? undefined : t("common.more"),
       onOpen: (how: { newTab: boolean }) => (stuck ? focusRow(row.key) : openRow(row, how)),
       onToggle() {
         toggle(row);

@@ -105,8 +105,8 @@
   padding: var(--s5) var(--s5) var(--s6);
 }
 .a-reader-page .a-reader {
-  width: min(1040px, 100% - 2 * var(--s5));
-  margin: var(--s5) auto;
+  width: min(var(--width-page), 100% - 2 * var(--s6));
+  margin: var(--s4) auto var(--s6);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -279,6 +279,10 @@
 .a-field-value > .a-truncate {
   flex: 1;
 }
+/* A value that opens on a click has room for its hover and its focus. */
+.a-field-value > .a-truncate:has(> .a-field-edit) {
+  margin-left: calc(-1 * var(--s2));
+}
 .a-field-value[data-mono] {
   font: var(--type-code);
 }
@@ -304,7 +308,7 @@
 .a-field-edit {
   max-width: 100%;
   margin-left: calc(-1 * var(--s2));
-  padding: 2px var(--s2);
+  padding: var(--s1) var(--s2);
   border-radius: var(--radius-sm);
   overflow: hidden;
   text-align: left;
@@ -316,6 +320,10 @@
 }
 .a-field-edit[data-empty] {
   color: var(--text-subtle);
+}
+/* In a row the slot moves out instead, or it would cut the focus ring. */
+.a-field-value > .a-truncate > .a-field-edit {
+  margin-left: 0;
 }
 .a-field-text {
   overflow-wrap: anywhere;

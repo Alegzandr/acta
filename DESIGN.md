@@ -16,11 +16,11 @@ Values live in `src/renderer/design/tokens.css` and are measured by `node src/re
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| `--accent` | `#d9ad5c` | `#dcb468` | The one accent, the gold of the ring in the app's icon |
-| `--accent-text` | `#7d5a12` | `#dcb468` | The same gold as text, a thin line or the focus ring |
-| `--accent-hover` | `#cd9f4b` | `#e6c484` | Primary button under the pointer |
-| `--accent-soft` | `#f9f1df` | `rgb(220 180 104 / 14%)` | Active item, chosen row, accent badge |
-| `--on-accent` | `#20170a` | `#20170a` | Text on the accent |
+| `--accent` | `#1f2224` | `#eee7d6` | The one accent: the ink of the icon's plate in light, the ivory of its planet in dark |
+| `--accent-text` | `#1f2224` | `#eee7d6` | The accent as text, a thin line or the focus ring |
+| `--accent-hover` | `#3a3f43` | `#fbf6ea` | Primary button under the pointer |
+| `--accent-soft` | `#eeebe2` | `rgb(238 231 214 / 13%)` | Active item, chosen row, accent badge |
+| `--on-accent` | `#ffffff` | `#1a1c1e` | Text on the accent |
 | `--canvas` | `#f7f8fa` | `#0e0f12` | Behind the cards |
 | `--surface` | `#ffffff` | `#16181d` | Cards, tree, bars, popovers |
 | `--surface-muted` | `#f3f4f6` | `#1d2026` | Table head, row hover, tracks |
@@ -116,8 +116,8 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 
 | In the original | Here | Why |
 |---|---|---|
-| Accent `#2F54D9` | The gold of the icon's ring, `#d9ad5c`, with a dark text on it | "The only value that changes per app". The user asked on 2026-12-25 for the logo's colour. The verdigris before it is only that of its small moon. |
-| `--warning` amber | Orange | Amber beside a gold accent would read as the accent. |
+| Accent `#2F54D9` | Ink in light, ivory in dark, the two large colours of the icon | "The only value that changes per app". The user asked on 2026-12-25 for the logo's colour. The verdigris of its moon and the gold of its ring were tried first, and the user did not want them. A link in running text is underlined, as colour alone no longer tells it. |
+| `--warning` amber | Orange | The user finds gold ugly, and amber is close to it. |
 | `--text-subtle` `#9299A5`, `#6B717C` in dark | `#646b77` and `#878d99` | The original pair measures under 4.5:1, which its own check asks for. |
 | State colours, one set | Slightly darker in light, lighter in dark | Same reason: they are text on a soft background of their hue. |
 | Inter alone | Inter, and one mono for code and the terminal | Code needs aligned columns. |

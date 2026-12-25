@@ -608,7 +608,6 @@
     "other": "{n} autres en suspens dans les epics et sujets de ce projet, dont {late} en retard"
   },
   "questions.empty": "Aucune question pour l’instant. Notez ce que vous attendez d’apprendre.",
-  "questions.scope": "{scope} · {counts}",
   "count.questions_open": "{n} en suspens",
   "count.questions_closed": {
     "one": "{n} close",

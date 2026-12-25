@@ -42,6 +42,17 @@
     grid-template-columns: minmax(0, 1fr) var(--width-side);
   }
 }
+/* It stays while the page goes by, and scrolls by itself when it is the longer.
+   Not over a tall panel, where it would only be a scroll inside a scroll. */
+@container page (width >= 960px) and (height >= 560px) {
+  .a-topic-side,
+  .a-project-side {
+    position: sticky;
+    top: var(--s4);
+    max-height: calc(100cqh - 2 * var(--s4));
+    overflow: hidden auto;
+  }
+}
 /* The table comes first at every width: figures, then what they count. */
 .a-project-side {
   order: 1;
