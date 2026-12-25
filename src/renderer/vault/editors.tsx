@@ -125,6 +125,12 @@ export function SecretEditor(props: SecretEditorProps) {
   const [lines, setLines] = useState(long);
   const [shown, setShown] = useState(readable);
   const [error, setError] = useState<string | null>(null);
+  /** Where the caret goes in the field of several lines that a paste opened. */
+  const caret = useRef<number | null>(null);
+  const start = useCallback((field: HTMLTextAreaElement | null) => {
+    focus(field);
+    if (field && caret.current !== null) field.setSelectionRange(caret.current, caret.current);
+  }, []);
   const saving = useRef(false);
   const save = async () => {
     if (saving.current) return;
@@ -152,7 +158,7 @@ export function SecretEditor(props: SecretEditorProps) {
     <>
       {lines ? (
         <textarea
-          ref={focus}
+          ref={start}
           className="a-words-input"
           rows={5}
           spellCheck={false}
@@ -177,8 +183,12 @@ export function SecretEditor(props: SecretEditorProps) {
             const pasted = e.clipboardData.getData("text/plain");
             if (!/[\r\n]./s.test(pasted)) return;
             e.preventDefault();
+            const { selectionStart, selectionEnd } = e.currentTarget;
+            const before = value.slice(0, selectionStart ?? value.length) + pasted;
+            // The field counts each end of line as one character.
+            caret.current = before.replace(/\r\n/g, "\n").length;
             setLines(true);
-            change(value + pasted);
+            change(before + value.slice(selectionEnd ?? value.length));
           }}
         />
       )}

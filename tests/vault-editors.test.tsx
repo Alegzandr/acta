@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { button, click, press, type, world } from "./page.tsx";
 
 const field = () => document.querySelector<HTMLInputElement>("input");
+const area = () => document.querySelector<HTMLTextAreaElement>("textarea");
 
 async function drawn() {
   const page = await world();
@@ -63,4 +64,18 @@ test("a sealed value is saved once", async () => {
   expect(saved).toEqual(["made-up"]);
   await answer();
   expect(closed).toEqual(["closed"]);
+});
+
+test("several lines pasted take the place of what is selected, with the caret after them", async () => {
+  const { draw, onSave, SecretEditor } = await drawn();
+  await draw(<SecretEditor {...secret(onSave, () => {})} />);
+  await type(field(), "start old end");
+  field()?.setSelectionRange(6, 9);
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.assign(paste, { clipboardData: { getData: () => "one\r\ntwo" } });
+  await act(async () => void field()?.dispatchEvent(paste));
+  expect(area()?.value).toBe("start one\ntwo end");
+  expect(document.activeElement).toBe(area());
+  const after = "start one\ntwo".length;
+  expect([area()?.selectionStart, area()?.selectionEnd]).toEqual([after, after]);
 });
