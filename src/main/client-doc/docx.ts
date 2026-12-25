@@ -34,6 +34,9 @@ const escaped = (text: string) =>
     .replace(/[^\P{Cc}\t\n]|[\ufffe\uffff]/gu, "")
     .replace(/[&<>"]/g, (char) => ESCAPES[char] as string);
 
+/** As an address is written: Word calls a file damaged for one that is not. */
+const address = (url: string) => encodeURI(url.toWellFormed()).replace(/%25(?=[\da-f]{2})/gi, "%");
+
 const line = (side: string, color: string, size = 4) =>
   `<w:${side} w:val="single" w:sz="${size}" w:space="0" w:color="${color}"/>`;
 
@@ -41,7 +44,8 @@ class Writer {
   readonly links: string[] = [];
   /** Where each numbered list starts, by its number in Word. */
   readonly lists: { level: number; start: number }[] = [];
-  readonly #numbers = new Map<number, number>();
+  /** For each list of the document: its number in Word, and what Word will count next. */
+  readonly #numbers = new Map<number, { number: number; next: number }>();
 
   blocks(blocks: readonly Block[], width: number): string {
     let xml = "";
@@ -87,16 +91,18 @@ class Writer {
     }
   }
 
-  /** Of the bullets, or of a numbered list, which counts from what its first mark says. */
+  /** Of the bullets, or of a numbered list. One that does not go on as Word would count starts another. */
   #number({ list, mark }: Block & { kind: "item" }, level: number): number {
     if (list === undefined) return BULLETS;
-    let number = this.#numbers.get(list);
-    if (number === undefined) {
-      this.lists.push({ level, start: Math.min(Number.parseInt(mark, 10) || 0, 2 ** 31 - 1) });
-      number = BULLETS + this.lists.length;
-      this.#numbers.set(list, number);
+    const said = Math.min(Number.parseInt(mark, 10) || 0, 2 ** 31 - 2);
+    let known = this.#numbers.get(list);
+    if (known?.next !== said) {
+      this.lists.push({ level, start: said });
+      known = { number: BULLETS + this.lists.length, next: said };
+      this.#numbers.set(list, known);
     }
-    return number;
+    known.next++;
+    return known.number;
   }
 
   #paragraph(
@@ -142,7 +148,7 @@ class Writer {
       .map((run) => {
         const drawn = this.#run(run);
         if (!run.href) return drawn;
-        this.links.push(run.href);
+        this.links.push(address(run.href));
         return `<w:hyperlink r:id="link${this.links.length}">${drawn}</w:hyperlink>`;
       })
       .join("");

@@ -74,7 +74,8 @@ function Draft({ source, onClose }: { source: DocSource; onClose: () => void }) 
     // Never a sheet that is not on screen yet.
     if (!doc || doc !== shown || busy) return;
     const name = t(span === "week" ? "client.file.week" : "client.file", {
-      project: source.title,
+      // The date must stay when the name is cut.
+      project: [...source.title].slice(0, 45).join("").trim(),
       date: source.week.to,
     });
     void save(window.acta.exchange.clientDoc({ doc, format, name }), ({ name: file }) => {

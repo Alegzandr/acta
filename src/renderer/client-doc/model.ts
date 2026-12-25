@@ -38,7 +38,11 @@ export function preticked(source: DocSource): Ticked {
   return new Set([...ids, TODO]).difference(new Set(source.left));
 }
 
-/** What the next export leaves out: what the person unticked, not a draft that was never ticked. */
+/**
+ * What the next export leaves out: what the person unticked, not a draft that
+ * was never ticked. What is not there this time (answered, in the trash) may be
+ * the next, and stays left out.
+ */
 export function leftOut(source: DocSource, ticked: Ticked): string[] {
   const before = new Set(source.left);
   const usual = preticked({ ...source, left: [] });
@@ -46,8 +50,10 @@ export function leftOut(source: DocSource, ticked: Ticked): string[] {
     ...source.topics.map(({ id }) => topicKey(id)),
     ...source.decisions.map(({ id }) => decisionKey(id)),
     ...source.questions.map(({ id }) => questionKey(id)),
+    TODO,
   ];
-  return all.filter((id) => !ticked.has(id) && (usual.has(id) || before.has(id)));
+  const away = before.difference(new Set(all));
+  return [...all.filter((id) => !ticked.has(id) && (usual.has(id) || before.has(id))), ...away];
 }
 
 interface Task {

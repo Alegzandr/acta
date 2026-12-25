@@ -340,8 +340,8 @@ const checks: Record<string, () => Promise<void>> = {
   "a client's document as a PDF, from nothing but itself": async () => {
     const runs = [{ text: "Said to the client", href: "https://example.test/" }];
     const doc: ClientDoc = { title: "Meridel", author: "", language: "en", blocks: [{ kind: "text", runs }] };
-    // Twice: the session is the same.
-    for (const pdf of [await clientPdf(doc, dir), await clientPdf(doc, dir)]) {
+    // Two at once: the session is the same.
+    for (const pdf of await Promise.all([clientPdf(doc, dir), clientPdf(doc, dir)])) {
       assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
       assert.match(pdf.toString("latin1"), /example\.test/);
     }

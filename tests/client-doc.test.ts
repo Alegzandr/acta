@@ -10,7 +10,7 @@ import { ask } from "../src/core/store/questions.ts";
 import * as records from "../src/core/store/records.ts";
 import type { Store } from "../src/core/store/store.ts";
 import { log } from "../src/core/store/timeline.ts";
-import { moveToTrash } from "../src/core/store/trash.ts";
+import { moveToTrash, restore } from "../src/core/store/trash.ts";
 import { clientDocx } from "../src/main/client-doc/docx.ts";
 import { Texts, textOf } from "../src/renderer/client-doc/blocks.ts";
 import { leftOut, makeDoc, pickRows, preticked, type Span, toggled } from "../src/renderer/client-doc/model.ts";
@@ -48,7 +48,7 @@ function mission() {
   const karim = people.createContact(store, { name: "Karim", level }, H);
   const who = ask(store, { owner: { level: "project", id: projectId }, text: "Who signs off?", askedTo: karim }, H);
   const budget = ask(store, { owner: { level: "topic", id: price }, text: "What budget is left?" }, H);
-  return { store, projectId, ...{ twins, load, price, draft, key, floor, who, budget } };
+  return { store, projectId, epicId, karim, ...{ twins, load, price, draft, key, floor, who, budget } };
 }
 
 const read = (store: Store, id: number) => docSource(store, id, TODAY);
@@ -119,6 +119,45 @@ describe("what a client may read", () => {
     vi.useRealTimers();
   });
 
+  it("still leaves out what was away the last time, until it is gone for good", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { store, projectId, price, who } = mission();
+    const save = (flip: string[] = []) => {
+      const { source, ticked } = made(store, projectId, { flip });
+      keepLeftOut(store, { projectId, left: leftOut(source, ticked) });
+    };
+    save([`T-${price}`, `Q-${who}`, "todo"]);
+    moveToTrash(store, { kind: "topic", id: price }, H);
+    moveToTrash(store, { kind: "question", id: who }, H);
+    save();
+    restore(store, { kind: "topic", id: price }, H);
+    restore(store, { kind: "question", id: who }, H);
+    const { html, source } = made(store, projectId);
+    for (const kept of ["My rate", "Who signs off", "What is left to do"]) expect(html).not.toContain(kept);
+    expect(source.left).toHaveLength(3);
+    moveToTrash(store, { kind: "topic", id: price }, H);
+    moveToTrash(store, { kind: "question", id: who }, H);
+    purge(store, [
+      { kind: "topic", id: price },
+      { kind: "question", id: who },
+    ]);
+    expect(read(store, projectId).left).toEqual(["todo"]);
+    vi.useRealTimers();
+  });
+
+  it("starts a week at midnight here", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { store, projectId, twins } = mission();
+    vi.setSystemTime(new Date("2026-12-18T23:59:59"));
+    log(store, { topicId: twins, kind: "decision", text: "The day before." }, "claude");
+    vi.setSystemTime(new Date("2026-12-19T00:00:00"));
+    log(store, { topicId: twins, kind: "decision", text: "The first day." }, "claude");
+    const { html } = made(store, projectId, { span: "week" });
+    expect(html).toContain("The first day.");
+    expect(html).not.toContain("The day before.");
+    vi.useRealTimers();
+  });
+
   it("is, for a week, what was decided and finished in it, and what is under way", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { store, projectId, load } = mission();
@@ -138,11 +177,16 @@ describe("what a client may read", () => {
 
   it("has nothing of the trash, and is no document when nothing is ticked", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const { store, projectId, twins, who } = mission();
+    const { store, projectId, epicId, twins, who, karim } = mission();
+    expect(made(store, projectId).html).toContain("Karim");
+    moveToTrash(store, { kind: "contact", id: karim }, H);
+    expect(made(store, projectId).html).not.toContain("Karim");
     trash(store, "topics", twins);
     expect(made(store, projectId).html).not.toContain("duplicates");
     expect(made(store, projectId).html).not.toContain("SIRET");
     expect(made(store, projectId, { flip: ["all-topics", "all-topics", `Q-${who}`] }).doc).toBeNull();
+    moveToTrash(store, { kind: "epic", id: epicId }, H);
+    for (const gone of ["Accounts", "Load contacts"]) expect(made(store, projectId).html).not.toContain(gone);
     vi.useRealTimers();
   });
 });
@@ -160,6 +204,15 @@ describe("a text in the document", () => {
     expect(only?.kind === "text" && textOf(only.runs)).toBe("here (example.test/x) mine [plan]");
     expect(JSON.stringify(said)).not.toMatch(/not this|nor this|secret/);
     expect(blocks("<https://example.test>")[0]).toMatchObject({ runs: [{ text: "https://example.test" }] });
+  });
+
+  it("keeps what is beside a comment", () => {
+    const said = (text: string) => blocks(text).map((block) => ("runs" in block ? textOf(block.runs) : block.kind));
+    expect(said("<!-- slow payer --> The **key** is X.")).toEqual(["The key is X."]);
+    expect(said("<!-- a --> keep this <!-- b -->")).toEqual(["keep this"]);
+    expect(said("- <!-- s --> item").join("")).toBe("item");
+    expect(said("<div><!-- z --></div>")).toEqual(["<div></div>"]);
+    expect(said("<!-- never closed\n\nand on")).toEqual([]);
   });
 
   it("keeps lists, code, tables and quotes", () => {
@@ -226,6 +279,15 @@ describe("a Word file", () => {
       'Target="https://e.test/?a=1&amp;b=2" TargetMode="External"',
     );
     expect(files["docProps/core.xml"]).toContain("<dc:creator>Alexandre</dc:creator>");
+    // The same text twice, and a box among the numbers: Word must count as the sheet does.
+    const counted = blocks("1. a\n2. [ ] b\n3. c");
+    const numbers = unzip(clientDocx(doc([...counted, ...counted])))["word/numbering.xml"];
+    expect([...(numbers ?? "").matchAll(/startOverride w:val="(\d+)"/g)].map(([, n]) => n)).toEqual([
+      "1",
+      "3",
+      "1",
+      "3",
+    ]);
     // A cell without a paragraph is a file that Word refuses.
     expect(files["word/document.xml"]).toContain("<w:p/></w:tc>");
   });

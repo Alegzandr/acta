@@ -19,8 +19,16 @@ const FACES = [
   { file: /^JetBrainsMonoNL-Regular-.*\.ttf$/, family: "JetBrains Mono NL", weight: 400, style: "normal" },
 ];
 
+let turn: Promise<unknown> = Promise.resolve();
+/** One at a time: they share a session. */
+export function clientPdf(doc: ClientDoc, assets: string): Promise<Buffer> {
+  const made = turn.then(() => print(doc, assets));
+  turn = made.catch(() => {});
+  return made;
+}
+
 /** `assets`: where the page's fonts are. Without them, the system's. */
-export async function clientPdf(doc: ClientDoc, assets: string): Promise<Buffer> {
+async function print(doc: ClientDoc, assets: string): Promise<Buffer> {
   const there = await fs.readdir(assets).catch((): string[] => []);
   const faces = FACES.flatMap(({ file, ...face }) =>
     there.filter((name) => file.test(name)).map((name) => ({ name, ...face })),

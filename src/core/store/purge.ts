@@ -328,6 +328,18 @@ function purgeRows(store: Store, records: readonly TrashRef[], by: By): Pick<Pur
 
 /** Local values and open copies that hold the id of what went: another record will have it. */
 function dropNamed(store: Store, rows: Rows): void {
+  const said = (["topics", "entries", "questions"] as const).flatMap((table, i) =>
+    [...(rows.get(table) ?? [])].map((id) => shortId((["topic", "entry", "question"] as const)[i] ?? "topic", id)),
+  );
+  if (said.length > 0) {
+    // What an export for the client left out (`client-doc.ts`).
+    store.run(
+      `UPDATE meta SET value =
+         (SELECT json_group_array(one.value) FROM json_each(meta.value) one WHERE one.value NOT IN ${IDS})
+       WHERE key GLOB 'local.clientdoc.*' AND json_valid(value)`,
+      JSON.stringify(said),
+    );
+  }
   const pages: string[] = [];
   for (const [table, kind] of [
     ["projects", "project"],

@@ -18,7 +18,7 @@ The reader has no Acta. The words are the user's and the agents', written for th
 
 **Topics are the scope.** Unticking a topic takes away its decisions, its questions, its state, its tasks and its place in the counts. Drafts and dropped topics start unticked. So do states and tasks, always: agents write them for the next session, not for a client.
 
-**What was left out stays out.** What the user unticked is kept for each project (`clientdoc.P-<n>` in `meta`, ids only, on this computer only) and is unticked the next time. What is new since then is ticked, and on the sheet.
+**What was left out stays out.** What the user unticked is kept for each project (`clientdoc.P-<n>` in `meta`, ids only, on this computer only) and is unticked the next time. A question answered meanwhile, or a topic back from the trash, is still left out. What is new since then is ticked, and on the sheet.
 
 **A text loses what does not show.** HTML comments go, a picture is its words in brackets, the address of a link is written beside it, and a link that is not to the web is its text only. References such as `T-12` that Acta adds itself are left out.
 
@@ -35,4 +35,5 @@ The reader has no Acta. The words are the user's and the agents', written for th
 ## Consequences
 - A decision written for oneself is ticked by default: the user must read the sheet. That is why it takes most of the dialog.
 - The document is in the language of the app, its content in the language it was written in.
+- The file is made in the main process: under a tenth of a second for a usual project. On 3,000 long decisions Word took 0.7 s and PDF 30 s, with stops of up to 2.7 s. If projects of that size are exported, the work goes to a thread.
 - To check by hand: the file in Word itself, on Windows and macOS, and saving over one that Word has open.

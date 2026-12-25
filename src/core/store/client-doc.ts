@@ -54,7 +54,7 @@ export interface DocSource {
   /** Oldest first. */
   decisions: DocDecision[];
   questions: DocQuestion[];
-  /** What was left out of the last export, by id. */
+  /** What was left out of the last export, by id: also what is answered or in the trash, and may be back. */
   left: string[];
 }
 
@@ -94,7 +94,7 @@ export function docSource(store: Store, projectId: number, today: IsoDate): DocS
         id: question.id,
         topicId: question.owner.level === "topic" ? question.owner.id : null,
         text: question.text,
-        askedTo: question.askedTo?.name ?? null,
+        askedTo: question.askedTo && !question.askedTo.inTrash ? question.askedTo.name : null,
         expectedOn: question.expectedOn,
       })),
       left: leftOut(store, projectId),
@@ -102,8 +102,10 @@ export function docSource(store: Store, projectId: number, today: IsoDate): DocS
   });
 }
 
+/** An id, or the part of the document that says what is left to do. */
 const isLeft = (id: unknown): id is string =>
-  typeof id === "string" && (["topic", "entry", "question"] as const).some((kind) => parseShortId(kind, id) !== null);
+  id === "todo" ||
+  (typeof id === "string" && ["topic", "entry", "question"].some((kind) => parseShortId(kind as "topic", id) !== null));
 
 function leftOut(store: Store, projectId: number): string[] {
   try {

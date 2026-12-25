@@ -75,7 +75,10 @@ const TYPES = [{ name: "Acta", extensions: [BACKUP_EXTENSION] }];
 export class ExchangeDesk {
   readonly #desk: Desk;
   #chosen: Chosen | null = null;
+  /** The last file written, to show it. */
   #saved: string | null = null;
+  /** Where the last backup or handover went. */
+  #backups: string | null = null;
   /** Where the last document for a client went: not where backups are kept. */
   #docs: string | null = null;
   /** An import may be writing, be it to undo it all after a preview. Never fails. */
@@ -168,7 +171,7 @@ export class ExchangeDesk {
     wrapping: Promise<XVaultKey | null> | null,
   ): Promise<SavedFile | null> {
     const { filePath } = await dialog.showSaveDialog(this.#desk.window, {
-      defaultPath: path.join(this.#saved ? path.dirname(this.#saved) : app.getPath("home"), name),
+      defaultPath: path.join(this.#backups ?? app.getPath("home"), name),
       filters: TYPES,
     });
     if (!filePath) return null;
@@ -177,6 +180,7 @@ export class ExchangeDesk {
     try {
       const saved = await work.save({ ...what, target: filePath, wrap });
       this.#saved = filePath;
+      this.#backups = path.dirname(filePath);
       return saved;
     } finally {
       void this.#end(work);

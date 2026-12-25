@@ -11,7 +11,8 @@ interface Place {
   quote?: boolean;
 }
 
-const isComment = (html: string) => /^\s*<!--[\s\S]*-->\s*$/.test(html);
+/** One that is not closed goes to the end of the text, as in a browser. */
+const withoutComments = (html: string) => html.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
 /** A line break in the source is a space. */
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
 
@@ -62,7 +63,7 @@ class Reader {
         this.blocks.push({ kind: "rule" });
         return;
       case "html":
-        if (!isComment(node.value)) this.#text([{ text: node.value }], place);
+        this.#html(node.value, place);
         return;
       case "code":
       case "math":
@@ -72,6 +73,17 @@ class Reader {
         // Definitions are read where they are used, and front matter is for programs.
         return;
     }
+  }
+
+  /** Markdown takes the whole line of a comment for HTML: what is beside it is read again. */
+  #html(html: string, place: Place): void {
+    const said = withoutComments(html).trim();
+    if (said === html.trim()) {
+      this.#text([{ text: said }], place);
+      return;
+    }
+    const doc = new Document(normalise(said));
+    for (const part of doc.parts) this.read(doc.tree(part)?.children ?? [], place);
   }
 
   #text(runs: Run[], place: Place): void {
@@ -109,9 +121,11 @@ class Reader {
         return [{ ...style, text: `$${oneLine(node.value)}$` }];
       case "break":
         return [{ ...style, text: "\n" }];
-      case "html":
+      case "html": {
         if (isBreak(node.value)) return [{ ...style, text: "\n" }];
-        return isComment(node.value) ? [] : [{ ...style, text: oneLine(node.value) }];
+        const said = withoutComments(node.value);
+        return said ? [{ ...style, text: oneLine(said) }] : [];
+      }
       case "link":
         return this.#link(node, node.url, style);
       case "linkReference":
