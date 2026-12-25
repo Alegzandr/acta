@@ -124,11 +124,16 @@ export class Dictation {
     this.#takes.set(field, take);
     this.#show(field, { phase: "starting", line: null });
     const { engine, open, device } = this.#tools;
-    if (!(await engine.allowed())) return this.#fail(take, "blocked");
+    // A call to it that is not answered is an engine that is gone.
+    const allowed = await engine.allowed().catch(() => null);
+    if (!allowed) return this.#fail(take, allowed === null ? "engine" : "blocked");
     if (take.stopping) return this.#allHeard(take);
-    void engine.begin(take.id).then((failure) => {
-      if (failure && failure !== "failed") this.#fail(take, failure);
-    });
+    void engine
+      .begin(take.id)
+      .catch(() => "engine" as const)
+      .then((failure) => {
+        if (failure && failure !== "failed") this.#fail(take, failure);
+      });
     try {
       const microphone = await open(device(), {
         phrase: (samples) => void this.#heard(take, samples),
@@ -172,7 +177,7 @@ export class Dictation {
 
   async #heard(take: Take, samples: Float32Array): Promise<void> {
     take.waiting++;
-    const heard = await this.#tools.engine.phrase(take.id, samples);
+    const heard = await this.#tools.engine.phrase(take.id, samples).catch(() => ({ error: "engine" as const }));
     samples.fill(0);
     take.waiting--;
     if (take.dropped) return;
