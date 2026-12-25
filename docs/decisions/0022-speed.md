@@ -75,6 +75,8 @@ Second pass, launches of the two builds in turn (12 each, median), as the contai
 | Launch, when the update check takes 300 ms (8 each) | 836 ms | 757 ms |
 | Memory drawn on the GPU, which this machine imitates | 261 MB | 247 MB |
 
-The 400 ms of `interaction.md` 6.3 are not reached in this container. An empty Electron window takes 200 to 240 ms there. The rest is the page: about 50 ms to load its code, 100 to 130 ms for a first drawing with code that has never run, in which nothing stands out, and 20 to 50 ms to paint. Going lower would mean drawing the window before its content, which moves the wait without shortening it.
+On GitHub's Linux runner: 491 ms before, 440 ms after (one run each, on two machines); the budget goes from 1,500 to 900 ms.
+
+The 400 ms of `interaction.md` 6.3 are not reached. An empty Electron window takes 200 to 240 ms in the container. The rest is the page: about 50 ms to load its code, 100 to 130 ms for a first drawing with code that has never run, in which nothing stands out, and 20 to 50 ms to paint. Going lower would mean drawing the window before its content, which moves the wait without shortening it.
 
 Memory on the GPU, by process (Linux, no card, 233 MB that day): main 97, page 51, network 12, GPU 71, of which 45 for LLVM and 9 for Mesa's software card. CI measures 132 MB on Windows and 173 on macOS.

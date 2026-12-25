@@ -33,7 +33,7 @@ const LINES = 60_000;
  * measured there, so that only a real loss of speed fails.
  */
 const BUDGETS = {
-  "launch, to tree and page": 1_500,
+  "launch, to tree and page": 900,
   "open a topic": 150,
   "open it again": 150,
   "type in the palette, per key": 80,
