@@ -38,9 +38,11 @@ import { EntryHistory } from "./history.tsx";
 import { type EntryCommands, entryMenu, KB_ICONS } from "./menu.ts";
 import {
   type EntryNotice,
+  kindRefusalText,
   mergeOf,
   middleOut,
   noticeOf,
+  otherKind,
   type Provenance,
   provenanceOf,
   type Reason,
@@ -55,7 +57,7 @@ import "./knowledge.css";
 const NOTHING: KbAround = { flags: [], defaults: [], sessions: {}, alsoOpen: null };
 
 /** Asked again at each change, of the entry or around it. What was known stays until then. */
-function useAround(reading: KbReading): KbAround {
+export function useAround(reading: KbReading): KbAround {
   const [around, setAround] = useState(NOTHING);
   const { id } = reading.entry;
   const revision = useRevision();
@@ -88,7 +90,7 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
   const { t, go, preferences } = app;
   const item = useCommandItem();
   const { language } = preferences;
-  const { entry, history } = reading;
+  const { entry, history, kindRefusal } = reading;
   const { id, kind, owner, projectId } = entry;
   const places = usePlaces();
   const ticks = useTicks(projectId);
@@ -165,6 +167,9 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
       "kb.make_live": { run: () => void actions.makeLive(entry), disabled: live },
       "kb.move": when(live, () => commands.moveTo(entry)),
       ...(kind === "memory" && { "kb.merge": when(live, () => commands.mergeInto(entry)) }),
+      ...(live && {
+        [`kb.to_${otherKind(kind)}`]: when(kindRefusal === null, () => void actions.setKind(entry, otherKind(kind))),
+      }),
       ...((notice?.kind === "conflict" || notice?.kind === "duplicate") && {
         "kb.keep_both": {
           run: () => void actions.keepBoth(entry, notice.id, notice.kind),
@@ -202,7 +207,10 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
 
   const more = (at: HTMLElement) => {
     const all = entryMenu(
-      { t, item, places, commands, onEdit: () => enter("edit"), onHistory: () => enter("history") },
+      {
+        ...{ t, item, places, commands, refusal: kindRefusal },
+        ...{ onEdit: () => enter("edit"), onHistory: () => enter("history") },
+      },
       entry,
     );
     openMenu(at, t("common.more"), [
@@ -215,6 +223,18 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
       ),
     ]);
   };
+  const kinds = (at: HTMLElement) =>
+    openMenu(
+      at,
+      t("prop.kind"),
+      (["document", "memory"] as const).map((one) => ({
+        ...{ label: t(`kind.${one}`), icon: KB_ICONS[one], checked: one === kind },
+        ...(one !== kind && kindRefusal && { disabled: true, why: kindRefusalText(t, kindRefusal) }),
+        run: () => {
+          if (one !== kind) void actions.setKind(entry, one);
+        },
+      })),
+    );
   const updated = t("meta.updated", {
     when: longTime(language, entry.updatedAt),
     author: authorInline(t, entry.updatedBy),
@@ -241,7 +261,9 @@ export function EntryReader({ reading, commands, hidden, onDeleted }: Props) {
         }
         facts={
           <>
-            <Fact icon={KB_ICONS[kind]}>{t(`kind.${kind}`)}</Fact>
+            <Fact icon={KB_ICONS[kind]} tooltip={t("prop.kind")} {...(live && { onEdit: kinds })}>
+              {t(`kind.${kind}`)}
+            </Fact>
             <Fact label={t("prop.level")} onEdit={() => go(ownerRoute(owner))}>
               {places.title(owner)}
             </Fact>
@@ -298,7 +320,7 @@ interface NoticeProps {
   onShow(id: number): void;
 }
 
-function EntryNoticeBar({ notice, reading, commands, onShow }: NoticeProps) {
+export function EntryNoticeBar({ notice, reading, commands, onShow }: NoticeProps) {
   const { t, preferences } = useApp();
   const places = usePlaces();
   const { entry, others, above } = reading;

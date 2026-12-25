@@ -2,7 +2,7 @@
 import { type RecordRef, shortId } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
 import { call } from "../data.ts";
-import { type QuestionsView, questionsView } from "../questions/open.ts";
+import { NEW_QUESTIONS, type QuestionsView, questionsView } from "../questions/open.ts";
 import { presetView } from "../record/views.ts";
 
 /** Quiet: a notice that could not be closed is still there to say so. */
@@ -25,7 +25,7 @@ export async function routeOf({ kind, id }: RecordRef): Promise<Route | null> {
       const question = await call("questions.question", { id });
       if ("error" in question) return null;
       const { owner } = question.ok;
-      presetView<QuestionsView>(questionsView(owner), { filter: "all", chosen: id });
+      presetView<QuestionsView>(questionsView(owner), { ...NEW_QUESTIONS, filter: "all", chosen: id });
       return { page: "questions", owner };
     }
     case "note": {

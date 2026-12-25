@@ -7,6 +7,7 @@ import { useQuery } from "../data.ts";
 import {
   Button,
   Fact,
+  groupKeys,
   IconButton,
   Item,
   ListGroup,
@@ -22,16 +23,16 @@ import {
   UnreadDot,
 } from "../design/index.ts";
 import { today } from "../format.ts";
+import { useGroupFolds } from "../group-folds.ts";
 import { FromImport } from "../imports/from.tsx";
 import { useChoice } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { ownerRoute, type Places, usePlaces } from "../places.ts";
 import { FILTERS, isOverdue, pageOf, type QuestionFilter } from "../questions/model.ts";
-import { type QuestionsView, questionsView } from "../questions/open.ts";
+import { NEW_QUESTIONS, type QuestionsView, questionsView } from "../questions/open.ts";
 import { type Editing, useEditing, useLeftQuestions } from "../questions/section.tsx";
 import { GLYPHS, Joined, useQuestion } from "../questions/use-question.tsx";
-import { useGroupFolds } from "../record/group-folds.ts";
 import { useSeen } from "../record/page-parts.tsx";
 import { useTicks } from "../record/ticks.ts";
 import { useView } from "../record/views.ts";
@@ -80,7 +81,7 @@ interface Props {
 function Questions({ owner, projectId, places, all }: Props) {
   const { t, go } = useApp();
   const pane = usePane();
-  const [view, setView] = useView<QuestionsView>(questionsView(owner), { filter: "open", chosen: null });
+  const [view, setView] = useView<QuestionsView>(questionsView(owner), NEW_QUESTIONS);
   const [reading, setReading] = useState(false);
   const editing = useEditing();
   useLeftQuestions(all, editing);
@@ -90,19 +91,20 @@ function Questions({ owner, projectId, places, all }: Props) {
   // The last late one was answered: there is nothing left to filter by.
   const filter: QuestionFilter = view.filter === "overdue" && !anyLate ? "open" : view.filter;
   const groups = pageOf(all, filter, now, (one) => places.get(one)?.order ?? 0);
-  const listed = groups.flatMap(({ questions }) => questions);
-  const folds = useGroupFolds(
-    questionsView(owner),
-    groups.flatMap(({ owner: group }) => (group ? [ownerId(group)] : [])),
-    () => chosen && choose(chosen.id),
+  const shown = groups.flatMap(({ questions }) => questions);
+  // The late ones are one list, without headers.
+  const listed = groups.flatMap(({ owner, questions }) =>
+    owner ? [{ key: ownerId(owner), ids: questions.map(({ id }) => id) }] : [],
   );
-  const isFolded = (group: Owner | null) => group !== null && folds.isFolded(ownerId(group));
-  const shown = groups.flatMap(({ owner: group, questions }) => (isFolded(group) ? [] : questions));
-  const isUnread = (question: Question) => unread?.some(({ id }) => id === question.id) ?? false;
+  const folds = useGroupFolds({
+    ...{ keys: listed.map(({ key }) => key), folded: view.folded },
+    onFold: (folded) => setView({ folded }),
+  });
   const choose = (chosen: number) => setView({ chosen });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
-    listed: listed.map(({ id }) => id),
+    groups: listed.length > 0 ? folds.stops(listed) : undefined,
+    reading,
     chosenId: view.chosen,
     onChoose: choose,
     onOpen: (id) => {
@@ -111,8 +113,7 @@ function Questions({ owner, projectId, places, all }: Props) {
       if (question) go(ownerRoute(question.owner));
     },
   });
-  // Folding a group leaves the one being read where it is.
-  const chosen = listed.find(({ id }) => id === at);
+  const chosen = shown.find(({ id }) => id === at);
   const open = all.filter(({ status }) => status === "open").length;
   const name = places.title(owner);
   const counts = [t("count.questions_open", { n: open }), t("count.questions_closed", { n: all.length - open })].join(
@@ -186,25 +187,29 @@ function Questions({ owner, projectId, places, all }: Props) {
         )
       }
     >
-      {listed.length === 0 && <p className="a-quiet">{none}</p>}
+      {shown.length === 0 && <p className="a-quiet">{none}</p>}
       {groups.map(({ owner: group, questions }) => (
-        <section key={group ? ownerId(group) : "late"}>
+        // biome-ignore lint/a11y/noStaticElementInteractions: the keys of its header and its rows
+        <section key={group ? ownerId(group) : "late"} onKeyDown={groupKeys}>
           {group && (
             <ListGroup
               title={places.label(t, group)}
               count={questions.length}
-              fold={folds.fold(ownerId(group), questions.some(isUnread))}
+              fold={folds.header(
+                ownerId(group),
+                questions.some(({ id }) => unread?.some((one) => one.id === id)),
+              )}
             />
           )}
-          {!isFolded(group) && (
-            <div className="a-items">
-              {questions.map((question) => (
+          <div className="a-items">
+            {(!group || folds.isOpen(ownerId(group))) &&
+              questions.map((question) => (
                 <Row
                   key={question.id}
                   question={question}
                   where={group ? undefined : t("question.in", { level: places.label(t, question.owner) })}
-                  unread={isUnread(question)}
-                  selected={question.id === chosen?.id}
+                  unread={unread?.some(({ id }) => id === question.id) ?? false}
+                  selected={question.id === at}
                   onChoose={() => choose(question.id)}
                   onOpen={() => {
                     choose(question.id);
@@ -217,8 +222,7 @@ function Questions({ owner, projectId, places, all }: Props) {
                   }}
                 />
               ))}
-            </div>
-          )}
+          </div>
         </section>
       ))}
     </ListPage>

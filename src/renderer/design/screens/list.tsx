@@ -59,31 +59,44 @@ type ListGroupProps = {
   title: string;
   count?: number;
   end?: ReactNode;
-  /** `unread`: something was written among the rows that are folded away. */
-  fold?: { folded: boolean; unread?: boolean; onToggle: () => void };
+  /** Of a group that folds to this header, inside a section with `groupKeys`. */
+  fold?: { id: string; open: boolean; onToggle: () => void; unread?: boolean };
 };
 
-/** The head of a group of rows. One that folds shows its chevron under the pointer or the focus, and while folded. */
 export function ListGroup({ title, count, end, fold }: ListGroupProps) {
   const t = useStrings();
-  const words = (
+  const inside = (
     <>
       <span className="a-truncate">{title}</span>
       {count !== undefined && <span className="a-num">{count}</span>}
     </>
   );
+  const last = end && <span className="a-list-group-end">{end}</span>;
+  if (!fold)
+    return (
+      <h2 className="a-list-group">
+        {inside}
+        {last}
+      </h2>
+    );
+  const { id, open, onToggle, unread } = fold;
   return (
     <h2 className="a-list-group">
-      {fold ? (
-        <button type="button" className="a-list-group-fold" aria-expanded={!fold.folded} onClick={fold.onToggle}>
-          {words}
-          {fold.folded && fold.unread && <UnreadDot label={t("tree.unread")} />}
-          <Icon of={fold.folded ? ChevronRight : ChevronDown} />
-        </button>
-      ) : (
-        words
-      )}
-      {end && <span className="a-list-group-end">{end}</span>}
+      <button
+        type="button"
+        className="a-list-fold"
+        data-group-head={id}
+        aria-expanded={open}
+        onClick={onToggle}
+        {...tip(t(open ? "group.fold" : "group.unfold", { name: title }))}
+      >
+        <span className="a-region-chevron">
+          <Icon of={open ? ChevronDown : ChevronRight} />
+        </span>
+        {inside}
+        {!open && unread && <UnreadDot label={t("tree.unread")} />}
+      </button>
+      {last}
     </h2>
   );
 }

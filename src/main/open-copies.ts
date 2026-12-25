@@ -15,13 +15,14 @@ import { runsAsProgram } from "../core/files/tree.ts";
 import { createPrivateDir } from "../core/fsutil.ts";
 import type { Attachment, AttachOwner } from "../core/model.ts";
 import * as files from "../core/store/attachments.ts";
-import { MAX_FILE_BYTES } from "../core/store/blobs.ts";
+import { hashOf, MAX_FILE_BYTES } from "../core/store/blobs.ts";
 import { note } from "../core/store/notes.ts";
 import { epic, topic } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
 import { entry } from "../core/store/timeline.ts";
 import type { CopyEvent, OpenCopyState } from "../shared/files.ts";
-import { nameBudget, safeFileName } from "./copy-name.ts";
+import { LANGUAGES, type Language } from "../shared/preferences.ts";
+import { nameBudget, safeFileName, versionFileName } from "./copy-name.ts";
 
 /** An app that opened the copy held it for at least this many looks. */
 const HELD_POLLS = 2;
@@ -34,6 +35,9 @@ const NO_ATTACHMENT = 0;
 /** Some apps save by putting a new file in place of the old one. */
 const RENAME_WAIT_MS = 2_000;
 const LABEL_MAX = 40;
+/** Locks, temporary files and backups that other apps leave beside the file they edit. */
+const LEFT_BY_APPS =
+  /^(~.*|\._.*|\.~lock\..*#|\..*\.sw[a-p]|\.DS_Store|Thumbs\.db|desktop\.ini|.*~|.*\.(tmp|bak|wbk)|.*\.sb-[0-9a-f]+-\w+)$/i;
 
 interface Copy {
   key: number;
@@ -46,6 +50,8 @@ interface Copy {
   refused: boolean;
   folder: string;
   file: string;
+  /** The hash of what was written there; null for a copy of an earlier run. */
+  given: string | null;
   /** The size and time of what Acta has; null while it is not known to have it. */
   seen: string | null;
   /** Those at the last look; null when the file was not there. */
@@ -65,6 +71,8 @@ type Saved = "new" | "same" | "changed" | "retry" | WireError;
 interface Options {
   store: Store;
   root: string;
+  /** What the name of an old version is written in. */
+  language: () => Language;
   /** How many other programs hold a file open; null when that cannot be told. */
   holders: (file: string) => Promise<number | null>;
 }
@@ -73,15 +81,17 @@ export class OpenCopies {
   readonly #store: Store;
   readonly #root: string;
   readonly #holders: Options["holders"];
+  readonly #language: Options["language"];
   #list: Copy[] = [];
   #next = 1;
   /** The database was too busy to tell all that the last run left. */
   #waiting = false;
 
-  constructor({ store, root, holders }: Options) {
+  constructor({ store, root, holders, language }: Options) {
     this.#store = store;
     this.#root = root;
     this.#holders = holders;
+    this.#language = language;
   }
 
   get list(): OpenCopyState[] {
@@ -110,13 +120,16 @@ export class OpenCopies {
     if (this.#waiting) this.recover();
     const store = this.#store;
     const { name: stored, createdBy, uuid } = files.attachment(store, attachmentId);
-    const name = safeFileName(stored, nameBudget(this.#root));
+    const version = versionId === null ? null : files.versions(store, attachmentId).find(({ id }) => id === versionId);
+    const budget = nameBudget(this.#root);
+    const name = version
+      ? versionFileName(stored, version.replacedAt, this.#language(), budget)
+      : safeFileName(stored, budget);
     if (runsAsProgram(name)) throw new ActaError("runs_as_program", "the file would run as a program");
-    const open = this.#list.find((copy) => copy.uuid === uuid && copy.versionId === versionId);
-    if (open) {
-      if (fs.existsSync(open.file)) return open.file;
-      this.#remove(open);
-    }
+    const same = this.#list.filter((copy) => copy.uuid === uuid && copy.versionId === versionId);
+    const open = same.find((copy) => fs.existsSync(copy.file));
+    if (open) return open.file;
+    for (const gone of same) if (!this.#keepsWork(gone)) this.#remove(gone);
     const content =
       versionId === null
         ? files.content(store, { id: attachmentId })
@@ -136,7 +149,10 @@ export class OpenCopies {
         markFromInternet(file);
         fs.chmodSync(file, 0o400);
       }
-      this.#add({ attachmentId, uuid, versionId, name, readOnly, refused: false, folder, file }, true);
+      this.#add(
+        { attachmentId, uuid, versionId, name, readOnly, refused: false, folder, file, given: hashOf(content) },
+        true,
+      );
     } catch (error) {
       if (removeFolder(folder)) files.removeOpenCopy(store, dir);
       throw error;
@@ -165,8 +181,14 @@ export class OpenCopies {
       }
       let settled = now === copy.seen;
       if (!settled && copy.readOnly) {
-        copy.seen = now;
-        settled = true;
+        if (copy.last === now) {
+          copy.seen = now;
+          settled = true;
+          const { refused } = copy;
+          const reason = this.#keepsWork(copy);
+          if (!reason) this.#refuse(copy, false);
+          else if (!refused) events.push({ kind: "failed", key: copy.key, name: copy.name, reason });
+        }
       } else if (!settled && copy.last === now) {
         const saved = this.#saveBack(copy);
         if (typeof saved === "object") {
@@ -190,7 +212,10 @@ export class OpenCopies {
         copy.free = 0;
       } else if (copy.held >= HELD_POLLS && ++copy.free >= FREE_POLLS && settled && !copy.refused) {
         // Asked again: it may have been saved while Windows was asked who holds it.
-        if (stampOf(copy.file) === copy.seen && this.#remove(copy)) events.push({ kind: "released", key: copy.key });
+        if (stampOf(copy.file) !== copy.seen) continue;
+        const reason = this.#keepsWork(copy);
+        if (reason) events.push({ kind: "failed", key: copy.key, name: copy.name, reason });
+        else if (this.#remove(copy)) events.push({ kind: "released", key: copy.key });
       }
     }
     return events;
@@ -201,7 +226,7 @@ export class OpenCopies {
     const copy = this.#list.find((one) => one.key === key);
     if (!copy) return { done: true, saved: false };
     let saved: Saved = "same";
-    if (!copy.readOnly) {
+    if (!copy.readOnly && !this.#isSaved(copy)) {
       const until = Date.now() + RENAME_WAIT_MS;
       while (!fs.existsSync(copy.file) && Date.now() < until) await pause(100);
       if (!this.#list.includes(copy)) return { done: true, saved: false };
@@ -217,6 +242,8 @@ export class OpenCopies {
         return { done: false, refused: saved };
       }
     }
+    const work = this.#keepsWork(copy);
+    if (work) return { done: false, refused: work };
     return this.#remove(copy) ? { done: true, saved: saved === "new" } : { done: false, refused: null };
   }
 
@@ -261,22 +288,38 @@ export class OpenCopies {
         this.#waiting = true;
         continue;
       }
-      const file = stored ? path.join(folder, safeFileName(stored.name, nameBudget(this.#root))) : onlyFile(folder);
+      const file = this.#fileIn(folder, stored, versionId);
       const uuid = stored?.uuid ?? null;
       const kept = file ?? folder;
-      const copy = { attachmentId, uuid, versionId, name: path.basename(kept), readOnly, refused, folder, file: kept };
+      const copy = {
+        attachmentId,
+        uuid,
+        versionId,
+        name: path.basename(kept),
+        readOnly,
+        refused,
+        folder,
+        file: kept,
+        given: null,
+      };
       const keep = (known: boolean, nowRefused = false) => {
         done.kept++;
         this.#add(copy, known);
         if (nowRefused) this.#refuse(this.#list.at(-1) as Copy, true);
       };
-      if (!isEmpty(folder)) {
+      if (!file && !isEmpty(folder)) {
+        // Which one is the copy cannot be told.
+        keep(false, true);
+        continue;
+      }
+      // An old version is never saved back.
+      if (versionId === null && !isEmpty(folder)) {
         // Purged since: there is nowhere to save it. Or only something else is there.
         if (!stored || !file || !isFile(file)) {
           keep(false, true);
           continue;
         }
-        if (!readOnly && versionId === null && stored.createdBy === "human") {
+        if (!readOnly && stored.createdBy === "human") {
           const saved = this.#saveBack(copy);
           if (saved !== "new" && saved !== "same") {
             keep(typeof saved === "object", typeof saved === "object");
@@ -285,13 +328,71 @@ export class OpenCopies {
           if (saved === "new") done.saved++;
         }
       }
-      if (removeFolder(folder)) {
+      if (this.#workIn(copy)) keep(true, true);
+      else if (removeFolder(folder)) {
         attempt(() => files.removeOpenCopy(store, dir));
         done.removed++;
       } else keep(true);
     }
     removeEmpty(this.#root);
     return done;
+  }
+
+  /** The copy in the folder of an earlier run. */
+  #fileIn(folder: string, stored: Attachment | null, versionId: number | null): string | null {
+    if (!stored) return onlyFile(folder);
+    const budget = nameBudget(this.#root);
+    if (versionId === null) return path.join(folder, safeFileName(stored.name, budget));
+    // Named by its time, in the language of that day.
+    const version = attempt(() => files.versions(this.#store, stored.id))?.find(({ id }) => id === versionId);
+    const names = version ? LANGUAGES.map((one) => versionFileName(stored.name, version.replacedAt, one, budget)) : [];
+    return names.map((name) => path.join(folder, name)).find(isFile) ?? onlyFile(folder);
+  }
+
+  /**
+   * Work that is only in the folder of a copy, and would go with it: what a
+   * person saved beside it, or in a copy that is only for reading.
+   */
+  #workIn(copy: Pick<Copy, "file" | "folder" | "attachmentId" | "uuid" | "readOnly" | "given">): ActaError | null {
+    // Left by an earlier run, and which file is the copy cannot be told: all of them count.
+    if (copy.file === copy.folder && !isEmpty(copy.folder)) {
+      return new ActaError("copy_changed", "the copy cannot be told from what is beside it");
+    }
+    const beside = leftBeside(copy.folder, copy.file);
+    if (beside) return new ActaError("left_beside", "another file is in the folder of the copy", { file: beside });
+    if (copy.readOnly && isFile(copy.file) && this.#changed(copy)) {
+      return new ActaError("copy_changed", "a copy only for reading was changed");
+    }
+    return null;
+  }
+
+  /** The copy stays, and says why, until its work is taken elsewhere or the user deletes it. */
+  #keepsWork(copy: Copy): WireError | null {
+    const work = this.#workIn(copy);
+    if (!work) return null;
+    this.#refuse(copy, true);
+    return toWire(work);
+  }
+
+  /** The content is neither what was opened nor one that Acta has of the file. When that cannot be told, it is kept. */
+  #changed(copy: Pick<Copy, "file" | "attachmentId" | "uuid" | "given">): boolean {
+    const hash = attempt(() => hashOfFile(copy.file));
+    return hash === null || (hash !== copy.given && !this.#has(copy, hash));
+  }
+
+  /** Acta has this content of the file, now or in a version. */
+  #has(copy: Pick<Copy, "attachmentId" | "uuid">, hash: string): boolean {
+    const { attachmentId: id } = copy;
+    return attempt(() => this.#isStored(copy) && files.hasContent(this.#store, { id, hash })) ?? false;
+  }
+
+  /** Untouched since Acta had it. Saving it again could put it back over a newer one, saved from another copy. */
+  #isSaved(copy: Copy): boolean {
+    if (copy.refused || copy.seen === null || stampOf(copy.file) !== copy.seen) return false;
+    const hash = attempt(() => hashOfFile(copy.file));
+    if (hash === null) return false;
+    // Never edited, and its file purged since: it goes too.
+    return this.#has(copy, hash) || (hash === copy.given && attempt(() => this.#isStored(copy)) === false);
   }
 
   #refuse(copy: Copy, refused: boolean): void {
@@ -381,6 +482,22 @@ function attempt<T>(action: () => T): T | null {
 /** Nothing was left there, or it is gone. */
 const isEmpty = (folder: string) => !fs.existsSync(folder) || attempt(() => fs.readdirSync(folder))?.length === 0;
 const isFile = (file: string) => attempt(() => fs.statSync(file).isFile()) ?? false;
+
+/** A file, not an app's own, that is in the folder of a copy or under it. */
+function leftBeside(folder: string, copy: string): string | null {
+  for (const one of attempt(() => fs.readdirSync(folder, { withFileTypes: true })) ?? []) {
+    const file = path.join(folder, one.name);
+    if (file === copy || LEFT_BY_APPS.test(one.name)) continue;
+    if (one.isDirectory()) {
+      const under = leftBeside(file, copy);
+      if (under) return under;
+    } else if (one.isFile() && (attempt(() => fs.statSync(file).size) ?? 1) > 0) return one.name;
+  }
+  return null;
+}
+
+/** Null when it is larger than any file in Acta. */
+const hashOfFile = (file: string) => (fs.statSync(file).size > MAX_FILE_BYTES ? null : hashOf(fs.readFileSync(file)));
 
 /** Its size and its time; null when it is not there. */
 function stampOf(file: string): string | null {

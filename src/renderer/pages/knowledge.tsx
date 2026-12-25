@@ -22,6 +22,7 @@ import { call, useQuery, useRevision } from "../data.ts";
 import {
   Button,
   Filter,
+  groupKeys,
   Icon,
   IconButton,
   Item,
@@ -37,6 +38,7 @@ import {
   UnreadDot,
 } from "../design/index.ts";
 import { authorName } from "../format.ts";
+import { useGroupFolds } from "../group-folds.ts";
 import {
   findDuplicates,
   listViews,
@@ -46,7 +48,7 @@ import {
   scanning,
   setView,
 } from "../knowledge/actions.ts";
-import { KB_ICONS, rowMenu, useEntryCommands } from "../knowledge/menu.ts";
+import { KB_ICONS, refusalOf, rowMenu, useEntryCommands } from "../knowledge/menu.ts";
 import {
   type Chip,
   excerptRuns,
@@ -172,7 +174,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
   const places = usePlaces();
   const pane = usePane();
   const key = ownerId(owner);
-  const { filters, query, chosen: chosenId } = listViews.use()[key] ?? NEW_VIEW;
+  const { filters, query, chosen: chosenId, folded } = listViews.use()[key] ?? NEW_VIEW;
   const projectId = places.get(owner)?.place.projectId ?? (owner.level === "project" ? owner.id : 0);
   const git = useGitFlags(owner, rows);
   const found = useFound(owner, query);
@@ -204,6 +206,14 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
 
   const groups = groupsOf(entries, filters, query, found);
   const shown = groups.flatMap((group) => group.rows);
+  const listedGroups = groups.map(({ owner, rows }) => ({
+    ...{ key: owner ? ownerId(owner) : "", ids: rows.map(({ entry }) => entry.id) },
+  }));
+  // Under a chip there is one list, without a header.
+  const folds = useGroupFolds({
+    keys: chip === null ? listedGroups.map((group) => group.key) : [],
+    ...{ folded, searching: found !== null, onFold: (folded) => setView(key, { folded }) },
+  });
   const openPage = useCallback((id: number) => go({ page: "kb", id }), [go]);
   const choose = useCallback(
     (id: number) => {
@@ -225,8 +235,10 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
       const under = filters.chip === null || (filters.chip === "to_check" && listed.current.includes(id));
       const inList = entry && under && !query.trim() && groupsOf([entry], filters, "", null).length > 0;
       openNext(id, mode);
-      if (inList) choose(id);
-      else openPage(id);
+      if (!inList) return openPage(id);
+      const { folded } = listViews.get()[key] ?? NEW_VIEW;
+      setView(key, { folded: folded.filter((group) => group !== ownerId(entry.owner)) });
+      choose(id);
     },
     [owner, key, choose, openPage],
   );
@@ -242,6 +254,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
 
   const at = useChoice({
     ids: shown.map(({ entry }) => entry.id),
+    groups: chip === null ? folds.stops(listedGroups) : undefined,
     chosenId,
     onChoose: (id) => {
       if (shown.findIndex(({ entry }) => entry.id === id) >= ROWS) setAll(true);
@@ -249,8 +262,17 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
       if (pane.hasReader()) markSeen(id);
     },
     onOpen: openPage,
+    onMore: () => setAll(true),
   });
   const chosen = shown.find(({ entry }) => entry.id === at)?.entry;
+  // A row whose kind changes goes to its place among its like: it stays in sight.
+  const was = useRef(chosen);
+  useEffect(() => {
+    if (was.current?.id === chosen?.id && was.current?.kind !== chosen?.kind) {
+      pane.find(".a-list-scroll .a-item[aria-current]")?.scrollIntoView({ block: "nearest" });
+    }
+    was.current = chosen;
+  }, [chosen, pane]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.defaultPrevented || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
@@ -440,6 +462,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
       ? null
       : t(chip === "to_check" ? "kb.to_check_empty" : chip === "inactive" ? "kb.inactive_empty" : "kb.no_match");
 
+  const isUnread = (id: number) => unread?.some((one) => one.id === id) ?? false;
   let left = all ? Number.POSITIVE_INFINITY : ROWS;
   return (
     <>
@@ -450,25 +473,37 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
       >
         {line && <p className="a-quiet">{line}</p>}
         {groups.map((group) => {
-          const drawn = group.rows.slice(0, Math.max(0, left));
-          left -= group.rows.length;
+          const id = group.owner && ownerId(group.owner);
+          const open = id === null || folds.isOpen(id);
+          const drawn = open ? group.rows.slice(0, Math.max(0, left)) : [];
+          left -= open ? group.rows.length : 0;
           return (
-            drawn.length > 0 && (
-              <section key={group.owner ? ownerId(group.owner) : "chip"}>
-                {group.owner && <ListGroup title={places.label(t, group.owner)} count={group.rows.length} />}
+            (drawn.length > 0 || !open) && (
+              // biome-ignore lint/a11y/noStaticElementInteractions: the keys of its header and its rows
+              <section key={id ?? "chip"} onKeyDown={groupKeys}>
+                {group.owner && id && (
+                  <ListGroup
+                    title={places.label(t, group.owner)}
+                    count={group.rows.length}
+                    fold={folds.header(
+                      id,
+                      group.rows.some(({ entry }) => isUnread(entry.id)),
+                    )}
+                  />
+                )}
                 <div className="a-items r-rows" data-many={all || undefined}>
                   {drawn.map((row) => (
                     <EntryRow
                       key={row.entry.id}
                       row={row}
                       reasons={reasons.get(row.entry.id) ?? []}
-                      unread={unread?.some(({ id }) => id === row.entry.id) ?? false}
+                      unread={isUnread(row.entry.id)}
                       selected={row.entry.id === chosen?.id}
                       onOpen={() => choose(row.entry.id)}
-                      onMenu={(anchor) => {
+                      onMenu={async (anchor) => {
                         const { entry } = row;
                         const options = {
-                          ...{ t, item, places, commands },
+                          ...{ t, item, places, commands, refusal: await refusalOf(entry) },
                           onEdit: () => openIn(entry.id, "edit"),
                           onHistory: () => openIn(entry.id, "history"),
                         };
@@ -485,7 +520,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
             )
           );
         })}
-        {!all && shown.length > ROWS && (
+        {left < 0 && (
           <Button variant="ghost" onClick={() => setAll(true)}>
             {t("common.show_all_n", { n: shown.length })}
           </Button>

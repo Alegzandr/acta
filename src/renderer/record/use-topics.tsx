@@ -8,6 +8,7 @@ import { type AppContext, useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import { Button, Chip, type MenuOpener, PageState, type TopicGroupData, type TopicSort } from "../design/index.ts";
 import { today, topicRow } from "../format.ts";
+import { toggled } from "../group-folds.ts";
 import { focusedRow } from "../list-keys.ts";
 import { usePlaces } from "../places.ts";
 import { useMenu } from "../vault/use-menu.tsx";
@@ -16,7 +17,16 @@ import { epicActions, ownerOfTopic, type RecordFacts, statusActions, topicClosed
 import { useUnfold } from "./folds.tsx";
 import { useRecordMenu } from "./record-menu.ts";
 import { TitleEdit } from "./text-edit.tsx";
-import { type Counts, filterOf, groupsOf, hasDates, nextSort, shownGroups, type TableView } from "./topic-table.ts";
+import {
+  type Counts,
+  filterOf,
+  groupsOf,
+  hasDates,
+  LOOSE,
+  nextSort,
+  shownGroups,
+  type TableView,
+} from "./topic-table.ts";
 
 const CHIPS = {
   blocked: "filter.blocked",
@@ -165,7 +175,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
     const frame = requestAnimationFrame(() => {
       const at = table.current;
       at?.scrollIntoView({ block: "nearest" });
-      at?.querySelector<HTMLElement>("[data-focus]")?.focus();
+      at?.querySelector<HTMLElement>('[data-focus^="topic:"]')?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [wanted]);
@@ -214,8 +224,12 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
           needed={t("topic.needs_title")}
           onSave={(title) =>
             createTopic(app, { projectId, epicId, title }).then((id) => {
-              // Seen at once, whatever the table was filtered by.
-              onView({ chip: null, filter: view.filter === "all" ? "all" : "open" });
+              // Seen at once, whatever the table was filtered by or folded.
+              onView({
+                chip: null,
+                filter: view.filter === "all" ? "all" : "open",
+                folded: view.folded.filter((group) => group !== LOOSE),
+              });
               if (id !== null) setTimeout(() => focusRow(id), 100);
               return id !== null;
             })
@@ -229,10 +243,7 @@ export function useTopics({ owner, projectId, tree, view, onView }: Props) {
       ),
       filter: filterOf(view, dated),
       onFilter: (filter: TableView["filter"]) => onView({ filter }),
-      onToggleGroup: (id: string) =>
-        onView({
-          folded: view.folded.includes(id) ? view.folded.filter((one) => one !== id) : [...view.folded, id],
-        }),
+      onToggleGroup: (id: string) => onView({ folded: toggled(view.folded, id) }),
       dated,
       onTopic: (id: string) => go({ page: "topic", id: Number(id) }),
       onTopicMenu: rowMenu,

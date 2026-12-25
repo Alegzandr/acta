@@ -13,16 +13,17 @@ import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
 import { FromImport } from "../imports/from.tsx";
 import { useImportNotice } from "../imports/notice.tsx";
+import { KnowledgeSection } from "../knowledge/section.tsx";
 import { Markdown } from "../markdown.tsx";
 import { usePlaces } from "../places.ts";
 import { QuestionsSection, useEditing } from "../questions/section.tsx";
 import { rename, saveText } from "../record/actions.ts";
 import { allDone, useRecordHead } from "../record/facts.tsx";
 import { Folds, useUnfold } from "../record/folds.tsx";
-import { leftOpen, RecordPage, useKnowledge } from "../record/page-parts.tsx";
+import { leftOpen, RecordPage } from "../record/page-parts.tsx";
 import { TextEdit, TitleEdit } from "../record/text-edit.tsx";
 import { useTicks } from "../record/ticks.ts";
-import { FRESH, type TableView } from "../record/topic-table.ts";
+import { FRESH, groupsOf, type TableView } from "../record/topic-table.ts";
 import { useOverview } from "../record/use-overview.tsx";
 import { useTopics } from "../record/use-topics.tsx";
 import { useView } from "../record/views.ts";
@@ -30,12 +31,24 @@ import { TranscriptsSection } from "../transcripts/section.tsx";
 import { PageSessionButton } from "./session-button.tsx";
 import { useStartSteps } from "./start-steps.ts";
 
+/** What the table of topics of a page lists, and which of its groups are folded. */
+const useTableView = (id: number, level: Scope["level"]) => useView<TableView>(`topics.${shortId(level, id)}`, FRESH);
+
 export function ProjectPage({ id }: { id: number }) {
   const owner: Scope = { level: "project", id };
+  const tree = usePlaces().tree(id);
+  const [{ folded }, setView] = useTableView(id, "project");
+  // Only a table with epics has groups to fold.
+  const keys = tree && tree.epics.length > 0 ? groupsOf(tree, null).map((group) => group.id) : [];
+  const shut = keys.filter((key) => folded.includes(key)).length;
+  const groups = {
+    ...{ open: keys.length - shut, folded: shut },
+    fold: (all: boolean) => setView({ folded: all ? keys : [] }),
+  };
   return (
     <RecordPage owner={owner} query={useQuery("records.project", { id })}>
       {(project, notice) => (
-        <Folds kind="project">
+        <Folds kind="project" groups={groups}>
           <Loader owner={owner} projectId={id} record={project} notice={notice} />
         </Folds>
       )}
@@ -73,11 +86,10 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
   const tree = places.tree(projectId);
   const [naming, setNaming] = useState(false);
   const [describing, setDescribing] = useState<"typed" | "restored" | null>(null);
-  const [view, setView] = useView<TableView>(`topics.${place}`, FRESH);
+  const [view, setView] = useTableView(id, level);
   const unfold = useUnfold(level);
   const questions = useEditing();
   const ticks = useTicks(projectId);
-  const knowledge = useKnowledge(owner);
   const topics = useTopics({ owner, projectId, tree, view, onView: setView });
   const overview = useOverview({
     ...{ owner, projectId, view },
@@ -215,21 +227,20 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
             />
           )
         }
-        knowledge={knowledge.items}
-        shelf={level === "epic" && <TranscriptsSection owner={owner} />}
-        knowledgeMore={
-          (knowledge.more || toCheck > 0) && (
-            <>
-              {knowledge.more}
-              {toCheck > 0 && (
+        knowledge={
+          <KnowledgeSection
+            owner={owner}
+            live={!notice}
+            more={
+              toCheck > 0 && (
                 <button type="button" className="a-fold-row" onClick={() => go({ page: "knowledge", owner })}>
                   {t("overview.to_check", { n: toCheck })}
                 </button>
-              )}
-            </>
-          )
+              )
+            }
+          />
         }
-        onKnowledge={knowledge.open}
+        shelf={level === "epic" && <TranscriptsSection owner={owner} />}
         {...topics.props}
       />
       {head.layer}

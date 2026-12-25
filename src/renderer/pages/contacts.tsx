@@ -11,6 +11,7 @@ import { useApp } from "../context.ts";
 import { useQuery } from "../data.ts";
 import {
   Button,
+  groupKeys,
   Item,
   ListGroup,
   ListPage,
@@ -23,11 +24,11 @@ import {
   TextField,
   ToolLine,
 } from "../design/index.ts";
+import { useGroupFolds } from "../group-folds.ts";
 import { useChoice } from "../list-keys.ts";
 import { usePane } from "../pane.ts";
 import { details, pageGroups } from "../people.ts";
 import { useActiveProject, usePlaces } from "../places.ts";
-import { useGroupFolds } from "../record/group-folds.ts";
 import { useView } from "../record/views.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { Loaded } from "./loaded.tsx";
@@ -52,12 +53,13 @@ export function ContactsPage() {
   return <Loaded query={useQuery("people.contacts", null)}>{(all) => <Contacts all={all} />}</Loaded>;
 }
 
-const keyOf = ({ projectId, epicId }: ContactLevel) => `${projectId} ${epicId}`;
-
 interface View {
   scope: "project" | "all";
   chosen: number | null;
+  folded: string[];
 }
+
+const keyOf = ({ projectId, epicId }: ContactLevel) => `${projectId} ${epicId}`;
 
 function Contacts({ all }: { all: ContactSummary[] }) {
   const app = useApp();
@@ -65,7 +67,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
   const { t, go } = app;
   const places = usePlaces();
   const project = useActiveProject();
-  const [view, setView] = useView<View>("contacts", { scope: "all", chosen: null });
+  const [view, setView] = useView<View>("contacts", { scope: "all", chosen: null, folded: [] });
   const [query, setQuery] = useState("");
   const [naming, setNaming] = useState(false);
   const item = useCommandItem();
@@ -73,28 +75,25 @@ function Contacts({ all }: { all: ContactSummary[] }) {
 
   const scope = project === null ? "all" : view.scope;
   const groups = pageGroups(all, places.trees, scope === "all" ? null : project, query);
-  const listed = groups.flatMap(({ people }) => people.map(({ contact }) => contact));
-  const folds = useGroupFolds(
-    "contacts",
-    groups.map(({ level }) => keyOf(level)),
-    () => chosen && setView({ chosen: chosen.id }),
-    query.trim() !== "",
-  );
-  const shown = groups.flatMap(({ level, people }) =>
-    folds.isFolded(keyOf(level)) ? [] : people.map(({ contact }) => contact),
-  );
+  const shown = groups.flatMap(({ people }) => people.map(({ contact }) => contact));
+  const listed = groups.map(({ level, people }) => ({
+    ...{ key: keyOf(level), ids: people.map(({ contact }) => contact.id) },
+  }));
+  const folds = useGroupFolds({
+    ...{ keys: listed.map(({ key }) => key), folded: view.folded, searching: query.trim() !== "" },
+    onFold: (folded) => setView({ folded }),
+  });
   const openPage = (id: number) => go({ page: "contact", id });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
-    listed: listed.map(({ id }) => id),
+    groups: folds.stops(listed),
     chosenId: view.chosen,
     onChoose: (chosen) => setView({ chosen }),
     onOpen: openPage,
   });
-  // Folding a group leaves the one being read where it is.
-  const chosen = listed.find(({ id }) => id === at);
-  const inFront = useRef(chosen?.id);
-  inFront.current = chosen?.id;
+  const chosen = shown.find(({ id }) => id === at);
+  const inFront = useRef(at);
+  inFront.current = at;
   useCommands({ "contact.new": { run: () => setNaming(true) } });
 
   /** The reader beside the list does it, once it shows this one. */
@@ -123,8 +122,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
     if (id === null) return;
     setNaming(false);
     setQuery("");
-    folds.open(keyOf(level));
-    setView({ chosen: id });
+    setView({ chosen: id, folded: view.folded.filter((key) => key !== keyOf(level)) });
     if (!pane.hasReader()) openPage(id);
   };
   const head = (
@@ -194,7 +192,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
         )
       }
     >
-      {listed.length === 0 && (
+      {shown.length === 0 && (
         <p className="a-quiet">
           {query.trim()
             ? t("contacts.no_match", { query: query.trim() })
@@ -202,17 +200,18 @@ function Contacts({ all }: { all: ContactSummary[] }) {
         </p>
       )}
       {groups.map(({ level: group, people }) => (
-        <section key={keyOf(group)}>
-          <ListGroup title={places.levelLabel(t, group)} count={people.length} fold={folds.fold(keyOf(group))} />
-          {!folds.isFolded(keyOf(group)) && (
-            <div className="a-items">
-              {people.map(({ contact, open }) => (
+        // biome-ignore lint/a11y/noStaticElementInteractions: the keys of its header and its rows
+        <section key={keyOf(group)} onKeyDown={groupKeys}>
+          <ListGroup title={places.levelLabel(t, group)} count={people.length} fold={folds.header(keyOf(group))} />
+          <div className="a-items">
+            {folds.isOpen(keyOf(group)) &&
+              people.map(({ contact, open }) => (
                 <Item
                   key={contact.id}
                   icon={UserRound}
                   text={contact.name}
                   detail={details(contact)}
-                  selected={contact.id === chosen?.id}
+                  selected={contact.id === at}
                   onMenu={(from) => rowMenu(contact, from)}
                   end={open > 0 && t("contact.open_count", { n: open })}
                   onOpen={() => {
@@ -221,8 +220,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
                   }}
                 />
               ))}
-            </div>
-          )}
+          </div>
         </section>
       ))}
       {menu}

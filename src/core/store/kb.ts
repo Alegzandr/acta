@@ -42,6 +42,8 @@ const CHANGES: ReadonlySet<string> = new Set([
   "retired",
   "made_live",
   "merged",
+  "to_memory",
+  "to_document",
   "import",
   "checked",
   "unchecked",
@@ -354,6 +356,8 @@ export interface KbFilter {
   level?: Level | undefined;
   /** Live entries unless said otherwise; "inactive" is superseded or retired. */
   states?: "live" | "inactive" | "all" | undefined;
+  /** Within a level, as a person's page lists them. */
+  documentsFirst?: boolean | undefined;
   /**
    * An agent's place (ADR 0015, 4): the memories of other branches are left
    * out, and the rest ranks by branch, folder, level and verified date.
@@ -416,7 +420,7 @@ type SummaryRow = Omit<KbSummary, "owner"> & OwnerRow;
 
 function list(store: Store, within: Condition, filter: KbFilter, page?: PageRequest): Page<KbSummary> {
   const { offset, limit } = clampPage(page);
-  const { kind, createdBy, level, states = "live", place } = filter;
+  const { kind, createdBy, level, states = "live", place, documentsFirst } = filter;
   const conditions: Condition[] = [
     { sql: "k.deleted_at IS NULL", params: [] },
     within,
@@ -434,7 +438,7 @@ function list(store: Store, within: Condition, filter: KbFilter, page?: PageRequ
               ${LEVEL_RANK}, coalesce(k.verified_at, k.updated_at) DESC, k.id DESC`,
         params: [place.folderId],
       }
-    : { sql: `${LEVEL_RANK}, k.updated_at DESC, k.id DESC`, params: [] };
+    : { sql: `${LEVEL_RANK}, ${documentsFirst ? "k.kind = 'memory', " : ""}k.updated_at DESC, k.id DESC`, params: [] };
   const rows = store.all<SummaryRow>(
     `SELECT k.id, k.kind, k.project_id AS projectId, k.epic_id AS epicId, k.topic_id AS topicId, k.title, k.summary,
             k.rev, length(CAST(k.body AS BLOB)) AS size, k.created_by AS createdBy, k.updated_at AS updatedAt,

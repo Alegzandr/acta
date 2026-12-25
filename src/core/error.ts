@@ -25,6 +25,8 @@ export type ErrorCode =
   | "too_many_files"
   | "file_gone"
   | "file_missing"
+  | "copy_changed"
+  | "left_beside"
   | "runs_as_program"
   | VaultErrorCode;
 

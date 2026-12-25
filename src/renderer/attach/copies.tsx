@@ -86,6 +86,8 @@ export function CopiesStatus() {
     <>
       <StatusItem
         icon={ExternalLink}
+        gives="count"
+        count={open.length}
         tone={open.some(({ refused }) => refused) ? "warning" : undefined}
         tooltip={open.map(({ name }) => name).join(", ")}
         onClick={(at) => openMenu(at, t("attach.editing", { n: open.length }), open.flatMap(actions))}

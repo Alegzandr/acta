@@ -268,7 +268,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `attach.editing` | {n} file being edited · {n} files being edited | {n} fichier en cours de modification · {n} fichiers en cours de modification |
 | `attach.editing_done` | Done with {file} | Terminer {file} |
 | `attach.edit_busy` | {file} is still open in another app. Close it there, then choose Done. | {file} est encore ouvert dans une autre application. Fermez-le, puis choisissez Terminé. |
-| `attach.editing_show` | Show {file} (not saved back) | Afficher {file} (non enregistré) |
+| `attach.editing_show` | Show {file} in its folder | Afficher {file} dans son dossier |
 | `attach.editing_discard` | Delete the copy of {file} | Supprimer la copie de {file} |
 | `attach.recover_kept` | A file edited in another app was not saved back to Acta. It is listed in the status bar. · {n} files edited in another app were not saved back to Acta. They are listed in the status bar. | Un fichier modifié dans une autre application n'a pas été enregistré dans Acta. Il figure dans la barre d'état. · {n} fichiers modifiés dans une autre application n'ont pas été enregistrés dans Acta. Ils figurent dans la barre d'état. |
 | `voice.button` | Dictate | Dicter |
@@ -366,7 +366,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `kb.move_epic` | Move to epic "{name}" | Déplacer vers l'epic « {name} » |
 | `kb.move_project` | Move to project "{name}" | Déplacer vers le projet « {name} » |
 | `kb.move_to` | Move to... | Déplacer vers... |
-| `kb.change_kind` | Change kind | Changer de nature |
 | `kb.save_file` | Save as file | Enregistrer comme fichier |
 | `kb.saved_file` | Saved {name}. The file is not encrypted. | {name} enregistré. Le fichier n'est pas chiffré. |
 | `kb.moved.project.document` | Moved to project {name}. | Déplacé vers le projet {name}. |
@@ -2449,13 +2448,14 @@ Written with the specs that let every open PLAN.md item be built without waiting
 |---|---|---|
 | `history.to_memory` | Changed to memory | Convertie en mémoire |
 | `history.to_document` | Changed to document | Converti en document |
-| `kb.kind.too_long` | A memory holds at most {max} characters; this document has {n}. | Une mémoire contient au plus {max} caractères ; ce document en a {n}. |
+| `kb.kind.too_long` | A memory holds at most {max} characters, this document has {n}. | Une mémoire contient au plus {max} caractères, ce document en a {n}. |
 | `kb.kind.branch` | A branch memory stays a memory. | Une mémoire de branche reste une mémoire. |
 | `kb.kind.pair` | Settle the pair with {id} first. | Réglez d'abord la paire avec {id}. |
+| `kb.unsaved` | Unsaved changes | Modifications non enregistrées |
 | `kb.file_not_text` | {name} is not a text file. A document is made from a Markdown or text file. | {name} n'est pas un fichier texte. Un document se crée depuis un fichier Markdown ou texte. |
 | `kb.file_too_large` | {name} is {size}; a document from a file holds at most 1 MB. | {name} fait {size} ; un document créé depuis un fichier fait au plus 1 Mo. |
 
-`history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` leaves 10.4 when the row menu takes `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1). Placement in 10.4: `history.to_*` after `history.merged`, the `kb.kind.*` and `kb.file_*` keys after `kb.change_kind`'s place.
+`history.to_memory` agrees with the entry's new kind in French (*mémoire*, feminine; *document*, masculine), so these two need no `.document` / `.memory` variants. `{max}` is 800 and `{n}` the body's length, both `tnum`; `{id}` a `K-n`; `{size}` the size format of components-attachments.md 5. `kb.change_kind` left with the build of the Electron app (2026-12-25): the menus take `cmd.kb_to_memory` / `cmd.kb_to_document` (menus.md 4.10.6, rule 1).
 
 #### Menu commands still to build (menus.md 4.10.13)
 

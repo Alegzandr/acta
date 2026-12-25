@@ -40,20 +40,6 @@
 .r-goto .a-field {
   height: var(--height-control-compact);
 }
-.r-find {
-  display: flex;
-  align-items: center;
-  gap: var(--s1);
-  flex: none;
-}
-.r-find .a-field {
-  width: 200px;
-  height: var(--height-control-compact);
-}
-.r-find-place {
-  min-width: 64px;
-  white-space: nowrap;
-}
 /* The menu has it too. */
 @container viewer (width < 640px) {
   .r-roomy {

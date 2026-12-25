@@ -3,6 +3,7 @@ import type { Attachment } from "../../core/model.ts";
 import type { Os } from "../../core/paths.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
+import { fileMoment } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
 import { isProgramName } from "../../shared/programs.ts";
 
@@ -23,13 +24,7 @@ export function middleName(name: string, max = CHIP_NAME_MAX): string {
 }
 
 /** "Pasted image 2026-11-21 14.05.png": the name of a file, never localised further. */
-export function pastedName(t: Translate, at: Date): string {
-  const two = (n: number) => String(n).padStart(2, "0");
-  return t("attach.pasted_name", {
-    date: `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`,
-    time: `${two(at.getHours())}.${two(at.getMinutes())}`,
-  });
-}
+export const pastedName = (t: Translate, at: Date) => t("attach.pasted_name", fileMoment(at));
 
 /** Images first, then the others, each in the order they came. */
 export const stripOrder = <T extends { kind: Attachment["kind"] | null }>(files: readonly T[]): T[] => [

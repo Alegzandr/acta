@@ -1,6 +1,7 @@
 /** The rules of the transcripts' screens (docs/design/components-transcripts.md 5). */
 import type { IsoDate } from "../../core/date.ts";
 import type { WireError } from "../../core/error.ts";
+import { FOUND_MAX, placesOf } from "../../core/files/find.ts";
 import type { ContactSummary, Owner, Transcript } from "../../core/model.ts";
 import { personKey } from "../../core/text.ts";
 import type { TranscriptProblem } from "../../core/transcript.ts";
@@ -11,6 +12,7 @@ import { dateText } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
 import type { TranscriptLine } from "../design/index.ts";
 import type { Person } from "../people.ts";
+import type { Found } from "../repo/find.tsx";
 
 export const TITLE_MAX = 120;
 export const PEOPLE_MAX = 30;
@@ -63,8 +65,16 @@ export function shortTime(at: number, last: number): string {
   return `${last >= 600 ? two(m) : m}:${two(s)}`;
 }
 
-/** The lines to show, the speaker only when it changes. `timed`: one of them has a time. */
-export function linesOf(text: string): { lines: TranscriptLine[]; timed: boolean } {
+export interface TranscriptText {
+  lines: TranscriptLine[];
+  /** Who says each line, also where it is not shown again. */
+  speakers: (string | null)[];
+  /** One of them has a time. */
+  timed: boolean;
+}
+
+/** The lines to show, the speaker only when it changes. */
+export function linesOf(text: string): TranscriptText {
   const kept = splitLines(text);
   const last = kept.reduce((max, { time }) => Math.max(max, time === null ? 0 : seconds(time)), 0);
   let speaking: string | null = null;
@@ -77,7 +87,51 @@ export function linesOf(text: string): { lines: TranscriptLine[]; timed: boolean
       ...(changed && { speaker }),
     };
   });
-  return { lines, timed: kept.some(({ time }) => time !== null) };
+  return { lines, speakers: kept.map(({ speaker }) => speaker), timed: kept.some(({ time }) => time !== null) };
+}
+
+/** In a line, the name of who speaks or the words. */
+export type Part = "speaker" | "words";
+export type TranscriptMatch = readonly [row: number, column: number, part: Part];
+
+/** In what is shown of each line, as it is read; never the times. */
+export function findLines(lines: readonly TranscriptLine[], query: string): Found<TranscriptMatch> {
+  const matches: TranscriptMatch[] = [];
+  for (const { id, speaker, text } of lines) {
+    if (speaker !== undefined) for (const column of placesOf(speaker, query)) matches.push([id, column, "speaker"]);
+    for (const column of placesOf(text, query)) matches.push([id, column, "words"]);
+    if (matches.length > FOUND_MAX) return { matches: matches.slice(0, FOUND_MAX), capped: true };
+  }
+  return { matches, capped: false };
+}
+
+/** A line, and a character of its words. */
+export interface Spot {
+  row: number;
+  column: number;
+}
+
+/**
+ * What a selection copies: a line each, with its time and who says it, so that
+ * an excerpt keeps them. A part of a single line is its words alone.
+ */
+export function excerpt({ lines, speakers }: TranscriptText, from: Spot, to: Spot): string {
+  const length = (row: number) => lines[row]?.text.length ?? 0;
+  let [first, last] = [from, to];
+  // Past the end of a line, or before the start of one, nothing of it is chosen.
+  if (last.row > first.row && first.column > 0 && first.column >= length(first.row)) {
+    first = { row: first.row + 1, column: 0 };
+  }
+  if (last.row > first.row && last.column === 0) last = { row: last.row - 1, column: length(last.row - 1) };
+  const words = (row: number) =>
+    (lines[row]?.text ?? "").slice(row === first.row ? first.column : 0, row === last.row ? last.column : undefined);
+  if (first.row === last.row && (first.column > 0 || last.column < length(last.row))) return words(first.row);
+  const copied: string[] = [];
+  for (let row = first.row; row <= Math.min(last.row, lines.length - 1); row++) {
+    const [time, speaker] = [lines[row]?.time, speakers[row]];
+    copied.push(`${time ? `${time} ` : ""}${speaker ? `${speaker}: ` : ""}${words(row)}`);
+  }
+  return copied.join("\n");
 }
 
 export interface Speaker {

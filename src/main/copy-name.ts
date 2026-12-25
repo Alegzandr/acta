@@ -1,6 +1,9 @@
 /** A stored name as the name of a real file, on every system. */
 import path from "node:path";
 import { currentOs } from "../core/paths.ts";
+import { translate } from "../shared/i18n/index.ts";
+import { fileMoment } from "../shared/i18n/time.ts";
+import type { Language } from "../shared/preferences.ts";
 
 const NAME_BYTES = 200;
 /** Under what the older Windows apps take. */
@@ -27,6 +30,15 @@ export function safeFileName(name: string, max = NAME_BYTES): string {
     stem += char;
   }
   return (trimmed(stem) || "file") + extension;
+}
+
+/** "plan (version 2026-11-21 14.05).pdf": a long name gives way before what tells the version. */
+export function versionFileName(name: string, replacedAt: number, language: Language, max = NAME_BYTES): string {
+  const named = (stem: string, ext: string) =>
+    translate(language, "attach.version_name", { stem, ext, ...fileMoment(new Date(replacedAt)) });
+  const safe = safeFileName(name, Math.max(1, max - bytes(named("", ""))));
+  const dot = safe.lastIndexOf(".");
+  return safeFileName(dot > 0 ? named(safe.slice(0, dot), safe.slice(dot)) : named(safe, ""), max);
 }
 
 /** The longest name a file may take in a folder of `root` with a name of 32 characters. */
