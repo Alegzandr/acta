@@ -228,6 +228,8 @@ export interface ImportReport {
   /** Trashed containers brought back because the file left something live under them. */
   revived: number;
   vault: VaultImport;
+  /** Entries that the file, or this vault, shares with agents and that no longer are: only the person shares one. */
+  vaultUnshared: number;
   /** Attached files whose content is neither in the backup nor here: left out. */
   filesMissing: string[];
 }
@@ -250,5 +252,6 @@ export const emptyReport = (): ImportReport => ({
   lifted: 0,
   revived: 0,
   vault: { kind: "none" },
+  vaultUnshared: 0,
   filesMissing: [],
 });

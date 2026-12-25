@@ -180,6 +180,9 @@ Same formats: a vault, a backup or a saved recovery key of 0.7.0 opens, and the 
 - **A note's text** comes to the page when the person edits the note, as on a reveal, and stays while its editor is open.
 - **Printing** the recovery key uses a hidden window in memory and the system's dialog, on Windows and macOS. On Linux, Chromium prints through a file in the clear in the temporary folder, so Acta offers only "Save as file...".
 
+## Amendment (2026-12-25): an imported entry is not shared
+A backup still carries each entry's access (section 9), and an import no longer takes it: a file may come from anyone, and only the person shares an entry with agents, in Acta. A new entry comes with its access off, its uses and hosts as the file has them. One that is here keeps its own access, and loses it when the file changes its sites, kind, level, username or public fields (a database's host, a variable's value), a sealed variable, or brings a value sealed by another vault, since that is what the person had allowed. One that the file brings back from the trash is not shared either. The import says how many entries are concerned. This is the rule of the commit modes (ADR 0011), for a person's own backup too: after the loss of the database, access is turned on again by hand.
+
 ## Amendment (2026-12-25): the agents' side in TypeScript
 Stages 2 to 4 are built, for every agent that is on (Claude Code, Codex, Gemini): `src/main/vault/broker.ts` decides, `src/core/browser/fill.ts` fills, `src/core/vault/http.ts` sends, `src/core/vault/run.ts` runs, `src/cli/vault.ts` is the `vault` server, `src/core/vault/import.ts` reads the exports of other managers. The rules of sections 4 to 7 hold. What was settled or changed:
 

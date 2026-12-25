@@ -164,9 +164,48 @@ function adoptOrKeep(store: Store, vault: XVault, wraps: Map<string, FileWrap[]>
   return vault.uuid;
 }
 
+/**
+ * What the person allowed when they shared a live entry with agents: where its
+ * values may go, a host in a public field included, what goes with them and
+ * who sees it. Null for one that is in the trash, not shared or not here.
+ */
+function sharedTerms(store: Store, uuid: string): string | null {
+  const here = store.get<{ id: number }>(
+    `SELECT id, project_id, epic_id, kind, sites, username FROM vault_entries
+     WHERE uuid = ? AND access = 1 AND deleted_at IS NULL`,
+    uuid,
+  );
+  if (!here) return null;
+  const fields = store.all(
+    "SELECT uuid, name, secret, value FROM vault_fields WHERE entry_id = ? ORDER BY uuid",
+    here.id,
+  );
+  // A sealed variable may be a host too. The password itself changes without going elsewhere, unless another vault sealed it.
+  const sealed = store.all(
+    `SELECT field, key_id, CASE WHEN field LIKE 'field:%' THEN hex(sealed) END AS sealed
+     FROM vault_secrets WHERE entry_id = ? ORDER BY field`,
+    here.id,
+  );
+  return JSON.stringify([here, fields, sealed]);
+}
+
+/**
+ * Only the person shares an entry with agents, in Acta, and a file may come
+ * from anyone. An entry that is new, or back from the trash, is not shared
+ * whatever the file says. One that is here stays shared while its terms are
+ * the same. Counts those the person may want to share again.
+ */
+function keepUnshared(store: Store, x: XVaultEntry, action: Action, before: string | null, report: ImportReport): void {
+  if (action.do === "skip" || (before !== null && sharedTerms(store, x.uuid) === before)) return;
+  store.run("UPDATE vault_entries SET access = 0 WHERE uuid = ?", x.uuid);
+  const isLive = store.get("SELECT 1 FROM vault_entries WHERE uuid = ? AND deleted_at IS NULL", x.uuid);
+  if (isLive && (action.do === "insert" ? x.access.on : before !== null)) report.vaultUnshared++;
+}
+
 /** Writes the entry's own row; null when the one here is as new. */
 function putEntry(store: Store, x: XVaultEntry, action: Action, place: Placing): number | null {
   const { projectId, epicId } = place.level("vault_entries", action, x);
+  const { access } = x;
   const values: Record<string, SqlValue> = {
     project_id: projectId,
     epic_id: epicId,
@@ -174,12 +213,6 @@ function putEntry(store: Store, x: XVaultEntry, action: Action, place: Placing):
     kind: oneOf("kind", x.kind as never, VAULT_KINDS),
     username: usernameArg(x.username),
     sites: JSON.stringify(normaliseSites(x.sites)),
-    access: Number(x.access.on),
-    use_sign_in: Number(x.access.sign_in),
-    use_http: Number(x.access.http),
-    use_run: Number(x.access.run),
-    http_hosts: x.access.http_hosts && JSON.stringify(normaliseSites(x.access.http_hosts)),
-    ask: oneOf("ask", x.access.ask as never, VAULT_ASKS),
     updated_at: x.updated_at,
     updated_by: x.updated_by,
   };
@@ -188,6 +221,10 @@ function putEntry(store: Store, x: XVaultEntry, action: Action, place: Placing):
     Object.assign(values, {
       ...{ uuid: x.uuid, created_at: x.created_at, created_by: x.created_by },
       ...{ deleted_at: x.deleted_at, deleted_by: x.deleted_by },
+      // The uses, for when the person shares it. One that is here keeps its own.
+      ...{ access: 0, use_sign_in: Number(access.sign_in), use_http: Number(access.http), use_run: Number(access.run) },
+      http_hosts: access.http_hosts && JSON.stringify(normaliseSites(access.http_hosts)),
+      ask: oneOf("ask", access.ask as never, VAULT_ASKS),
     });
     const columns = Object.keys(values);
     return store.run(
@@ -248,12 +285,14 @@ export function mergeVault(store: Store, vault: XVault, author: Author, place: P
     checkUuid("entry", x.uuid);
     const action = decide(store, "vault_entries", x);
     count(report.vaultEntries, action);
+    const before = sharedTerms(store, x.uuid);
     const written = putEntry(store, x, action, place);
     if (written !== null) {
       const foreign = putFields(store, written, x, own);
       for (const keyId of foreign.difference(kept)) keepForeign(store, keyId, wraps.get(keyId));
       for (const keyId of foreign) kept.add(keyId);
       if (foreign.size > 0) waiting++;
+      keepUnshared(store, x, action, before, report);
     }
     const id = written ?? localId(store, "vault_entries", x.uuid);
     // A use changes nothing else: the later one wins either way.

@@ -10,10 +10,14 @@ import { dir, preferences } from "./home.ts";
 import { errorKind, log } from "./log.ts";
 import { registerScheme, serveApp } from "./protocol.ts";
 import { ReaderThread } from "./reader-start.ts";
+import { dropSwitches } from "./switches.ts";
 import { runHooks } from "./velopack.ts";
 import { createWindow, guardPermissions } from "./window.ts";
 
-if (app.isPackaged) setNativeDir(process.resourcesPath);
+if (app.isPackaged) {
+  dropSwitches(app.commandLine);
+  setNativeDir(process.resourcesPath);
+}
 const { startedByUpdater } = app.isPackaged ? runHooks() : { startedByUpdater: false };
 
 app.setPath("userData", path.join(dir, "chromium"));

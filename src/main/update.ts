@@ -151,6 +151,8 @@ export class Updater {
       // To the disk as it arrives: the package is over 100 MB.
       for await (const chunk of response.body ?? []) {
         written += fs.writeSync(fd, chunk);
+        // It would be refused below, once it had filled the disk.
+        if (written > asset.Size) throw Object.assign(new Error("damaged"), { code: "too large" });
         const percent = Math.floor((written / asset.Size) * 100);
         if (percent > said) tell(Math.min(percent, 100) / 100);
         said = percent;

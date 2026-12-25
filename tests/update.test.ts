@@ -114,6 +114,24 @@ test.each([
   expect(fs.existsSync(path.join(dir, NAME))).toBe(false);
 });
 
+test("a package larger than announced is not read to its end", async () => {
+  let sent = 0;
+  const endless = new ReadableStream({
+    pull(stream) {
+      // Ends all the same, or a failure would fill the disk.
+      if (++sent > 1_000) stream.close();
+      else stream.enqueue(new Uint8Array(PACKAGE));
+    },
+  });
+  const fetch = async (url: string) =>
+    url.endsWith(".json") ? Response.json({ Assets: [asset] }) : new Response(endless);
+  const { updater: u, applied, lines } = updater({ fetch });
+  expect(await u.atLaunch(false)).toBe(false);
+  expect(applied).toEqual([]);
+  expect(sent).toBeLessThan(10);
+  expect(lines.join()).toContain("too large");
+});
+
 test("a slow feed does not hold the window", async () => {
   const { updater: u, applied } = updater({ fetch: () => new Promise(() => {}) });
   const started = Date.now();

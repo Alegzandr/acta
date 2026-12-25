@@ -14,6 +14,7 @@ import type { Reply } from "../../src/core/browser/args.ts";
 import type { Filler } from "../../src/core/browser/fill.ts";
 import { run as answer } from "../../src/core/browser/ops.ts";
 import type { VaultEntry } from "../../src/core/vault/model.ts";
+import { dropSwitches } from "../../src/main/switches.ts";
 import { openBundleApart } from "../../src/main/vault/bundle.ts";
 import { AgentHost } from "../../src/main/web/agent-host.ts";
 import { ElectronView, openProfile } from "../../src/main/web/electron-view.ts";
@@ -22,6 +23,9 @@ import type { WebKind } from "../../src/shared/web.ts";
 
 const dir = process.argv.at(-1) as string;
 app.setPath("userData", path.join(dir, "chromium"));
+// The runner asks for a debugging port, as a program that wants to drive Acta would.
+assert(app.commandLine.hasSwitch("remote-debugging-port"));
+dropSwitches(app.commandLine);
 app.on("window-all-closed", () => {});
 
 /** One page, the text "Alexandre". */
@@ -160,6 +164,14 @@ async function agentAt(address: string) {
 }
 
 const checks: Record<string, () => Promise<void>> = {
+  async "a debugging port that is asked for does not open"() {
+    // Chromium writes the port there as it opens it, before the first page.
+    const { view, loaded } = await opened("chat", `${site}/`);
+    await loaded();
+    assert.equal(fs.existsSync(path.join(app.getPath("userData"), "DevToolsActivePort")), false);
+    view.close();
+  },
+
   async "a page has nothing of Node nor of Acta"() {
     const { view, contents, loaded } = await opened("chat", `${site}/`);
     await loaded();

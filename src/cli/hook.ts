@@ -95,6 +95,11 @@ export async function answerTo(
       const text = await briefing(cli, launch, input.source === "compact");
       return text === null ? null : hookJson("SessionStart", text);
     }
+    // The guard's own, for the process it starts: no answer is a refusal there.
+    case "judge": {
+      const { command, launch, project } = input as unknown as Judged;
+      return JSON.stringify({ verdict: await judge(command, folders(cli, launch, project)) });
+    }
     default:
       return null;
   }
@@ -163,6 +168,12 @@ const ELSEWHERE: Launch = {
   ...{ project: null, epic: null, topic: null },
 };
 
+interface Judged {
+  command: string;
+  launch: Launch;
+  project: string | null;
+}
+
 /**
  * Each commit or push is judged in the folder it acts in, by the rules of the
  * session's page. It denies, asks or says nothing; it never allows.
@@ -181,6 +192,11 @@ async function guard(
     (project !== null && (await worthOpening({ ...ELSEWHERE, dir: project }, cli.dataDir())));
   if (!linked || launch.dir === null) return null;
   try {
+    // A hook that runs out of time does not hold the command: it must answer before.
+    if (cli.mayWait()) {
+      const said = cli.apart(["hook", "judge"], JSON.stringify({ command, launch, project } satisfies Judged));
+      return (JSON.parse(said ?? "") as { verdict: Verdict | null }).verdict;
+    }
     return await judge(command, folders(cli, launch, project));
   } catch {
     return FAIL_CLOSED;
