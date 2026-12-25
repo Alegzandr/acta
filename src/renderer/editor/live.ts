@@ -16,8 +16,10 @@ import {
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import { Document } from "../markdown/document.ts";
 import { highlight, languageOf, type Run } from "../markdown/highlight.ts";
+import { align } from "../markdown/origins.ts";
+import { loadPictures } from "../markdown/pictures.ts";
 import { type Drawing, drawNodes, drawPart, type Origins } from "../markdown/render.ts";
-import { colour, factsKey } from "../markdown/surface.ts";
+import { colour, surroundings } from "../markdown/surface.ts";
 import { type Block, cut, extent, type Gap, gapAbove, hasUndrawn, isUndrawn } from "./blocks.ts";
 import type { Draft } from "./commands.ts";
 import { isBlankFrom, lineEnd, markerAt } from "./lines.ts";
@@ -54,10 +56,19 @@ class DrawnBlock extends WidgetType {
   private readonly gap: Gap;
   private readonly level: number;
   private readonly source: string;
-  private readonly draw: (origins: Origins) => { nodes: HTMLElement[]; base: number };
+  private readonly drawing: Config["drawing"];
+  private readonly draw: (drawing: Drawing) => { nodes: HTMLElement[]; base: number };
 
-  constructor(gap: Gap, level: number, key: string, source: string, draw: DrawnBlock["draw"]) {
+  constructor(
+    drawing: Config["drawing"],
+    gap: Gap,
+    level: number,
+    key: string,
+    source: string,
+    draw: DrawnBlock["draw"],
+  ) {
     super();
+    this.drawing = drawing;
     this.gap = gap;
     this.level = level;
     this.key = `${gap} ${level} ${key}`;
@@ -81,8 +92,10 @@ class DrawnBlock extends WidgetType {
     block.dataset.gap = this.gap;
     block.style.setProperty("--level", String(this.level));
     const origins: Origins = new WeakMap();
-    const { nodes, base } = this.draw(origins);
+    const { files, t } = this.drawing;
+    const { nodes, base } = this.draw({ ...this.drawing, origins });
     block.append(...nodes);
+    if (files) loadPictures(block, files, t);
     drawn.set(block, { origins, base });
     colour(block);
     return block;
@@ -134,24 +147,6 @@ export function boxAt(view: EditorView, event: MouseEvent): number | null {
   const box = event.target instanceof Element ? event.target.closest(".md-check") : null;
   const origin = block && box && block.origins.get(box);
   return origin ? block.from + origin.from - block.base : null;
-}
-
-/** How much of `source` it takes to show `shown`: signs between are skipped. */
-export function align(shown: string, source: string): number {
-  let at = 0;
-  for (const c of shown) {
-    if (/\s/.test(c)) {
-      if (/\s/.test(source[at] ?? "")) at += 1;
-      continue;
-    }
-    const found = source.indexOf(c, at);
-    if (found < 0 || found - at >= 64) continue;
-    // `&` may be written `&amp;`.
-    at =
-      found +
-      (c === "&" ? (/^&(?:amp|#0*38|#x0*26);/i.exec(source.slice(found, found + 12))?.[0].length ?? 1) : c.length);
-  }
-  return at;
 }
 
 // Which blocks are drawn
@@ -243,20 +238,21 @@ export class Live {
 
   private drawn(drawing: Config["drawing"]): DecorationSet {
     const { document } = this.outline;
-    const facts = factsKey(document);
+    const around = surroundings(document, drawing.files);
     const pieces: Piece[] = [];
     document.parts.forEach((part, index) => {
       const all = extent(part);
       if (!all) return;
-      const links = part.source.includes("[") ? facts : "";
+      const links = around(part);
       if (!this.opened(index)) {
         const block = new DrawnBlock(
+          drawing,
           gapAbove(document, index),
           0,
           document.key(part) + links,
           part.source,
-          (origins) => ({
-            nodes: drawPart(document, part, { ...drawing, origins }),
+          (look) => ({
+            nodes: drawPart(document, part, look),
             base: all.from - part.from,
           }),
         );
@@ -270,13 +266,13 @@ export class Live {
           const source = part.source.slice(from - part.from, to - part.from);
           const [node] = nodes;
           const list = node?.type === "list" ? `${node.start} ${node.spread}` : "";
-          const draw = (origins: Origins) => ({
-            nodes: drawNodes(document, part, nodes, { ...drawing, origins }),
+          const draw = (look: Drawing) => ({
+            nodes: drawNodes(document, part, nodes, look),
             base: from - part.from,
           });
           const shown = this.shows(block)
             ? null
-            : new DrawnBlock(gap, level, `${list}\n${source}${links}`, source, draw);
+            : new DrawnBlock(drawing, gap, level, `${list}\n${source}${links}`, source, draw);
           pieces.push({ from, to, block: shown });
         }
       }
@@ -327,6 +323,8 @@ const mark = (name: string): Decoration => {
   }
   return decoration;
 };
+/** A link of the source, which says how to open it. */
+const hinted = (hint: string) => Decoration.mark({ class: "ed-link", attributes: { "data-tip": hint } });
 const hiddenIndent = Decoration.replace({});
 const hiddenLine = Decoration.line({ class: "ed-blank" });
 
@@ -421,8 +419,11 @@ class Look {
       line = doc.line(line.number + 1);
     }
 
+    const { hint } = this.view.state.facet(config).drawing;
     for (const { from, to, style } of sourceStyles(shown.outline, block)) {
-      if (to >= viewport.from && from <= viewport.to) ranges.push(mark(style).range(from, to));
+      if (to < viewport.from || from > viewport.to) continue;
+      const look = style === "link" && hint ? hinted(hint) : mark(style);
+      ranges.push(look.range(from, to));
     }
     if (node?.type === "code") this.colour(text, block, node.value, languageOf(node.lang), ranges);
   }

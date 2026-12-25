@@ -13,6 +13,8 @@ From a terminal, `Mod+N` belongs to the shell on Windows and Linux. Press `Mod+S
 ## What a note can hold
 
 - **Formatted text.** Type Markdown, or use the shortcuts: `Mod+B` for bold, `Mod+I` for italic, `Mod+Shift+8` for a list. The right-click menu has the others.
+- **The `/` menu.** Type `/` at the start of a line or after a space, then choose a heading, a list, a quote, a code block, a table or a divider.
+- **Tasks.** Click the box of a task to tick it, without opening the editor. `Mod+Z` undoes it.
 - **Files.** Paste them, drop them, or press `Mod+Shift+A`. A screenshot on the clipboard pastes as an image. A file can weigh up to 25 MB, and a note holds up to 20 files.
 - **Your voice.** Press `Mod+Shift+Space` to dictate. See [Dictation](transcripts-and-voice.md#dictation).
 - **A person to report to.** Press `Tab` after the text. The topic made from the note keeps the person.

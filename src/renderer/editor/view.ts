@@ -5,14 +5,23 @@ import {
   Compartment,
   EditorSelection,
   EditorState,
+  Prec,
   StateField,
   type Transaction,
   type TransactionSpec,
 } from "@codemirror/state";
-import { drawSelection, EditorView, keymap, type MouseSelectionStyle, placeholder } from "@codemirror/view";
+import {
+  drawSelection,
+  EditorView,
+  keymap,
+  type MouseSelectionStyle,
+  placeholder,
+  type ViewUpdate,
+} from "@codemirror/view";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { anchorOf, at as placeOf, plainText } from "../markdown/document.ts";
 import type { Anchor } from "../markdown/popover.tsx";
-import { plainText } from "../markdown/render.ts";
+import type { Drawing } from "../markdown/render.ts";
 import { type Place, wordsAfter } from "../voice/insert.ts";
 import {
   breakLine,
@@ -26,6 +35,7 @@ import {
   type ListKind,
   linkAt,
   type Mark,
+  plainLine,
   setHeading,
   toggleList,
   toggleMark,
@@ -35,6 +45,7 @@ import {
 } from "./commands.ts";
 import { boxAt, config, draftOf, live, livePreview, sourceAt } from "./live.ts";
 import { paste } from "./paste.ts";
+import { type BlockName, opensAt, queryAt, setBlock } from "./slash.ts";
 import { Stored } from "./stored.ts";
 
 export type Format = Mark | ListKind | "text" | "h1" | "h2" | "h3" | "quote" | "link" | "source";
@@ -46,6 +57,10 @@ export interface EditorOptions {
   t: Translate;
   /** Whether files of the folder can be opened from here. */
   paths: boolean;
+  /** The attached files its images may name (`Drawing.files`). */
+  files?: Drawing["files"] | undefined;
+  /** How a link is opened from here, in words. */
+  hint?: string;
   source: boolean;
   onChange(): void;
   /** Anything a menu or a bubble would have to follow or leave for. */
@@ -59,10 +74,22 @@ export interface EditorOptions {
   onMenu(at: { x: number; y: number }): void;
   onSelected(): void;
   onSourceToggle(): void;
+  /** A `/` was typed, or what follows it changed; `null` once there is nothing to choose. */
+  onSlash?(slash: Slash | null): void;
+  /** Whether the menu of the `/` took the key. */
+  onSlashKey?(key: string): boolean;
   /** `false` when the field takes no files. */
   onFiles(files: File[]): boolean;
   onImagesDropped(): void;
 }
+
+/** The `/` that opened the menu, and what was typed after it. */
+export interface Slash {
+  from: number;
+  query: string;
+}
+
+type Look = Pick<EditorOptions, "t" | "paths" | "files" | "hint" | "source">;
 
 // Undo: a run of typing is a step, until a second without a key, a move or another kind of change.
 
@@ -97,7 +124,7 @@ function formatted(draft: Draft, format: Exclude<Format, "link" | "source">): Ch
     case "strike":
       return toggleMark(draft, format);
     case "text":
-      return setHeading(draft, 0);
+      return plainLine(draft);
     case "h1":
     case "h2":
     case "h3":
@@ -125,6 +152,10 @@ export class Editor {
   private readonly stored: Stored;
   private readonly look = new Compartment();
   private pastePlain = false;
+  /** Whether the key being pressed is with Shift. */
+  private shifted = false;
+  /** Where the `/` of the open menu is. */
+  private slash: number | null = null;
   private readonly dictated = new Set<Dictated>();
   /** Set while a dictation writes. */
   private writing: Dictated | null = null;
@@ -154,7 +185,7 @@ export class Editor {
     return formats(this.draft());
   }
 
-  configure(look: Pick<EditorOptions, "t" | "paths" | "source">): void {
+  configure(look: Look): void {
     this.view.dispatch({ effects: this.look.reconfigure(this.lookOf(look)) });
   }
 
@@ -231,8 +262,94 @@ export class Editor {
     });
   }
 
-  private lookOf({ t, paths, source }: Pick<EditorOptions, "t" | "paths" | "source">) {
-    return config.of({ drawing: { t, paths }, source });
+  /** Writes the block chosen in the menu of the `/`, in place of what was typed: one step to undo. */
+  choose(block: BlockName, header: string): void {
+    const { state } = this.view;
+    const { slash } = this;
+    if (slash === null) return;
+    // Words dictated where the menu was called go on inside the block.
+    const { head } = state.selection.main;
+    const here = [...this.dictated].filter(({ at }) => slash <= at && at <= head);
+    // A block that comes after the paragraph leaves those at its end where they are.
+    const isApart = block === "code" || block === "table" || block === "divider";
+    const others = isApart
+      ? [...this.dictated].filter((one) => !here.includes(one)).map((one) => ({ one, at: one.at }))
+      : [];
+    this.closeSlash();
+    const typed = state.changes({ from: slash, to: head });
+    const without = state.update({ changes: typed, selection: { anchor: slash } }).state;
+    const change = setBlock(draftOf(without), block, header);
+    const written = change ? typed.compose(without.changes(change.edits)) : typed;
+    this.dispatch({ changes: written, selection: change?.selection ?? { anchor: slash } }, "input.command");
+    for (const dictated of here) dictated.at = this.view.state.selection.main.to;
+    for (const { one, at } of others) one.at = written.mapPos(at, -1);
+  }
+
+  closeSlash(): void {
+    if (this.slash === null) return;
+    this.slash = null;
+    this.options.onSlash?.(null);
+  }
+
+  /** Follows a link of the text that leads inside it. Whether there was a place to go to. */
+  goTo({ anchor, note }: { anchor?: string | undefined; note?: string | undefined }): boolean {
+    const doc = this.draft().outline.document;
+    const cited = [...doc.facts.notes.values()][Number(note) - 1];
+    const to = anchor === undefined ? cited && placeOf(cited.part, cited.definition).from : doc.anchors.get(anchor);
+    if (to === undefined) return false;
+    this.show(to);
+    return true;
+  }
+
+  private show(at: number): void {
+    this.view.focus();
+    this.view.dispatch({
+      selection: { anchor: at },
+      effects: EditorView.scrollIntoView(at, { y: "start", yMargin: 24 }),
+      userEvent: "select",
+    });
+  }
+
+  /** From a reference to its footnote; from the sign a footnote starts with to its first reference. */
+  private followNote(at: number): boolean {
+    const { outline } = this.draft();
+    const { parts, facts } = outline.document;
+    const reference = outline.at(at, "footnoteReference")?.node;
+    if (reference?.type === "footnoteReference") {
+      return this.goTo({ note: String(facts.notes.get(reference.identifier)?.number) });
+    }
+    const definition = outline.at(at, "footnoteDefinition");
+    if (definition?.node.type !== "footnoteDefinition" || at > outline.text.indexOf("]:", definition.from))
+      return false;
+    const { identifier } = definition.node;
+    for (const [index, { source }] of parts.entries()) {
+      const first = source.includes("[^")
+        ? outline.part(index).find(({ node }) => node.type === "footnoteReference" && node.identifier === identifier)
+        : undefined;
+      if (!first) continue;
+      this.show(first.from);
+      return true;
+    }
+    return false;
+  }
+
+  private lookOf({ t, paths, files, hint, source }: Look) {
+    return config.of({ drawing: { t, paths, ...(files !== undefined && { files }), ...(hint && { hint }) }, source });
+  }
+
+  private followSlash(update: ViewUpdate): void {
+    if (update.docChanged && this.slash !== null) this.slash = update.changes.mapPos(this.slash, -1);
+    const { head, empty } = update.state.selection.main;
+    const typed = update.transactions.some(
+      (tr) => tr.isUserEvent("input.type") && !tr.isUserEvent("input.type.compose"),
+    );
+    if (typed && empty && update.state.sliceDoc(head - 1, head) === "/" && opensAt(this.draft(), head - 1)) {
+      this.slash = head - 1;
+    }
+    if (this.slash === null || !(update.docChanged || update.selectionSet)) return;
+    const query = queryAt(this.draft(), this.slash);
+    if (query === null) this.closeSlash();
+    else this.options.onSlash?.({ from: this.slash, query });
   }
 
   private extensions() {
@@ -247,6 +364,8 @@ export class Editor {
       this.run(name);
       return true;
     };
+    // CodeMirror takes Mod+Shift+K for Mod+K too: that one is the app's, and opens the palette.
+    const unshifted = (name: Format) => () => !this.shifted && format(name)();
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     return [
       this.look.of(this.lookOf(options)),
@@ -257,6 +376,17 @@ export class Editor {
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ "aria-label": options.label, spellcheck: "false" }),
       options.placeholder ? placeholder(options.placeholder) : [],
+      Prec.highest(
+        keymap.of([
+          {
+            any: (_, event) => {
+              this.shifted = event.shiftKey;
+              const modified = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
+              return this.slash !== null && !modified && !event.isComposing && options.onSlashKey?.(event.key) === true;
+            },
+          },
+        ]),
+      ),
       keymap.of([
         { key: "Enter", run: key(enter) },
         { key: "Shift-Enter", run: key(breakLine) },
@@ -265,10 +395,10 @@ export class Editor {
         { key: "ArrowDown", run: () => this.vertical(true, false), shift: () => this.vertical(true, true) },
         { key: "Mod-Enter", run: () => this.save() },
         { key: "Escape", run: () => options.onEscape() },
-        { key: "Mod-b", run: format("bold") },
-        { key: "Mod-i", run: format("italic") },
-        { key: "Mod-e", run: format("code") },
-        { key: "Mod-k", run: format("link") },
+        { key: "Mod-b", run: unshifted("bold") },
+        { key: "Mod-i", run: unshifted("italic") },
+        { key: "Mod-e", run: unshifted("code") },
+        { key: "Mod-k", run: unshifted("link") },
         { key: "Mod-Shift-1", run: format("h1") },
         { key: "Mod-Shift-2", run: format("h2") },
         { key: "Mod-Shift-3", run: format("h3") },
@@ -322,6 +452,8 @@ export class Editor {
           options.onChange();
         }
         if (update.docChanged || update.selectionSet) options.onMove();
+        this.followSlash(update);
+        if (update.focusChanged && !update.view.hasFocus) this.closeSlash();
       }),
     ];
   }
@@ -381,7 +513,12 @@ export class Editor {
       // In a drawn block the link itself answers the click.
       if (sourceAt(view, event) !== null) return true;
       const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
-      const link = at !== null && linkAt({ ...this.draft(), selection: { anchor: at, head: at } });
+      const link = at === null ? null : linkAt({ ...this.draft(), selection: { anchor: at, head: at } });
+      if (link?.url.startsWith("#")) {
+        this.goTo({ anchor: anchorOf(link.url) });
+        return true;
+      }
+      if (at !== null && !link && this.followNote(at)) return true;
       const box = link && view.coordsAtPos(link.span.from);
       if (box) options.onLink(link.url, plainText(link.span.node), box);
       return true;

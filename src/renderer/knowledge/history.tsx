@@ -92,7 +92,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
             ]}
             onChange={setAs}
           />
-          <Revision id={entry.id} rev={at.rev} as={as} />
+          <Revision projectId={entry.projectId} id={entry.id} rev={at.rev} as={as} />
         </section>
       )}
     </>
@@ -102,7 +102,7 @@ export function EntryHistory({ entry, history, sessions, defaults, actions, onCl
 /** Lines drawn at once: a long text goes on with a button. */
 const LINES = 1_000;
 
-function Revision({ id, rev, as }: { id: number; rev: number; as: "text" | "changes" }) {
+function Revision({ projectId, id, rev, as }: { projectId: number; id: number; rev: number; as: "text" | "changes" }) {
   const { t } = useApp();
   const now = useQuery("kb.revision", { id, rev }).data;
   // The first has none before it: all of it is new.
@@ -113,7 +113,7 @@ function Revision({ id, rev, as }: { id: number; rev: number; as: "text" | "chan
     [as, rev, now, before],
   );
   if (!now || !before) return null;
-  if (as === "text") return <Markdown text={now.body} role="document" />;
+  if (as === "text") return <Markdown text={now.body} role="document" projectId={projectId} />;
   const renamed = rev > 1 && (now.title !== before.title || now.summary !== before.summary);
   return (
     <>

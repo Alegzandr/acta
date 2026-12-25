@@ -397,3 +397,8 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 ## Vault in Electron
 - [x] Entry screens completed (2026-12-25): files, keys and `.env` files are read by `src/main/vault/files.ts`, parsed by `src/core/vault/file.ts`; the page names an entry and gets a file's name back. Menus and commands of an entry come from one place, `src/renderer/vault/entry-actions.ts`; what a command asks of a reader that may have to open first goes through `asks.ts`.
 - [x] Undo of vault edits: `vault.stateOf` before and after a write, `vault.putBack` (`src/core/store/vault-states.ts`). The states keep sealed values, in memory only, so an undo needs no unlock and shows the page nothing.
+
+## The editor and Markdown in Electron
+- [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
+- [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
+- [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work

@@ -13,6 +13,8 @@ Dans un terminal, sous Windows et Linux, `Mod+N` appartient au shell. Appuyez su
 ## Ce qu’une note peut contenir
 
 - **Du texte mis en forme.** Tapez du Markdown, ou utilisez les raccourcis : `Mod+B` pour le gras, `Mod+I` pour l’italique, `Mod+Shift+8` pour une liste. Le menu du clic droit contient les autres.
+- **Le menu `/`.** Tapez `/` en début de ligne ou après un espace, puis choisissez un titre, une liste, une citation, un bloc de code, un tableau ou un séparateur.
+- **Des tâches.** Cliquez sur la case d’une tâche pour la cocher, sans ouvrir l’éditeur. `Mod+Z` annule.
 - **Des fichiers.** Collez-les, déposez-les, ou appuyez sur `Mod+Shift+A`. Une capture d’écran copiée se colle comme une image. Un fichier peut peser jusqu’à 25 Mo, et une note contient jusqu’à 20 fichiers.
 - **Votre voix.** Appuyez sur `Mod+Shift+Space` pour dicter. Voir [Dictée](transcripts-and-voice.md#dictée).
 - **Une personne à qui rapporter.** Appuyez sur `Tab` après le texte. Le sujet créé à partir de la note garde cette personne.

@@ -378,6 +378,9 @@ export type KbChange =
   | "retired"
   | "made_live"
   | "merged"
+  /** A task of the text, by a click where it is read. */
+  | "checked"
+  | "unchecked"
   | "unknown";
 
 /** An entry without its body: what lists show. */
