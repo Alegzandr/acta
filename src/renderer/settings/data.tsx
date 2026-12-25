@@ -51,6 +51,9 @@ export function DataSettings({ stored }: { stored: StoredData }) {
               : t("settings.snapshots.older", { n: stored.snapshots, datetime: dateTime(language, stored.newest) })
           }
         >
+          <Button variant="ghost" onClick={() => exchangeDialog.set({ kind: "eraseSnapshots" })}>
+            {t("snapshots.erase")}
+          </Button>
           <Button onClick={() => exchangeDialog.set({ kind: "snapshots" })}>{t("cmd.snapshot")}</Button>
         </Setting>
       )}

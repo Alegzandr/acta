@@ -95,8 +95,30 @@ function deleteBlobs(store: Store, blobs: readonly Orphan[]): Swept {
   return { blobs: blobs.length, bytes: blobs.reduce((sum, { size }) => sum + size, 0) };
 }
 
-/** Deletes the contents that no file, live or trashed, and no version names. Only inside a `write`. */
-export const sweepBlobs = (store: Store, now: number): Swept => deleteBlobs(store, orphans(store, now));
+/** A content that a file deleted for good had, and when that file got it. */
+export interface PurgedContent {
+  id: number;
+  since: number;
+}
+
+/**
+ * Deletes the contents that no file, live or trashed, and no version names. Only inside a `write`. `purged` go however
+ * new they are, unless an editor has added or kept one since: it still holds it.
+ */
+export function sweepBlobs(store: Store, now: number, purged: readonly PurgedContent[] = []): Swept {
+  const old = orphans(store, now);
+  const known = new Set(old.map(({ id }) => id));
+  const recent = store
+    .all<Orphan>(
+      `SELECT id, size FROM attachment_blobs b
+       WHERE EXISTS (SELECT 1 FROM json_each(?) p
+                     WHERE p.value ->> 'id' = b.id AND p.value ->> 'since' >= b.created_at) AND ${ORPHAN}`,
+      JSON.stringify(purged),
+      now,
+    )
+    .filter(({ id }) => !known.has(id));
+  return deleteBlobs(store, [...old, ...recent]);
+}
 
 /** What one transaction deletes, so that no other process waits long to write. */
 const SWEEP_BYTES = MAX_FILE_BYTES;

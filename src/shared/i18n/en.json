@@ -1823,7 +1823,8 @@
     "other": "Delete {n} items permanently?"
   },
   "trash.confirm_empty_title": "Empty the trash?",
-  "trash.confirm_body": "They are removed from Acta’s database now and cannot be restored. Snapshots made before now still hold them until they are replaced.",
+  "trash.confirm_body": "They are removed from Acta’s database now and cannot be restored.",
+  "trash.confirm_held": "Snapshots made before now still hold them until they are replaced.",
   "trash.confirm_project": {
     "one": "{n} project with {content}",
     "other": "{n} projects with {content}"
@@ -1860,6 +1861,32 @@
   "cmd.trash_restore": "Restore selected",
   "cmd.trash_delete": "Delete selected permanently…",
   "cmd.trash_empty": "Empty trash…",
+  "snapshots.erase": "Delete snapshots…",
+  "snapshots.erase.title": "Delete the snapshots?",
+  "snapshots.erase.body": "What you deleted for good stays in the snapshots made before. This removes it from them too, for good.",
+  "snapshots.erase.confirm": "Delete the snapshots",
+  "snapshots.erase.also": {
+    "one": "Also delete the snapshot made before now",
+    "other": "Also delete the {n} snapshots made before now"
+  },
+  "snapshots.erase.lost": {
+    "one": "It holds all your projects, as of {datetime}. You will not be able to put any project back as it was before now.",
+    "other": "They hold all your projects, the oldest as of {datetime}. You will not be able to put any project back as it was before now."
+  },
+  "snapshots.erase.new": "Acta first makes a new snapshot of everything that stays. If it cannot, it keeps the others.",
+  "snapshots.erase.backups": "Backups you saved as files stay as they are. Delete those that hold this data yourself.",
+  "snapshots.erase.aside": "The database that Acta could not read stays aside, {path}: delete it yourself if you no longer want it.",
+  "snapshots.erase.trash": {
+    "one": "{n} item is still in the trash, so it will be in the new snapshot.",
+    "other": "{n} items are still in the trash, so they will be in the new snapshot."
+  },
+  "snapshots.erase.done": "The older snapshots are deleted. A new one is kept.",
+  "snapshots.erase.failed": "No snapshot was deleted: a new one could not be made. Check the free space on the disk, then try again.",
+  "snapshots.erase.kept": "Deleted, but not from the snapshots: a new one could not be made. Try again from Settings, Data.",
+  "snapshots.erase.left": {
+    "one": "{n} older snapshot could not be deleted. Try again from Settings, Data.",
+    "other": "{n} older snapshots could not be deleted. Try again from Settings, Data."
+  },
   "snapshot.daily": "Daily",
   "snapshot.weekly": "Weekly",
   "snapshot.before_update": "Before update to {version}",

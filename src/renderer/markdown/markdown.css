@@ -158,6 +158,12 @@
 .md code[data-path]:hover {
   color: var(--accent-text);
 }
+/* One that is there: it reads as a link before the pointer is on it. */
+.md code.md-file {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
 .md .md-image {
   display: inline-flex;
   align-items: baseline;

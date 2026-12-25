@@ -19,9 +19,11 @@ import { type Attachment, parseShortId, shortId } from "../../core/model.ts";
 import { taskAt } from "../../core/tasks.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { classifyLink } from "../../shared/links.ts";
+import { filesInWords } from "../../shared/named-files.ts";
 import { anchorOf, type Document, type Part, plainText } from "./document.ts";
 import { expandTabs, languageOf } from "./highlight.ts";
 import { icon } from "./icons.ts";
+import { align } from "./origins.ts";
 import { deceptiveHost, isBreak, looksLikePath, middleTruncate } from "./policy.ts";
 
 export interface Drawing {
@@ -32,12 +34,22 @@ export interface Drawing {
   ticks?: boolean;
   /** The files images may name, by id: `null` for one that is not there, nothing for one not known yet. Without it no image shows. */
   files?: ReadonlyMap<number, Attachment | null>;
+  /** The files of the project's folders that the text names, as it names them. Unlike with `paths`, each is there. */
+  named?: ReadonlyMap<string, FileTarget>;
   /** Said after where a link leads: how to open it from an editor. */
   hint?: string;
   /** For a text of Acta's own, whose code names keys and no file of the folder: a key as it is shown, or null. */
   keys?: (code: string) => string | null;
   /** Filled with where each drawn text comes from, when given. */
   origins?: Origins;
+}
+
+/** `from`: the page it is opened from. */
+export interface FileTarget {
+  folder: number;
+  path: string;
+  line: number | null;
+  from: string;
 }
 
 /** Where a drawn text stands in the source of its part. */
@@ -126,6 +138,8 @@ class Renderer {
   private readonly doc: Document;
   private readonly part: Part;
   private readonly drawing: Drawing;
+  /** Inside a link, whose words lead where it does. */
+  private inLink = false;
 
   constructor(doc: Document, part: Part, drawing: Drawing) {
     this.doc = doc;
@@ -290,7 +304,7 @@ class Renderer {
   private inline(node: Nodes): Node[] {
     switch (node.type) {
       case "text":
-        return [this.text(node)];
+        return this.drawing.named?.size && !this.inLink ? this.words(node, this.drawing.named) : [this.text(node)];
       case "emphasis":
         return [element("em", "", ...this.inlines(node))];
       case "strong":
@@ -308,6 +322,8 @@ class Renderer {
         }
         const code = element("code", "", node.value);
         this.from(code, node);
+        const file = this.inLink ? undefined : this.drawing.named?.get(node.value.trim());
+        if (file) return [this.leadsToFile(code, node.value.trim(), file)];
         if (this.drawing.paths && !this.drawing.keys && looksLikePath(node.value)) {
           code.dataset.path = node.value.trim();
           code.tabIndex = 0;
@@ -342,8 +358,47 @@ class Renderer {
     return text;
   }
 
+  /** A text whose words may name files. */
+  private words(node: Text, named: ReadonlyMap<string, FileTarget>): Node[] {
+    const { value } = node;
+    const files = filesInWords(value).filter(({ text }) => named.has(text));
+    if (files.length === 0) return [this.text(node)];
+    const source = this.source(node);
+    const start = node.position?.start.offset;
+    // A line that goes on in a list starts with spaces that do not show.
+    const placeOf = (at: number) => (source.length === value.length ? at : align(value.slice(0, at), source));
+    const drawn: Node[] = [];
+    const add = (from: number, to: number): globalThis.Text => {
+      const text = document.createTextNode(value.slice(from, to));
+      if (start !== undefined)
+        this.drawing.origins?.set(text, { from: start + placeOf(from), to: start + placeOf(to) });
+      return text;
+    };
+    let at = 0;
+    for (const { start: from, text } of files) {
+      const to = from + text.length;
+      if (from > at) drawn.push(add(at, from));
+      drawn.push(this.leadsToFile(element("a", "", add(from, to)), text, named.get(text) as FileTarget));
+      at = to;
+    }
+    if (at < value.length) drawn.push(add(at, value.length));
+    return drawn;
+  }
+
+  private leadsToFile(link: HTMLElement, written: string, { path, line }: FileTarget): HTMLElement {
+    link.classList.add("md-file");
+    link.dataset.path = written;
+    link.dataset.tip = middleTruncate(line === null ? path : `${path}:${line}`, TIP_LENGTH);
+    link.tabIndex = 0;
+    link.setAttribute("role", "link");
+    return link;
+  }
+
   private link(node: Parent, destination: string): HTMLElement {
+    const outer = this.inLink;
+    this.inLink = true;
     const link = element("a", "", ...this.inlines(node));
+    this.inLink = outer;
     return this.leads(link, destination, plainText(node as Nodes));
   }
 
@@ -405,6 +460,8 @@ class Renderer {
   private leads(link: HTMLElement, destination: string, visible: string): HTMLElement {
     const target = classifyLink(destination);
     if (target.kind === "anchor") return this.leadsInside(link, anchorOf(destination));
+    const file = target.kind === "path" ? this.drawing.named?.get(target.path) : undefined;
+    if (file) return this.leadsToFile(link, destination.trim(), file);
     const opens = target.kind === "web" || target.kind === "mail" || (target.kind === "path" && this.drawing.paths);
     if (opens) {
       if (target.kind === "path") link.dataset.path = target.path;

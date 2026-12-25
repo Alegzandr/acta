@@ -1,7 +1,7 @@
 /** What a commit, or the work not committed, did to a file (docs/design/components-repo.md 5.R.7). */
 
 import { ChevronDown, ChevronUp, Ellipsis } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
 import { placesOf } from "../../core/files/find.ts";
 import type { ChangedFile } from "../../core/git/repo.ts";
@@ -26,6 +26,7 @@ import {
   Viewer,
 } from "../design/index.ts";
 import { readReason } from "../disk-reason.ts";
+import { DiffText, useDiffColours } from "./colours.tsx";
 import { changesIn, type DiffRow, diffRows, GAP, LINE, textOf } from "./diff-rows.ts";
 import { useFolder } from "./file.tsx";
 import { fileCommands, useFileActions, useFileMenu } from "./file-menu.tsx";
@@ -127,6 +128,11 @@ function DiffOf({ folder, route }: { folder: Folder; route: DiffRoute }) {
     [rows],
   );
   const find = useFind(searched);
+  const colours = useDiffColours(route, diff);
+  const { paint } = find;
+  // The words of the lines are in other nodes then.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: after the colours are drawn
+  useLayoutEffect(paint, [paint, colours]);
 
   // The change gone to last, as long as it is on screen; else what is on screen.
   const changes = useMemo(() => changesIn(rows ?? []), [rows]);
@@ -232,10 +238,10 @@ function DiffOf({ folder, route }: { folder: Folder; route: DiffRoute }) {
             {(i) => {
               const row = rows[i] as DiffRow;
               if ("line" in row) {
-                const { kind, before, after, text } = row.line;
+                const { kind, before, after } = row.line;
                 return (
                   <DiffLine key={i} row={i} kind={kind} before={before} after={after}>
-                    {text}
+                    <DiffText colours={colours} line={row.line} />
                   </DiffLine>
                 );
               }
