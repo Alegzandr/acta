@@ -82,6 +82,7 @@ test("a package from an earlier launch is applied offline", async () => {
 
 test.each([
   ["a damaged package", { body: Buffer.from("something else!") }],
+  ["a package that never ends", { body: Buffer.alloc(PACKAGE.length * 3) }],
   ["no network", { fetch: () => Promise.reject(new Error("offline")) }],
   ["a refusal", { fetch: async () => new Response(null, { status: 503 }) }],
   ["no newer version", { assets: [{ ...asset, Version: "0.8.0" }] }],
