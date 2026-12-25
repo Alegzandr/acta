@@ -13,10 +13,10 @@ import { exportFile } from "../core/exchange/export.ts";
 import type { ExportFile, XVault, XVaultKey } from "../core/exchange/format.ts";
 import { type Handover, handoverFile } from "../core/exchange/handover.ts";
 import { importFile, previewImport, reportIntoEmpty, safeFolders } from "../core/exchange/import.ts";
-import { type ImportInto, importPlaces } from "../core/exchange/place.ts";
+import { type ImportInto, type ImportReport, importPlaces } from "../core/exchange/place.ts";
 import type { Store } from "../core/store/store.ts";
 import { type BackupKey, openBackupKey } from "../core/vault/backup.ts";
-import type { Imported, OpenedBackup, Preview, SavedFile } from "../shared/exchange.ts";
+import type { OpenedBackup, Preview, SavedFile } from "../shared/exchange.ts";
 import { errorKind } from "./log.ts";
 
 export interface Saving {
@@ -42,7 +42,8 @@ export interface Opened {
 }
 
 export interface Merged {
-  imported: Imported;
+  report: ImportReport;
+  hadAutomatic: boolean;
   vault: XVault | null;
 }
 
@@ -53,8 +54,10 @@ export interface ExchangeWork {
   open(what: Opening): Promise<Opened>;
   preview(into: ImportInto | null): Promise<Preview>;
   merge(into: ImportInto | null): Promise<Merged>;
-  /** What runs is given up, and nothing of it is kept. */
-  end(): void;
+  /** The file's working folders that are not on this computer. A drive that does not answer takes its time. */
+  missing(): Promise<number>;
+  /** What runs is given up, and nothing of it is kept. Then the database is let go. */
+  end(): Promise<void>;
 }
 
 const said = (changes: ImportChanges) => JSON.stringify(changes);
@@ -132,24 +135,25 @@ export class LocalWork implements ExchangeWork {
     const file = this.#read();
     const report = importFile(this.#data(), file, { snapshot: false, into: into ?? undefined });
     const hadAutomatic = this.#alone && file.folders.some(({ commit_mode }) => commit_mode !== "manual");
-    return { imported: { report, missing: await missingFolders(file), hadAutomatic }, vault: file.vault };
+    return { report, hadAutomatic, vault: file.vault };
   }
 
-  end(): void {
+  async missing(): Promise<number> {
+    const folders = new Set(safeFolders(this.#read()));
+    const found = await Promise.all(
+      [...folders].map((folder) =>
+        fs.promises.stat(folder).then(
+          (stat) => stat.isDirectory(),
+          () => false,
+        ),
+      ),
+    );
+    return found.filter((there) => !there).length;
+  }
+
+  async end(): Promise<void> {
     this.#file = null;
     this.#store?.close();
     this.#store = null;
   }
-}
-
-async function missingFolders(file: ExportFile): Promise<number> {
-  const found = await Promise.all(
-    [...new Set(safeFolders(file))].map((folder) =>
-      fs.promises.stat(folder).then(
-        (stat) => stat.isDirectory(),
-        () => false,
-      ),
-    ),
-  );
-  return found.filter((there) => !there).length;
 }

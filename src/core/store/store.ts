@@ -13,7 +13,7 @@ import type { Key } from "../keys.ts";
 import { SCHEMA_VERSION } from "../schema.ts";
 import { listSnapshots, type Snapshot, type SnapshotKind, takeSnapshot } from "../snapshots.ts";
 
-/** Longer than any import writes. */
+/** An import of 5,000 topics writes for 5 s: this leaves room for a slow disk. */
 const IMPORT_TIMEOUT_MS = 120_000;
 
 export type SqlValue = string | number | bigint | Buffer | null;

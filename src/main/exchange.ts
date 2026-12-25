@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { app, type BrowserWindow, dialog, shell } from "electron";
+import { isApiName, isCommand } from "../core/api.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { ActaError, invalid, toWire } from "../core/error.ts";
 import { BACKUP_EXTENSION, checkBackupFile, recordExport } from "../core/exchange/backup.ts";
@@ -69,6 +70,7 @@ export class ExchangeDesk {
   #saved: string | null = null;
   /** An import may be writing, be it to undo it all after a preview. Never fails. */
   #writing: Promise<unknown> | null = null;
+  readonly #works = new Set<ExchangeWork>();
 
   constructor(desk: Desk) {
     this.#desk = desk;
@@ -101,6 +103,27 @@ export class ExchangeDesk {
         store?.waitForOthers(false);
       }
     }
+  }
+
+  #begin(): ExchangeWork {
+    const work = this.#desk.work();
+    this.#works.add(work);
+    return work;
+  }
+
+  async #end(work: ExchangeWork): Promise<void> {
+    await work.end();
+    this.#works.delete(work);
+  }
+
+  /** As Acta quits, before anything else writes: an import that is not done is undone. */
+  get atWork(): boolean {
+    return this.#works.size > 0;
+  }
+
+  async stop(): Promise<void> {
+    this.close();
+    await Promise.all([...this.#works].map((work) => this.#end(work)));
   }
 
   // ---- out ----
@@ -137,13 +160,13 @@ export class ExchangeDesk {
     });
     if (!filePath) return null;
     const wrap = await wrapping;
-    const work = this.#desk.work();
+    const work = this.#begin();
     try {
       const saved = await work.save({ ...what, target: filePath, wrap });
       this.#saved = filePath;
       return saved;
     } finally {
-      work.end();
+      void this.#end(work);
     }
   }
 
@@ -167,7 +190,9 @@ export class ExchangeDesk {
     } catch (error) {
       return { name, refused: toWire(error) };
     }
-    this.#chosen = { path: file, name, work: this.#desk.work(), opened: false, key: null };
+    // Another one may have been chosen meanwhile.
+    this.close();
+    this.#chosen = { path: file, name, work: this.#begin(), opened: false, key: null };
     return { name, refused: null };
   }
 
@@ -210,12 +235,13 @@ export class ExchangeDesk {
       refreshLinkIndex(store);
       this.#vaultImported(vault, merged, chosen.key);
       this.#desk.dataChanged({ folders: true });
-      return merged.imported;
+      const { report } = merged;
+      return { report, missing: await chosen.work.missing(), hadAutomatic: false };
     } catch (error) {
       chosen.key?.key.fill(0);
       throw error;
     } finally {
-      chosen.work.end();
+      void this.#end(chosen.work);
     }
   }
 
@@ -224,7 +250,7 @@ export class ExchangeDesk {
    * done: the entries that another vault sealed wait for this key, as they do
    * when the vault is locked, and are sealed again now when it is not.
    */
-  #vaultImported(vault: VaultSession | null, { imported: { report }, vault: file }: Merged, key: BackupKey | null) {
+  #vaultImported(vault: VaultSession | null, { report, vault: file }: Merged, key: BackupKey | null) {
     if (!key) return;
     if (vault && report.vault.kind === "adopted") return vault.adopt(key);
     if (vault && file && report.vault.kind === "other" && report.vault.waiting > 0) {
@@ -235,7 +261,7 @@ export class ExchangeDesk {
 
   close(): void {
     this.#chosen?.key?.key.fill(0);
-    this.#chosen?.work.end();
+    if (this.#chosen) void this.#end(this.#chosen.work);
     this.#chosen = null;
   }
 
@@ -309,18 +335,38 @@ export class ExchangeDesk {
     const { config, lost, reopen } = this.#desk;
     if (!lost) throw invalid("the database is open");
     const store = startEmpty(config, lost.keptAs);
+    const failed: Notice = { kind: "recovery_failed", keptAs: lost.keptAs };
+    // For the next start, if Acta quits before the end.
+    store.setLocalValue(NOTICE_KEY, JSON.stringify(failed));
+    let notice: Notice = failed;
+    let merged: Merged | null = null;
     try {
-      const merged = await work.merge(null);
+      merged = await work.merge(null);
+      const { report, hadAutomatic } = merged;
+      store.setLocalValue(NOTICE_KEY, null);
+      notice = { kind: "recovered", imported: { report, missing: await work.missing(), hadAutomatic } };
       log("database: a new one from a backup, the unreadable one is kept");
-      this.#vaultImported(reopen(store, { kind: "recovered", imported: merged.imported }), merged, key);
     } catch (error) {
-      key?.key.fill(0);
       log(`recovery: not imported (${errorKind(error)})`);
-      reopen(store, { kind: "recovery_failed", keptAs: lost.keptAs });
+      store.setLocalValue(NOTICE_KEY, null);
     }
+    const vault = reopen(store, notice);
+    if (merged) this.#vaultImported(vault, merged, key);
+    else key?.key.fill(0);
     return null;
   }
 }
+
+/** What needs no database, or must not wait: a lock least of all. */
+const AT_ONCE: ReadonlySet<unknown> = new Set(["state", "touch", "lock", "asks", "dismiss", "cancel", "importSeen"]);
+
+/** What may write to the database waits for an import that does (`writing`): here, it would hold the window until then. */
+export const mayWrite = (channel: string, name: unknown): boolean =>
+  channel === "call"
+    ? typeof name === "string" && isApiName(name) && isCommand(name)
+    : channel === "vault"
+      ? !AT_ONCE.has(name)
+      : /^(vault|sessions|files|voice)\./.test(channel);
 
 /** What opens a window of the system's needs the user's own key or click; a wrong argument is refused. */
 export function handleExchange(desk: ExchangeDesk, retry: () => void, handle: Register, asked: () => boolean): void {

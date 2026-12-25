@@ -259,6 +259,12 @@ export async function start({
   // Not before Electron is done with the event: until then it takes itself to be quitting, and does nothing.
   const quitAgain = () => setImmediate(() => app.quit());
   app.on("will-quit", (event) => {
+    if (running?.exchange.atWork) {
+      // First: what follows writes, and would wait for the end of an import.
+      event.preventDefault();
+      void running.exchange.stop().finally(quitAgain);
+      return;
+    }
     if (running?.vault?.holdsClipboard) {
       // The clipboard is emptied first, which takes a moment.
       event.preventDefault();

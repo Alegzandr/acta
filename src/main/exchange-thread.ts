@@ -23,16 +23,12 @@ const { released, nativeDir } = workerData as ExchangeInput;
 if (nativeDir) setNativeDir(nativeDir);
 const work = new LocalWork(() => Store.open(userStore({ released })));
 
-/** Bytes come as bare arrays. A passphrase is wiped once it was used. */
+/** A passphrase is in memory that both threads see: the other one wipes it, even when this one is ended. */
 async function run({ name, what }: ExchangeAsk): Promise<unknown> {
-  if (name !== "save" && name !== "open") return work[name](what as never);
-  const { passphrase: sent, ...rest } = what as { passphrase: Uint8Array };
-  const passphrase = Buffer.from(sent.buffer);
-  try {
-    return await work[name]({ ...rest, passphrase } as Saving & Opening);
-  } finally {
-    passphrase.fill(0);
-  }
+  if (name === "missing") return work.missing();
+  if (name === "preview" || name === "merge") return work[name](what as never);
+  const { passphrase, ...rest } = what as { passphrase: Uint8Array<SharedArrayBuffer> };
+  return work[name]({ ...rest, passphrase: Buffer.from(passphrase.buffer) } as Saving & Opening);
 }
 
 /** A key is moved, not copied: none is left here. */

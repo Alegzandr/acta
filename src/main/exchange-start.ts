@@ -17,6 +17,7 @@ interface Waiting {
  */
 export class ExchangeThread implements ExchangeWork {
   readonly #worker: Worker;
+  readonly #exited: Promise<void>;
   /** Answered in the order they were asked. */
   readonly #waiting: Waiting[] = [];
   #gone: Error | null = null;
@@ -38,24 +39,32 @@ export class ExchangeThread implements ExchangeWork {
       this.#gone = error;
     });
     // Only then has it let go of the database.
-    this.#worker.on("exit", () => {
-      this.#gone ??= invalid("the import was given up");
-      for (const { fail } of this.#waiting.splice(0)) fail(this.#gone);
+    this.#exited = new Promise((done) => {
+      this.#worker.on("exit", () => {
+        this.#gone ??= invalid("the import was given up");
+        for (const { fail } of this.#waiting.splice(0)) fail(this.#gone);
+        done();
+      });
     });
   }
 
-  #ask<T>(name: ExchangeAsk["name"], what: unknown, moved: ArrayBuffer[] = []): Promise<T> {
+  #ask<T>(name: ExchangeAsk["name"], what: unknown = null): Promise<T> {
     if (this.#gone) return Promise.reject(this.#gone);
     return new Promise<T>((done, fail) => {
       this.#waiting.push({ done: done as Waiting["done"], fail });
-      this.#worker.postMessage({ name, what } satisfies ExchangeAsk, moved);
+      this.#worker.postMessage({ name, what } satisfies ExchangeAsk);
     });
   }
 
-  /** The passphrase is moved: the caller wipes its own, the thread the other. */
-  #askWith<T>(name: "save" | "open", what: Saving | Opening): Promise<T> {
-    const passphrase = Uint8Array.from(what.passphrase);
-    return this.#ask(name, { ...what, passphrase }, [passphrase.buffer]);
+  /** The thread reads this copy of the passphrase in place, and it is wiped however that ends. */
+  async #askWith<T>(name: "save" | "open", what: Saving | Opening): Promise<T> {
+    const passphrase = new Uint8Array(new SharedArrayBuffer(what.passphrase.length));
+    passphrase.set(what.passphrase);
+    try {
+      return await this.#ask(name, { ...what, passphrase });
+    } finally {
+      passphrase.fill(0);
+    }
   }
 
   save(what: Saving): Promise<SavedFile> {
@@ -75,7 +84,12 @@ export class ExchangeThread implements ExchangeWork {
     return this.#ask("merge", into);
   }
 
-  end(): void {
+  missing(): Promise<number> {
+    return this.#ask("missing");
+  }
+
+  async end(): Promise<void> {
     void this.#worker.terminate();
+    await this.#exited;
   }
 }

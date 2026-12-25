@@ -100,7 +100,7 @@ No screen took more than 0.2 s to show, no memory was left behind after 20 round
 **Backups and imports** ran in the main process: about a second to read 5,000 topics, 5 to preview or merge them. They now run in a thread of their own (`src/main/exchange-thread.ts`), which lives as long as their dialog and takes what it read with it. It asks the system for the database's key, as the reader does.
 - The vault stays in the main process. The merge leaves the entries of another vault as it does when the vault is locked: they wait for the key of their backup, and are sealed again just after, in a second transaction. If that one fails they still wait, and nothing is lost.
 - SQLite has one writer. While an import may write, what the page asks to write waits for its end (`ExchangeDesk.writing`); what the main process writes by itself waits in SQLite, up to two minutes rather than five seconds. Reading goes on.
-- A preview can be given up: the thread ends and nothing is kept. An import that writes cannot, except by quitting, which undoes it whole.
+- A preview can be given up: the thread ends and nothing is kept. An import that writes cannot, except by quitting: the thread is ended before anything else is written, and what it did is undone whole.
 
 In the app, on that data: the main process answers within 26 ms during a backup of 4.8 s, within 8 ms while a file is opened, previewed and merged.
 

@@ -32,7 +32,7 @@ import { isProvider, type Provider } from "../shared/providers.ts";
 import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import type { FileKept, FileProblem } from "../shared/vault.ts";
 import { AgentSetups, type AgentWork } from "./agent-setup.ts";
-import { ExchangeDesk, handleExchange } from "./exchange.ts";
+import { ExchangeDesk, handleExchange, mayWrite } from "./exchange.ts";
 import type { ExchangeWork } from "./exchange-work.ts";
 import { FileDesk, handleFiles } from "./files.ts";
 import { SettingsKeeper } from "./folders.ts";
@@ -101,10 +101,6 @@ export interface Context {
   updated: boolean;
 }
 
-/** What may write to the database waits for an import that does: here, it would hold the window until then. */
-const mayWrite = (channel: string, name: unknown): boolean =>
-  channel === "call" ? isApiName(name) && isCommand(name) : /^(vault|sessions|files|voice)\b/.test(channel);
-
 const NO_SUCH_CALL: Result<never> = {
   error: { code: "internal", message: "internal error (no such call)", data: {} },
 };
@@ -120,6 +116,7 @@ export interface Running {
   voice: VoiceDesk;
   agents: AgentSetups;
   ready: ReadyDesk;
+  exchange: ExchangeDesk;
   /** The app itself wrote data, or found linked folders again. */
   changed(what?: { folders?: boolean }): void;
 }
@@ -440,7 +437,18 @@ export function handleIpc(context: Context): Running | null {
     () => preferences.value.providers.includes("claude"),
   );
   return {
-    ...{ reader, sessions: running, settings, vault: vault?.session ?? null, web, files, voice, agents, ready },
+    ...{
+      reader,
+      sessions: running,
+      settings,
+      vault: vault?.session ?? null,
+      web,
+      files,
+      voice,
+      agents,
+      ready,
+      exchange,
+    },
     changed: dataChanged,
   };
 }

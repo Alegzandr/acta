@@ -28,11 +28,13 @@ vi.mock("electron", () => ({
   },
   shell: { showItemInFolder: (file: string) => chosen.shown.push(file) },
 }));
-const { ExchangeDesk, handleExchange, NOTICE_KEY } = await import("../src/main/exchange.ts");
+const { ExchangeDesk, handleExchange, mayWrite, NOTICE_KEY } = await import("../src/main/exchange.ts");
 
 /** On the test's own store, which stays open. */
 class Here extends LocalWork {
-  override end(): void {}
+  override async end(): Promise<void> {
+    calls.push("work ended");
+  }
 }
 
 const secret = () => Buffer.from("four words of Alexandre");
@@ -107,7 +109,7 @@ describe("a backup", () => {
     expect(await desk(store).backup(null, true, secret())).toBeNull();
     chosen.save = path.join(dir, "no such folder", "a.acta-backup");
     expect(await refused(desk(store).backup(null, true, secret()))).toBe("disk: the file could not be written");
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(["work ended"]);
   });
 
   it("is imported in another Acta, after a preview that keeps nothing", async () => {
@@ -122,7 +124,7 @@ describe("a backup", () => {
     expect(projects(store)).toEqual([]);
     expect(await there.import(null)).toMatchObject({ missing: 1, report: { projects: { created: 1 } } });
     expect(projects(store).map(({ title }) => title)).toEqual(["Garden"]);
-    expect(calls.slice(-2)).toEqual(["snapshot", "folders changed"]);
+    expect(calls.slice(-3)).toEqual(["snapshot", "folders changed", "work ended"]);
     expect(store.snapshots()).toEqual([]);
     // Once: the file is let go.
     expect(await refused(there.import("own"))).toMatch(/^invalid/);
@@ -158,6 +160,31 @@ describe("a backup", () => {
     expect(await there.choose()).toMatchObject({ name: "photo.jpg", refused: { code: "invalid" } });
     expect(await refused(there.open(secret()))).toMatch(/^invalid/);
   });
+});
+
+it("what may write waits for an import, a lock of the vault does not", () => {
+  expect(mayWrite("call", "records.createTopic")).toBe(true);
+  expect(mayWrite("call", "records.trees")).toBe(false);
+  expect(mayWrite("vault", "setSecret")).toBe(true);
+  expect(mayWrite("vault", "lock")).toBe(false);
+  expect(mayWrite("sessions.start", null)).toBe(true);
+  expect(mayWrite("exchange.import", null)).toBe(false);
+  expect(mayWrite("preferences", {})).toBe(false);
+});
+
+it("ends its work when the dialog closes, when another file is chosen, and as Acta quits", async () => {
+  const { file } = await backedUp();
+  const there = desk(openStore(dir, keys));
+  chosen.open = file;
+  calls = [];
+  await Promise.all([there.choose(), there.choose()]);
+  expect(calls).toEqual(["work ended"]);
+  expect(there.atWork).toBe(true);
+  there.close();
+  await vi.waitFor(() => expect(there.atWork).toBe(false));
+  await there.choose();
+  await there.stop();
+  expect(there.atWork).toBe(false);
 });
 
 describe("a backup of another vault", () => {
@@ -247,12 +274,29 @@ describe("without the key", () => {
     expect(await there.open(secret())).toMatchObject({ places: null, report: { topics: { created: 1 } } });
     expect(fs.existsSync(path.join(dir, lost.keptAs))).toBe(false);
     expect(await there.import(null)).toBeNull();
+    // Said here, so not again at the next start.
     const { store: given, notice } = first(reopened);
+    expect(opened(given).localValue(NOTICE_KEY)).toBeNull();
     const store = opened(given);
     expect(projects(store).map(({ title }) => title)).toEqual(["Garden"]);
     store.close();
     expect(notice).toMatchObject({ kind: "recovered", imported: { missing: 1 } });
     expect(fs.existsSync(path.join(dir, lost.keptAs))).toBe(true);
+  });
+
+  it("a recovery cut short is told at the next start", async () => {
+    const { file } = await backedUp();
+    const lost = lose();
+    const there = desk(null, lost);
+    chosen.open = file;
+    await there.choose();
+    await there.open(secret());
+    const merge = vi.spyOn(LocalWork.prototype, "merge").mockReturnValue(new Promise(() => {}));
+    void there.import(null);
+    merge.mockRestore();
+    const store = openStore(dir, keys);
+    expect(JSON.parse(store.localValue(NOTICE_KEY) ?? "")).toEqual({ kind: "recovery_failed", keptAs: lost.keptAs });
+    expect(reopened).toEqual([]);
   });
 
   it("a reset erases on the spot and goes on empty", async () => {

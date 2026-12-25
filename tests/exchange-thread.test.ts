@@ -75,8 +75,9 @@ test("a backup goes out, and comes into another Acta that hears of it", async ()
   expect(projects(store)).toEqual([]);
   const before = store.dataVersion();
   const merged = await work.merge(null);
-  expect(merged).toMatchObject({ imported: { missing: 0, hadAutomatic: false }, vault: { uuid: vault.uuid } });
-  expect(merged.imported.report).toEqual(found.report);
+  expect(merged).toMatchObject({ hadAutomatic: false, vault: { uuid: vault.uuid } });
+  expect(await work.missing()).toBe(0);
+  expect(merged.report).toEqual(found.report);
   expect(projects(store)).toHaveLength(1);
   expect(store.dataVersion()).not.toBe(before);
 });
@@ -93,7 +94,8 @@ test("one given up halfway keeps nothing, and lets go of the database", async ()
   free();
   const merging = refused(work.merge(null));
   await vi.waitFor(() => expect(free).toThrow("locked"), { interval: 5, timeout: 10_000 });
-  work.end();
+  await work.end();
+  free();
   expect(await merging).toMatch(/given up/);
   expect(await refused(work.preview(null))).toMatch(/given up/);
   free();
