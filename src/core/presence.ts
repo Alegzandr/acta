@@ -1,5 +1,5 @@
 /**
- * Which Claude Code sessions are live, where and doing what (ADR 0005,
+ * Which agent sessions are live, where and doing what (ADR 0005,
  * amendment). `presence.db` lies beside the main database, under the same key:
  * local, never exported, created again when it cannot be read. Heartbeats
  * there never make the app reload its pages.
@@ -10,6 +10,7 @@
  */
 import path from "node:path";
 import type { Database } from "better-sqlite3";
+import type { Provider } from "../shared/providers.ts";
 import type { LiveSession, SessionState } from "../shared/sessions.ts";
 import { connect, removeDatabase, withInitLock } from "./db.ts";
 import { ActaError } from "./error.ts";
@@ -37,17 +38,19 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS sessions (
   activity TEXT,
   ended_at INTEGER
 ) STRICT`;
-/** Later columns. `works_on` is null when it is the focus, `-` for none. */
-const ADDED = { kb_recent: "TEXT", instance: "INTEGER", works_on: "TEXT" };
+/** Later columns. `works_on` is null when it is the focus, `-` for none, and `provider` for Claude Code. */
+const ADDED = { kb_recent: "TEXT", instance: "INTEGER", works_on: "TEXT", provider: "TEXT" };
 
 const SELECT = `SELECT id, project_id AS projectId, focus, launch, instance, started_at AS startedAt,
   activity_at AS activityAt, alive_at AS aliveAt,
   iif(state IN ('working', 'waiting'), state, 'idle') AS state, tool, activity,
-  CASE works_on WHEN '-' THEN NULL ELSE coalesce(works_on, focus) END AS worksOn FROM sessions`;
+  CASE works_on WHEN '-' THEN NULL ELSE coalesce(works_on, focus) END AS worksOn,
+  coalesce(provider, 'claude') AS provider FROM sessions`;
 
 export interface NewSession {
-  /** Claude Code's session id: opaque. */
+  /** The agent's own session id: opaque. */
   id: string;
+  provider?: Provider;
   projectId: number;
   /** `T-12` or `E-3`; null is the project. */
   focus: string | null;
@@ -84,16 +87,17 @@ export class Presence {
     this.#db.prepare(sql).run(params);
   }
 
-  /** Starts a session, or starts it again: it keeps what is not given. */
+  /** Starts a session, or starts it again: it keeps what is not given. The hooks of the others may have told its state first. */
   register(session: NewSession, now: number): void {
     this.#run(
-      `INSERT INTO sessions (id, project_id, focus, launch, started_at, activity_at, alive_at, state, instance, works_on)
-       VALUES (@id, @projectId, @focus, @launch, @now, @now, @now, 'idle', @instance, @worksOn)
+      `INSERT INTO sessions (id, project_id, focus, launch, started_at, activity_at, alive_at, state, instance, works_on, provider)
+       VALUES (@id, @projectId, @focus, @launch, @now, @now, @now, 'idle', @instance, @worksOn, @provider)
        ON CONFLICT (id) DO UPDATE SET project_id = excluded.project_id, focus = excluded.focus,
-         works_on = excluded.works_on, launch = coalesce(excluded.launch, launch),
+         works_on = excluded.works_on, provider = excluded.provider, launch = coalesce(excluded.launch, launch),
          instance = iif(excluded.launch IS NULL, instance, excluded.instance),
-         alive_at = excluded.alive_at, state = 'idle', ended_at = NULL`,
-      { ...session, worksOn: worksOn(session), now },
+         alive_at = excluded.alive_at, ended_at = NULL,
+         state = iif(@provider = 'claude' OR state = 'ended', 'idle', state)`,
+      { ...session, provider: session.provider ?? "claude", worksOn: worksOn(session), now },
     );
   }
 
@@ -107,6 +111,14 @@ export class Presence {
          ended_at = iif(@state = 'ended', @now, NULL) WHERE id = @id`,
       { id, state, tool, now },
     );
+  }
+
+  /** A terminal of Acta ended, and all that ran in it: Codex's reviewer has a session of its own there. */
+  endLaunch(token: string, now: number): void {
+    this.#run("UPDATE sessions SET state = 'ended', ended_at = @now WHERE launch = @token AND ended_at IS NULL", {
+      token,
+      now,
+    });
   }
 
   setActivity(id: string, text: string, now: number): void {
@@ -161,6 +173,12 @@ export class Presence {
         return times.length > 0 ? [{ id, worksOn, at: Math.max(...times) }] : [];
       })
       .sort((a, b) => b.at - a.at);
+  }
+
+  /** The session that a terminal of Acta started, when its hooks registered it. */
+  ofLaunch(token: string): string | null {
+    const sql = "SELECT id FROM sessions WHERE launch = ? AND state <> 'ended' ORDER BY activity_at DESC LIMIT 1";
+    return (this.#db.prepare(sql).pluck().get(token) as string | undefined) ?? null;
   }
 
   /** Newest activity first. */

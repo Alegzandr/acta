@@ -1,12 +1,22 @@
 /**
- * The chats and the browsers of Claude Code as the page knows them, which one
+ * The chats and the browsers of the agents as the page knows them, which one
  * each page shows, and whose keyboard it is. Small: it loads with the app.
  */
 
+import { MessageCircle } from "lucide-react";
+import { ABOUT, isProvider, type Provider } from "../../shared/providers.ts";
 import { pageOf } from "../../shared/sessions.ts";
-import { instancesOf, WEB_PER_PAGE_MAX, type WebInstance, type WebKind, type WebState } from "../../shared/web.ts";
+import {
+  inPanel,
+  instancesOf,
+  WEB_PER_PAGE_MAX,
+  type WebInstance,
+  type WebKind,
+  type WebState,
+} from "../../shared/web.ts";
 import { runCommand, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
+import { pick } from "../pick.tsx";
 import { store } from "../store.ts";
 import { focusView } from "../workbench/focus.ts";
 
@@ -30,14 +40,14 @@ export function useOwn(kind: WebKind, page: string | null): { own: WebInstance[]
 }
 
 /** A new one on `page`, shown and focused. Null at the limit. */
-export async function openWeb(kind: WebKind, page: string): Promise<string | null> {
-  const key = await window.acta.web.open(kind, page);
+export async function openWeb(kind: WebKind, page: string, agent?: Provider): Promise<string | null> {
+  const key = await window.acta.web.open(kind, page, agent);
   if (key) select({ kind, page }, key);
   focusView(VIEW_OF[kind]);
   return key;
 }
 
-/** Claude Code works in a browser of the page on screen, or waits for the user there. */
+/** An agent works in a browser of the page on screen, or waits for the user there. */
 export function useWebMark(): boolean {
   const page = pageOf(useApp().route);
   return web.use().instances.some((i) => i.page === page && (i.busy || i.handoff !== null));
@@ -47,13 +57,23 @@ export function useWebMark(): boolean {
 export function useWebCommands(): void {
   const page = pageOf(useApp().route);
   const { shown } = useOwn("chat", page);
+  const { t, preferences } = useApp();
+  const panels = preferences.providers.filter(inPanel);
   const { instances } = web.use();
+  const open = (kind: WebKind, page: string) => {
+    if (kind === "browser" || panels.length < 2) return void openWeb(kind, page);
+    pick({
+      label: t("tool.chat_new"),
+      rows: panels.map((agent) => ({ id: agent, title: ABOUT[agent].who, icon: MessageCircle })),
+      onPick: (agent) => isProvider(agent) && void openWeb(kind, page, agent),
+    });
+  };
   const add = (kind: WebKind) =>
     page
-      ? { run: () => void openWeb(kind, page), disabled: instancesOf(instances, kind, page).length >= WEB_PER_PAGE_MAX }
+      ? { run: () => open(kind, page), disabled: instancesOf(instances, kind, page).length >= WEB_PER_PAGE_MAX }
       : undefined;
   useCommands({
-    "chat.new": add("chat"),
+    "chat.new": panels.length > 0 ? add("chat") : undefined,
     "browser.new": add("browser"),
     "chat.browser": { run: () => void window.acta.web.outside(shown?.key ?? null) },
   });

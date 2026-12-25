@@ -417,3 +417,6 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Change of kind (2026-12-25): `setKind` and `kindRefusal` in `src/core/store/kb-states.ts`, undone as one step. No new check for duplicates after it: a pair it would open could keep it from being undone
 - [x] Memories unfold and are edited on topic, epic and project pages: `src/renderer/knowledge/section.tsx`, `unfolded.tsx`
 - [x] Group folds of the lists and of the topic table: `src/renderer/group-folds.ts`, the walk of the keys in `list-keys.ts`
+
+## Codex and Gemini
+- [x] ADR 0023 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4

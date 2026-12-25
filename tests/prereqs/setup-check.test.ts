@@ -12,7 +12,10 @@ const IN: SignIn = { state: "in", method: "claude.ai" };
 
 test("only Claude Code and its sign-in can fail the check", () => {
   const missing = row("missing");
-  const steps = stepsOf({ claude: missing, signIn: { state: "no_claude" }, git: missing, gh: missing }, WINDOWS);
+  const steps = stepsOf(
+    { agents: { claude: { tool: missing, signIn: { state: "no_program" } } }, git: missing, gh: missing },
+    WINDOWS,
+  );
   expect(steps.map(({ name, ok, prereq }) => [name, ok, prereq?.state])).toEqual([
     ["claude", false, "missing"],
     ["signed in", false, "missing"],
@@ -20,7 +23,7 @@ test("only Claude Code and its sign-in can fail the check", () => {
     ["gh", true, "optional"],
   ]);
   const old = row("outdated", { version: "2.1.100" });
-  const [claude] = stepsOf({ claude: old, signIn: IN, git: missing, gh: missing }, WINDOWS);
+  const [claude] = stepsOf({ agents: { claude: { tool: old, signIn: IN } }, git: missing, gh: missing }, WINDOWS);
   expect(claude).toMatchObject({
     ...{ ok: false, detail: "2.1.100, needs 2.1.329+: claude update" },
     prereq: { command: ["claude", "update"], found: true },
@@ -38,7 +41,7 @@ test("the longest rows still fit in 1,200 characters", () => {
     ),
   ];
   const signIns: SignIn[] = [
-    ...[IN, { state: "in", method: "api_key" } as const, { state: "out" } as const, { state: "no_claude" } as const],
+    ...[IN, { state: "in", method: "api_key" } as const, { state: "out" } as const, { state: "no_program" } as const],
     { state: "unknown", reason: "claude auth status failed" },
   ];
   const longest: Step[] = [];
@@ -48,7 +51,7 @@ test("the longest rows still fit in 1,200 characters", () => {
         for (const signIn of signIns) {
           const one = row(state, { kind });
           const git = platform.os === "windows" ? { ...one, gitBash: false } : one;
-          stepsOf({ claude: one, signIn, git, gh: one }, platform).forEach((step, i) => {
+          stepsOf({ agents: { claude: { tool: one, signIn } }, git, gh: one }, platform).forEach((step, i) => {
             if (step.detail.length > (longest[i]?.detail.length ?? -1)) longest[i] = step;
           });
         }

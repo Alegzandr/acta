@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { copiedText } from "../src/renderer/terminal/clipboard.ts";
 import { detail } from "../src/renderer/terminal/detail.ts";
-import { claudeIdle, QUIET_MS } from "../src/renderer/terminal/idle.ts";
+import { agentIdle, QUIET_MS } from "../src/renderer/terminal/idle.ts";
 import { keptByApp, terminalCommand } from "../src/renderer/terminal/keys.ts";
 import { translator } from "../src/shared/i18n/index.ts";
 import { findLinks, isWebLink } from "../src/shared/links.ts";
@@ -11,7 +11,7 @@ import {
   here,
   type Instance,
   type InstanceState,
-  keptPages,
+  keptSessions,
   type LiveSession,
   newlyWaiting,
   nextNumber,
@@ -26,11 +26,32 @@ import {
 const [en, fr] = [translator("en"), translator("fr")];
 
 const live = (id: string, more: Partial<LiveSession> = {}): LiveSession => ({
-  ...{ id, projectId: 1, focus: "T-12", worksOn: "T-12", launch: null, instance: null, startedAt: 0 },
+  ...{
+    id,
+    provider: "claude",
+    projectId: 1,
+    focus: "T-12",
+    worksOn: "T-12",
+    launch: null,
+    instance: null,
+    startedAt: 0,
+  },
   ...{ activityAt: 0, aliveAt: 0, state: "working", tool: null, activity: null, ...more },
 });
 const instance = (page: string | null, n: number, state: InstanceState): Instance => ({
-  ...{ key: `${page}#${n}`, page, n, title: null, run: 1, cwd: null, leftOut: [], rules: null, token: null, state },
+  ...{
+    key: `${page}#${n}`,
+    page,
+    provider: "claude",
+    n,
+    title: null,
+    run: 1,
+    cwd: null,
+    leftOut: [],
+    rules: null,
+    token: null,
+    state,
+  },
 });
 
 describe("pages and their sessions", () => {
@@ -64,7 +85,7 @@ describe("pages and their sessions", () => {
       instance("P-1", 1, { phase: "ended", code: 0 }),
       instance(null, 1, { phase: "running" }),
     ];
-    expect(keptPages(all)).toEqual(["T-1", "E-2"]);
+    expect(keptSessions(all)).toEqual(["T-1", "E-2"]);
   });
 
   test("the preferences take page ids only", () => {
@@ -82,7 +103,7 @@ describe("live sessions", () => {
     expect(placeOf(live("a"))).toBe("T-12");
     expect(placeOf(live("a", { focus: null }))).toBe("P-1");
     const all = [live("a", { state: "idle" }), live("b", { state: "waiting" }), live("c", { focus: "E-1" })];
-    expect(here(all, "T-12")).toEqual({ state: "waiting", count: 2 });
+    expect(here(all, "T-12")).toEqual({ state: "waiting", count: 2, agent: "claude" });
     expect(here(all, "P-1")).toBeNull();
   });
 
@@ -186,7 +207,7 @@ describe("keys", () => {
 
 describe("whether Claude Code is idle", () => {
   const box = (typed: string) => ["╭──────────╮", `│ > ${typed} │`, "╰──────────╯", "  ? for shortcuts"];
-  const idle = (screen: string[], plain = screen, quiet = QUIET_MS) => claudeIdle(screen, plain, quiet);
+  const idle = (screen: string[], plain = screen, quiet = QUIET_MS) => agentIdle(screen, plain, quiet);
 
   test("an empty prompt on a still screen is idle", () => {
     expect(idle(box(""))).toBe(true);

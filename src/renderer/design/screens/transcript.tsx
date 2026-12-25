@@ -74,7 +74,7 @@ type OutcomeProps = {
 export function TranscriptOutcome({ processed, command, onCopy, children }: OutcomeProps) {
   const t = useStrings();
   return (
-    <Region title="Claude Code">
+    <Region title={t("settings.claude")}>
       {processed ? (
         <>
           <p className="a-outcome" data-done>

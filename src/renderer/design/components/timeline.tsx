@@ -69,7 +69,7 @@ function Entry({ entry, onMenu }: { entry: TimelineEntry; onMenu: TimelineProps[
   }
   const word = t(`entry.${entry.kind}`);
   // Said in words only when it is not Claude Code logging its progress.
-  const ordinary = entry.kind === "progress" && entry.author.kind === "claude" && !entry.note;
+  const ordinary = entry.kind === "progress" && entry.author.kind === "agent" && !entry.note;
   return (
     // biome-ignore-start lint/a11y/noNoninteractiveTabindex: read and acted on with the keyboard, entry by entry
     <article

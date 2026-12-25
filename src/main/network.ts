@@ -22,13 +22,14 @@ import { followedProxy, manualProxy, proxyEntry, type StoredProxy } from "../cor
 import { systemBypass } from "../core/net/system-bypass.ts";
 import type { Store } from "../core/store/store.ts";
 import {
-  NETWORK_PLACES,
   type NetworkAnswer,
   type NetworkFailure,
   type NetworkPlace,
   type NetworkRoute,
   type ProxySource,
+  placesFor,
 } from "../shared/network.ts";
+import type { Provider } from "../shared/providers.ts";
 import { errorKind, log } from "./log.ts";
 
 const TEST_MS = 10_000;
@@ -36,6 +37,8 @@ const URLS: Record<NetworkPlace, string> = {
   updates: "https://github.com/Alegzandr/acta/releases/latest",
   models: "https://huggingface.co/",
   claude: "https://api.anthropic.com/",
+  codex: "https://chatgpt.com/",
+  gemini: "https://cloudcode-pa.googleapis.com/",
 };
 
 /** Why a request failed. Its `code` is for the log: never a host. */
@@ -280,8 +283,11 @@ export class Network {
   }
 
   /** One test at a time: two would try a wrong password twice. */
-  test(tell: (place: NetworkPlace, answer: NetworkAnswer) => void): Promise<void> {
-    const run = this.#testing.then(() => this.#test(tell));
+  test(
+    tell: (place: NetworkPlace, answer: NetworkAnswer) => void,
+    agents: readonly Provider[] = ["claude"],
+  ): Promise<void> {
+    const run = this.#testing.then(() => this.#test(tell, agents));
     this.#testing = run.catch(() => {});
     return run;
   }
@@ -291,7 +297,7 @@ export class Network {
    * signed in to one after the other, until one ends in a way that may be a
    * refused password, whose answer the rest take: several failures lock an account.
    */
-  async #test(tell: (place: NetworkPlace, answer: NetworkAnswer) => void): Promise<void> {
+  async #test(tell: (place: NetworkPlace, answer: NetworkAnswer) => void, agents: readonly Provider[]): Promise<void> {
     const { defaultSession } = session;
     await this.#ready;
     await defaultSession.forceReloadProxyConfig();
@@ -301,7 +307,7 @@ export class Network {
     const signsIn = this.#signIn() !== null;
     const inTurn: NetworkPlace[] = [];
     const sideBySide: NetworkPlace[] = [];
-    for (const { id } of NETWORK_PLACES) {
+    for (const { id } of placesFor(agents)) {
       (signsIn && (await this.#proxyOf(URLS[id])) ? inTurn : sideBySide).push(id);
     }
     const alone = sideBySide.map(async (place) => tell(place, await this.#check(place)));

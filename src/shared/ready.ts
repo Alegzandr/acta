@@ -1,6 +1,8 @@
-/** Ready for Claude Code, as Settings, the first run and the status bar show it (ADR 0013). */
+/** Ready for the agents, as Settings, the first run and the status bar show it (ADR 0013). */
 import type { Choice, Plan } from "../core/prereqs/commands.ts";
-import type { SignIn, Tool, ToolRow } from "../core/prereqs/tools.ts";
+import type { AgentsFound } from "../core/prereqs/detect.ts";
+import type { Tool, ToolRow } from "../core/prereqs/tools.ts";
+import type { Provider } from "./providers.ts";
 
 export type Failure =
   /** The installer ended with this code; null when the system stopped it. */
@@ -19,17 +21,20 @@ export interface Job {
   log: string[];
 }
 
-/** The four rows, in their order. */
-export const READY_ROWS = ["claude", "signin", "git", "gh"] as const;
-export type ReadyRow = (typeof READY_ROWS)[number];
+export type SignInRow = `${Provider}.signin`;
+export type ReadyRow = Tool | SignInRow;
+export const signInRow = (agent: Provider): SignInRow => `${agent}.signin`;
+/** The agent whose sign-in a row is about. */
+export const signedInBy = (row: ReadyRow): Provider | null =>
+  row.endsWith(".signin") ? (row.slice(0, -".signin".length) as Provider) : null;
 
 /** Where the user finishes it. */
 export type Wait = { in: "terminal"; session: string } | { in: "macos" };
 
 /** A row is null until it was checked: it says nothing rather than a guess. */
 export interface ReadyState {
-  claude: ToolRow | null;
-  signIn: SignIn | null;
+  /** Those that are on. */
+  agents: AgentsFound;
   git: ToolRow | null;
   gh: ToolRow | null;
   /** A working folder has a remote on github.com. */
@@ -46,20 +51,27 @@ export interface ReadyState {
 }
 
 export const NOTHING_CHECKED: ReadyState = {
-  ...{ claude: null, signIn: null, git: null, gh: null, github: false, checking: false },
+  ...{ agents: {}, git: null, gh: null, github: false, checking: false },
   ...{ choices: {}, winget: null, manager: null, jobs: {}, waits: {} },
 };
 
 export const busyTool = ({ jobs }: Pick<ReadyState, "jobs">): Tool | null =>
   (Object.keys(jobs) as Tool[]).find((tool) => jobs[tool]?.phase === "running") ?? null;
 
+/** Null for one that was not looked for. */
+export function rowOf({ agents, git, gh }: Pick<ReadyState, "agents" | "git" | "gh">, tool: Tool): ToolRow | null {
+  if (tool === "git") return git;
+  return tool === "gh" ? gh : (agents[tool]?.tool ?? null);
+}
+
 /** For the status bar. Too old counts as ready: it runs. `null`: not known, nothing is claimed. */
-export function readiness({
-  claude,
-  signIn,
-}: Pick<ReadyState, "claude" | "signIn">): "missing" | "signed_out" | "ready" | null {
-  if (!claude || claude.state === "unknown") return null;
-  if (claude.state === "missing") return "missing";
+export function readiness(
+  { agents }: Pick<ReadyState, "agents">,
+  agent: Provider,
+): "missing" | "signed_out" | "ready" | null {
+  const { tool, signIn } = agents[agent] ?? {};
+  if (!tool || tool.state === "unknown") return null;
+  if (tool.state === "missing") return "missing";
   if (signIn?.state === "out") return "signed_out";
   return signIn?.state === "in" ? "ready" : null;
 }
@@ -74,6 +86,6 @@ export interface ReadyBridge {
    * that is no longer the one. The session's key when it runs in the terminal.
    */
   install(tool: Tool, command: string): Promise<string | null>;
-  /** Claude Code in a session of no project: its key, or null at the limit. */
-  signIn(): Promise<string | null>;
+  /** The agent in a session of no project: its key, or null at the limit. */
+  signIn(agent: Provider): Promise<string | null>;
 }

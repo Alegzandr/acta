@@ -276,7 +276,7 @@ export function showKnowledge(go: AppContext["go"], projectId: number, filters: 
 }
 
 export const reviewMemories = (go: AppContext["go"], projectId: number) =>
-  showKnowledge(go, projectId, { kind: "memory", author: "claude" });
+  showKnowledge(go, projectId, { kind: "memory", author: "agents" });
 
 /** The project whose memories are being compared. */
 export const scanning = store<number | null>(null);

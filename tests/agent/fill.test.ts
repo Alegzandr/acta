@@ -30,7 +30,7 @@ import {
   createEpic,
   createProject,
   epic,
-  lastClaudeWrite,
+  lastAgentWrite,
   projects,
   topic,
   updateTopic,
@@ -97,12 +97,12 @@ test("an unlinked folder becomes a linked project", async () => {
 test("imported records are read already, and are not Claude Code's last write", async () => {
   const { store } = await firstWorld();
   expect(unread(store)).toMatchObject({ topics: [], questions: [], contacts: [] });
-  expect(lastClaudeWrite(store, 1)).toBeNull();
+  expect(lastAgentWrite(store, 1)).toBeNull();
   // An ordinary write by Claude Code counts as usual.
   await new Promise((resolve) => setTimeout(resolve, 3));
   updateTopic(store, 2, { status: "done" }, "claude");
   expect(unread(store).topics).toContain(2);
-  expect(lastClaudeWrite(store, 1)?.id).toBe(2);
+  expect(lastAgentWrite(store, 1)?.id).toBe(2);
 });
 
 test("where a record comes from, and what is kept on this computer", async () => {

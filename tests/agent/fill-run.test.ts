@@ -4,7 +4,7 @@ import path from "node:path";
 import { beforeEach, expect, test } from "vitest";
 import skill from "../../src/core/claude/skills/init/SKILL.md?raw";
 import { FIRST } from "../fill-world.ts";
-import { aside, type ClaudeSession, Desk, quietDesk } from "./desk.ts";
+import { aside, ClaudeSession, Desk, quietDesk } from "./desk.ts";
 
 quietDesk();
 
@@ -62,11 +62,28 @@ test("an unlinked folder becomes a project, and the session its own", async () =
   expect(await claude.call("brief")).toContain("Harbour");
   expect(await claude.call("find", { query: "encrypted" })).toContain("Encrypted database");
   expect(await claude.call("kb_read", { id: "K-1" })).toContain("Writes survive a power cut.");
-  expect(await desk.run(["sessions"])).not.toContain("no Claude Code session");
+  expect(await desk.run(["sessions"])).toContain("1 running");
 
   // No second project from here, and the code is spent.
   expect(codeIn(await claude.call("fill", { outline: 'project "Second" · link\nepic "One"\n' }))).toBe("");
   expect(await claude.call("fill", { confirm: code })).toMatch(/^refused: .*dry run/s);
+});
+
+test("another agent fills it too, and leaves Claude Code's settings alone", async () => {
+  const as = async (agent: string, args: object) => {
+    const session = new ClaudeSession(desk.cli, { ACTA_AGENT: agent }, desk.repo.dir);
+    const { result } = await session.rpc("tools/call", { name: "fill", arguments: args, _meta: { sessionId: "c1" } });
+    return (result as { content: { text: string }[] }).content[0]?.text ?? "";
+  };
+  // Gemini's server runs in the plugin's folder: without its session's, there is nothing to link.
+  expect(await as("gemini", { outline: FIRST })).toContain("folder is not known");
+
+  put("docs/storage.md", "# Storage\n");
+  const codex = new ClaudeSession(desk.cli, { ACTA_AGENT: "codex" }, desk.repo.dir);
+  const code = codeIn(await codex.call("fill", { outline: FIRST }));
+  expect(await codex.call("fill", { confirm: code })).toContain("P-1 linked");
+  expect(fs.existsSync(path.join(desk.repo.dir, ".claude"))).toBe(false);
+  expect(await codex.call("brief")).toContain("Harbour");
 });
 
 const docks = (from: number, to: number, under: string) =>

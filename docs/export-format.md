@@ -1,6 +1,6 @@
 # The `.acta-backup` format
 
-ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only way data leaves Acta: there is no plaintext export. The code is `crates/acta-core/src/store/backup.rs` (the container) and `crates/acta-core/src/store/exchange.rs` (the payload). This build writes payload version 8 and reads 5 to 8.
+ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only way data leaves Acta: there is no plaintext export. The code is `crates/acta-core/src/store/backup.rs` (the container) and `crates/acta-core/src/store/exchange.rs` (the payload). This build writes payload version 9 when Codex or Gemini wrote something in it (ADR 0023), 8 otherwise, and reads 5 to 9.
 
 ## Container
 

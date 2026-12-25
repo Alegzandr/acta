@@ -101,11 +101,13 @@ beforeEach(() => {
   const home = tempDir();
   const bin = path.join(home, ".local", "bin");
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, "claude.cjs"), FAKE);
-  fs.writeFileSync(path.join(bin, "claude.cmd"), `@"${process.execPath}" "%~dp0claude.cjs" %*\r\n`);
-  fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${bin}/claude.cjs" "$@"\n`, {
-    mode: 0o755,
-  });
+  fs.writeFileSync(path.join(bin, "agent.cjs"), FAKE);
+  for (const name of ["claude", "codex"]) {
+    fs.writeFileSync(path.join(bin, `${name}.cmd`), `@"${process.execPath}" "%~dp0agent.cjs" %*\r\n`);
+    fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${bin}/agent.cjs" "$@"\n`, {
+      mode: 0o755,
+    });
+  }
   Object.assign(process.env, {
     HOME: home,
     USERPROFILE: home,
@@ -133,6 +135,7 @@ function app(dir = tempDir()) {
       chooseFolder: async () => chosen.dir,
       visible: () => true,
       environment: async () => ({}),
+      version: "0",
       waiting: () => chosen.waited++,
     });
   let sessions = start();
@@ -208,6 +211,47 @@ test("a session of a page, from the folder question to its end", { timeout: 30_0
   a.sessions.dispose();
 });
 
+test("agents side by side on a page, what a closed terminal ran, and one that is turned off", {
+  timeout: 30_000,
+}, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  addFolder(a.store, { owner: onProject, path: tempDir() }, "human");
+  a.preferences.update({ providers: ["codex", "claude"] });
+  const own = a.sessions.start("T-1", "/acta:triage") as string;
+  const { args, launch = "" } = await a.running(own);
+  expect(a.at(own).provider).toBe("codex");
+  expect(args).toEqual(["--no-daemon", "$acta:triage"]);
+  const claude = a.sessions.start("T-1", null, { provider: "claude" }) as string;
+  expect((await a.running(claude)).args).toContain("--session-id");
+  const review = a.sessions.start("T-1", null, { provider: "codex", review: true }) as string;
+  const reviewing = await a.running(review);
+  expect(reviewing.args).toEqual(["--no-daemon", "review", "--uncommitted"]);
+
+  // Two sessions in one terminal, as Codex's reviewer has: both go with it.
+  const presence = a.store.openBeside((dir, key) => new Presence(dir, key));
+  const live = () => presence.live(Date.now()).map(({ id }) => id);
+  for (const [id, token] of [
+    ["c1", launch],
+    ["r1", reviewing.launch],
+    ["r2", reviewing.launch],
+  ] as const) {
+    const at = { projectId: 1, focus: "T-1", worksOn: null, instance: null };
+    presence.register({ id, provider: "codex", ...at, launch: token ?? null }, Date.now());
+  }
+  await until(() => a.sessions.state.live.length === 3);
+  a.sessions.input(review, "q\r");
+  await until(() => a.phase(review) === "ended");
+  expect(live()).toEqual(["c1"]);
+
+  a.preferences.update({ providers: ["claude"] });
+  a.sessions.closeUnused();
+  expect(a.sessions.state.instances.map(({ key }) => key)).toEqual([claude]);
+  expect(live()).toEqual([]);
+  presence.close();
+  a.sessions.dispose();
+});
+
 test("a folder used without saving it has its rules once it is saved", { timeout: 30_000 }, async () => {
   const a = app();
   const { onProject } = levels(a.store);
@@ -247,7 +291,7 @@ test.skipIf(currentOs === "windows")(
   { timeout: 30_000 },
   async () => {
     const slow = `${FAKE}; process.on("SIGHUP", () => setTimeout(() => { console.log("LATE"); process.exit() }, 300));`;
-    fs.writeFileSync(path.join(process.env.HOME ?? "", ".local/bin/claude.cjs"), slow);
+    fs.writeFileSync(path.join(process.env.HOME ?? "", ".local/bin/agent.cjs"), slow);
     const a = app();
     const { onProject } = levels(a.store);
     addFolder(a.store, { owner: onProject, path: fs.realpathSync.native(tempDir()) }, "human");
@@ -336,7 +380,13 @@ test("sessions that may have brought Acta down are not started again", () => {
   a.preferences.update({ resuming: true });
   const after = new SessionManager({
     ...{ store: a.store, preferences: a.preferences, changed: () => {}, dataChanged: () => {}, data: () => {} },
-    ...{ chooseFolder: async () => null, visible: () => true, environment: async () => ({}), waiting: () => {} },
+    ...{
+      chooseFolder: async () => null,
+      visible: () => true,
+      environment: async () => ({}),
+      waiting: () => {},
+      version: "0",
+    },
   });
   expect(after.state).toMatchObject({ skipped: true, instances: [] });
   expect(a.preferences.value).toMatchObject({ resuming: false, sessions: [] });
@@ -352,7 +402,7 @@ test("one command in a session of no project: its name, its launch, its end", { 
     launch: async () => ({ program, args, cwd: tempDir(), env: {} }),
     ended: () => void ended++,
   };
-  const key = a.sessions.start(null, null, once) as string;
+  const key = a.sessions.start(null, null, { once }) as string;
   expect(a.at(key)).toMatchObject({ page: null, title: "Git" });
   expect((await a.running(key)).args).toEqual(["once"]);
   await until(() => ended === 1);
@@ -360,10 +410,10 @@ test("one command in a session of no project: its name, its launch, its end", { 
 
   // Closed before it ran: it ended all the same. And it is not a session to resume.
   const b = app();
-  const closed = b.sessions.start(null, null, { ...once, title: "Claude Code" }) as string;
+  const closed = b.sessions.start(null, null, { once: { ...once, title: "Claude Code" } }) as string;
   b.sessions.close(closed);
   expect(ended).toBe(2);
-  const none = b.sessions.start(null, null, { ...once, launch: async () => null }) as string;
+  const none = b.sessions.start(null, null, { once: { ...once, launch: async () => null } }) as string;
   await until(() => b.phase(none) === "not_found");
   expect(ended).toBe(3);
   b.sessions.close(none);
@@ -411,9 +461,12 @@ test("what the page sends is checked before it reaches a session", () => {
     channels.get(`sessions.${channel}`)?.(...args);
     return said[0];
   };
-  expect(send("start", "T-1", "/acta:triage N-4")).toEqual(["start", "T-1", "/acta:triage N-4"]);
-  expect(send("start", "T-1", "--mcp-config=x")).toEqual(["start", "T-1", null]);
-  expect(send("start", "T-1", "/acta:triage\nrm")).toEqual(["start", "T-1", null]);
+  expect(send("start", "T-1", "/acta:triage N-4")).toEqual(["start", "T-1", "/acta:triage N-4", {}]);
+  expect(send("start", "T-1", null, "codex")).toEqual(["start", "T-1", null, { provider: "codex" }]);
+  expect(send("start", "T-1", null, "copilot")).toEqual(["start", "T-1", null, {}]);
+  expect(send("review", null)).toBeUndefined();
+  expect(send("start", "T-1", "--mcp-config=x")).toEqual(["start", "T-1", null, {}]);
+  expect(send("start", "T-1", "/acta:triage\nrm")).toEqual(["start", "T-1", null, {}]);
   expect(send("start", "../T-1")).toBeUndefined();
   expect(send("open", "T-1#1", 1, { cols: 80, rows: 24 })).toEqual(["open", "T-1#1", 1, { cols: 80, rows: 24 }]);
   for (const size of [null, { cols: 1, rows: 1 }, { cols: 80.5, rows: 24 }, { cols: 1e9, rows: 24 }]) {

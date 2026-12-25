@@ -1,5 +1,5 @@
 /**
- * Finding `claude` and the environment it starts in (ADR 0002 point 3, ADR
+ * Finding an agent's command and the environment it starts in (ADR 0002 point 3, ADR
  * 0013 section 2). A running Acta keeps the `PATH` it started with, so on
  * Windows the registry's is read again: what was installed since is found.
  */
@@ -7,17 +7,18 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { ABOUT, type Provider } from "../../shared/providers.ts";
 import { currentOs, type Os } from "../paths.ts";
 
 type Env = NodeJS.ProcessEnv;
 type IsFile = (file: string) => Promise<boolean>;
 
-export type ClaudeProgram =
+export type AgentProgram =
   | { kind: "exe"; path: string }
   /** What npm leaves on Windows: only `cmd.exe` runs it. */
   | { kind: "shim"; path: string; comspec: string }
   /** macOS and Linux: a login shell knows the user's own `PATH`. */
-  | { kind: "shell"; path: string };
+  | { kind: "shell"; path: string; name: string };
 
 /** On Windows an App Execution Alias cannot be followed: it still counts. */
 export const isFile: IsFile = async (file) => {
@@ -119,7 +120,7 @@ export async function gitBash(env: Env, dirs: string[], exists: IsFile): Promise
   return (await firstFile([...(chosen ? [chosen] : []), ...files], exists)) ?? undefined;
 }
 
-// ---- claude ----
+// ---- the agent ----
 
 /** Shells that take `-l -i -c script $0 args`: not fish, not nu. */
 const POSIX_SHELLS = ["bash", "zsh", "sh", "dash", "ksh"];
@@ -130,40 +131,50 @@ async function firstFile(files: string[], exists: IsFile): Promise<string | null
 }
 
 /** `dirs` in search order; only used on Windows. */
-export async function findClaude(os: Os, env: Env, dirs: string[], exists: IsFile): Promise<ClaudeProgram | null> {
+export async function findAgent(
+  agent: Provider,
+  { os, env, dirs, exists }: { os: Os; env: Env; dirs: string[]; exists: IsFile },
+): Promise<AgentProgram | null> {
+  const name = ABOUT[agent].command;
   if (os === "windows") {
     const named = (file: string) => dirs.map((dir) => path.win32.join(dir, file));
     // An exe anywhere wins over a shim, which may be older or left alone.
-    const exe = await firstFile(named("claude.exe"), exists);
+    const exe = await firstFile(named(`${name}.exe`), exists);
     if (exe) return { kind: "exe", path: exe };
-    const shim = await firstFile(named("claude.cmd"), exists);
+    const shim = await firstFile(named(`${name}.cmd`), exists);
     return shim ? { kind: "shim", path: shim, comspec: env[envName(os, env, "ComSpec")] ?? "cmd.exe" } : null;
   }
   const shell = env.SHELL;
   if (shell && POSIX_SHELLS.includes(path.posix.basename(shell)) && (await exists(shell))) {
-    return { kind: "shell", path: shell };
+    return { kind: "shell", path: shell, name };
   }
   const exe = await firstFile(
-    knownDirs(os, env).map((dir) => path.posix.join(dir, "claude")),
+    knownDirs(os, env).map((dir) => path.posix.join(dir, name)),
     exists,
   );
   return exe ? { kind: "exe", path: exe } : null;
 }
 
 /** On this machine. `searchPath` is `freshPath`'s. */
-export const resolveClaude = (searchPath: string, env: Env = process.env) =>
-  findClaude(currentOs, env, [...splitPath(currentOs, searchPath), ...knownDirs(currentOs, env)], isFile);
+export const resolveAgent = (agent: Provider, searchPath: string, env: Env = process.env) => {
+  const dirs = [...splitPath(currentOs, searchPath), ...knownDirs(currentOs, env)];
+  return findAgent(agent, { os: currentOs, env, dirs, exists: isFile });
+};
 
 // ---- the environment ----
 
 /** What Acta gives the sessions of a page. */
-const SESSION_NAMES = ["ACTA_PROJECT", "ACTA_EPIC", "ACTA_TOPIC", "ACTA_TERMINAL", "ACTA_LAUNCH", "ACTA_INSTANCE"];
+const SESSION_NAMES = [
+  ...["ACTA_PROJECT", "ACTA_EPIC", "ACTA_TOPIC", "ACTA_TERMINAL", "ACTA_LAUNCH", "ACTA_INSTANCE", "ACTA_AGENT"],
+  // What Codex and Gemini give the commands they run.
+  ...["CODEX_THREAD_ID", "CODEX_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID"],
+];
 /** What Electron adds for itself, or would change a program started from it. */
 const ELECTRON_NAMES = ["ELECTRON_RUN_AS_NODE", "ELECTRON_NO_ATTACH_CONSOLE", "CHROME_DESKTOP"];
 
 /**
- * The environment without the session it may come from: an Acta started by a
- * Claude Code session, or from its own terminal, would pass that session on.
+ * The environment without the session it may come from: an Acta started by an
+ * agent's session, or from its own terminal, would pass that session on.
  * `CLAUDE_CODE_*` goes only then, since a user may set such options.
  */
 export function withoutSession(env: Env): Record<string, string> {

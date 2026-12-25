@@ -1,4 +1,4 @@
-/** The chats and the browsers of Claude Code: their profiles, their views, their pipe, and what the page may ask. */
+/** The chats and the browsers of the agents: their profiles, their views, their pipe, and what the page may ask. */
 import fs from "node:fs";
 import path from "node:path";
 import { app, type BrowserWindow, type Session, shell } from "electron";
@@ -6,6 +6,7 @@ import { Server } from "../../core/browser/server.ts";
 import { endpoint, KEY_LABEL } from "../../core/browser/wire.ts";
 import type { Store } from "../../core/store/store.ts";
 import { type Translate, translate } from "../../shared/i18n/index.ts";
+import { ABOUT, defaultAgent, isProvider } from "../../shared/providers.ts";
 import { parsePage } from "../../shared/sessions.ts";
 import { chatTarget, type Rect, URL_MAX, WEB_KINDS, type WebKind, type WebState } from "../../shared/web.ts";
 import type { Register } from "../ipc.ts";
@@ -30,12 +31,14 @@ export interface WebOptions {
 }
 
 export interface Web {
+  /** The agents in use changed. */
+  closeUnused(): void;
   dispose(): void;
 }
 
 export function startWeb(options: WebOptions, handle: Register, on: Register): Web {
   const { window, zoom, store, preferences, send } = options;
-  const t: Translate = (key, args) => translate(preferences.value.language, key, args);
+  const t: Translate = (key, args) => translate(preferences.value, key, args);
   const folders = { chat: new ProfileFolder(store.dir, "chat"), browser: new ProfileFolder(store.dir, "browser") };
   const profiles = new Map<WebKind, Session>();
 
@@ -47,6 +50,7 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
 
   const manager = new WebManager({
     store,
+    agents: () => preferences.value.providers,
     create: (kind, events) => new ElectronView({ window, kind, profile: profile(kind), events, t }),
     clear: async (kind) => {
       const opened = profile(kind);
@@ -94,9 +98,11 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
       manager.answer(key, url, opens);
     }
   });
-  handle("web.outside", (key) => {
+  handle("web.outside", (key, agent) => {
     const chat = manager.state.instances.find((i) => i.key === key && i.kind === "chat");
-    const address = chat && chatTarget(chat.address) === "panel" ? chat.address : "https://claude.ai/";
+    const on = preferences.value.providers;
+    const site = chat?.site ?? on.find((one) => one === agent) ?? defaultAgent(on);
+    const address = chat && chatTarget(chat.address, site) === "panel" ? chat.address : `https://${ABOUT[site].site}/`;
     if (options.asked()) void shell.openExternal(address);
   });
 
@@ -109,6 +115,7 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
     if (why) manager.unreachable = why;
   });
   return {
+    closeUnused: () => manager.closeUnused(),
     dispose: () => {
       server.close();
       void pipe.then(({ close }) => close());
@@ -120,8 +127,10 @@ export function startWeb(options: WebOptions, handle: Register, on: Register): W
 /** What the page sends is checked here: a wrong argument is dropped. */
 function handleWeb(manager: WebManager, handle: Register, on: Register): void {
   handle("web.state", () => manager.state);
-  handle("web.open", (kind, page) =>
-    isKind(kind) && isText(page) && parsePage(page) ? manager.add(kind, page) : null,
+  handle("web.open", (kind, page, agent) =>
+    isKind(kind) && isText(page) && parsePage(page)
+      ? manager.add(kind, page, isProvider(agent) ? agent : undefined)
+      : null,
   );
   handle("web.close", (key) => isText(key) && manager.close(key));
   handle("web.go", (key, address) => isText(key) && isText(address, URL_MAX) && manager.go(key, address));

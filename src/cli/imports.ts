@@ -131,7 +131,7 @@ export const IMPORT_COMMANDS: Record<string, Command> = {
     },
   }),
   imports: command({
-    about: "The imports by Claude Code, newest first",
+    about: "The imports by an agent, newest first",
     options: { all: { type: "flag", about: "List every one of them" } },
     run(cli, _, { all }) {
       onlyTheUser("Imports are for you to list and undo, not Claude Code.");

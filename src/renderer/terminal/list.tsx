@@ -1,5 +1,6 @@
 import { SquareTerminal, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
+import { ABOUT, onlyAgent } from "../../shared/providers.ts";
 import type { Route } from "../../shared/route.ts";
 import { numberAmong, type PageId, parsePage, placeOf } from "../../shared/sessions.ts";
 import { useApp } from "../context.ts";
@@ -27,6 +28,7 @@ function SessionList() {
   const { t, preferences, go } = useApp();
   const { live, instances } = useSessions();
   const title = useTitles();
+  const several = onlyAgent(preferences.providers) === null;
   if (live.length === 0) return <PageState title={t("sessions.empty")} />;
 
   const open = (page: PageId) => {
@@ -51,9 +53,11 @@ function SessionList() {
         return (
           <Item
             key={session.id}
-            lead={<SessionGlyph state={session.state} />}
-            text={n === null ? name : `${name}, ${t("tool.claude_n", { n })}`}
-            detail={detail(t, preferences.language, session)}
+            lead={<SessionGlyph state={session.state} agent={session.provider} />}
+            text={n === null ? name : `${name}, ${t("tool.claude_n", { agent: ABOUT[session.provider].short, n })}`}
+            detail={[several && n === null && ABOUT[session.provider].name, detail(t, preferences.language, session)]
+              .filter(Boolean)
+              .join(", ")}
             end={t(`sessions.state.${session.state}`)}
             onOpen={() => open(page)}
             actions={

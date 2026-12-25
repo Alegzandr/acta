@@ -259,6 +259,8 @@ const page = (route: string) => [
   `browser.addresses.${route}`,
   `chat.instances.${route}`,
   `terminal.conversation.${route}`,
+  // With the other agents.
+  `terminal.conversation.*.${route}`,
 ];
 
 /**

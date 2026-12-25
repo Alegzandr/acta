@@ -1,4 +1,5 @@
 /** The rules of the transcripts' screens (docs/design/components-transcripts.md 5). */
+
 import type { IsoDate } from "../../core/date.ts";
 import type { WireError } from "../../core/error.ts";
 import { FOUND_MAX, placesOf } from "../../core/files/find.ts";
@@ -10,6 +11,7 @@ import type { Translate } from "../../shared/i18n/index.ts";
 import { sizeText } from "../../shared/i18n/size.ts";
 import { dateText } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
+import { type Provider, promptFor } from "../../shared/providers.ts";
 import type { TranscriptLine } from "../design/index.ts";
 import type { Person } from "../people.ts";
 import type { Found } from "../repo/find.tsx";
@@ -161,4 +163,4 @@ export function sectionRows(owner: Owner, all: readonly Transcript[]): Transcrip
   return [...all.filter(own), ...all.filter((one) => !own(one))];
 }
 
-export const processCommand = (id: number) => `/acta:transcript R-${id}`;
+export const processCommand = (id: number, agent: Provider) => promptFor(agent, `/acta:transcript R-${id}`);

@@ -1,10 +1,11 @@
 /**
  * What is on this computer (ADR 0013, section 2): read only, never the network,
- * never an install. A tool found is asked its `--version`, and Claude Code
+ * never an install. A tool found is asked its `--version`, and an agent
  * whether it is signed in, of which only the method is kept.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { ABOUT, type Provider } from "../../shared/providers.ts";
 import { command } from "../claude/launch.ts";
 import { envName, freshPath, gitBash, isFile, knownDirs, mergePaths, withoutSession } from "../claude/program.ts";
 import { currentOs, type Os } from "../paths.ts";
@@ -19,6 +20,7 @@ import {
   type Platform,
   parseVersion,
   type SignIn,
+  TOOL_COMMANDS,
   type Tool,
   type ToolRow,
 } from "./tools.ts";
@@ -122,7 +124,7 @@ const MISSING: ToolRow = { state: "missing", version: null, kind: "unknown", git
 
 export async function detectTool(machine: Machine, tool: Tool): Promise<{ row: ToolRow; file: string | null }> {
   const { os, env } = machine;
-  let file = await locate(machine, tool);
+  let file = await locate(machine, TOOL_COMMANDS[tool]);
   if (!file) return { row: MISSING, file };
   if (tool === "git" && os === "macos" && file === "/usr/bin/git") {
     let brew: string | undefined;
@@ -149,15 +151,26 @@ export async function detectTool(machine: Machine, tool: Tool): Promise<{ row: T
   return { row: { ...row, version, state: atLeast(version, MINIMUM[tool]) ? "ok" : "outdated" }, file };
 }
 
-/** `claude auth status` ends with 0 when it is signed in, 1 when it is not. */
-async function detectSignIn(machine: Machine, { state }: ToolRow, file: string | null): Promise<SignIn> {
-  if (!file || (state !== "ok" && state !== "outdated")) return { state: "no_claude" };
-  const ran = await machine.run(file, ["auth", "status"], AUTH_MS);
+/** Each ends with 0 when it is signed in, 1 when it is not. */
+const STATUS: Record<Provider, string[]> = {
+  claude: ["auth", "status"],
+  codex: ["login", "status"],
+  gemini: ["login", "--status"],
+};
+
+async function detectSignIn(
+  machine: Machine,
+  agent: Provider,
+  { row: { state }, file }: { row: ToolRow; file: string | null },
+): Promise<SignIn> {
+  if (!file || (state !== "ok" && state !== "outdated")) return { state: "no_program" };
+  const { command } = ABOUT[agent];
+  const ran = await machine.run(file, STATUS[agent], AUTH_MS);
   if (ran === "timed_out") return { state: "unknown", reason: "no answer within 10 s" };
-  if (ran === "not_run") return { state: "unknown", reason: "claude could not be run" };
+  if (ran === "not_run") return { state: "unknown", reason: `${command} could not be run` };
   if (ran.code === 1) return { state: "out" };
-  if (ran.code !== 0) return { state: "unknown", reason: "claude auth status failed" };
-  return { state: "in", method: methodIn(ran.stdout) };
+  if (ran.code !== 0) return { state: "unknown", reason: `${[command, ...STATUS[agent]].join(" ")} failed` };
+  return { state: "in", method: agent === "claude" ? methodIn(ran.stdout) : "other" };
 }
 
 function methodIn(json: string): (SignIn & { state: "in" })["method"] {
@@ -169,34 +182,42 @@ function methodIn(json: string): (SignIn & { state: "in" })["method"] {
   }
 }
 
-/** Claude Code and its sign-in only: what the status bar needs. */
-export async function detectClaude(machine: Machine): Promise<{ claude: ToolRow; signIn: SignIn }> {
-  const { row, file } = await detectTool(machine, "claude");
-  return { claude: row, signIn: await detectSignIn(machine, row, file) };
+/** Those asked for: one that is off is never looked for. */
+export type AgentsFound = Partial<Record<Provider, { tool: ToolRow; signIn: SignIn }>>;
+
+/** The agents and their sign-in only: what the status bar needs. */
+export async function detectAgents(machine: Machine, agents: readonly Provider[]): Promise<AgentsFound> {
+  const found = agents.map(async (agent) => {
+    const at = await detectTool(machine, agent);
+    return [agent, { tool: at.row, signIn: await detectSignIn(machine, agent, at) }] as const;
+  });
+  return Object.fromEntries(await Promise.all(found));
 }
 
 export interface Detection {
-  claude: ToolRow;
-  signIn: SignIn;
+  agents: AgentsFound;
   git: ToolRow;
   gh: ToolRow;
 }
 
-export async function detect(machine: Machine): Promise<Detection> {
-  const [claude, git, gh] = await Promise.all([
-    detectClaude(machine),
+export async function detect(machine: Machine, wanted: readonly Provider[]): Promise<Detection> {
+  const [agents, git, gh] = await Promise.all([
+    detectAgents(machine, wanted),
     detectTool(machine, "git"),
     detectTool(machine, "gh"),
   ]);
-  return { ...claude, git: git.row, gh: gh.row };
+  return { agents, git: git.row, gh: gh.row };
 }
 
 /** The rows that could not be checked, for the log: never a path, a version or an account. */
-export function checkFailures({ claude, git, gh, signIn }: Detection): string | null {
-  const failed = Object.entries({ claude, git, gh })
+export function checkFailures({ agents, git, gh }: Detection): string | null {
+  const tools = Object.fromEntries(Object.entries(agents).map(([agent, { tool }]) => [agent, tool]));
+  const failed = Object.entries({ ...tools, git, gh })
     .filter(([, { state }]) => state === "unknown")
     .map(([name, { reason }]) => `${name} (${reason})`);
-  if (signIn.state === "unknown") failed.push(`signed in (${signIn.reason})`);
+  for (const [agent, { signIn }] of Object.entries(agents)) {
+    if (signIn.state === "unknown") failed.push(`${agent} signed in (${signIn.reason})`);
+  }
   return failed.length > 0 ? `prereqs: could not check ${failed.join(", ")}` : null;
 }
 
@@ -212,6 +233,7 @@ export function kindOf(os: Os, tool: Tool, file: string, target: string | null):
   const of = (one: string): Kind => {
     const has = (...parts: string[]) => parts.some((part) => one.includes(part));
     if (tool === "claude" && has("/.local/bin/", "/.local/share/claude/")) return "native";
+    if ((tool === "codex" || tool === "gemini") && has("/.local/bin/")) return "native";
     if (has("/winget/links/", "/winget/packages/")) return "winget";
     if (has("/opt/homebrew/", "/Caskroom/", "/Cellar/", "/home/linuxbrew/")) return "homebrew";
     if (has("/node_modules/", "/appdata/roaming/npm/", "/.npm-global/")) return "npm";

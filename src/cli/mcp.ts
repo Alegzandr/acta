@@ -12,7 +12,7 @@ export interface ToolInfo {
   name: string;
   description: string;
   inputSchema: object;
-  annotations?: { readOnlyHint: boolean };
+  annotations?: { readOnlyHint: boolean; destructiveHint?: boolean; openWorldHint?: boolean };
   _meta?: Record<string, unknown>;
 }
 
@@ -30,8 +30,8 @@ export interface McpServer {
   instructions?: string;
   /** Those the model is offered. */
   tools: readonly ToolInfo[];
-  /** Null for a name it does not know. */
-  call(name: string, args: Record<string, unknown>): Promise<ToolResult> | null;
+  /** Null for a name it does not know. `meta` is what the client says beside the arguments. */
+  call(name: string, args: Record<string, unknown>, meta?: Record<string, unknown>): Promise<ToolResult> | null;
   /** The client has its list of tools. */
   started?(): void;
   /** The client went away. */
@@ -75,7 +75,11 @@ export async function answer(server: McpServer, request: Request): Promise<objec
     case "tools/list":
       return result({ tools: server.tools });
     case "tools/call": {
-      const called = server.call(String(params.name), isObject(params.arguments) ? params.arguments : {});
+      const called = server.call(
+        String(params.name),
+        isObject(params.arguments) ? params.arguments : {},
+        isObject(params._meta) ? params._meta : {},
+      );
       return called ? result(await called) : failure(id, INVALID_PARAMS, "unknown tool");
     }
     case undefined:

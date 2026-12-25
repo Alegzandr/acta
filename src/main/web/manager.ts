@@ -1,5 +1,5 @@
 /**
- * The chats and the browsers of Claude Code, by page (docs/design/layout.md
+ * The chats and the browsers of the agents, by page (docs/design/layout.md
  * 4.5.1): which exist, which are open, where they were. A view costs about as
  * much memory as the rest of Acta: it is made when it is first shown or driven,
  * and closed when nobody used it for a while.
@@ -10,12 +10,15 @@ import { allows, allowsFrame, check, originOf } from "../../core/browser/policy.
 import type { BrowserOf, Pages } from "../../core/browser/server.ts";
 import { recordExists } from "../../core/store/records.ts";
 import type { Store } from "../../core/store/store.ts";
+import type { Provider } from "../../shared/providers.ts";
 import { parsePage } from "../../shared/sessions.ts";
 import {
   BROWSER_POLICY,
-  CHAT_HOME,
+  CHATS,
   chatTarget,
+  type Driver,
   frameInChat,
+  inPanel,
   instancesOf,
   keptKey,
   keptPrefix,
@@ -46,6 +49,8 @@ const REFUSED_MAX = 5;
 
 export interface WebHost {
   store: Store;
+  /** Those that are on: the chat of another one shows nowhere. */
+  agents(): readonly Provider[];
   /** Makes a view, hidden. */
   create(kind: WebKind, events: ViewEvents): View;
   /** Everything the sites kept on this computer goes. Its views are closed. */
@@ -117,10 +122,12 @@ export class WebManager implements Pages {
   // ---- what the page asks for ----
 
   /** A new one on `page`, or null at the limit. It opens once it is shown. */
-  add(kind: WebKind, page: string): string | null {
+  add(kind: WebKind, page: string, agent = this.#host.agents().find(inPanel)): string | null {
+    const site = kind === "chat" ? agent : null;
+    if (site === undefined || (site && !(inPanel(site) && this.#host.agents().includes(site)))) return null;
     const n = nextNumber(instancesOf(this.state.instances, kind, page).map((i) => i.n));
     if (n === null || !this.#exists(page)) return null;
-    const { key } = this.#add(kind, page, n).shown;
+    const { key } = this.#add(kind, page, n, { site }).shown;
     this.#save(kind, page);
     this.#publish();
     return key;
@@ -134,6 +141,14 @@ export class WebManager implements Pages {
     this.#closeView(entry);
     this.#save(entry.shown.kind, entry.shown.page);
     this.#publish();
+  }
+
+  /** The agents in use changed: the chats of one that is off close. */
+  closeUnused(): void {
+    const on = this.#host.agents();
+    for (const { shown } of [...this.#entries.values()]) {
+      if (shown.site && !on.includes(shown.site)) this.close(shown.key);
+    }
   }
 
   /** On screen there, or off screen. Seen again, a closed one opens at its address. */
@@ -282,7 +297,7 @@ export class WebManager implements Pages {
       );
     }
     if (!this.#exists(page)) throw new Error(`there is no ${page} in Acta`);
-    const entry = this.#add("browser", page, n);
+    const entry = this.#add("browser", page, n, {});
     entry.opener = opener;
     this.#set(entry, { launch });
     return n;
@@ -292,7 +307,7 @@ export class WebManager implements Pages {
     return this.#host.pageOfLaunch(launch);
   }
 
-  driven(page: string, n: number, driver: { session: string | null } | null): void {
+  driven(page: string, n: number, driver: Driver | null): void {
     const entry = this.#entries.get(keyOf("browser", page, n));
     if (entry) this.#set(entry, { driver });
   }
@@ -351,18 +366,21 @@ export class WebManager implements Pages {
   }
 
   #load({ view, shown }: Entry): void {
-    if (shown.kind === "chat") view?.load(chatTarget(shown.address) === "panel" ? shown.address : CHAT_HOME);
-    else if (shown.address) view?.load(shown.address);
+    if (shown.site) {
+      const kept = shown.address && chatTarget(shown.address, shown.site) === "panel";
+      view?.load(kept ? shown.address : CHATS[shown.site].home);
+    } else if (shown.address) view?.load(shown.address);
   }
 
   #eventsOf(entry: Entry): ViewEvents {
     const { kind, key } = entry.shown;
     const chat = kind === "chat";
+    const site = entry.shown.site ?? "claude";
     const notice = (what: Notice["kind"], about: string) => entry.agent?.events.notice(what, about);
     /** A view that was closed says nothing more. */
     const live = () => this.#entries.get(key) === entry && entry.view !== null;
     const outside = (url: string, byUser: boolean) => {
-      if (!live() || !/^https?:/i.test(url) || chatTarget(url) === "nowhere") return;
+      if (!live() || !/^https?:/i.test(url) || chatTarget(url, site) === "nowhere") return;
       // A click in a frame of another site does not reach us: then the user says so in Acta.
       if (byUser) this.#host.outside(url);
       const { unwanted } = entry;
@@ -373,7 +391,7 @@ export class WebManager implements Pages {
     };
     return {
       allows: (url, inFrame) => {
-        if (chat) return inFrame ? frameInChat(url) : chatTarget(url) === "panel";
+        if (chat) return inFrame ? frameInChat(url) : chatTarget(url, site) === "panel";
         return inFrame ? allowsFrame(BROWSER_POLICY, url) : allows(BROWSER_POLICY, url);
       },
       refused: (url, inFrame, byUser) => {
@@ -479,14 +497,24 @@ export class WebManager implements Pages {
         if (store.writable) store.setLocalValue(keptKey(kind, page), null);
         continue;
       }
-      for (const { n, address } of readKept(kind, text, BROWSER_POLICY)) this.#add(kind, page, n, address ?? "");
+      for (const { n, address, site = "claude" } of readKept(kind, text, BROWSER_POLICY)) {
+        if (kind === "chat" && !this.#host.agents().includes(site)) continue;
+        this.#add(kind, page, n, { site: kind === "chat" ? site : null, address: address ?? "" });
+      }
     }
   }
 
   /** Encrypted, in the database: never in a file of its own. */
   #save(kind: WebKind, page: string): void {
     const { store } = this.#host;
-    const text = writeKept(kind, instancesOf(this.state.instances, kind, page));
+    const text = writeKept(
+      kind,
+      instancesOf(this.state.instances, kind, page).map(({ n, address, site }) => ({
+        n,
+        address,
+        ...(site && { site }),
+      })),
+    );
     const key = keptKey(kind, page);
     try {
       if (store.writable && store.localValue(key) !== text) store.setLocalValue(key, text);
@@ -500,10 +528,15 @@ export class WebManager implements Pages {
     return owner !== null && recordExists(this.#host.store, owner);
   }
 
-  #add(kind: WebKind, page: string, n: number, address = ""): Entry {
+  #add(
+    kind: WebKind,
+    page: string,
+    n: number,
+    { site = null, address = "" }: { site?: Provider | null; address?: string },
+  ): Entry {
     const key = keyOf(kind, page, n);
     const shown: WebInstance = {
-      ...{ key, kind, page, n, phase: "closed", error: null, address, canBack: false, canForward: false },
+      ...{ key, kind, site, page, n, phase: "closed", error: null, address, canBack: false, canForward: false },
       ...{ launch: null, driver: null, stopped: false, busy: false, activity: null, handoff: null, leaving: null },
     };
     const entry: Entry = {

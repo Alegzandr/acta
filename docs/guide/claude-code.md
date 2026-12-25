@@ -92,3 +92,18 @@ Claude Code can open web pages in Acta: your local site, or a site you signed in
 - It never opens claude.ai.
 
 This browser has its own sign-ins, separate from the chat's and from your usual browser. "Clear browser data…", in the view's menu, removes them.
+
+<!-- only with: codex gemini -->
+## Codex and Gemini
+
+Acta also works with Codex, on a ChatGPT subscription, and with Gemini, on a Google account (its program is the Antigravity CLI). Both are off, and Acta does not show them until you turn them on: Settings › Claude Code › Other agents.
+
+With several agents on:
+
+- “Starts by default” chooses the one that the buttons start. The `+` of the terminal starts any of them.
+- They share everything in Acta. Start another one on the same topic, and it is briefed with what the first one wrote.
+- With Codex on, the same `+` offers “Review uncommitted changes with Codex”: a second look at what another agent did.
+- Codex asks once whether you trust Acta's hooks. Without them, Acta cannot brief it at the start or see when it waits for you.
+- The ChatGPT chat opens in the panel. The Gemini chat opens in your browser, because Google does not allow signing in inside another app.
+
+To stop using one, choose “Turn off” beside its name. Its sessions close and Acta's plugin is removed from it. What it wrote stays.

@@ -58,7 +58,8 @@ State (11-21, claude): Range requests work and are tested. Next: retry with back
 
 ## Get started
 
-You need a Claude subscription to use Claude Code. Acta installs anything else
+You need a Claude subscription to use Claude Code. If you also have ChatGPT or Gemini, or
+have one of them instead, turn on Codex or Gemini in Settings > Claude Code > Other agents. Acta installs anything else
 that is missing (Claude Code itself, Git), but only after you confirm.
 
 **1. Install.** Per user, no administrator rights; Acta opens when it is done.
