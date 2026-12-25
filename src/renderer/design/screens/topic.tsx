@@ -184,6 +184,8 @@ export function Knowledge({ items, count = items.length, more, onOpen, onMenu }:
   const t = useStrings();
   const onKeyDown = ({ id, kind, open }: KnowledgeItem, e: KeyboardEvent<HTMLElement>) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || kind !== "memory") return;
+    // An Esc for the words being composed is not for the row.
+    if (e.nativeEvent.isComposing) return;
     const onRow = (e.target as Element).matches(".a-item");
     const folds = open && (e.key === "Escape" || (onRow && e.key === "ArrowLeft"));
     if (!folds && !(onRow && !open && e.key === "ArrowRight")) return;

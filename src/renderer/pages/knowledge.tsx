@@ -250,7 +250,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
 
   const at = useChoice({
     ids: shown.map(({ entry }) => entry.id),
-    ...(chip === null && { groups: listedGroups.map((group) => ({ ...group, open: folds.isOpen(group.key) })) }),
+    groups: chip === null ? folds.stops(listedGroups) : undefined,
     chosenId,
     onChoose: (id) => {
       if (shown.findIndex(({ entry }) => entry.id === id) >= ROWS) setAll(true);
@@ -258,6 +258,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
       if (pane.hasReader()) markSeen(id);
     },
     onOpen: openPage,
+    onMore: () => setAll(true),
   });
   const chosen = shown.find(({ entry }) => entry.id === at)?.entry;
   // A row whose kind changes goes to its place among its like: it stays in sight.
@@ -476,10 +477,10 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
                   <ListGroup
                     title={places.label(t, group.owner)}
                     count={group.rows.length}
-                    fold={{
-                      ...{ id, open, onToggle: () => folds.toggle(id) },
-                      unread: group.rows.some(({ entry }) => isUnread(entry.id)),
-                    }}
+                    fold={folds.header(
+                      id,
+                      group.rows.some(({ entry }) => isUnread(entry.id)),
+                    )}
                   />
                 )}
                 <div className="a-items r-rows" data-many={all || undefined}>
@@ -511,7 +512,7 @@ function Knowledge({ owner, rows }: { owner: Owner; rows: KbRows }) {
             )
           );
         })}
-        {!all && shown.length > ROWS && (
+        {left < 0 && (
           <Button variant="ghost" onClick={() => setAll(true)}>
             {t("common.show_all_n", { n: shown.length })}
           </Button>

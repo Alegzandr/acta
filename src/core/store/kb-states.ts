@@ -160,13 +160,13 @@ function refusalText(id: number, refusal: KbKindRefusal): string {
 /**
  * Turns a document into a memory, or a memory into a document (ADR 0007: the
  * same entity underneath). Only the kind changes, and nothing is vouched for.
- * Returns the entry's revision.
+ * Returns the entry's revision, or null when it was of that kind already.
  */
-export function setKind(store: Store, { id, kind }: { id: number; kind: KbKind }, author: Author): number {
+export function setKind(store: Store, { id, kind }: { id: number; kind: KbKind }, author: Author): number | null {
   if (kind !== "document" && kind !== "memory") throw invalid("an entry is a document or a memory");
   return store.write(() => {
     const current = live(entry(store, id));
-    if (current.kind === kind) return current.rev;
+    if (current.kind === kind) return null;
     const refusal = kindRefusal(store, current);
     if (refusal) throw invalid(refusalText(id, refusal));
     const rev = revise(store, id, current, { change: `to_${kind}`, author });
@@ -426,7 +426,8 @@ export function merge(
  */
 function unmergeRefusal(store: Store, trace: KbMergeTrace): string | null {
   const { survivor, other, revMerged } = trace;
-  if (entry(store, survivor).rev !== revMerged) {
+  const now = entry(store, survivor);
+  if (now.rev !== revMerged) {
     const until = revision(store, survivor, revMerged).createdAt + UNMERGE_WINDOW_MS;
     const others = store.value<number>(
       `SELECT count(*) FROM kb_revisions WHERE entry_id = ? AND rev > ?
@@ -439,7 +440,10 @@ function unmergeRefusal(store: Store, trace: KbMergeTrace): string | null {
     );
     if (others) return `${name(survivor)} changed since the merge`;
   }
-  if (entry(store, other).supersededBy !== survivor) return `${name(other)} is no longer merged into ${name(survivor)}`;
+  const gone = entry(store, other);
+  if (gone.supersededBy !== survivor) return `${name(other)} is no longer merged into ${name(survivor)}`;
+  // Their pair would come back between a document and a memory, which nothing settles.
+  if (gone.kind !== now.kind) return `${name(survivor)} is now a ${now.kind}`;
   return null;
 }
 

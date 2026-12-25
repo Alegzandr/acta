@@ -1,5 +1,5 @@
 /** Where a page is drawn: two can be side by side, and an inbox can be a view beside a page. */
-import { type RefObject, use, useMemo } from "react";
+import { type RefObject, use, useEffect, useMemo, useState } from "react";
 import { bench } from "./workbench/bench.ts";
 import { GroupContext } from "./workbench/group.ts";
 
@@ -36,4 +36,19 @@ export function usePane(): Pane {
           },
     };
   }, [at, isPage]);
+}
+
+/** `hasReader`, followed as the page grows and shrinks. */
+export function useHasReader(): boolean {
+  const pane = usePane();
+  const [has, setHas] = useState(true);
+  useEffect(() => {
+    // An empty page gives way to a list: what holds them stays.
+    const around = pane.find(".a-page")?.parentElement;
+    if (!around) return;
+    const seen = new ResizeObserver(() => setHas(pane.hasReader()));
+    seen.observe(around);
+    return () => seen.disconnect();
+  }, [pane]);
+  return has;
 }

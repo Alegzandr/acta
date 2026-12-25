@@ -1,6 +1,6 @@
 /** What is known at a topic, an epic or a project, on its page: a document opens, a memory unfolds in place. */
-import { type ReactNode, useCallback, useMemo, useState } from "react";
-import { type KbSummary, type Owner, ownerId } from "../../core/model.ts";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KbKind, type KbSummary, type Owner, ownerId } from "../../core/model.ts";
 import { compactTime } from "../../shared/i18n/time.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -14,6 +14,7 @@ import { useView } from "../record/views.ts";
 import { useMenu } from "../vault/use-menu.tsx";
 import { openNext } from "./actions.ts";
 import { refusalOf, rowMenu, useEntryCommands } from "./menu.ts";
+import { kindRefusalText } from "./model.ts";
 import { Unfolded } from "./unfolded.tsx";
 
 const ROWS = 6;
@@ -27,20 +28,40 @@ interface Props {
 }
 
 export function KnowledgeSection({ owner, live, more }: Props) {
-  const { t, preferences, go } = useApp();
+  const { t, toast, preferences, go } = useApp();
   const pane = usePane();
   const places = usePlaces();
-  const place = ownerId(owner);
+  const at = ownerId(owner);
   const unfold = useUnfold(owner.level);
   const [menu, openMenu] = useMenu();
   // One at a time, and still so when the page comes back.
-  const [{ open }, setView] = useView<{ open: number | null }>(`knowledge.${place}`, { open: null });
+  const [{ open }, setView] = useView<{ open: number | null }>(`knowledge.${at}`, { open: null });
   const [editing, setEditing] = useState<{ id: number; quiet: boolean } | null>(null);
   const filter = { level: owner.level, documentsFirst: true };
   const own = useQuery("kb.list", { owner, filter }).data;
   const all = useQuery("kb.list", { owner }).data;
   const scope = useQuery("kb.counts", { owner }).data;
   const unread = useQuery("seen.unread", null).data?.kb;
+
+  // What was typed and not saved comes back with the page, before what was only being read.
+  const memories = own?.items.filter(({ kind }) => kind === "memory").map(({ id }) => id);
+  const looked = useRef(false);
+  useEffect(() => {
+    if (!live || !memories || looked.current) return;
+    looked.current = true;
+    void call("drafts.entries", { ids: memories }).then((found) => {
+      const [first] = "ok" in found ? found.ok : [];
+      // Its editor opens with it.
+      if (first !== undefined && !(open !== null && "ok" in found && found.ok.includes(open))) setView({ open: first });
+    });
+  });
+  // One that is being written stays, whatever Claude Code does with it meanwhile.
+  const written = useRef<{ entry: KbSummary; at: number } | null>(null);
+  const place = own?.items.findIndex(({ id, kind }) => id === editing?.id && kind === "memory") ?? -1;
+  const found = own?.items[place];
+  if (!editing) written.current = null;
+  else if (found) written.current = { entry: found, at: place };
+  else if (written.current?.entry.id !== editing.id) written.current = null;
 
   const openPage = useCallback((id: number) => go({ page: "kb", id }), [go]);
   const openIn = useCallback(
@@ -54,8 +75,10 @@ export function KnowledgeSection({ owner, live, more }: Props) {
     (id: number) => {
       setView({ open: id });
       setEditing({ id, quiet: false });
+      // One that came back by itself left the focus where it was.
+      requestAnimationFrame(() => pane.find(`[data-entry="${id}"] .cm-content`)?.focus());
     },
-    [setView],
+    [setView, pane],
   );
   /** After a merge: here when the entry is still one of these, else in its page. */
   const show = async (id: number) => {
@@ -80,14 +103,27 @@ export function KnowledgeSection({ owner, live, more }: Props) {
     // From under the row, the focus goes with it too.
     row.current?.querySelector<HTMLElement>(".a-item")?.focus();
     passRowOn();
+    setEditing(null);
     void actions.remove(entry);
   };
 
+  const rowEntry = () => own?.items.find((one) => one.id === Number(row.current?.dataset.entry));
   const onRow = (run: (entry: KbSummary) => void) => ({
     run: () => {
-      const id = Number(row.current?.dataset.entry);
-      const entry = own?.items.find((one) => one.id === id);
+      const entry = rowEntry();
       if (entry) run(entry);
+    },
+  });
+  const toKind = (kind: KbKind) => ({
+    run: async () => {
+      const entry = rowEntry();
+      if (!entry) return;
+      const refusal = await refusalOf(entry);
+      if (refusal) toast(kindRefusalText(t, refusal), "error");
+      else await actions.setKind(entry, kind);
+    },
+    get disabled() {
+      return (rowEntry()?.kind ?? kind) === kind;
     },
   });
   // With the focus on an entry, the keys are for it.
@@ -99,6 +135,8 @@ export function KnowledgeSection({ owner, live, more }: Props) {
           "kb.verify": onRow((entry) => void actions.verify(entry)),
           "kb.move": onRow((entry) => commands.moveTo(entry)),
           "kb.delete": onRow(remove),
+          "kb.to_memory": toKind("memory"),
+          "kb.to_document": toKind("document"),
         }
       : {},
     row,
@@ -149,11 +187,15 @@ export function KnowledgeSection({ owner, live, more }: Props) {
       }}
     />
   );
+  const kept = written.current;
+  const listed = kept
+    ? own.items.filter(({ id }) => id !== kept.entry.id).toSpliced(kept.at, 0, kept.entry)
+    : own.items;
   return (
     <>
       <Knowledge
         // The one being read stays while others are written.
-        items={own.items
+        items={listed
           .filter(({ id }, i) => i < ROWS || id === open)
           .map((entry) => ({
             ...{ id: String(entry.id), kind: entry.kind, title: entry.title, summary: entry.summary },
@@ -180,7 +222,7 @@ export function KnowledgeSection({ owner, live, more }: Props) {
           )
         }
         onOpen={(id) => {
-          const entry = own.items.find((one) => one.id === Number(id));
+          const entry = listed.find((one) => one.id === Number(id));
           if (entry?.kind !== "memory") return openPage(Number(id));
           if (entry.id === open) return fold();
           setEditing(null);

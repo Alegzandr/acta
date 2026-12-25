@@ -246,7 +246,8 @@ describe("the kind of an entry", () => {
     });
     expect(changes(id)[0]).toBe("to_document");
     // The same kind again writes nothing.
-    expect(states.setKind(store, { id, kind: "document" }, "human")).toBe(2);
+    expect(states.setKind(store, { id, kind: "document" }, "human")).toBeNull();
+    expect(entry(id).rev).toBe(2);
     states.setKind(store, { id, kind: "memory" }, "human");
     expect([entry(id).kind, changes(id)[0]]).toEqual(["memory", "to_memory"]);
     expect(() => states.setKind(store, { id, kind: "note" as KbKind }, "human")).toThrow("a document or a memory");
@@ -289,6 +290,8 @@ describe("the kind of an entry", () => {
     const [survivor, other] = [add(topic, "One"), add(topic, "Two")];
     const trace = states.merge(store, survivor, other, "human");
     states.setKind(store, { id: survivor, kind: "document" }, "human");
+    // A document and a memory cannot be a pair again.
+    expect(states.canUnmerge(store, trace)).toBe(false);
     states.setKind(store, { id: survivor, kind: "memory" }, "human");
     expect(states.canUnmerge(store, trace)).toBe(true);
   });

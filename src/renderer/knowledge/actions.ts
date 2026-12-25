@@ -105,12 +105,12 @@ export class KbActions {
 
   /** Its icon and its place in the list say it. */
   async setKind(entry: Entry, kind: KbKind): Promise<void> {
-    const { id, rev, kind: before } = entry;
+    const { id, kind: before } = entry;
     await act(
       this.#app,
       "kb.setKind",
       { id, kind },
-      { change: (now) => (now === rev ? null : kbKindChange(this.projectOf(entry), id, before, kind)) },
+      { change: (now) => (now === null ? null : kbKindChange(this.projectOf(entry), id, before, kind)) },
     );
   }
 

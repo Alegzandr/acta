@@ -99,6 +99,7 @@ export const queries = {
   "records.entryCounts": (s: Store, a: { topicIds: number[] }) => records.entryCounts(s, a.topicIds),
   "records.stateLines": (s: Store, a: { topicIds: number[] }) => records.stateLines(s, a.topicIds),
   "drafts.one": (s: Store, a: { key: string }) => drafts.draft(s, a.key),
+  "drafts.entries": (s: Store, a: { ids: number[] }) => drafts.draftedEntries(s, a.ids),
   "drafts.of": (s: Store, a: { place: string }) => drafts.drafts(s, a.place),
   "timeline.entry": (s: Store, a: Id) => timeline.entry(s, a.id),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>

@@ -1,6 +1,6 @@
 /** The keys of lists: a list with its reader beside it, and the rows of a page. */
 import { type RefObject, useEffect, useRef } from "react";
-import { type Pane, usePane } from "./pane.ts";
+import { type Pane, useHasReader, usePane } from "./pane.ts";
 
 /** J, K and the arrows move the choice and Enter opens it, from the list, its search or nowhere in particular. */
 export function keyMove(e: KeyboardEvent, pane: Pick<Pane, "find" | "isFront">): 1 | -1 | "open" | null {
@@ -66,24 +66,32 @@ interface Choosing {
   onChoose(id: number): void;
   /** Enter on the row. */
   onOpen(id: number): void;
+  /** The reader has taken the place of the list. */
+  reading?: boolean;
+  /** Draws the rest of a list cut short: the next header is further down. */
+  onMore?(): void;
 }
 
 /**
  * The row chosen in a list with a reader: moved by the keys, and replaced by
- * its neighbour when it goes. One whose group is folded stays chosen, and read.
+ * its neighbour when it goes. One whose group is folded stays chosen while the
+ * reader shows it: hidden there too, no key may act on it.
  */
-export function useChoice({ ids, groups, chosenId, onChoose, onOpen }: Choosing): number | null {
+export function useChoice({ ids, groups, chosenId, onChoose, onOpen, reading, onMore }: Choosing): number | null {
   const pane = usePane();
+  const hasReader = useHasReader();
   const place = useRef(0);
   const found = chosenId === null ? -1 : ids.indexOf(chosenId);
   let at = found;
   if (at < 0) {
     const near = Math.max(0, Math.min(place.current, ids.length - 1));
     const shut = new Set(groups?.flatMap((group) => (group.open ? [] : group.ids)));
-    const shown = (id: number) => !shut.has(id);
-    at = ids.findIndex((id, i) => i >= near && shown(id));
-    if (at < 0) at = ids.findLastIndex((id, i) => i < near && shown(id));
+    at = ids.findIndex((id, i) => i >= near && !shut.has(id));
+    if (at < 0) at = ids.findLastIndex((id, i) => i < near && !shut.has(id));
   }
+  const id = ids[at];
+  const folded = id !== undefined && groups?.some((group) => !group.open && group.ids.includes(id));
+  const shown = folded && !hasReader && !reading ? undefined : id;
   useEffect(() => {
     place.current = Math.max(0, at);
   }, [at]);
@@ -92,11 +100,10 @@ export function useChoice({ ids, groups, chosenId, onChoose, onOpen }: Choosing)
     const onKey = (e: KeyboardEvent) => {
       const move = keyMove(e, pane);
       if (move === null) return;
-      const id = ids[at];
       if (move === "open") {
-        if (id === undefined) return;
+        if (shown === undefined) return;
         e.preventDefault();
-        return onOpen(id);
+        return onOpen(shown);
       }
       const typing = e.target instanceof HTMLInputElement;
       let next = ids[at + move];
@@ -108,9 +115,16 @@ export function useChoice({ ids, groups, chosenId, onChoose, onOpen }: Choosing)
         const stop = nextStop({ groups, from, by: move, rowsOnly });
         if (stop && "head" in stop) {
           e.preventDefault();
-          const header = pane.find(`.a-list-scroll [data-group-head="${stop.head}"]`);
-          header?.focus({ preventScroll: true });
-          header?.scrollIntoView({ block: "nearest" });
+          const reach = () => {
+            const header = pane.find(`.a-list-scroll [data-group-head="${stop.head}"]`);
+            header?.focus({ preventScroll: true });
+            header?.scrollIntoView({ block: "nearest" });
+            return header !== null;
+          };
+          if (!reach() && onMore) {
+            onMore();
+            requestAnimationFrame(reach);
+          }
           return;
         }
         next = stop?.id;
@@ -127,7 +141,7 @@ export function useChoice({ ids, groups, chosenId, onChoose, onOpen }: Choosing)
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  return ids[at] ?? null;
+  return shown ?? null;
 }
 
 /** The row with the focus, when `within` holds it: from elsewhere on the page, the keys are the page's. */

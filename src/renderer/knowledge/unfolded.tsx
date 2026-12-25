@@ -1,6 +1,6 @@
 /** A memory under its row: read, and corrected in place. */
 import { CornerUpRight, History, Pencil, Trash2 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { shortId } from "../../core/model.ts";
 import type { KbReading } from "../../core/store/kb-page.ts";
 import { longTime } from "../../shared/i18n/time.ts";
@@ -33,7 +33,12 @@ interface Props {
 }
 
 export function Unfolded(props: Props) {
-  const { data } = useQuery("kb.reading", { id: props.id });
+  const { data, error } = useQuery("kb.reading", { id: props.id });
+  const { editing, onEdit } = props;
+  // Deleted meanwhile: there is nothing left to write.
+  useEffect(() => {
+    if (error?.code === "not_found" && editing) onEdit(null);
+  });
   return data && <Memory {...props} reading={data} />;
 }
 

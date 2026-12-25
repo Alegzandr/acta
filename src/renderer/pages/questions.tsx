@@ -102,7 +102,8 @@ function Questions({ owner, projectId, places, all }: Props) {
   const choose = (chosen: number) => setView({ chosen });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
-    ...(listed.length > 0 && { groups: listed.map((group) => ({ ...group, open: folds.isOpen(group.key) })) }),
+    groups: listed.length > 0 ? folds.stops(listed) : undefined,
+    reading,
     chosenId: view.chosen,
     onChoose: choose,
     onOpen: (id) => {
@@ -193,11 +194,10 @@ function Questions({ owner, projectId, places, all }: Props) {
             <ListGroup
               title={places.label(t, group)}
               count={questions.length}
-              fold={{
-                ...{ id: ownerId(group), open: folds.isOpen(ownerId(group)) },
-                onToggle: () => folds.toggle(ownerId(group)),
-                unread: questions.some(({ id }) => unread?.some((one) => one.id === id)),
-              }}
+              fold={folds.header(
+                ownerId(group),
+                questions.some(({ id }) => unread?.some((one) => one.id === id)),
+              )}
             />
           )}
           <div className="a-items">

@@ -80,7 +80,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
   const openPage = (id: number) => go({ page: "contact", id });
   const at = useChoice({
     ids: shown.map(({ id }) => id),
-    groups: listed.map((group) => ({ ...group, open: folds.isOpen(group.key) })),
+    groups: folds.stops(listed),
     chosenId: view.chosen,
     onChoose: (chosen) => setView({ chosen }),
     onOpen: openPage,
@@ -174,14 +174,7 @@ function Contacts({ all }: { all: ContactSummary[] }) {
       {groups.map(({ level: group, people }) => (
         // biome-ignore lint/a11y/noStaticElementInteractions: the keys of its header and its rows
         <section key={keyOf(group)} onKeyDown={groupKeys}>
-          <ListGroup
-            title={places.levelLabel(t, group)}
-            count={people.length}
-            fold={{
-              ...{ id: keyOf(group), open: folds.isOpen(keyOf(group)) },
-              onToggle: () => folds.toggle(keyOf(group)),
-            }}
-          />
+          <ListGroup title={places.levelLabel(t, group)} count={people.length} fold={folds.header(keyOf(group))} />
           <div className="a-items">
             {folds.isOpen(keyOf(group)) &&
               people.map(({ contact, open }) => (
