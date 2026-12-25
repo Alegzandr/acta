@@ -70,7 +70,7 @@ interface Asked {
 }
 
 /** What to do with the active folder once it is shown, for a command. */
-export type FolderStart = "settings" | "pull" | "fetch" | "branch";
+export type FolderStart = "settings" | "pull" | "fetch" | "branch" | "new_branch";
 
 interface Props {
   owner: Owner;
@@ -113,6 +113,7 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
     else if (!repo && (start !== "settings" || !mine)) refuse(t("commits.not_repo", { folder }));
     else if (start === "settings") void settings(active);
     else if (start === "branch" && at) void branchMenu(at, active, onDisk);
+    else if (start === "new_branch") setNaming(active.id);
     else if (!branch) refuse(t("folders.git.err.detached"));
     else if (!canPull(onDisk)) refuse(t("folders.git.err.no_upstream", { branch }));
     else if (start === "pull") pull(active, branch);

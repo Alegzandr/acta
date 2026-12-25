@@ -1,4 +1,5 @@
 /** What a commit, or the work not committed, holds: read beside the list. */
+
 import { type KeyboardEvent, type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
 import type { WireError } from "../../core/error.ts";
 import type { ChangedFile as Change, CommitDetails as Details } from "../../core/git/repo.ts";
@@ -8,6 +9,7 @@ import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { call } from "../data.ts";
 import { ChangedFile, CommitDetails, Delta, PageState, type Ref, tip } from "../design/index.ts";
+import { NOT_THE_PAGE } from "../tree/model.ts";
 import { fileCommands, useFileActions, useFileMenu } from "./file-menu.tsx";
 import { markOf } from "./files.tsx";
 import { useListFocus, useSlow } from "./frame.tsx";
@@ -184,7 +186,7 @@ function Files({ folder, page, prefix, commit, files, isLast, enter, onLeave }: 
     const path = file && inFolder(prefix, file.path);
     return path ? { path, isDir: file.isDir ?? false, changed: false, gone: file.kind === "D" } : null;
   };
-  useCommands(fileCommands(actions, targetAt(at), true, "commits"), list);
+  useCommands({ ...NOT_THE_PAGE, ...fileCommands(actions, targetAt(at), true, "commits") }, list);
 
   const open = (file: Change, event: { newTab: boolean }) => {
     if (!file.isDir) actions.showDiff(commit, file, event);

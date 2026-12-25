@@ -1,6 +1,6 @@
 # Acta
 
-Local-first desktop app that complements Claude Code, and Codex or Gemini for whoever turns them on (ADR 0022): a project tracker for the human and a structured, scoped memory for the agent. Electron + React + TypeScript, Windows / macOS / Linux. No Rust: the earlier Rust + GPUI app (0.7.0 and before) was rewritten in December 2026 (ADR 0021).
+Local-first desktop app that complements Claude Code, and Codex or Gemini for whoever turns them on (ADR 0023): a project tracker for the human and a structured, scoped memory for the agent. Electron + React + TypeScript, Windows / macOS / Linux. No Rust: the earlier Rust + GPUI app (0.7.0 and before) was rewritten in December 2026 (ADR 0021).
 
 ## Where things are
 - `src/core/` - everything about the data, no Electron and no DOM: the encrypted store, migrations, keys, import of 0.7 data. `store/store.ts` holds the SQL helpers, each domain is a module of functions that take the `Store` first. `api.ts` lists what the page may call, and is the only door.
@@ -9,7 +9,7 @@ Local-first desktop app that complements Claude Code, and Codex or Gemini for wh
 - `src/renderer/` - the page. `design/` is the design system (plain CSS, components that take data and callbacks, no IPC): the only place with colours and sizes. `pages/` and `shell.tsx` connect it to the data.
 - `src/shared/` - what the processes share: routes, preferences, and the strings (`i18n/en.json`, `fr.json`).
 - `tests/` - Vitest. `fixtures/acta-0.7.0` is a made-up database of the Rust app.
-- `scripts/` - `build.mjs` (app), `cli.mjs` (`acta` as one executable), `package.mjs` (packages), `memory.mjs` (memory of the running app).
+- `scripts/` - `build.mjs` (app), `cli.mjs` (`acta` as one executable), `package.mjs` (packages), `memory.mjs` (memory of the running app), `perf.mjs` (its speed).
 - `PLAN.md` - milestone status and open work only, one line per item (what is left, never how it was built). Update it when a milestone moves; build notes and items that are done and verified go to `docs/plan-history.md` (read that only to learn how something was built). Checks only the user can make go in its "By hand, with the user" section.
 - `DESIGN.md` - the design system (tokens, type, components, never-list), from the user's own file; the behaviour of each screen, journeys and layouts are in `docs/design/` (`electron.md` wins over the others, `gpui.md` indexes the GPUI-era parts), load only the part a task needs. UI code must conform to them.
 - `docs/decisions/` - ADRs, one file per decision, indexed in its `README.md`. Many are long: read the `Status:` line and the `## Decision` section first. Those before 0021 name Rust crates: what they decide still holds unless 0021 says otherwise, how it was built does not.
@@ -24,6 +24,7 @@ Local-first desktop app that complements Claude Code, and Codex or Gemini for wh
 - Run the app with `ACTA_DEV_KEY_FILE=1` and an `XDG_DATA_HOME` (Windows: `LOCALAPPDATA`) of its own, never on real data. Look at screens with Playwright's `_electron` under Xvfb.
 - Native modules are loaded through `src/core/native.ts` only, and laid out for packaging by `scripts/native.mjs`. A new dependency needs a reason: what it saves, what it adds in memory and in package size.
 - Memory is a feature: 250 MB private for the whole app on an 8 GB machine (`npm run memory`). Long lists are virtualised, heavy parts load with `import()` when first shown, nothing polls or animates at rest.
+- Speed is a feature (ADR 0022): `npm run perf` drives the real app on years of made-up data, `-- --check` fails over a budget, as CI does. Nothing slow in the main process; a query is one JSON-able value (`core/answer.ts`), read in a thread; no sub-select for each row of a list, join a grouped count. In the page, `useQuery` shares one answer: never change it in place, and an effect that must run again at each change reads `useRevision()`.
 - `better-sqlite3-multiple-ciphers` stays at its pinned version: later ones damage encrypted databases (see `src/core/copy.ts`). A key never goes to the Linux kernel keyring, which forgets it (see `src/core/keys.ts`).
 - The page is sandboxed under a strict CSP: no inline script, no remote code, no Node. IPC arguments are checked where they arrive.
 - Branch workflow: each agent works on its own branch and commits there. Agents never touch `main`.

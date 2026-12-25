@@ -231,6 +231,20 @@ describe("export and import", () => {
     expect(refusal(() => exported(store, 99))).toBe("not_found: P-99 not found");
   });
 
+  it("say version 9 only when an older Acta would not know one of the authors", () => {
+    const { store } = populated();
+    const version = () => exported(store).version;
+    expect(version()).toBe(8);
+    // The word alone, in a text, is not an author.
+    const project = records.createProject(store, { title: "codex", description: "gemini" }, C);
+    expect(version()).toBe(8);
+    notes.addNote(store, { projectId: project, text: "Tell Marie" }, "codex");
+    expect(version()).toBe(9);
+    const copy = openStore();
+    importFile(copy, exported(store));
+    expect(exported(copy).version).toBe(9);
+  });
+
   it("refuse another format in memory too", () => {
     const { store } = populated();
     const file = exported(store);

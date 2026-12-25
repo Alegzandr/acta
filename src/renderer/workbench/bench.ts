@@ -306,7 +306,9 @@ export function closeTab(tab: Tab): void {
   const { layout, histories, closed } = bench.get();
   const next = closePage(layout, tab);
   if (!next) return;
-  const { [tab]: history = EMPTY, ...others } = histories;
+  const { [tab]: whole = EMPTY, ...others } = histories;
+  // A document that was not saved goes with its page: its file is still there.
+  const history = without(whole, ({ page }) => page === "newDocument", null);
   const kept = history.routes.length > 0 ? [...closed, history].slice(-CLOSED_MAX) : closed;
   set({ layout: next, histories: others, closed: kept });
 }
@@ -326,6 +328,36 @@ export function reopenTab(): void {
   const open = route && tabShowing(route);
   if (open) show(open);
   else openTab(history);
+}
+
+/**
+ * A page that is no more, as a new document once saved or given up: nothing
+ * leads back to it. `to` takes its place in the tabs that show it, else they
+ * go back to the page before. A tab with nothing else closes.
+ */
+export function retireRoute(route: Route, to: Route | null): void {
+  const { histories, closed } = bench.get();
+  const next: Bench["histories"] = {};
+  const empty: PageTab[] = [];
+  for (const [tab, history] of Object.entries(histories) as [PageTab, History][]) {
+    next[tab] = without(history, (one) => sameRoute(one, route), to);
+    if (history.routes.length > 0 && next[tab]?.routes.length === 0) empty.push(tab);
+  }
+  const left = closed.map((history) => without(history, (one) => sameRoute(one, route), null));
+  set({ histories: next, closed: left.filter(({ routes }) => routes.length > 0) });
+  // The last one stays, with no page.
+  for (const tab of empty) closeTab(tab);
+}
+function without(history: History, gone: (route: Route) => boolean, to: Route | null): History {
+  const routes: Route[] = [];
+  let at = 0;
+  history.routes.forEach((route, i) => {
+    const kept = !gone(route) ? route : i === history.at ? to : null;
+    // The pages on each side of it can be the same one.
+    if (kept && !sameRoute(routes.at(-1) ?? null, kept)) routes.push(kept);
+    if (i <= history.at) at = Math.max(0, routes.length - 1);
+  });
+  return { routes, at };
 }
 
 /** The next tab of the focused group, around. */

@@ -1,5 +1,5 @@
 /**
- * What is left of a ChatGPT plan (ADR 0022): Codex gives it to whoever drives
+ * What is left of a ChatGPT plan (ADR 0023): Codex gives it to whoever drives
  * its own server, by its documented `account/rateLimits/read`. Codex asks
  * OpenAI, Acta reads no file or token of its. Gemini says it for a person only.
  */

@@ -3,8 +3,7 @@ import { CircleCheck, CircleDot, CircleHelp, CircleSlash, Folder, Layers } from 
 import { type ReactNode, type RefObject, useState } from "react";
 import { type Owner, ownerId, type Question, topicsOf } from "../../core/model.ts";
 import { dateText } from "../../shared/i18n/time.ts";
-import { useKeyNames } from "../commands/hints.ts";
-import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { type CommandHandlers, useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { DueText, type MenuOpener } from "../design/index.ts";
@@ -35,7 +34,7 @@ interface Options {
 
 export function useQuestion(question: Question, { at, box, keys = "inside", onEdit, onShow }: Options) {
   const app = useApp();
-  const keyName = useKeyNames();
+  const item = useCommandItem();
   const { t, go, preferences } = app;
   const { language } = preferences;
   const places = usePlaces();
@@ -107,50 +106,24 @@ export function useQuestion(question: Question, { at, box, keys = "inside", onEd
   };
   useCommands(keys === "none" ? {} : handlers, keys === "inside" ? box : undefined);
 
+  const end = ["line" as const, item("question.delete", { run: () => remove(app, question) })];
+  const change = { run: () => onEdit(true) };
   const actions = (): MenuAction[] =>
     open
       ? [
-          {
-            label: t("question.mark_answered"),
-            icon: iconOf("question.answer"),
-            keys: "A",
-            run: () => void markAnswered(app, question),
-          },
-          { label: t("common.edit"), icon: iconOf("record.edit"), keys: "E", run: () => onEdit(true) },
-          { label: t("question.set_date"), icon: iconOf("question.date"), keys: "D", run: openDate },
-          ...(expectedOn
-            ? [
-                {
-                  label: t("question.clear_date"),
-                  icon: iconOf("question.date_clear"),
-                  run: () => void setExpected(app, question, null),
-                },
-              ]
-            : []),
-          { label: t("question.drop"), icon: iconOf("question.drop"), run: () => void drop(app, question) },
-          { label: t("question.move"), icon: iconOf("question.move"), keys: "M", run: openMove },
+          item("question.answer", { run: () => void markAnswered(app, question) }),
+          item("question.date", { run: openDate }),
+          ...(expectedOn ? [item("question.date_clear", { run: () => void setExpected(app, question, null) })] : []),
+          item("question.drop", { run: () => void drop(app, question) }),
           "line",
-          {
-            label: t("common.delete"),
-            icon: iconOf("record.delete"),
-            keys: keyName("Delete"),
-            danger: true,
-            run: () => remove(app, question),
-          },
+          item("question.edit", change),
+          item("question.move", { run: openMove }),
+          ...end,
         ]
       : [
-          { label: t("question.reopen"), icon: iconOf("question.reopen"), run: () => void reopen(app, question) },
-          ...(status === "answered"
-            ? [{ label: t("question.edit_answer"), icon: iconOf("question.edit"), keys: "E", run: () => onEdit(true) }]
-            : []),
-          "line",
-          {
-            label: t("common.delete"),
-            icon: iconOf("record.delete"),
-            keys: keyName("Delete"),
-            danger: true,
-            run: () => remove(app, question),
-          },
+          item("question.reopen", { run: () => void reopen(app, question) }),
+          ...(status === "answered" ? [item("question.edit", { ...change, label: t("question.edit_answer") })] : []),
+          ...end,
         ];
 
   const asked = askedTo && (

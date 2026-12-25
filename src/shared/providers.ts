@@ -1,5 +1,5 @@
 /**
- * The coding agents Acta works with (ADR 0022): each is one provider's command
+ * The coding agents Acta works with (ADR 0023): each is one provider's command
  * line, with the user's own subscription to it. Settings says which are on, and
  * one that is off is not shown anywhere.
  */

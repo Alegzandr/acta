@@ -25,7 +25,7 @@ export interface Preferences {
   language: Language;
   /** "auto" turns the GPU process off on machines with 8 GB or less. */
   hardwareAcceleration: "auto" | "on" | "off";
-  /** The agents in use, the one that starts by default first (ADR 0022). One that is not here is not shown. */
+  /** The agents in use, the one that starts by default first (ADR 0023). One that is not here is not shown. */
   providers: Provider[];
   window: { width: number; height: number; x?: number; y?: number; maximized: boolean };
   /** Areas, views, page groups and their tabs. Null: a new install. */

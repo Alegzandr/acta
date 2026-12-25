@@ -1,5 +1,6 @@
 /** Attached files in the hands of another app, and files saved out of Acta. */
 import type { WireError } from "../core/error.ts";
+import type { FromFile } from "../core/files/document.ts";
 import type { Result } from "./ipc.ts";
 
 /** An attached file open in another app. `refused`: its last save could not come back. */
@@ -41,4 +42,6 @@ export interface FilesBridge {
   /** The same file at the same place, after a failure. */
   saveAgain(target: number): Promise<SaveOutcome | null>;
   showSaved(target: number): Promise<void>;
+  /** Asks for a Markdown or text file, and gives the document it makes. Null when the user gave up. */
+  readDocument(): Promise<FromFile | null>;
 }

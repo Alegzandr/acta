@@ -1,5 +1,5 @@
 /**
- * The plugins that Acta writes for Codex and Gemini (ADR 0022): the same
+ * The plugins that Acta writes for Codex and Gemini (ADR 0023): the same
  * server, the same skills and the same guard as Claude Code's
  * (`../claude/plugin.ts`), in the form each of them takes. Both copy a plugin
  * when it is installed: it is installed again after an update of Acta.

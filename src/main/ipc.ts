@@ -11,7 +11,8 @@ import {
   nativeTheme,
   shell,
 } from "electron";
-import { api, isApiName, isCommand } from "../core/api.ts";
+import { isText } from "../core/answer.ts";
+import { type ApiName, api, isApiName, isCommand } from "../core/api.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
 import { toWire, type WireError } from "../core/error.ts";
 import { TOOLS } from "../core/prereqs/tools.ts";
@@ -20,7 +21,7 @@ import type { Store } from "../core/store/store.ts";
 import { openInVsCode } from "../core/vscode.ts";
 import type { Lost, Notice } from "../shared/exchange.ts";
 import { translate } from "../shared/i18n/index.ts";
-import type { AppInfo, Result } from "../shared/ipc.ts";
+import type { AppInfo, Changed, Reply, Result } from "../shared/ipc.ts";
 import { classifyLink } from "../shared/links.ts";
 import { isEdit } from "../shared/menus.ts";
 import { forgetRecords, type Preferences } from "../shared/preferences.ts";
@@ -37,6 +38,7 @@ import type { Network } from "./network.ts";
 import { openFile, showFile } from "./open-file.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { APP_ORIGIN } from "./protocol.ts";
+import { Reader } from "./reader.ts";
 import { ReadyDesk } from "./ready.ts";
 import { SessionManager } from "./sessions.ts";
 import { startVault } from "./vault/index.ts";
@@ -50,6 +52,10 @@ const POLL_MS = 100;
 const POLL_HIDDEN_MS = 2_000;
 /** What needs the user asks for it within this time of a key or a click. */
 const ASKED_MS = 3_000;
+/** The launch needs the processor for the page: its first queries are answered without the thread that reads. */
+const READER_AFTER_MS = 1_500;
+/** What every window shows, whatever its page: given with the first answer, in place of a question each. */
+const FIRST: ApiName[] = ["records.trees", "seen.unread", "vault.projects", "people.count"];
 /** In the database: the name of a device can be a person's. */
 const MICROPHONE = "voice.microphone";
 
@@ -68,6 +74,8 @@ export interface Context {
   fresh: boolean;
   /** Quits, then starts Acta again. */
   restart(): void;
+  /** A new version is on the disk. */
+  updateReady(): boolean;
   /** Goes on with a new store, or looks for the database again; the page opens again. */
   reopen(store?: Store | "empty", notice?: Notice): Running | null;
   showLog(): void;
@@ -87,6 +95,7 @@ const NO_SUCH_CALL: Result<never> = {
 
 /** What Acta ends as it quits. */
 export interface Running {
+  reader: Reader;
   sessions: SessionManager;
   settings: SettingsKeeper;
   vault: VaultSession | null;
@@ -135,6 +144,7 @@ export function handleIpc(context: Context): Running | null {
       if (trusted(event)) action(...args);
     });
 
+  const reader = store && new Reader(store);
   handle("info", (): AppInfo => {
     // Here, after the page before this one wrote its own as it closed.
     if (fresh) preferences.update(forgetRecords(preferences.value));
@@ -148,15 +158,26 @@ export function handleIpc(context: Context): Running | null {
       platform: process.platform,
       preferences: preferences.value,
       ...{ openError, lost: context.lost, notice: said },
+      first: FIRST.flatMap((name) => {
+        const answer = reader?.now(name, null);
+        return answer ? [{ name, answer }] : [];
+      }),
     };
   });
 
-  handle("call", async (name, args): Promise<Result<unknown>> => {
-    if (!isApiName(name) || !store) return NO_SUCH_CALL;
+  setTimeout(() => {
+    if (window.isDestroyed()) return;
+    reader?.start(path.join(__dirname, "reader.cjs"), { released: app.isPackaged, nativeDir: voiceAt.nativeDir });
+  }, READER_AFTER_MS);
+  handle("call", async (name, args, tag): Promise<Reply<unknown>> => {
+    if (!isApiName(name) || !store || !reader) return NO_SUCH_CALL;
+    if (isText(name)) return reader.answer(name, args, typeof tag === "string" ? tag : undefined);
     try {
       const ok = await (api[name] as (store: Store, args: unknown) => unknown)(store, args);
       // False: the command had nothing to write.
-      if (isCommand(name) && ok !== false) dataChanged();
+      // Reading a page marks it as seen: nothing else on screen says so.
+      if (name === "seen.mark") ok !== false && send("changed", "seen" satisfies Changed);
+      else if (isCommand(name) && ok !== false) dataChanged();
       return { ok };
     } catch (error) {
       const wire = toWire(error);
@@ -243,6 +264,13 @@ export function handleIpc(context: Context): Running | null {
       : NO_SUCH_CALL,
   );
 
+  handle("update.ready", () => context.updateReady());
+  handle("update.restart", () => {
+    if (!asked() || !context.updateReady()) return null;
+    const installing = ready?.installing ?? null;
+    if (!installing) context.restart();
+    return installing;
+  });
   handle("showLog", () => asked() && context.showLog());
   const exchange = new ExchangeDesk({
     ...{ window, store, vault: vault?.session ?? null, config: context.config, lost: context.lost },
@@ -254,7 +282,7 @@ export function handleIpc(context: Context): Running | null {
   });
   handleExchange(exchange, () => void (store ?? context.reopen()), handle, asked);
 
-  if (!store) return null;
+  if (!store || !reader) return null;
   handle("network.route", () => network.route());
   handle("network.test", () =>
     network.test((place, answer) => send("network.answer", place, answer), preferences.value.providers),
@@ -301,6 +329,7 @@ export function handleIpc(context: Context): Running | null {
   const files = new FileDesk({
     window,
     store,
+    language: () => preferences.value.language,
     root: openDir,
     copiesChanged: (copies) => send("files.copies", copies),
     event: (event) => send("files.event", event),
@@ -362,7 +391,10 @@ export function handleIpc(context: Context): Running | null {
     () => sessions.checkRules(),
     () => preferences.value.providers.includes("claude"),
   );
-  return { sessions, settings, vault: vault?.session ?? null, web, files, voice, agents, ready, changed: dataChanged };
+  return {
+    ...{ reader, sessions, settings, vault: vault?.session ?? null, web, files, voice, agents, ready },
+    changed: dataChanged,
+  };
 }
 
 export type Register = (channel: string, action: (...args: unknown[]) => unknown) => void;

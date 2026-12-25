@@ -13,7 +13,7 @@ import { type AppContext, useApp } from "../context.ts";
 import { Icon, Menu, type MenuEntry, StatusGlyph } from "../design/index.ts";
 import { type RouteTitle, useRouteTitles } from "../workbench/route-titles.ts";
 import { editingHandlers } from "./editing.ts";
-import { barMenus, menuItems, menuOfKey } from "./model.ts";
+import { barMenus, menuItems, menuOfKey, nearest } from "./model.ts";
 import { nativeItems } from "./native.ts";
 
 interface Made {
@@ -29,7 +29,7 @@ function makeMenus({ t, info, preferences, route }: AppContext, title: RouteTitl
   for (const [id, handler] of Object.entries(editingHandlers(target, mac))) if (handler) handlers.set(id, handler);
   // The Page menu names the page: with the focus on a row, it still acts on the page.
   const ofPage = commandsAt(null);
-  const handlerOf = (id: string) => (commandOf(id)?.home === "page" ? ofPage : handlers).get(id);
+  const handlerOf = (id: string) => (commandOf(id)?.home === "page" ? ofPage : handlers).get(nearest(id, handlers));
   const keys = (id: string) => {
     const command = commandOf(id);
     if (handlerOf(id)?.keyless) return "";

@@ -1,11 +1,11 @@
-import { ClipboardCopy, Ellipsis, Pencil } from "lucide-react";
+import { Ellipsis, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Entry, EntryKind, Topic } from "../../core/model.ts";
 import { importId, shortId } from "../../core/model.ts";
 import { longTime } from "../../shared/i18n/time.ts";
 import { Files, useFiles } from "../attach/strip.tsx";
-import { useKeyNames } from "../commands/hints.ts";
 import { iconOf } from "../commands/icons.ts";
+import { useCommandItem } from "../commands/menu-item.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
 import { usePaged, useQuery } from "../data.ts";
@@ -52,7 +52,7 @@ const WRITTEN: Written[] = ["progress", "decision", "discussion"];
 /** The entries, newest first, and what is done to each. */
 function useTimeline(topic: Topic, live: boolean) {
   const app = useApp();
-  const keyName = useKeyNames();
+  const item = useCommandItem();
   const { t, preferences } = app;
   const { projectId } = topic;
   const [filter, setFilter] = useState<EntryFilter>("all");
@@ -101,6 +101,12 @@ function useTimeline(topic: Topic, live: boolean) {
       </>
     );
 
+  const copy = (id: number) => {
+    const entry = entries.find((one) => one.id === id);
+    if (!entry) return;
+    void window.acta.copyText(entry.text);
+    app.toast(t("common.copied"));
+  };
   const entryMenu = (id: string, at: Parameters<MenuOpener>[0]) => {
     const entry = entries.find((one) => one.id === Number(id));
     if (!entry) return;
@@ -108,37 +114,19 @@ function useTimeline(topic: Topic, live: boolean) {
       if (kind !== entry.kind) void editEntry(app, projectId, entry, { kind, text: entry.text });
     };
     openMenu(at, t("common.more"), [
-      { label: t("common.edit"), icon: Pencil, keys: "E", run: () => editing.set(entry.id, true) },
-      {
-        label: t("entry.copy_markdown"),
-        icon: ClipboardCopy,
-        run: () => {
-          void window.acta.copyText(entry.text);
-          app.toast(t("common.copied"));
-        },
-      },
+      item("entry.edit", { run: () => editing.set(entry.id, true) }),
+      item("entry.copy_markdown", { run: () => copy(entry.id) }),
       {
         label: t("entry.change_type"),
-        icon: iconOf("record.status"),
-        run: () =>
-          openMenu(
-            at,
-            t("entry.change_type"),
-            WRITTEN.map((kind) => ({
-              label: t(`entry.${kind}`),
-              checked: kind === entry.kind,
-              run: () => change(kind),
-            })),
-          ),
+        icon: iconOf("entry.type"),
+        submenu: WRITTEN.map((kind) => ({
+          label: t(`entry.${kind}`),
+          checked: kind === entry.kind,
+          run: () => change(kind),
+        })),
       },
       "line",
-      {
-        label: t("common.delete"),
-        icon: iconOf("record.delete"),
-        danger: true,
-        keys: keyName("Delete"),
-        run: () => deleteEntry(app, projectId, entry.id),
-      },
+      item("entry.delete", { run: () => deleteEntry(app, projectId, entry.id) }),
     ]);
   };
 
@@ -146,14 +134,15 @@ function useTimeline(topic: Topic, live: boolean) {
   const row = useMemo(() => focusedRow("entry", () => pane.find(".a-page")), [pane]);
   const onEntry = (run: (id: number) => void) => ({
     run: () => {
-      const id = Number(row.current?.dataset.focus?.slice("entry:".length));
+      const id = Number(row()?.dataset.focus?.slice("entry:".length));
       if (entries.some((entry) => entry.id === id)) run(id);
     },
   });
   useCommands(
     {
-      "note.edit": onEntry((id) => editing.set(id, true)),
-      "note.delete": onEntry((id) => deleteEntry(app, projectId, id)),
+      "entry.edit": onEntry((id) => editing.set(id, true)),
+      "entry.copy_markdown": onEntry(copy),
+      "entry.delete": onEntry((id) => deleteEntry(app, projectId, id)),
     },
     row,
   );

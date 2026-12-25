@@ -1,4 +1,4 @@
-/** The chat of an agent's provider in a view, for the page on screen (ADR 0009, 0022). Acta never reads what it shows. */
+/** The chat of an agent's provider in a view, for the page on screen (ADR 0009, 0023). Acta never reads what it shows. */
 import { ExternalLink, Info, MessageCircle, Plus, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ABOUT, defaultAgent, type Provider } from "../../shared/providers.ts";

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { ownerId } from "../../core/model.ts";
 import type { Route } from "../../shared/route.ts";
+import { NewDocumentPage } from "../knowledge/new-document.tsx";
 import { ContactPage, ContactsPage } from "./contacts.tsx";
 import { NoPage } from "./first-run.tsx";
 import { ImportsPage } from "./imports.tsx";
@@ -43,6 +44,8 @@ export function Page({ route }: { route: Route | null }) {
       return <KnowledgePage key={ownerId(route.owner)} owner={route.owner} />;
     case "kb":
       return <KbPage key={route.id} id={route.id} />;
+    case "newDocument":
+      return <NewDocumentPage key={route.id} route={route} />;
     case "transcript":
       return <TranscriptPage key={route.id} id={route.id} />;
     case "trash":

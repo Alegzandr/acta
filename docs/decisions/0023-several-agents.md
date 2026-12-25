@@ -1,4 +1,4 @@
-# 0022 - Claude, Codex and Gemini
+# 0023 - Claude, Codex and Gemini
 
 Status: accepted (user, 2026-12-25); trials with signed-in accounts pending (PLAN.md, "By hand, with the user")
 Date: 2026-12-25

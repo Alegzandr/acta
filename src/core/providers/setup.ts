@@ -1,5 +1,5 @@
 /**
- * Acta in Codex and in Gemini (ADR 0022): their own commands install the
+ * Acta in Codex and in Gemini (ADR 0023): their own commands install the
  * plugin and take it out, so no settings file of theirs is touched here. Every
  * step looks before it acts, as `../claude/setup.ts` does.
  */

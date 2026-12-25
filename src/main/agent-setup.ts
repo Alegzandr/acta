@@ -1,6 +1,6 @@
 /**
  * Acta's setup in each agent that is on, from the app: the same steps as
- * `acta setup` (ADR 0005, 0022). The status bar and Settings show what the last
+ * `acta setup` (ADR 0005, 0023). The status bar and Settings show what the last
  * check found.
  */
 import { autoMemoryOffWhereAttached } from "../core/claude/auto-memory.ts";

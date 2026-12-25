@@ -5,12 +5,14 @@ import type { Route } from "../../shared/route.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call } from "../data.ts";
+import { passRowOn } from "../list-keys.ts";
 import { type Person, pickedOf } from "../people.ts";
 import { deleted, filingChange, noteReportChange, noteTextChange, unfiled } from "../steps.ts";
 import { pushUndo } from "../undo.ts";
 
 /** Files a note. A topic or an epic made of it opens: its title is only a first line. */
 export async function file(app: AppContext, note: Note, to: FilingPlace): Promise<void> {
+  passRowOn();
   const result = await act(app, "notes.fileAt", { id: note.id, to });
   if (!("ok" in result)) return;
   const { created, answered: before, carried, note: filed } = result.ok;
@@ -23,6 +25,7 @@ export async function file(app: AppContext, note: Note, to: FilingPlace): Promis
 }
 
 export function unfile(app: AppContext, note: Note): void {
+  passRowOn();
   void act(app, "notes.unfile", { id: note.id }, { change: () => unfiled(note) });
 }
 
@@ -33,6 +36,7 @@ export async function editNote(app: AppContext, note: Note, text: string): Promi
 
 export function removeNote(app: AppContext, { id, projectId }: Note): void {
   const record = { kind: "note" as const, id };
+  passRowOn();
   void act(app, "trash.delete", record, {
     change: () => deleted(projectId, record),
     done: () => app.t("note.deleted"),

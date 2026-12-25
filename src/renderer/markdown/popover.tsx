@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useFadeOut } from "../design/leaving.ts";
 
 /** Where a popover hangs: the box of what it speaks of. */
 export type Anchor = Pick<DOMRect, "left" | "top" | "bottom">;
@@ -18,6 +19,7 @@ const GAP = 4;
 export function Popover({ label, at, width, onClose, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: 0, top: 0 });
+  useFadeOut(box, "md-popover");
   const close = useRef(onClose);
   close.current = onClose;
 

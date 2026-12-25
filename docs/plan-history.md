@@ -407,4 +407,4 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work
 
 ## Codex and Gemini
-- [x] ADR 0022 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4
+- [x] ADR 0023 (2026-12-25): `src/shared/providers.ts`, `src/core/providers/`, `acta setup --for`, settings, sessions, chats, usage and texts by the agents that are on. Tried with the real programs against made-up servers, Codex CLI 0.180.0 and Antigravity CLI 1.6.4

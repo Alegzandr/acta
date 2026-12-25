@@ -31,6 +31,7 @@ const lower = (text: string) => text.split("").map((char) => char.toLowerCase()[
 export function fuzzy(query: string, text: string): { score: number; matches: Range[] } | null {
   const wanted = lower(query.replaceAll(/\s/g, ""));
   if (wanted.length === 0) return { score: 0, matches: [] };
+  if (!holds(text, wanted)) return null;
   const chars = lower(text);
   const startsWord = (i: number) => i === 0 || !isWord(chars[i - 1]);
 
@@ -67,10 +68,25 @@ export function fuzzy(query: string, text: string): { score: number; matches: Ra
   return { score: score - Math.trunc((matches[0]?.[0] ?? 0) / 4), matches };
 }
 
+/** Whether the letters are there, in order: a title is taken apart only then, and most of thousands are not. */
+function holds(text: string, wanted: string[]): boolean {
+  // The one letter whose lower case depends on where it is.
+  const whole = text.toLowerCase().replaceAll("ς", "σ");
+  let at = 0;
+  for (const char of wanted) {
+    at = whole.indexOf(char === "ς" ? "σ" : char, at) + 1;
+    if (at === 0) return false;
+  }
+  return true;
+}
+
 /** What someone who types a name whole means to open. */
 export function isExact(query: string, title: string): boolean {
-  const typed = query.trim().toLowerCase();
-  return typed !== "" && title.trim().toLowerCase() === typed;
+  const typed = query.trim();
+  // Told by the length first: a palette asks it of every title that matches.
+  if (typed === "" || title.length < typed.length) return false;
+  const text = title.trim();
+  return Math.abs(text.length - typed.length) <= 2 && text.toLowerCase() === typed.toLowerCase();
 }
 
 /**

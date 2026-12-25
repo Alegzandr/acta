@@ -1,6 +1,6 @@
 /**
  * The web pages in Acta's window: the chats of the agents' providers (ADR 0009,
- * 0022) and the browsers of the agents (ADR 0010). Each belongs to a page, a project, an
+ * 0023) and the browsers of the agents (ADR 0010). Each belongs to a page, a project, an
  * epic or a topic, and shows there only (docs/design/layout.md 4.5.1).
  */
 import type { Activity } from "../core/browser/ops.ts";

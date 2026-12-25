@@ -5,6 +5,7 @@ import type { Result } from "../../shared/ipc.ts";
 import { act } from "../act.ts";
 import type { AppContext } from "../context.ts";
 import { call, reload } from "../data.ts";
+import { passRowOn } from "../list-keys.ts";
 import type { Places } from "../places.ts";
 import { deleted, kbMove, kbPairChange, kbTextChange } from "../steps.ts";
 import { store } from "../store.ts";
@@ -184,6 +185,7 @@ export class KbActions {
 
   async remove(entry: Entry): Promise<boolean> {
     const record = { kind: "kb", id: entry.id } as const;
+    passRowOn();
     const result = await act(this.#app, "trash.delete", record, {
       change: () => deleted(this.projectOf(entry), record),
       done: () => this.#app.t("kb.deleted"),

@@ -1,4 +1,4 @@
-/** Settings, the agents that are on: Acta's setup in each, then how Acta starts and shows them (components-app.md 5, ADR 0022). */
+/** Settings, the agents that are on: Acta's setup in each, then how Acta starts and shows them (components-app.md 5, ADR 0023). */
 import { Fragment, useState } from "react";
 import { isSetUp, NOT_CHECKED, setupStatus } from "../../shared/agent-setup.ts";
 import { named } from "../../shared/i18n/index.ts";

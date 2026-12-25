@@ -17,6 +17,8 @@ export type Route =
   /** What a project, an epic or a topic knows. */
   | { page: "knowledge"; owner: Owner }
   | { page: "kb"; id: number }
+  /** A document made from a file and not saved yet (renderer/knowledge/new-documents.ts), and whose it will be. */
+  | { page: "newDocument"; id: number; owner: Owner }
   | { page: "transcript"; id: number }
   | { page: "trash" }
   /** What Claude Code filled projects with. */
@@ -31,8 +33,8 @@ export type FileRoute = { page: "file"; folder: number; path: string; from: stri
 /** What a commit, or the work not committed (null), did to a file. Its path starts at the repository's root. */
 export type DiffRoute = { page: "diff"; folder: number; commit: string | null; file: ChangedFile; from: string | null };
 
-/** The others name a path, which never goes to the preferences. */
-export const isKept = (route: Route) => route.page !== "file" && route.page !== "diff";
+/** The others name a path, which never goes to the preferences, or what is nowhere but in the window. */
+export const isKept = ({ page }: Route) => page !== "file" && page !== "diff" && page !== "newDocument";
 
 const ALONE = ["settings", "shortcuts", "contacts", "trash", "imports"] as const;
 const WITH_ID = ["project", "epic", "topic", "inbox", "vault", "vaultEntry", "contact", "kb", "transcript"] as const;

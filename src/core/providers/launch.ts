@@ -1,5 +1,5 @@
 /**
- * How Codex and Gemini start on a page (ADR 0022): in its active folder, with
+ * How Codex and Gemini start on a page (ADR 0023): in its active folder, with
  * the other folders it sees, its last conversation, and `ACTA_*` for its focus,
  * as Claude Code does (`../claude/launch.ts`). Neither lets Acta choose a new
  * conversation's id: presence tells it once the session has begun.
