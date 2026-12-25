@@ -3,6 +3,18 @@ import { type Note, noteFate, type Owner, type ProjectTree, shortId, topicsOf } 
 import type { FilingPlace } from "../../core/store/filing.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 
+/** What the Inbox shows, kept while the app runs. */
+export interface InboxView {
+  filter: "open" | "filed";
+  chosen: number | null;
+  /** Whom the notes listed are to be reported to. */
+  person: number | null;
+  /** How many pages of notes were asked for. */
+  pages: number;
+}
+export const NEW_INBOX: InboxView = { filter: "open", chosen: null, person: null, pages: 1 };
+export const inboxView = (projectId: number) => `inbox.${shortId("project", projectId)}`;
+
 export interface Destination {
   id: string;
   title: string;

@@ -87,3 +87,31 @@ test("a question answered while it is corrected keeps its editor, and its answer
   await settle();
   expect(questions.question(store, one)).toMatchObject({ ...saved, text: "Which shell?" });
 });
+
+test("a note chosen among the older ones is still chosen when its page comes back", async () => {
+  const { store, draw } = await world();
+  const { project } = levels(store);
+  const count = 60;
+  for (let n = count; n > 0; n--) notes.addNote(store, { projectId: project, text: `Note ${n}.` }, "human");
+  const { InboxPage } = await import("../src/renderer/pages/inbox.tsx");
+  const page = await draw(<InboxPage id={project} />);
+  const rows = () => document.querySelectorAll(".a-list-scroll .a-item");
+  expect(rows().length).toBeLessThan(count);
+  await click(button("Show more"));
+  await click(rows()[count - 1]);
+  expect(chosen()).toContain("Note 60.");
+  await page.close();
+  await draw(<InboxPage id={project} />);
+  expect(chosen()).toContain("Note 60.");
+});
+
+test("the Inbox opened on a note by an import lists its notes", async () => {
+  const { store, draw } = await world();
+  const { project } = levels(store);
+  const id = notes.addNote(store, { projectId: project, text: "Imported" }, "human");
+  const { routeOf } = await import("../src/renderer/imports/actions.ts");
+  expect(await routeOf({ kind: "note", id })).toEqual({ page: "inbox", id: project });
+  const { InboxPage } = await import("../src/renderer/pages/inbox.tsx");
+  await draw(<InboxPage id={project} />);
+  expect(chosen()).toContain("Imported");
+});
