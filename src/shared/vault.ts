@@ -1,5 +1,6 @@
 /** What the main process tells the page of the vault: never a key, and a value only when it is revealed. */
 import type { FillField } from "../core/vault/broker.ts";
+import type { ImportFormat } from "../core/vault/import.ts";
 import type { SecretField, VaultUse } from "../core/vault/model.ts";
 import type { Provider } from "./providers.ts";
 
@@ -109,6 +110,10 @@ export interface EnvPreview {
   /** The file it was read from, which still holds every value. */
   source?: SourceFile;
 }
+
+/** What another password manager exported. `format` is null for a file that is no such thing. */
+export type ExportPreview =
+  { name: string; format: null } | { name: string; format: ImportFormat; entries: number; skipped: number };
 
 /** Why a file the person picked was not taken in. */
 export type FileProblem =

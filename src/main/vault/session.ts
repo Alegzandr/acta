@@ -6,12 +6,22 @@
 import { vaultError } from "../../core/error.ts";
 import type { XVault, XVaultKey } from "../../core/exchange/format.ts";
 import type { ImportReport } from "../../core/exchange/place.ts";
+import type { ContactLevel } from "../../core/model.ts";
 import type { Store } from "../../core/store/store.ts";
-import { entry, foreignKeys, recordUse, vaultInfo, vaultUuid } from "../../core/store/vault.ts";
+import {
+  createEntry,
+  entry,
+  foreignKeys,
+  recordUse,
+  updateVaultEntry,
+  vaultInfo,
+  vaultUuid,
+} from "../../core/store/vault.ts";
 import { newUuid } from "../../core/time.ts";
 import { type BackupKey, backupWrap, resealImported } from "../../core/vault/backup.ts";
 import { type EnvText, parseEnv } from "../../core/vault/env.ts";
 import { privateKeyIn, type VaultFile } from "../../core/vault/file.ts";
+import type { ImportedEntry } from "../../core/vault/import.ts";
 import { customFields, customSecret, refName, type SecretField, VARIABLES_MAX } from "../../core/vault/model.ts";
 import { generateRecoveryKey, recoveryWords } from "../../core/vault/recovery.ts";
 import { type Opener, UnlockedVault } from "../../core/vault/unlocked.ts";
@@ -537,6 +547,30 @@ export class VaultSession {
       }),
     );
     this.#env = null;
+  }
+
+  /** All that an export of another manager held, or none of it. No agent has access to it. */
+  addImported(found: ImportedEntry[], level: ContactLevel): void {
+    this.#write((vault, store) =>
+      store.write(() => {
+        for (const { kind, title, username, sites, fields, ...secrets } of found) {
+          const id = createEntry(store, { title, kind, level }, "human");
+          updateVaultEntry(store, id, { username, sites }, "human");
+          const seal = (value: string | null, put: (bytes: Buffer) => void) => {
+            if (value === null) return;
+            const bytes = Buffer.from(value);
+            put(bytes);
+            bytes.fill(0);
+          };
+          for (const field of ["password", "totp", "note"] as const) {
+            seal(secrets[field], (bytes) => vault.setSecret(store, id, field, bytes, "human"));
+          }
+          for (const { name, value } of fields) {
+            seal(value, (bytes) => void vault.addSecretField(store, id, { name, value: bytes }, "human"));
+          }
+        }
+      }),
+    );
   }
 
   // ---- entries of other vaults ----

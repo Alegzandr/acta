@@ -317,6 +317,7 @@ const ICONS: Record<string, LucideIcon> = {
   "vault.lock": Lock,
   "vault.unlock": LockOpen,
   "vault.create": KeyRound,
+  "vault.import": KeyRound,
   "vault.request_show": KeyRound,
   "vault.request_allow": Check,
   "vault.request_allow_session": Check,

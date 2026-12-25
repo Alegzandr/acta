@@ -82,9 +82,13 @@ export function startVault(parts: {
   const files = new VaultFiles({
     session,
     store,
-    async open() {
-      // A `.env` is hidden on macOS and Linux.
-      const { filePaths } = await dialog.showOpenDialog(window, { properties: ["openFile", "showHiddenFiles"] });
+    async open(extensions) {
+      const filters = extensions && [{ name: extensions.map((one) => `.${one}`).join(", "), extensions }];
+      const { filePaths } = await dialog.showOpenDialog(window, {
+        // A `.env` is hidden on macOS and Linux.
+        properties: ["openFile", "showHiddenFiles"],
+        ...(filters && { filters }),
+      });
       return filePaths[0] ?? null;
     },
     save: async (name) => (await dialog.showSaveDialog(window, { defaultPath: name })).filePath || null,

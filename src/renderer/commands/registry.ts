@@ -283,6 +283,7 @@ export const COMMANDS: readonly Command[] = [
   command("tools", "vault.lock", "cmd.vault_lock"),
   command("tools", "vault.unlock", "cmd.vault_unlock"),
   command("tools", "vault.create", "cmd.vault_create"),
+  command("tools", "vault.import", "cmd.vault_import"),
   command("tools", "vault.request_show", "cmd.vault_request_show"),
   command("tools", "vault.request_allow", "cmd.vault_request_allow"),
   command("tools", "vault.request_allow_session", "cmd.vault_request_allow_session"),

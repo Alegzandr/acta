@@ -179,6 +179,11 @@ export function vaultActions({ session, store, window, preferences, t, onWrite, 
     pasteKey: (a: { id: number }) => session.pasteKey(number(a.id)),
     importEnv: (a: { id: number }) => files.importEnv(number(a.id)),
 
+    // ---- the export of another password manager ----
+    readExport: (_: null) => files.readExport(),
+    importExport: (a: { projectId: number | null }) =>
+      files.importExport({ projectId: a.projectId === null ? null : number(a.projectId), epicId: null }),
+
     // ---- entries that came with a backup ----
     /** How many entries still hold a value the key does not open. */
     openForeign(a: { keyId: string; by: "password" | "recovery" | "passphrase"; secret: string }): Promise<number> {

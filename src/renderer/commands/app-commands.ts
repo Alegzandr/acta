@@ -213,6 +213,7 @@ export function useAppCommands(): void {
     "claude.free_new": { run: () => void startSession(null) },
     "vault.lock": hasVault && unlocked ? { run: () => void vaultCall("lock", null) } : undefined,
     "vault.unlock": hasVault && !unlocked ? { run: () => door.unlock() } : undefined,
+    "vault.import": hasVault ? { run: () => door.ask("import") } : undefined,
     "vault.create": hasVault ? undefined : { run: () => door.ask("create") },
 
     ...requests,
