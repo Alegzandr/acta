@@ -405,3 +405,12 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] Reading (2026-12-24): attached images (`markdown/pictures.ts`), links to headings and footnotes both ways (`document.ts`, `surface.ts`), tasks ticked in place (`src/core/tasks.ts`, `store/ticks.ts`, `record/ticks.ts`), copy as Markdown or plain text from the source (`markdown/copy.ts`, `origins.ts`), tooltips of links that do not open
 - [x] The editor (2026-12-24): slash menu (`editor/slash.ts`, `slash-menu.tsx`), the caret kept in view, the editor's commands in the palette, `Enter` on an empty task leaves the list
 - [x] Long tables measured, nothing to build: 1,500 rows are drawn in 0.3 s and scroll without work
+
+## Small items finished in Electron (2026-12-25)
+- [x] Working folders dragged to reorder: `src/renderer/row-drag.tsx`, taken out of the tree's drag, which uses it too. The neighbouring rows do not shift: a line says where the row will land, as in the tree
+- [x] The Guide in the app (`F1`): `src/renderer/guide/` reads `docs/guide` as it is. A section under `<!-- only with: ... -->` shows only to who uses one of these agents
+- [x] The last file viewed comes back: its path is in the database (`src/core/store/open-files.ts`, a local value), the preferences hold `file:<n>`
+- [x] Group folds on Contacts and Questions; the file viewer's rows in the Page menu; `Ctrl+PageUp/Down` from inside a web page
+- [x] The snapshot before an import is taken in the maintenance thread. An Acta started from its own terminal no longer takes the proxy of that terminal for the person's (`ACTA_NETWORK_ENV`)
+- [x] Found done on the way: the first run, "Or start in another folder:", the resize handle of the commit's details, the window minimum while zoomed and its move on growth. Chromium brings a control that takes the focus into view
+- Dropped: a timeline entry written by hand (settled 2026-11-22: the person writes prose in notes only); regions by keyboard and geometry by region width of the fitted layout, whose pages now scroll whole (electron.md)

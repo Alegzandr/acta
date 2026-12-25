@@ -2515,7 +2515,8 @@ The keys (`settings.network*`, `settings.proxy*`, `net.*`, `cmd.proxy`, `cmd.net
 | `onboarding.capture` | Capture a note | Saisir une note |
 | `onboarding.triage` | Claude Code turns your notes into topics: use File with Claude Code in the inbox. | Claude Code transforme vos notes en sujets : utilisez Classer avec Claude Code dans la boîte de réception. |
 | `cmd.guide` | Documentation | Documentation |
-| `guide.untranslated` | This chapter is not translated yet. | Ce chapitre n'est pas encore traduit. |
+| `guide.next` | Next: {title} | Suite : {title} |
+| `guide.chapters` | Chapters | Chapitres |
 
 **Changed rows**: `firstrun.step1` (was "Connect Claude Code", now the command's name, and its `acta setup` hint is gone) and `firstrun.step3` (was "Open the terminal": the terminal opens with Claude Code in it, which is what the step is for). `onboarding.triage` names the inbox button by its label (`inbox.file`, « Classer avec Claude Code »), with the same words in both languages. Placement in 10.4: `onboarding.*` after `firstrun.*`, `cmd.guide` before `cmd.shortcuts`, `guide.untranslated` after `onboarding.*`. The chapters' titles are the files' own first headings, not catalogue rows.
 

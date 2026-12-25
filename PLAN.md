@@ -19,30 +19,26 @@ Only what is open lives here, one line per item: what is left, never how it was 
 | M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
 
 ## Electron rewrite
-- [ ] The snapshot before an import and the merge itself run in the main process: about 1 s for 100 MB of files, to move to a thread as the daily maintenance is, or to show as progress
+- [ ] The merge of an import, and the snapshot before an import by Claude Code is undone, still run in the main process
 - [ ] Agent surface: the vault server in the plugin's `.mcp.json` (`SERVERS` in `src/core/claude/plugin.ts`), with its part
 
 ## Release
 - [ ] 0.8.0 is the first Electron release: after parity and the user's review of the pull request, CI green on macOS too
 
 ## M2 - Data model and core UI
-- [ ] Working folders: drag reorder (components-folders.md 5, Folder list row, Drag to reorder); the narrow two-line form is superseded by the list row, two lines at every width
 - [ ] Knowledge base: memory edit in place (components-knowledge.md 5, Editing a memory) and Change kind (components-knowledge.md 5, Change kind; catalogue 10.4.28)
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)
 - [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
 
-## M4 - Terminal
-
 ## M6 - Notes
 - [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
 
 ## M7 - Polish
 - [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), and the launch still above the 400 ms target of interaction.md 6.3
-- [ ] Empty and error states (the audit's four-states build below), onboarding (components-app.md 5, Onboarding)
-- [ ] Documentation: the Guide is written (`docs/guide/`, `docs/guide/fr/`); left: show it in the app with Help › Documentation (gpui-engineer; components-app.md 5, Guide), and update its chapters as the queue lands
-- [ ] Not done from earlier passes: "Or start in another folder:" on the not-found pane (components-folders.md 5, Terminal launch); folder drag to reorder (with M2 below); the neighbouring rows' 100 ms shift during drags (interaction.md 6.3)
+- [ ] Empty and error states of the Electron pages: each looked at once in the running app
+- [ ] The Guide (`docs/guide/`, `docs/guide/fr/`): its chapters updated as the queue lands
 
 ## Attachments: Open with (ADR 0012)
 - [ ] "Open an earlier version" (components-attachments.md 5, Earlier versions); the status item's give-way (layout.md 4.6 and 4.9, settled); deny rules for sessions started outside Acta
@@ -51,31 +47,18 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] `acta kb quality` on P-1 before and after, numbers into ADR 0015 Evidence, then the ADR to accepted (lead)
 - Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
 
-## Files and commits
-- [ ] Electron: the last file viewed comes back after a restart; working folders dragged to reorder (the menu moves them)
-- [ ] The resize handle of the details pane in Commits (components-repo.md 5)
-
 ## Zoom and section folds
-- [ ] Group folds on the knowledge base, Questions and Contacts pages and the topic table's epic groups (components-records.md 5, Group folds; spec line fixed)
+- [ ] Group folds on the knowledge base page, as on Contacts and Questions (`record/group-folds.ts`), with the knowledge base in place
 - [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer; needs Windows and a signed-in Claude Code)
-- [ ] Left from the build: the window minimum while zoomed, moving the window on growth, live zoom of web views on macOS and Linux, AZERTY `-` in the web views, captures at 200%
 
 ## Tools belong to their page
-- [ ] Chats and browsers: the headless Haiku run with two sessions on one page (needs Windows and a signed-in Claude Code); `Ctrl+PageUp/Down` from inside a web page; the sign-out dialog's `chat.clear_all_body`
-
-## Markdown rendering and the editor
-- [ ] Electron: a timeline entry written by hand has no place on the page
+- [ ] Chats and browsers: the headless Haiku run with two sessions on one page (needs Windows and a signed-in Claude Code)
 
 ## Meeting transcripts (ADR 0016)
 - [ ] UI follow-ups: find in page, text selection, the dialog's fields as a draft (components-transcripts.md 5, Follow-ups)
 
-## Fitted page layout
-- [ ] Regions by keyboard and memory (layout.md 4.2.2, Build order 4 and 5, never built): `F6` stopping at each region, each region's scroll and focus in `pages` (4.7), a region anchored on its first visible item when a write adds rows above it, the head's "New: Transcripts" slot
-- [ ] Component geometry by region width (layout.md 4.2.2, Build order 9)
-- [ ] A control that takes the keyboard outside the view scrolls into it, in a region or a stacked page (layout.md 4.2.2, Regions; Settings first)
-
 ## Menus and commands
-- [ ] Menu items that wait for their feature: the file viewer's (in the palette only), Change kind, Guide (`F1`) (menus.md 4.10.13)
+- [ ] Menu items that wait for their feature: Change kind (menus.md 4.10.13)
 - [ ] Knowledge rows on a record page have no row menu yet, with the knowledge base in place
 - [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested), pointer hover between titles and into submenus; macOS at runtime (tests only)
 
@@ -88,14 +71,11 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] Stage 3: `vault_http`
 - [ ] Stage 4: `vault_run`, import from other managers
 
-## Maintenance
-- [ ] An Acta started by the `browser` tool from a session of Acta's terminal takes the proxy Acta gave that terminal for the user's own (`start_app`, acta-cli/browser.rs): mark the names Acta added and remove those only
-- [ ] Test: a second import "Into" of a newer vault entry that was moved since keeps its level and its value opens
-
 ## By hand, with the user
 - [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
 - [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open
-- [ ] Window in Electron, on Windows and macOS: zoom, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
+- [ ] Working folders dragged with a real pointer, and `Ctrl+PageUp/Down` from inside a web page of the chat and the agent browser
+- [ ] Window in Electron, on Windows and macOS: zoom, its minimum size while zoomed, web views zoomed live, captures at 200%, `-` on AZERTY in the web views, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen, the Windows caption buttons on the canvas colour included
 What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
 - [ ] Embedded terminal, Electron app: a signed-in Claude Code with hooks, presence ("waiting for you", tree and status bar), `/clear` then restart, `--resume` after quitting Acta, `Shift+Enter`, `Ctrl+-`, pasting text and an image, mouse wheel and selection, links with `Ctrl`+click, an IME and dead keys, `AltGr` characters on AZERTY, on Windows (`claude.exe` and the npm `claude.cmd`) and macOS (Option and Cmd keys)

@@ -13,6 +13,9 @@ GitHub release.
 - Every row has a complete menu by right click: topics and epics, notes, timeline
   entries, questions, contacts, documents, the trash and the tabs. Each command keeps the
   same words and the same key everywhere.
+- The Guide is in the app: press `F1`, or Help › Documentation.
+- Working folders are reordered by dragging them, and the file you were viewing comes
+  back when Acta starts again. The groups of Contacts and Questions fold.
 - When an update is ready, "Restart to update" in the Help menu applies it at once.
 - The download grows from about 60 MB to about 180 MB. On a computer with 8 GB of memory,
   Acta draws without the graphics card to use less of it.

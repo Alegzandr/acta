@@ -38,6 +38,10 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | Agent browser: a refused address leaves the field | It stays in the field, marked, with the reason | It can be corrected instead of typed again. |
 | First run: steps with a command to type (`acta setup`) | One button, then what comes next with its keys. The same steps come back on the empty project as rows that do the thing | Nothing asks for a terminal before Acta has one. |
 | First run: "Ready for Claude Code" above "Start with a project", with a primary button of its own | The folder first, then what Claude Code still needs, in one frame with plain buttons | Choosing a folder is what one came for, and a project can start without Claude Code. |
+| Guide: chapter files read on GitHub | A page of the app (`F1`): chapters at the left with the sections of the one being read, the text at the right, the next chapter at its end. Under 960 "Chapters" is a button. Keys are drawn as keys. Nothing names an agent that is off | Help is where the question comes up, and works offline. |
+| Working folders reordered by menu only | A row is dragged, as in the tree: a line where it will land, `Esc` gives up. `Alt+Up` and `Alt+Down` do the same. The other rows do not move meanwhile | One gesture for every order the person sets. |
+| Viewer tabs gone after a restart | They come back. The paths are in the encrypted database, never in the preferences | One goes on where one stopped. |
+| Contacts, Questions: every group open | A group folds from its header, whose chevron shows on hover, on focus and while folded. What is being read stays beside the list, and a search looks in folded groups too | Long lists are read a part at a time. |
 | Key loss: four buttons on one line | Import and Try again, then what starting over means, then Start empty and Reset | What loses sight of the data comes after the words that explain it, and French fits. |
 
 ## Page layouts
