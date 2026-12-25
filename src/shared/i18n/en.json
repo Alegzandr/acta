@@ -572,7 +572,6 @@
   "questions.more_project": "{n} more open in this project’s epics and topics",
   "questions.more_project_overdue": "{n} more open in this project’s epics and topics, {late} overdue",
   "questions.empty": "No questions yet. Note what you are waiting to hear.",
-  "questions.scope": "{scope} · {counts}",
   "count.questions_open": "{n} open",
   "count.questions_closed": "{n} closed",
   "questions.whole_project": "Whole project",

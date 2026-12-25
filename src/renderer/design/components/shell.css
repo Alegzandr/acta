@@ -201,6 +201,9 @@
   border-bottom: 1px solid var(--border);
   flex: none;
 }
+.a-strip {
+  container: strip / inline-size;
+}
 .a-strip .a-segmented {
   padding: 0;
   gap: var(--s1);
@@ -248,6 +251,17 @@
 .a-tab:focus-within .a-tab-close,
 .a-tab[aria-selected="true"] .a-tab-close {
   opacity: 1;
+}
+/* In a narrow sidebar the views keep their icon, and the one in front its name. */
+@container strip (width < 280px) {
+  .a-tab[data-view]:not([aria-selected="true"]) > .a-truncate {
+    display: none;
+  }
+  .a-tab[data-view] {
+    gap: var(--s1);
+    padding: 0 6px;
+    flex: none;
+  }
 }
 
 /* --- Tree --- */
@@ -377,7 +391,8 @@
   color: var(--text-muted);
 }
 /* The add button is drawn over the trailing slot, which is always there. */
-.a-tree-add {
+.a-tree-add,
+.a-tree-more {
   position: absolute;
   right: 0;
   display: grid;
@@ -387,15 +402,26 @@
   color: var(--text-muted);
   opacity: 0;
 }
-.a-tree-add:hover {
+.a-tree-add:hover,
+.a-tree-more:hover {
   color: var(--text);
 }
-.a-tree-row:hover .a-tree-add,
+.a-tree-row:has(.a-tree-add) .a-tree-more {
+  right: 24px;
+}
+.a-tree-row:hover :is(.a-tree-add, .a-tree-more),
 .a-tree-row:focus-visible .a-tree-add {
   opacity: 1;
 }
-.a-tree-row:has(.a-tree-add):hover .a-tree-trail {
-  opacity: 0;
+/* The title gives them its end, so that nothing is written under them. */
+.a-tree-row:has(.a-tree-add, .a-tree-more):hover .a-tree-trail {
+  display: none;
+}
+.a-tree-row:has(.a-tree-add, .a-tree-more):hover .a-tree-title {
+  margin-right: 24px;
+}
+.a-tree-row:has(.a-tree-add):has(.a-tree-more):hover .a-tree-title {
+  margin-right: 48px;
 }
 
 /* --- Status bar --- */
