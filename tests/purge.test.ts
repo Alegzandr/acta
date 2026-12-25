@@ -5,6 +5,7 @@ import type { AttachOwner, RecordRef } from "../src/core/model.ts";
 import * as attachments from "../src/core/store/attachments.ts";
 import * as folders from "../src/core/store/folders.ts";
 import { addNote, fileNotes, note } from "../src/core/store/notes.ts";
+import { keepOpenFiles } from "../src/core/store/open-files.ts";
 import * as people from "../src/core/store/people.ts";
 import { purge, purgeAll, purgePreview } from "../src/core/store/purge.ts";
 import { ask } from "../src/core/store/questions.ts";
@@ -166,6 +167,38 @@ it("clears what the records that stay say of those that went", () => {
   ]);
   nothingBroken(store);
   expect(purgeAll(store)).toEqual({ counts: {}, skipped: [], blobs: 0, bytes: 0 });
+});
+
+it("drops what holds the id of a record that went, which another will have", () => {
+  const store = openStore();
+  const { epic, topic, loose, onTopic, onProject } = levels(store);
+  const [gone, kept] = [onTopic, onProject].map((owner) => folders.addFolder(store, { owner, path: tempDir() }, H)) as [
+    number,
+    number,
+  ];
+  const focus = {
+    ...{ "focus.session.a": `T-${topic} 1`, "focus.session.b": `T-${topic}0 1`, "focus.session.c": `E-${epic} 1` },
+    ...{ "focus.worktree./acta|main": `T-${topic}`, "focus.worktree./acta|dev": `T-${loose}` },
+  };
+  for (const [key, value] of Object.entries(focus)) store.setLocalValue(key, value);
+  const file = (folder: number, from: string | null) => ({ folder, path: "docs/Alexandre.md", from });
+  keepOpenFiles(store, { 1: file(gone, null), 2: file(kept, `T-${topic}`), 3: file(kept, `T-${loose}`) });
+  const plan = add(store, ref("topic", topic), "plan.txt", "plan");
+  const other = add(store, ref("topic", loose), "other.txt", "other");
+  for (const [dir, { id }] of Object.entries({ a: plan, b: other })) {
+    attachments.addOpenCopy(store, { dir, attachmentId: id, versionId: null, readOnly: false });
+  }
+  moveToTrash(store, ref("topic", topic), H);
+  purge(store, [ref("topic", topic)]);
+  expect([...store.localValues("focus.").keys()]).toEqual(["session.b", "session.c", "worktree./acta|dev"]);
+  expect(JSON.parse(store.localValue("open_files") ?? "")).toEqual({
+    2: file(kept, null),
+    3: file(kept, `T-${loose}`),
+  });
+  expect(attachments.openCopies(store).map((copy) => [copy.dir, copy.attachmentId])).toEqual([
+    ["a", 0],
+    ["b", other.id],
+  ]);
 });
 
 it("refuses to leave a new broken reference, and lives with an old one", () => {
