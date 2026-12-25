@@ -49,7 +49,12 @@ export class Surface {
     const task = focused && this.tick(focused as HTMLElement);
     const kept = new Map<string, HTMLElement[][]>();
     const { drawing: last } = this;
-    if (last?.t === drawing.t && last.paths === drawing.paths && last.ticks === drawing.ticks) {
+    if (
+      last?.t === drawing.t &&
+      last.paths === drawing.paths &&
+      last.ticks === drawing.ticks &&
+      last.keys === drawing.keys
+    ) {
       for (const { key, nodes } of this.slots) {
         if (nodes) kept.set(key, [...(kept.get(key) ?? []), nodes]);
       }
@@ -122,15 +127,19 @@ export class Surface {
   goTo({ dataset: { anchor, note, back } }: HTMLElement): void {
     // The place to go to is right once all that is before it is there.
     this.drawAll();
-    const target = anchor !== undefined ? this.heading(anchor) : this.noteItem(note, back);
-    if (!target) return;
-    if (anchor !== undefined) target.tabIndex = -1;
-    target.focus({ preventScroll: true });
-    target.scrollIntoView({ block: anchor === undefined ? "nearest" : "start" });
+    if (anchor !== undefined) this.goToHeading(anchor);
+    else show(this.noteItem(note, back), "nearest");
+  }
+
+  goToHeading(slug: string): void {
+    this.drawAll();
+    const target = this.heading(slug);
+    if (target) target.tabIndex = -1;
+    show(target, "start");
   }
 
   private heading(slug: string): HTMLElement | null {
-    const at = this.doc?.anchors.get(slug);
+    const at = this.doc?.headingsByName.get(slug);
     if (at === undefined) return null;
     const slot = this.slots.findLast(({ part }) => part.from <= at);
     const headings = slot?.nodes?.flatMap((node) => [
@@ -196,6 +205,11 @@ export class Surface {
       this.later();
     });
   }
+}
+
+function show(target: HTMLElement | null, block: "nearest" | "start"): void {
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block });
 }
 
 /** What the drawing of a part depends on beside its source: the other parts, and the attached files. */

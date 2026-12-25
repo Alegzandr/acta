@@ -8,6 +8,7 @@ A working folder is where Claude Code works. A project usually has one. An epic 
 
 - Page › Working folders › Add working folder… adds one.
 - Page › Working folders › Switch active folder… chooses the one Claude Code starts in. It can use the others too.
+- To change their order, drag a row in Page › Working folders › Show working folders, or use `Alt+Up` and `Alt+Down` on it.
 - A page without its own folder uses its epic's, then its project's.
 
 If a folder has moved, Acta says "Not found on this computer". Choose "Locate…" and show it the new place.

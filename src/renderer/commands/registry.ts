@@ -289,6 +289,8 @@ export const COMMANDS: readonly Command[] = [
   command("tools", "vault.request_allow_session", "cmd.vault_request_allow_session"),
   command("tools", "vault.request_deny", "cmd.vault_request_deny"),
 
+  // On macOS, the system looks in the Help menu with Cmd+?.
+  command("help", "guide", "cmd.guide", { keys: "F1", macKeys: [] }),
   command("help", "shortcuts", "cmd.shortcuts", { keys: "Mod+/" }),
   command("help", "release_notes", "settings.release_notes"),
   command("help", "update.restart", "cmd.restart_update"),
@@ -362,6 +364,8 @@ export const COMMANDS: readonly Command[] = [
   command("row", "viewer.go_to_line", "cmd.viewer_go_to_line", { keys: "Mod+G" }),
   command("row", "viewer.source", "cmd.viewer_source"),
   command("row", "viewer.rendered", "cmd.viewer_rendered"),
+  command("row", "viewer.fit", "cmd.viewer_fit"),
+  command("row", "viewer.actual", "cmd.viewer_actual"),
   command("row", "diff.next_change", "diff.next_change", { keys: "F7" }),
   command("row", "diff.prev_change", "diff.prev_change", { keys: "Shift+F7" }),
   command("row", "diff.next_file", "cmd.diff_next_file", { keys: "Alt+ArrowDown" }),

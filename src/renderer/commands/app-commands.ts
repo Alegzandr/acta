@@ -26,6 +26,7 @@ import { zoomIn, zoomOut } from "../../shared/zoom.ts";
 import { openCapture } from "../capture/open.ts";
 import { type AppContext, useApp } from "../context.ts";
 import { call, useQuery } from "../data.ts";
+import { openGuide } from "../guide/open.ts";
 import { useFill } from "../imports/fill.ts";
 import { openImports, undoDialog } from "../imports/state.ts";
 import { findDuplicates, reviewMemories, showKnowledge } from "../knowledge/actions.ts";
@@ -218,6 +219,7 @@ export function useAppCommands(): void {
 
     ...requests,
 
+    guide: { run: () => openGuide(go) },
     shortcuts: { run: () => go({ page: "shortcuts" }) },
     "update.restart": ready ? { run: () => void restartToUpdate(app) } : undefined,
     release_notes: { run: () => void window.acta.openLink(RELEASES) },

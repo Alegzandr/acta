@@ -14,8 +14,16 @@ const KEPT = [
   ...["Mod+=", "Mod+-", "Mod+0"],
 ];
 
+/** To another web page of the same view: no command of the palette's, as they need the view that has the keyboard. */
+export const NEXT_INSTANCE = "instance.next";
+export const PREVIOUS_INSTANCE = "instance.previous";
+
 /** The command that the press runs, or null when it is the page's. */
 export function keptCommand(press: Press, mac: boolean): string | null {
+  if (press.ctrlKey && !press.shiftKey && !press.altKey && !press.metaKey) {
+    if (press.key === "PageDown") return NEXT_INSTANCE;
+    if (press.key === "PageUp") return PREVIOUS_INSTANCE;
+  }
   const kept = KEPT.map((chord) => canonical(chord, mac));
   const chord = chordsOf(press, mac).find((pressed) => kept.includes(pressed));
   return (chord && keymap(mac).get(chord)?.[0]?.id) ?? null;

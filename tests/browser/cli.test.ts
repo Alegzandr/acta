@@ -1,6 +1,7 @@
 /** `acta mcp browser` against the app's side of the connection, over a real socket or pipe. */
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { envOfApp } from "../../src/cli/app-link.ts";
 import { BROWSER_TOOLS, BrowserServer, INSTRUCTIONS } from "../../src/cli/browser.ts";
 import type { Cli } from "../../src/cli/cli.ts";
 import { answer, type ToolResult } from "../../src/cli/mcp.ts";
@@ -166,4 +167,11 @@ test("the vault's server asks the app, says whose session it is, and lets go of 
   ]);
   await server.ended();
   await vi.waitFor(() => expect(seen.at(-1)).toBe("detached"));
+});
+
+test("nor the proxy that Acta gave its terminal, unlike the person's own", () => {
+  const own = { PATH: "/bin", HTTP_PROXY: "http://own.example.com:3128" };
+  const given = { HTTPS_PROXY: "http://proxy.example.com:8080", NO_PROXY: "localhost" };
+  expect(envOfApp({ ...own, ...given, ACTA_NETWORK_ENV: "HTTPS_PROXY,NO_PROXY" })).toEqual(own);
+  expect(envOfApp({ ...own, ...given })).toEqual({ ...own, ...given });
 });

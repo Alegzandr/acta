@@ -44,6 +44,7 @@ import * as kbPage from "./store/kb-page.ts";
 import * as kbPairs from "./store/kb-pairs.ts";
 import * as kbStates from "./store/kb-states.ts";
 import * as notes from "./store/notes.ts";
+import { keepOpenFiles } from "./store/open-files.ts";
 import * as overview from "./store/overview.ts";
 import * as people from "./store/people.ts";
 import { purge, purgeAll, purgePreview } from "./store/purge.ts";
@@ -263,6 +264,7 @@ const plainCommands = {
   "tasks.tick": (s: Store, a: TickInput) =>
     a.of.kind === "kb" ? checked(s, a.of.id, () => tickText(s, a, "human")) : tickText(s, a, "human"),
   "drafts.set": drafts.setDraft,
+  "openFiles.keep": keepOpenFiles,
   "drafts.settle": human(drafts.settleDrafts),
   "drafts.toNote": human(drafts.draftToNote),
   "timeline.log": human(timeline.log),
@@ -312,7 +314,6 @@ const plainCommands = {
   "folders.setName": human(folders.setFolderName),
   "folders.setIcon": human(folders.setFolderIcon),
   "folders.setCommits": human(folders.setCommitSettings),
-  "folders.move": human(folders.moveFolder),
   "network.change": (s: Store, a: ProxyPatch) => changeProxy(s, a),
   "network.makeEntry": (s: Store, a: { title: string }) => makeProxyEntry(s, a),
   "commits.setAsUserDefault": (s: Store, a: { on: boolean }) => commits.setAsUserDefault(s, a.on),

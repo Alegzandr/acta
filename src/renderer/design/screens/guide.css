@@ -1,0 +1,47 @@
+/* The Guide: the list of the settings, with the sections of the chapter read. */
+@container page (width >= 960px) and (height >= 560px) {
+  .a-guide {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .a-guide-nav {
+    overflow: hidden auto;
+  }
+  .a-head-actions [data-narrow] {
+    display: none;
+  }
+}
+.a-guide-nav > div {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 2px;
+}
+.a-guide-nav button {
+  height: auto;
+  min-height: var(--height-control);
+  padding-block: var(--s1);
+  text-align: left;
+}
+.a-guide-nav .a-guide-section {
+  min-height: 28px;
+  padding-left: var(--s5);
+}
+.a-guide-nav .a-guide-section[aria-current] {
+  background: none;
+  font-weight: 400;
+}
+.a-guide-text > article {
+  flex: none;
+  padding: var(--s5) var(--s6) var(--s6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.a-guide-text footer {
+  margin-top: var(--s6);
+}
+@container page (width < 560px) {
+  .a-guide-text > article {
+    padding-inline: var(--s4);
+  }
+}

@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
 import { CrashScreen } from "./crash.tsx";
-import { giveFirst } from "./data.ts";
+import { call, giveFirst } from "./data.ts";
 import "./design/index.css";
 import { pushUndo } from "./undo.ts";
 import { openBench, saveNow } from "./workbench/bench.ts";
@@ -12,9 +12,20 @@ const root = document.getElementById("root");
 if (root) {
   const info = await window.acta.info();
   giveFirst(info.first);
+  let files = JSON.stringify(info.openFiles);
   openBench(info.preferences.layout, {
     has: hasView,
-    save: (layout) => void window.acta.setPreferences({ layout }),
+    files: info.openFiles,
+    save(layout, open) {
+      void window.acta.setPreferences({ layout });
+      const now = JSON.stringify(open);
+      if (now === files || info.openError) return;
+      files = now;
+      void call("openFiles.keep", open).then((result) => {
+        // Not written: the next save tries again.
+        if ("error" in result && files === now) files = "";
+      });
+    },
     onStep: pushUndo,
   });
   openPlaces(info.preferences.places, (places) => void window.acta.setPreferences({ places }));

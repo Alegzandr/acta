@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import type { IsoDate } from "../src/core/date.ts";
 import type { ProjectTree, Status, TopicSummary } from "../src/core/model.ts";
+import { autoScroll } from "../src/renderer/row-drag.tsx";
 import {
   anchored,
-  autoScroll,
   drawn,
   dropAt,
   dueMark,
