@@ -1,5 +1,5 @@
 import { Check, Ellipsis, Pencil } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { type Owner, ownerId, type Question } from "../../core/model.ts";
 import { useApp } from "../context.ts";
@@ -25,7 +25,7 @@ import {
 import { today } from "../format.ts";
 import { useGroupFolds } from "../group-folds.ts";
 import { FromImport } from "../imports/from.tsx";
-import { useChoice } from "../list-keys.ts";
+import { useChoice, useHeld } from "../list-keys.ts";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
 import { ownerRoute, type Places, usePlaces } from "../places.ts";
@@ -78,13 +78,19 @@ interface Props {
   all: Question[];
 }
 
-function Questions({ owner, projectId, places, all }: Props) {
+function Questions({ owner, projectId, places, all: stored }: Props) {
   const { t, go } = useApp();
   const pane = usePane();
   const [view, setView] = useView<QuestionsView>(questionsView(owner), NEW_QUESTIONS);
   const [reading, setReading] = useState(false);
   const editing = useEditing();
-  useLeftQuestions(all, editing);
+  useLeftQuestions(stored, editing);
+  const all = useHeld(
+    stored,
+    view.chosen !== null && editing.has(view.chosen) ? view.chosen : null,
+    // Answered or opened again, it would have another editor.
+    (now, before) => now.status === before.status,
+  );
   const unread = useQuery("seen.unread", null).data?.questions;
   const now = today();
   const anyLate = all.some((question) => isOverdue(question, now));
@@ -114,11 +120,17 @@ function Questions({ owner, projectId, places, all }: Props) {
     },
   });
   const chosen = shown.find(({ id }) => id === at);
-  const open = all.filter(({ status }) => status === "open").length;
+  const edited = chosen && chosen.status !== "dropped" && editing.has(chosen.id) ? chosen.id : null;
+  // One that came back open by itself is held like one that was chosen.
+  useEffect(() => {
+    if (edited !== null) setView({ chosen: edited });
+  }, [edited, setView]);
+  const open = stored.filter(({ status }) => status === "open").length;
   const name = places.title(owner);
-  const counts = [t("count.questions_open", { n: open }), t("count.questions_closed", { n: all.length - open })].join(
-    ", ",
-  );
+  const counts = [
+    t("count.questions_open", { n: open }),
+    t("count.questions_closed", { n: stored.length - open }),
+  ].join(", ");
 
   const head = (
     <PageHead

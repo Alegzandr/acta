@@ -44,8 +44,11 @@ export interface DraftEditor {
   read(): Promise<Draft | null>;
   /** After each change; null when the text is what is stored. */
   type(draft: Draft | null): void;
-  /** Saved or given up: the draft it wrote or shows goes. */
-  done(): void;
+  /**
+   * Saved or given up: the draft it wrote or shows goes. `saved`: the text that was, when the editor may be gone
+   * since: what was typed after it stays.
+   */
+  done(saved?: string): void;
   /** The editor goes away. What it holds and did not save stays kept. */
   close(): void;
 }
@@ -103,7 +106,8 @@ export class DraftBook {
           editor.put(draft, draft === null);
         } else editor.apart = draft;
       },
-      done: () => {
+      done: (saved) => {
+        if (!kept.editors.has(editor)) return void this.#drop(key, saved ?? shown?.text);
         editor.apart = null;
         if (editor.owns()) editor.put(null, true);
       },
@@ -115,6 +119,14 @@ export class DraftBook {
         this.#forget(key, kept);
       },
     };
+  }
+
+  /** The draft of an editor that is gone, once its text was saved, unless another took its place. */
+  async #drop(key: string, saved: string | undefined): Promise<void> {
+    if (saved === undefined) return;
+    const editor = this.open(key);
+    if ((await editor.read())?.text === saved) editor.done();
+    editor.close();
   }
 
   /** What an editor holds beside the draft of another takes its place if it is free, else is rescued. */

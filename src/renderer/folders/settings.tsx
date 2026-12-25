@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { PageRules } from "../../core/claude/commit-rules.ts";
 import type { FileState } from "../../core/claude/settings.ts";
 import type { FolderGit } from "../../core/folder-disk.ts";
@@ -27,6 +27,13 @@ export function FolderSettings({ folder, git, userName, file, onClose }: Props) 
   const app = useApp();
   const { t } = app;
   const [name, setTyped] = useState(folder.name);
+  // What it opened on, then what was kept: not touched, it does not undo a name given elsewhere.
+  const last = useRef(folder.name);
+  const keep = () => {
+    if (name.trim() === last.current) return;
+    last.current = name.trim();
+    setName(app, folder, name);
+  };
   const { commitMode, commitAsUser, commitOnDefault } = folder;
   const { data: byDefault = false } = useQuery("commits.asUserDefault", null);
   const asUser = commitAsUser ?? byDefault;
@@ -39,11 +46,11 @@ export function FolderSettings({ folder, git, userName, file, onClose }: Props) 
         value={name}
         data-autofocus
         onChange={(e) => setTyped(e.target.value)}
-        onBlur={() => setName(app, folder, name)}
+        onBlur={keep}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
           e.preventDefault();
-          setName(app, folder, name);
+          keep();
           onClose();
         }}
       />

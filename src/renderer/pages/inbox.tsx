@@ -9,7 +9,7 @@ import {
   MessageSquare,
   Undo2,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { isAgent, type Note, type ProjectTree, shortId } from "../../core/model.ts";
 import type { FilingPlace } from "../../core/store/filing.ts";
 import { compactTime, longTime } from "../../shared/i18n/time.ts";
@@ -34,8 +34,8 @@ import { useLeftDrafts } from "../drafts.ts";
 import { authorInline } from "../format.ts";
 import { FromImport } from "../imports/from.tsx";
 import { editNote, file, removeNote, reportNote, unfile } from "../inbox/actions.ts";
-import { destinations, outcome, reportPeople } from "../inbox/model.ts";
-import { useChoice } from "../list-keys.ts";
+import { destinations, type InboxView, inboxView, NEW_INBOX, outcome, reportPeople } from "../inbox/model.ts";
+import { useChoice, useHeld } from "../list-keys.ts";
 import type { Anchor } from "../markdown/popover.tsx";
 import { Markdown } from "../markdown.tsx";
 import { usePane } from "../pane.ts";
@@ -79,12 +79,6 @@ export function InboxPage({ id }: { id: number }) {
   return <Loaded query={project}>{() => tree && <Inbox projectId={id} tree={tree} />}</Loaded>;
 }
 
-interface View {
-  filter: "open" | "filed";
-  chosen: number | null;
-  person: number | null;
-}
-
 function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const app = useApp();
   const item = useCommandItem();
@@ -93,8 +87,8 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const { language } = preferences;
   const place = shortId("project", projectId);
   const places = usePlaces();
-  const [view, setView] = useView<View>(`inbox.${place}`, { filter: "open", chosen: null, person: null });
-  const [pages, setPages] = useState(1);
+  const [view, setView] = useView<InboxView>(inboxView(projectId), NEW_INBOX);
+  const { pages } = view;
   const [reading, setReading] = useState(false);
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState<{ note: Note; at: Anchor } | null>(null);
@@ -109,7 +103,10 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const people = reportPeople(listed);
   // Once no listed note is for them, the filter has nothing to hold.
   const person = people.find(({ id }) => id === view.person) ?? null;
-  const notes = person ? listed.filter(({ reportTo }) => reportTo?.id === person.id) : listed;
+  const notes = useHeld(
+    person ? listed.filter(({ reportTo }) => reportTo?.id === person.id) : listed,
+    isOpen && view.chosen !== null && editing.has(view.chosen) ? view.chosen : null,
+  );
   const choose = (chosen: number) => {
     setView({ chosen });
     setQuery("");
@@ -124,6 +121,12 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     },
   });
   const note = notes.find(({ id }) => id === at);
+  const corrected = note !== undefined && isOpen && editing.has(note.id);
+  const edited = corrected ? note.id : null;
+  // One that came back open by itself is held like one that was chosen.
+  useEffect(() => {
+    if (edited !== null) setView({ chosen: edited });
+  }, [edited, setView]);
   const held = useFiles(note ? [{ kind: "note", id: note.id }] : []);
   const files = note ? held({ kind: "note", id: note.id }) : [];
   const answers = useAnswer(projectId, note);
@@ -153,9 +156,8 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
     requestAnimationFrame(() => pane.find("[data-file-field]")?.focus());
   };
   const report = (one: Note, from: Parameters<MenuOpener>[0]) => setPicking({ note: one, at: anchorOf(from) });
-  const show = (filter: View["filter"]) => {
-    setView({ filter, chosen: null });
-    setPages(1);
+  const show = (filter: InboxView["filter"]) => {
+    setView({ filter, chosen: null, pages: 1 });
     setReading(false);
   };
   /** The reader, where it took the place of the list. */
@@ -216,7 +218,6 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
   const where = note && isOpen ? found(destinations(t, tree, answers), query).slice(0, PLACES) : [];
   const more = data !== undefined && data.items.length < data.total;
   const filed = note && !isOpen ? outcome(t, note, titleOf) : null;
-  const corrected = note !== undefined && isOpen && editing.has(note.id);
   if (error) return <Loaded query={{ data: undefined, error }}>{() => null}</Loaded>;
   return (
     <>
@@ -267,7 +268,7 @@ function Inbox({ projectId, tree }: { projectId: number; tree: ProjectTree }) {
         onMenu={noteMenu}
         more={
           more && (
-            <Button variant="ghost" compact onClick={() => setPages(pages + 1)}>
+            <Button variant="ghost" compact onClick={() => setView({ pages: pages + 1 })}>
               {t("common.show_more")}
             </Button>
           )
