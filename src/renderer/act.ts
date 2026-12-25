@@ -25,8 +25,8 @@ export async function act<N extends Command>(
   app: ActContext,
   name: N,
   args: Parameters<Api[N]>[1],
-  { change, done, failed }: Said<ReturnType<Api[N]>> = {},
-): Promise<Written<ReturnType<Api[N]>>> {
+  { change, done, failed }: Said<Awaited<ReturnType<Api[N]>>> = {},
+): Promise<Written<Awaited<ReturnType<Api[N]>>>> {
   const result = await call(name, args);
   if ("error" in result) {
     const text = failed ? failed(result.error) : app.t("error.save");

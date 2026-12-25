@@ -79,6 +79,18 @@
     "one": "{n} contact",
     "other": "{n} contacts"
   },
+  "count.records": {
+    "one": "{n} record",
+    "other": "{n} records"
+  },
+  "count.epics": {
+    "one": "{n} epic",
+    "other": "{n} epics"
+  },
+  "count.questions": {
+    "one": "{n} question",
+    "other": "{n} questions"
+  },
   "tree.inbox": "Inbox",
   "tree.knowledge": "Knowledge",
   "tree.trash": "Trash",
@@ -89,6 +101,7 @@
   "tree.set_status": "Set status",
   "tree.move_epic": "Move to epic",
   "tree.unread": "New changes by Claude Code",
+  "tree.import_unread": "New import by Claude Code",
   "tree.empty": "No projects yet.",
   "tree.collapse_all": "Collapse all",
   "status.draft": "Draft",
@@ -104,6 +117,8 @@
   "event.reported": "Marked as reported to {name} by {author}",
   "event.report_unmarked": "Marked as not reported by {author}",
   "event.report_cleared": "Report to removed by {author}",
+  "event.import_created": "Created by import {id} ({source})",
+  "event.import_updated": "Updated by import {id} ({source})",
   "prop.status": "Status",
   "prop.epic": "Epic",
   "prop.folders": "Folders",
@@ -117,6 +132,7 @@
   "meta.record": "{id} · Updated {when} by {author}",
   "meta.updated": "Updated {when} by {author}",
   "meta.copy_id": "Copy id",
+  "meta.from_import": "From import {id}",
   "due.none": "None",
   "due.today": "Today",
   "due.tomorrow": "Tomorrow",
@@ -193,6 +209,10 @@
   "overview.week.new": {
     "one": "{n} new topic",
     "other": "{n} new topics"
+  },
+  "overview.week.imports": {
+    "one": "{n} import by Claude Code",
+    "other": "{n} imports by Claude Code"
   },
   "overview.week.none": "Nothing done, decided or opened this week. Last activity {when}.",
   "overview.epics": "Epics",
@@ -717,6 +737,8 @@
   "history.made_live.document": "Made live again",
   "history.made_live.memory": "Made live again",
   "history.merged": "Merged {id} into this",
+  "history.import": "Written by import {id}",
+  "history.import_gone": "Written by an import",
   "history.checked": "Checked “{item}”",
   "history.unchecked": "Unchecked “{item}”",
   "folders.title": "Working folders",
@@ -990,6 +1012,7 @@
   "cmd.question_move": "Move question to…",
   "cmd.question_delete": "Delete question",
   "cmd.contacts_open": "Go to contacts",
+  "cmd.imports_go": "Go to imports",
   "cmd.contact_go": "Go to contact…",
   "cmd.contact_new": "New contact",
   "cmd.contact_rename": "Rename contact",
@@ -1036,6 +1059,7 @@
   "cmd.layout_undo": "Undo layout change",
   "cmd.layout_reset": "Reset layout",
   "cmd.setup": "Set up Claude Code",
+  "cmd.fill": "Fill from this folder with Claude Code",
   "cmd.restart_update": "Restart to update",
   "cmd.terminal_larger": "Increase terminal text size",
   "cmd.terminal_smaller": "Decrease terminal text size",
@@ -1067,6 +1091,7 @@
   "cmd.handover": "Hand over topics…",
   "cmd.handover_hint": "The topics one person takes over, in one file",
   "cmd.import": "Import…",
+  "cmd.import_undo": "Undo import…",
   "cmd.snapshot": "Restore from snapshot…",
   "cmd.folders_add": "Add working folder…",
   "cmd.folders_show": "Show working folders",
@@ -1473,6 +1498,92 @@
   "import.wrong_passphrase": "Wrong passphrase.",
   "import.damaged": "This backup is damaged or incomplete. Nothing was imported.",
   "import.open": "Open",
+  "imports.title": "Imports by Claude Code",
+  "imports.hint": "Only the newest import of a project can be undone.",
+  "imports.count": {
+    "one": "{n} import",
+    "other": "{n} imports"
+  },
+  "imports.show": "Show import",
+  "imports.undo": "Undo import…",
+  "imports.notice.created": "Claude Code created this project from the folder {folder}: {records}.",
+  "imports.notice.filled": "Claude Code imported {records} into this project.",
+  "imports.notice.updated": "Claude Code updated {records} in this project.",
+  "imports.state.undone": "undone",
+  "imports.by": "{when} by {author}",
+  "imports.parts": {
+    "one": "{n} part, the last {when}",
+    "other": "{n} parts, the last {when}"
+  },
+  "imports.part": "Part {n}",
+  "imports.created": "Created",
+  "imports.updated": "Updated",
+  "imports.kept": {
+    "one": "{n} value kept as you had it",
+    "other": "{n} values kept as you had them"
+  },
+  "imports.kept_label": "Kept",
+  "imports.linked": "Linked folder",
+  "imports.records": "What it wrote",
+  "imports.record_updated": "Updated",
+  "imports.undo_first": "Undo {id} first: it is newer.",
+  "imports.undo_project": "Restore {project} from the trash first.",
+  "imports.undone_by": "Undone {when} by {author}.",
+  "imports.undone_gone": "Undone {when} by {author}. Its records were deleted permanently.",
+  "imports.show_trash": "Show in trash",
+  "imports.empty.title": "No imports yet",
+  "imports.empty.body": "When Claude Code fills a project from its folder and your notes, the import is listed here.",
+  "imports.undo.title": "Undo import {id}?",
+  "imports.undo.project": "The project {project} goes to the trash, with everything in it.",
+  "imports.undo.records": {
+    "one": "{n} record goes to the trash.",
+    "other": "{n} records go to the trash."
+  },
+  "imports.undo.records_more": "{n} records go to the trash, {more} of them added since the import.",
+  "imports.undo.edited": {
+    "one": "{n} of the import’s records was changed since it was written.",
+    "other": "{n} of the import’s records were changed since they were written."
+  },
+  "imports.undo.values": {
+    "one": "{n} value goes back to what it was before the import.",
+    "other": "{n} values go back to what they were before the import."
+  },
+  "imports.undo.values_kept": {
+    "one": "{n} value stays: it was changed since.",
+    "other": "{n} values stay: they were changed since."
+  },
+  "imports.undo.contacts_kept": {
+    "one": "{n} contact stays: it is named elsewhere.",
+    "other": "{n} contacts stay: they are named elsewhere."
+  },
+  "imports.undo.link": "The folder {folder} is no longer linked, and Acta’s settings for Claude Code are removed from it.",
+  "imports.undo.link_only": "The folder {folder} is no longer linked.",
+  "imports.undo.link_shared": "The folder {folder} is no longer linked here. It stays linked elsewhere in Acta, with its settings.",
+  "imports.undo.settings_only": "Acta’s settings for Claude Code are removed from the folder {folder}.",
+  "imports.undo.settings_kept": {
+    "one": "{n} setting stays: it was changed since.",
+    "other": "{n} settings stay: they were changed since."
+  },
+  "imports.undo.nothing": "Nothing of it is left to take back. It is marked undone.",
+  "imports.undo.restore": "You can restore the import from the trash for 30 days.",
+  "imports.undo.restore_values": "You can restore the records from the trash for 30 days, but not these values.",
+  "imports.undo.values_lost": "Nothing goes to the trash: these values cannot be brought back afterwards.",
+  "imports.undo.confirm": "Undo import",
+  "imports.undo.keep": "Keep import",
+  "imports.undo.changed": "This changed while you were reading. Check the numbers, then undo again.",
+  "imports.undo.running": "Undoing…",
+  "imports.undo.failed": "Could not undo the import. Nothing was changed. Try again.",
+  "imports.undo.unreachable": "The folder could not be reached; it keeps Acta’s settings for Claude Code.",
+  "imports.undone": "Import {id} undone.",
+  "imports.restoring": "Restoring…",
+  "imports.restored": "Import {id} restored.",
+  "imports.restored.unlinked": "The folder stays unlinked: it now belongs to {project}.",
+  "imports.restored.unlinked_gone": "The folder stays unlinked.",
+  "imports.restored.values": {
+    "one": "The {n} value the undo put back stays as it is.",
+    "other": "The {n} values the undo put back stay as they are."
+  },
+  "imports.restored.settings": "The folder’s settings for Claude Code could not be written.",
   "reset.title": "Reset Acta?",
   "reset.body": "Erases everything in Acta. This cannot be undone.",
   "reset.kept": "The snapshots go too. Your settings, layout and voice models stay.",
@@ -1526,6 +1637,21 @@
   "trash.delete_failed": "Could not delete. The database is busy; try again.",
   "trash.kept_tip": "Still named in Acta, so it cannot be deleted.",
   "trash.kept_live": "Kept: holds live records",
+  "trash.import": "Import {id}, {records}",
+  "trash.import_first": "Restore {id} first: this import adds to it.",
+  "trash.import_rebound": "{id} has imported the same things since. Undo it first.",
+  "trash.import_holds": {
+    "one": "To delete it permanently, also select the {n} record deleted before the undo: {ids}.",
+    "other": "To delete it permanently, also select the {n} records deleted before the undo: {ids}."
+  },
+  "trash.confirm_import": {
+    "one": "{n} import with {content}",
+    "other": "{n} imports with {content}"
+  },
+  "trash.confirm_import_empty": {
+    "one": "{n} import, with nothing left in it",
+    "other": "{n} imports, with nothing left in them"
+  },
   "trash.confirm_separate": {
     "one": "This includes {n} record deleted separately.",
     "other": "This includes {n} records deleted separately."
@@ -1569,6 +1695,10 @@
   "onboarding.title": "Getting started",
   "onboarding.capture": "Capture a note",
   "onboarding.triage": "Claude Code turns your notes into topics: use File with Claude Code in the inbox.",
+  "onboarding.fill": "Fill from this folder",
+  "onboarding.fill_tip": "Claude Code proposes an outline first. Nothing is written until you agree.",
+  "onboarding.fill_needs_setup": "Set up Claude Code first",
+  "onboarding.fill_busy": "Claude Code is busy in this project’s session. Try again once it has finished.",
   "firstrun.title": "Start with a project",
   "firstrun.body": "A project is a folder you work on with Claude Code. Acta keeps its topics, decisions and notes.",
   "firstrun.choose": "Choose a folder",

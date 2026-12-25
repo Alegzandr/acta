@@ -330,14 +330,21 @@ export function setDue(store: Store, input: { record: Owner; dueOn: string | nul
 export const recordExists = (store: Store, { level, id }: Owner) =>
   store.value(`SELECT 1 FROM ${tableOf(level)} WHERE id = ?`, id) !== undefined;
 
-/** The topic of the project that Claude Code wrote to last, and when. */
+/** SQL: an import wrote at this time. */
+const byImport = (at: string) => `EXISTS (SELECT 1 FROM import_parts p JOIN imports i ON i.id = p.import_id
+  WHERE i.project_id = t.project_id AND ${at} BETWEEN p.started_at AND p.written_at)`;
+
+/** The topic of the project that Claude Code wrote to last, and when. Imports do not count. */
 export const lastClaudeWrite = (store: Store, projectId: number): { id: number; title: string; at: number } | null =>
   store.get<{ id: number; title: string; at: number }>(
     `SELECT * FROM (
        SELECT t.id, t.title, max(
-         CASE WHEN t.updated_by = 'claude' THEN t.updated_at ELSE 0 END,
+         CASE WHEN t.updated_by = 'claude' AND NOT ${byImport("t.updated_at")} THEN t.updated_at ELSE 0 END,
          coalesce((SELECT e.created_at FROM entries e WHERE e.topic_id = t.id AND e.deleted_at IS NULL
-                     AND e.author = 'claude' ORDER BY e.created_at DESC LIMIT 1), 0)) AS at
+                     AND e.author = 'claude' AND NOT ${byImport("e.created_at")}
+                     AND NOT EXISTS (SELECT 1 FROM import_items x WHERE x.kind = 'entry' AND x.record_id = e.id
+                                       AND x.action = 'created')
+                     ORDER BY e.created_at DESC LIMIT 1), 0)) AS at
        FROM topics t WHERE t.project_id = ? AND t.deleted_at IS NULL
      ) WHERE at > 0 ORDER BY at DESC, id DESC LIMIT 1`,
     projectId,
