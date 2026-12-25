@@ -158,6 +158,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `entry.discussion` | Discussion | Discussion |
 | `composer.hint` | {keys} to save | {keys} pour enregistrer |
 | `capture.answer_chip` | Answer to {id} | Réponse à {id} |
+| `capture.answer_to` | Answer to: {text} | Réponse à : {text} |
 | `timeline.new` | {n} new entry · {n} new entries | {n} nouvelle entrée · {n} nouvelles entrées |
 | `timeline.empty` | No entries yet. Claude Code logs progress here as it works. | Aucune entrée pour l'instant. Claude Code consigne ici l'avancement au fil du travail. |
 | `entry.copy_markdown` | Copy as Markdown | Copier en Markdown |
@@ -481,6 +482,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `question.field.asked` | Asked | Posée à |
 | `question.field.by` | Answer by | Réponse attendue |
 | `question.mark_answered` | Mark answered | Marquer comme répondue |
+| `question.answer_waiting` | Answer waiting in the inbox | Réponse en attente dans la boîte de réception |
+| `question.file_answer` | Open the inbox | Ouvrir la boîte de réception |
 | `question.edit_answer` | Edit answer | Modifier la réponse |
 | `question.set_date` | Set answer date... | Définir la date de réponse... |
 | `question.clear_date` | Clear answer date | Effacer la date de réponse |
@@ -1202,6 +1205,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `import.kind.notes` | Notes | Notes |
 | `import.kind.documents` | Documents | Documents |
 | `import.kind.memories` | Memories | Mémoires |
+| `import.kind.files` | Attached files | Fichiers joints |
 | `import.kind.vault` | Vault entries | Accès |
 | `import.safe` | Nothing will be deleted. Skipped records are the same as Acta's, or older. | Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d'Acta, ou plus anciens. |
 | `import.revives` | {n} record comes back from the trash: the file adds to it. · {n} records come back from the trash: the file adds to them. | {n} élément revient de la corbeille : le fichier le complète. · {n} éléments reviennent de la corbeille : le fichier les complète. |
@@ -1633,7 +1637,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `transcript.people` | People | Participants |
 | `transcript.default_title` | Meeting {date} | Réunion du {date} |
 | `transcript.speakers_found` | In the transcript: {names} | Dans la transcription : {names} |
-| `transcript.not_a_contact` | Not a contact yet | Pas encore un contact |
+| `transcript.not_a_contact` | not a contact yet | pas encore un contact |
 | `transcript.add_button` | Add | Ajouter |
 | `transcript.err_type` | This kind of file can't be read. Use a .vtt, .srt, .txt, .md or .docx file. | Ce type de fichier ne peut pas être lu. Utilisez un fichier .vtt, .srt, .txt, .md ou .docx. |
 | `transcript.err_large` | This file is too large: {size}. The limit is {limit}. | Ce fichier est trop volumineux : {size}. La limite est de {limit}. |

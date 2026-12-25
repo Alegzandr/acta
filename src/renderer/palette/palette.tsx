@@ -31,7 +31,17 @@ import { type PaletteRow, Palette as Screen, StatusGlyph } from "../design/index
 import { type Places, useActiveProject, usePlaces } from "../places.ts";
 import { bench } from "../workbench/bench.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
-import { arrange, type Found, fuzzy, type Group, idleTopic, marked, namesLink, type Scope } from "./model.ts";
+import {
+  arrange,
+  type Found,
+  fuzzy,
+  type Group,
+  idleTopic,
+  isScattered,
+  marked,
+  namesLink,
+  type Scope,
+} from "./model.ts";
 import { closePalette, palette } from "./open.ts";
 
 const ROWS = 10;
@@ -148,6 +158,11 @@ function grouped(items: Item[], t: Translate) {
   }));
 }
 
+function close(query: string, title: string) {
+  const match = fuzzy(query, title);
+  return match && isScattered(query, title, match.matches) ? null : match;
+}
+
 function recordItems(places: Places, scope: Scope | null, query: string): Item[] {
   const { recent } = bench.get();
   return places.trees.flatMap(({ project, looseTopics, epics }: ProjectTree) => {
@@ -164,7 +179,7 @@ function recordItems(places: Places, scope: Scope | null, query: string): Item[]
           const idle = idleTopic(recent.indexOf(id), scope, updatedAt);
           return idle ? [{ ...idle, title, matches: [], of }] : [];
         }
-        const match = fuzzy(query, title);
+        const match = close(query, title);
         // Between equal matches, the last written first.
         const score = match && match.score * 1_000_000 + (Math.trunc(updatedAt / 1_000) % 1_000_000);
         return match ? [{ group: "topics" as const, title, matches: match.matches, score: score ?? 0, of }] : [];
@@ -176,7 +191,7 @@ function recordItems(places: Places, scope: Scope | null, query: string): Item[]
       icon: LucideIcon,
       path = "",
     ): Item[] => {
-      const match = fuzzy(query, title);
+      const match = close(query, title);
       const of: Target = { id: `${group}-${route.id}`, row: { icon, path }, route };
       return match ? [{ group, title, ...match, of }] : [];
     };
@@ -214,7 +229,7 @@ function commandItems(commands: Answer[], t: Translate, keys: (id: string) => st
   return commands.flatMap((answer) => {
     const { command, handler } = answer;
     const title = paletteLabel(command, t, handler);
-    const match = fuzzy(query, title);
+    const match = close(query, title);
     if (!match) return [];
     const hint = handler.keyless ? "" : keys(command.id);
     const home = command.home === "row" || command.home === "settings" ? "" : t(`menu.${command.home}`);
@@ -237,6 +252,8 @@ const ICONS: Partial<Record<SearchHit["record"]["kind"], LucideIcon>> = {
   transcript: MessagesSquare,
 };
 
+const topicsOf = ({ looseTopics, epics }: ProjectTree) => [...looseTopics, ...epics.flatMap((one) => one.topics)];
+
 async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Item | null> {
   const { kind, id } = hit.record;
   const { text: excerpt, matches } = marked(hit.snippet);
@@ -253,13 +270,24 @@ async function itemOf(hit: SearchHit, places: Places, rank: number): Promise<Ite
   }
   if (!route) return null;
   const named = kind !== "entry" && kind !== "note";
+  const status = kind === "topic" && places.trees.flatMap(topicsOf).find((one) => one.id === id)?.status;
+  // The title says it already: where it is says more.
+  const isTitle = hit.title.includes(excerpt.replace(/^…|…$/g, ""));
+  const owner = project === null ? "" : places.title({ level: "project", id: project });
   const place = topic ? places.title({ level: "topic", id: topic.id }) : "";
   return {
     group: kind === "kb" ? "knowledge" : "content",
     title: named ? hit.title : excerpt,
     matches: named ? [] : matches,
     score: -rank,
-    of: { id: `${kind}-${id}`, row: { icon: ICONS[kind] ?? FileText, path: named ? excerpt : place }, route },
+    of: {
+      id: `${kind}-${id}`,
+      row: {
+        ...(status ? { lead: <StatusGlyph status={status} /> } : { icon: ICONS[kind] ?? FileText }),
+        path: !named ? place : isTitle ? owner : excerpt,
+      },
+      route,
+    },
   };
 }
 

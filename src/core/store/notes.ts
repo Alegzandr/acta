@@ -238,6 +238,16 @@ export function setNoteAnswers(store: Store, input: { id: number; questionId: nu
   });
 }
 
+/** The notes that hold what was answered to a question, until one is filed as its answer. Oldest first. */
+export const notesAnswering = (store: Store, questionId: number): { id: number; text: string }[] =>
+  store.all(
+    `SELECT id, text FROM notes
+     WHERE project_id = (SELECT project_id FROM questions WHERE id = ?) AND answers = ?
+       AND filed_at IS NULL AND deleted_at IS NULL ORDER BY created_at, id`,
+    questionId,
+    questionId,
+  );
+
 function fileAsQuestion(store: Store, found: Note, questionId: number, owner: Owner, author: Author): void {
   setFate(store, [found.id], found.projectId, owner, author);
   store.run("UPDATE notes SET filed_question_id = ? WHERE id = ?", questionId, found.id);

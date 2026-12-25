@@ -49,6 +49,7 @@ The code is `src/renderer/design/`: `tokens.css`, `check-contrast.ts`, `componen
 | A note made into a topic opens the topic | The inbox stays, a message names what was made and opens it | Notes are gone through one after the other. |
 | Guide: chapter files read on GitHub | A page of the app (`F1`): chapters at the left with the sections of the one being read, the text at the right, the next chapter at its end. Under 960 "Chapters" is a button. Keys are drawn as keys. Nothing names an agent that is off | Help is where the question comes up, and works offline. |
 | Export for the client: did not exist (ADR 0024) | A dialog of 1120, the width of a sheet and its list. At the left (300) the period, what goes in as a tree of boxes, and a line saying the file is in clear. At the right the sheet itself, on `--paper` in both themes, drawn by the very HTML and CSS that make the PDF. The format is in the footer, beside the action it changes | One reads what the client will read, rather than guess it from boxes. |
+| Getting started: nothing about a meeting | "Process the meeting “{title}”", after the setup, when the project has a transcript: the first one waiting. Ticked once none waits | The list of transcripts is under everything else, and the first meeting is often what fills a project. |
 | Working folders reordered by menu only | A row is dragged, as in the tree: a line where it will land, `Esc` gives up. `Alt+Up` and `Alt+Down` do the same. The other rows do not move meanwhile | One gesture for every order the person sets. |
 | Viewer tabs gone after a restart | They come back. The paths are in the encrypted database, never in the preferences | One goes on where one stopped. |
 | Key loss: four buttons on one line | Import and Try again, then what starting over means, then Start empty and Reset | What loses sight of the data comes after the words that explain it, and French fits. |
@@ -61,7 +62,7 @@ A page is 1280 wide at most, centred, 32 from its edges, 20 under 640. It measur
 | Page | From 960 | Below |
 |---|---|---|
 | Topic | state and description in one card, timeline under it; at the right (320) one card: questions, knowledge, transcripts | the same, the right card last |
-| Project, epic | figures, topics; at the right (320) one card: needs attention, last 7 days, questions, description, knowledge | needs attention in a card of its own, topics, then the rest of the right card |
+| Project, epic | figures, topics; at the right (320) one card: needs attention, last 7 days, questions, description, knowledge, transcripts | needs attention in a card of its own, topics, then the rest of the right card |
 | Inbox, knowledge, questions, contacts, trash, vault | one card: list (2 parts), a line, reader (3) | the list, or the reader |
 | Commits (tool window) | list, details at the right (40%, 300 to 520) from 720; below, the details take the list's place | |
 | Transcript | text, what came out of it at the right (320 to 400) | one under the other |

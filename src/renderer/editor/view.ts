@@ -89,7 +89,7 @@ export interface Slash {
   query: string;
 }
 
-type Look = Pick<EditorOptions, "t" | "paths" | "files" | "hint" | "source">;
+type Look = Pick<EditorOptions, "label" | "placeholder" | "t" | "paths" | "files" | "hint" | "source">;
 
 // Undo: a run of typing is a step, until a second without a key, a move or another kind of change.
 
@@ -333,8 +333,13 @@ export class Editor {
     return false;
   }
 
-  private lookOf({ t, paths, files, hint, source }: Look) {
-    return config.of({ drawing: { t, paths, ...(files !== undefined && { files }), ...(hint && { hint }) }, source });
+  private lookOf({ label, placeholder: words, t, paths, files, hint, source }: Look) {
+    const look = config.of({
+      drawing: { t, paths, ...(files !== undefined && { files }), ...(hint && { hint }) },
+      source,
+    });
+    const named = EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "false" });
+    return [look, named, words ? placeholder(words) : []];
   }
 
   private followSlash(update: ViewUpdate): void {
@@ -374,8 +379,6 @@ export class Editor {
       steps,
       drawSelection({ cursorBlinkRate: still ? 0 : 1060 }),
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ "aria-label": options.label, spellcheck: "false" }),
-      options.placeholder ? placeholder(options.placeholder) : [],
       Prec.highest(
         keymap.of([
           {

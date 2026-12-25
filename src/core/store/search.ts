@@ -210,40 +210,46 @@ export function search(store: Store, query: SearchQuery, page?: PageRequest): Se
     );
     return (n ?? 0) > PER_KIND;
   };
+  const shown = rows.slice(0, MAX_HITS).slice(offset, offset + limit);
+  const quotes = snippets(store, shown, fts);
   return {
-    items: rows
-      .slice(0, MAX_HITS)
-      .slice(offset, offset + limit)
-      .map(({ kind, id, projectId, topicId, title, inTitle }) => ({
-        record: { kind, id },
-        projectId,
-        topicId,
-        title,
-        inTitle: inTitle === 1,
-        snippet: snippet(store, kind, id, fts),
-      })),
+    items: shown.map(({ kind, id, projectId, topicId, title, inTitle }) => ({
+      record: { kind, id },
+      projectId,
+      topicId,
+      title,
+      inTitle: inTitle === 1,
+      snippet: quotes.get(`${kind}-${id}`) ?? "",
+    })),
     total: Math.min(rows.length, MAX_HITS),
     offset,
     capped: rows.length > MAX_HITS || kinds.some(more),
   };
 }
 
-/** Made for the page only: one for every match costs far more than the search. */
-function snippet(store: Store, kind: SearchKind, id: number, fts: string): string {
-  const { fts: index, long } = SOURCES[kind];
-  const text = long
-    ? store.value<string>(`SELECT ${long} FROM ${index} WHERE rowid = ? AND ${isLong(long)}`, id)
-    : undefined;
-  if (text) return excerpt(text, fts);
-  return (
-    store.value<string>(
-      `SELECT snippet(${index}, -1, ?, ?, '…', 12) FROM ${index} WHERE ${index} MATCH ? AND rowid = ?`,
-      SNIPPET_OPEN,
-      SNIPPET_CLOSE,
-      fts,
-      id,
-    ) ?? ""
-  );
+/** Made for the page only: one for every match costs far more than the search. By kind and id. */
+function snippets(store: Store, rows: HitRow[], fts: string): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const kind of new Set(rows.map((row) => row.kind))) {
+    const { fts: index, long } = SOURCES[kind];
+    const short: number[] = [];
+    for (const { id } of rows.filter((row) => row.kind === kind)) {
+      const text = long
+        ? store.value<string>(`SELECT ${long} FROM ${index} WHERE rowid = ? AND ${isLong(long)}`, id)
+        : undefined;
+      if (text) found.set(`${kind}-${id}`, excerpt(text, fts));
+      else short.push(id);
+    }
+    if (short.length === 0) continue;
+    // `+`: looked up by its rowid, SQLite 3.53 quotes the row it read before instead of this one.
+    const quoted = store.all<{ id: number; snippet: string }>(
+      `SELECT rowid AS id, snippet(${index}, -1, ?, ?, '…', 12) AS snippet
+       FROM ${index} WHERE ${index} MATCH ? AND +rowid IN (SELECT value FROM json_each(?))`,
+      ...[SNIPPET_OPEN, SNIPPET_CLOSE, fts, JSON.stringify(short)],
+    );
+    for (const { id, snippet } of quoted) found.set(`${kind}-${id}`, snippet);
+  }
+  return found;
 }
 
 /** FTS5 scores every place of a text for its snippet: a tenth of a second for a long document. */

@@ -4,7 +4,7 @@
  */
 import type { Place, ViewId } from "../../shared/layout.ts";
 import { store } from "../store.ts";
-import { bench, bring, hide, isShown } from "./bench.ts";
+import { bench, bring, isShown, putAway } from "./bench.ts";
 
 const CONTROLS = "a[href], button, input, textarea, select, [contenteditable=true], [tabindex]";
 const usable = (element: HTMLElement) => element.tabIndex >= 0 && element.checkVisibility();
@@ -114,11 +114,17 @@ export function focusInside(view: ViewId): void {
   waitingOn = { view, element: document.activeElement };
 }
 
-/** Hidden: shown and focused. Seen: focused. Focused: hidden, and the page takes the focus. */
+/** For a key. Hidden: shown and focused. Seen: focused. Focused: put away, and the page takes the focus. */
 export function toggleView(view: ViewId): boolean {
   const focused = isShown(view) && viewElement(view)?.contains(document.activeElement);
-  if (!focused) return focusView(view);
-  hide(view);
+  return focused ? leave(view) : focusView(view);
+}
+
+/** For its button, which has taken the focus by the time it is clicked: seen or not is all it says. */
+export const switchView = (view: ViewId): boolean => (isShown(view) ? leave(view) : focusView(view));
+
+function leave(view: ViewId): true {
+  putAway(view);
   // Once the page is what is left.
   setTimeout(focusPage);
   return true;

@@ -128,6 +128,7 @@ export const queries = {
   "tasks.canTick": canTick,
   "notes.note": (s: Store, a: Id) => notes.note(s, a.id),
   "notes.inbox": (s: Store, a: Id & Offset) => notes.inbox(s, a.id, page(a)),
+  "notes.answering": (s: Store, a: Id) => notes.notesAnswering(s, a.id),
   "notes.filed": (s: Store, a: Id & Offset) => notes.filedNotes(s, a.id, page(a)),
   "messages.of": (s: Store, a: Owner) => messages.messagesOf(s, a),
   "messages.heads": (s: Store, _: null) => messages.messageHeads(s),

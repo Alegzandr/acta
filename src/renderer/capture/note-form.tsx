@@ -4,6 +4,7 @@ import { shortId } from "../../core/model.ts";
 import { act } from "../act.ts";
 import { AttachButton, TrayDrop, TrayFiles, useTray } from "../attach/strip.tsx";
 import { useApp } from "../context.ts";
+import { useQuery } from "../data.ts";
 import { Button, Composer, FieldNote, Filter, IconButton } from "../design/index.ts";
 import { saveError } from "../disk-reason.ts";
 import { useDraft } from "../drafts.ts";
@@ -77,6 +78,7 @@ function Fields({
   const saving = useRef(false);
   const place = { projectId, epicId: null };
   const box = useRef<HTMLDivElement>(null);
+  const asked = useQuery("questions.question", { id: answers ?? 0 }).data;
   const voice = useDictation({
     box,
     place: () => editor.current?.dictate(draft.late) ?? null,
@@ -104,7 +106,9 @@ function Fields({
     onSaved?.();
   };
 
-  const label = t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) });
+  const label = asked
+    ? t("capture.answer_to", { text: asked.text })
+    : t("inbox.placeholder", { project: places.title({ level: "project", id: projectId }) });
   if (draft.initial === undefined) {
     if (!autoFocus) return null;
     return (

@@ -175,15 +175,15 @@ export function transcriptsPage(store: Store, owner: Owner, limit: number) {
 }
 
 /** Those waiting to be processed under `owner`, the oldest first. */
-export function unprocessedTranscripts(store: Store, owner: Owner): { id: number; owner: Owner }[] {
+export function unprocessedTranscripts(store: Store, owner: Owner): { id: number; owner: Owner; title: string }[] {
   const [where, ...ids] = under(owner);
   return store
-    .all<OwnerRow & { id: number }>(
-      `SELECT id, project_id AS projectId, epic_id AS epicId, topic_id AS topicId
+    .all<OwnerRow & { id: number; title: string }>(
+      `SELECT id, title, project_id AS projectId, epic_id AS epicId, topic_id AS topicId
        FROM transcripts x WHERE ${LIVE} AND ${where} AND processed_at IS NULL ORDER BY id`,
       ...ids,
     )
-    .map((row) => ({ id: row.id, owner: ownerOf(row) }));
+    .map((row) => ({ id: row.id, owner: ownerOf(row), title: row.title }));
 }
 
 // ---- writing ----

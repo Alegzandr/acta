@@ -30,6 +30,7 @@ import {
   type XPair,
   type XRevision,
 } from "./format.ts";
+import { namesIn } from "./named.ts";
 
 /** Fields that are read apart from their record's row. */
 const APART: ReadonlySet<string> = new Set(["revisions", "links", "participants", "outputs", "blob", "size"]);
@@ -177,9 +178,10 @@ export function exportFile(store: Store, projectId: number | null): ExportFile {
       profile: own && (own.name || own.jobTitle) ? { name: own.name, job_title: own.jobTitle } : null,
       blobs: blobs(store, projectId),
       kb_pairs: pairs(store, projectId),
+      names: [],
       vault: exportVault(store, projectId),
     };
-    return { ...file, version: versionOf(file) };
+    return { ...file, names: namesIn(store, file), version: versionOf(file) };
   });
 }
 

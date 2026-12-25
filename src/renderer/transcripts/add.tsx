@@ -1,5 +1,5 @@
 /** "Add a transcript": a text pasted, or a file dropped or chosen, then its title, its day and who was there. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ActaError, WireError } from "../../core/error.ts";
 import { type ContactSummary, ownerId, type Place } from "../../core/model.ts";
 import type { ParsedTranscript } from "../../core/transcript.ts";
@@ -25,6 +25,7 @@ import { DatePicker } from "../pickers/date-picker.tsx";
 import { usePlaces } from "../places.ts";
 import { transcriptAdded } from "../steps.ts";
 import { type AddDraft, draftText, draftTitle, readDraft } from "./draft.ts";
+import { meetingDay } from "./meeting-day.ts";
 import {
   ACCEPT,
   dayText,
@@ -106,7 +107,8 @@ function AddForm({ owner, file, place, visible, draft, left, onClose }: FormProp
   const titleBox = useRef<HTMLDivElement>(null);
   const reading = useRef(0);
 
-  const day = picked ?? today();
+  const found = useMemo(() => read && meetingDay(read.file, read.parsed.text, today()), [read]);
+  const day = picked ?? found ?? today();
   const title = typed ?? (read ? defaultTitle(t, language, read.file, day) : "");
   const speakers = matchSpeakers(read?.parsed.speakers ?? [], visible);
   const has = (list: readonly Person[], person: Person) => list.some((one) => samePerson(one, person));

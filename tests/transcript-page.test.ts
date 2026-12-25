@@ -39,6 +39,8 @@ describe("the dialog", () => {
     expect(title(".vtt")).toBe(".vtt");
     expect(title("README")).toBe("README");
     expect(title(null)).toBe("Meeting 1 Dec 2026");
+    expect(title("Weekly-20261210_140000-Meeting Recording.vtt")).toBe("Weekly");
+    expect(title("20261210_140000.vtt")).toBe("20261210_140000");
     expect(defaultTitle(fr, "fr", null, DAY)).toMatch(/^Réunion du/);
     expect(title(`${"a".repeat(300)}.txt`)).toHaveLength(120);
   });

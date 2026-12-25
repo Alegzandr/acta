@@ -205,7 +205,21 @@ GitHub release.
 - "Export for the client…", in the File menu and in the menu of a project, writes a Word or
   PDF document that anyone can read: the state of the topics, decisions, open questions and
   what is left to do, for the whole project or the last 7 days. You see the sheet and choose
-  what goes in; the vault, notes and files never do.
+  what goes in; the vault, notes and files never do. The numbers of your records, such as
+  `T-12`, are taken out, and the last 7 days start with the topics that moved.
+- "Add a transcript" proposes the day of the meeting written at the top of the text or in
+  the name of the file, instead of today.
+- While a project has no topic, "Getting started" has the meeting to process.
+- Each result of the search quotes its own text: several results of a kind all quoted the
+  first one. Commands and topics that only have the letters typed scattered in their
+  words are no longer proposed.
+- An answer you noted is read on its question while it waits in the inbox, and the note
+  says which question it answers.
+- After an import, a `T-2` written in a text still names the same topic, whatever number
+  it has here.
+- An import lists the questions, contacts, transcripts and files it brings, and a whole
+  project imported after a handover of it brings its links.
+- The terminal's button hides it again, and its sidebar with it, as its key does.
 
 ## 0.7.0 (2026-12-16)
 
