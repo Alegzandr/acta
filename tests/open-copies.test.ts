@@ -164,15 +164,21 @@ describe("a file opened in another app", () => {
       expect([fs.existsSync(root), rows()]).toEqual([false, []]);
     });
 
-    it("an old version named as a backup stays, whatever is beside it", () => {
+    it("an old version named as a backup stays, whatever is beside it", async () => {
       const id = attach("plan.bak", "first");
       attachments.replaceContent(store, { id, hash: attachments.stage(store, Buffer.from("second")).hash }, H);
       const file = start().open(id, attachments.versions(store, id)[0]?.id as number);
       purge(id);
       save(file, "edited");
       fs.writeFileSync(path.join(path.dirname(file), ".DS_Store"), "Finder");
-      expect(start().recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
+      const copies = start();
+      expect(copies.recover()).toEqual({ saved: 0, removed: 0, kept: 1 });
+      expect(await twice(copies)).toEqual([]);
+      expect(copies.list[0]?.refused).toBe(true);
+      expect(await copies.finishAll()).toEqual({ saved: 0, kept: 1 });
       expect(fs.readFileSync(file, "utf8")).toBe("edited");
+      expect(copies.discard(only(copies))).toBe(true);
+      expect(fs.existsSync(file)).toBe(false);
     });
 
     it("an old version changed just before a crash stays", () => {

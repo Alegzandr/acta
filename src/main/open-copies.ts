@@ -354,6 +354,10 @@ export class OpenCopies {
    * person saved beside it, or in a copy that is only for reading.
    */
   #workIn(copy: Pick<Copy, "file" | "folder" | "attachmentId" | "uuid" | "readOnly" | "given">): ActaError | null {
+    // Left by an earlier run, and which file is the copy cannot be told: all of them count.
+    if (copy.file === copy.folder && !isEmpty(copy.folder)) {
+      return new ActaError("copy_changed", "the copy cannot be told from what is beside it");
+    }
     const beside = leftBeside(copy.folder, copy.file);
     if (beside) return new ActaError("left_beside", "another file is in the folder of the copy", { file: beside });
     if (copy.readOnly && isFile(copy.file) && this.#changed(copy)) {
