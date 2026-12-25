@@ -24,7 +24,7 @@ export interface DocTopic {
   description: string;
   /** Done now, and marked so in the last 7 days. */
   doneThisWeek: boolean;
-  /** Something was written on its timeline in the last 7 days: its status, its state, an entry. */
+  /** In the last 7 days it was made, its status, state or due date changed, or something was logged in it. */
   movedThisWeek: boolean;
 }
 
@@ -113,7 +113,8 @@ export function docSource(store: Store, projectId: number, today: IsoDate): DocS
       store
         .all<{ id: number }>(
           `SELECT DISTINCT e.topic_id AS id FROM topics t JOIN entries e ON e.topic_id = t.id
-           WHERE t.project_id = ? AND t.deleted_at IS NULL AND e.deleted_at IS NULL AND e.created_at >= ?`,
+           WHERE t.project_id = ? AND t.deleted_at IS NULL AND e.deleted_at IS NULL AND e.created_at >= ?
+             AND (e.kind <> 'system' OR e.event IN ('created', 'status', 'state', 'due'))`,
           ...[projectId, since],
         )
         .map(({ id }) => id),

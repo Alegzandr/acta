@@ -13,7 +13,7 @@ import { dateText } from "../../shared/i18n/time.ts";
 import type { Language } from "../../shared/preferences.ts";
 import type { PickRow } from "../design/index.ts";
 import { type Texts, textOf } from "./blocks.ts";
-import { cleanBlocks } from "./refs.ts";
+import { cleanBlocks, cleanRuns } from "./refs.ts";
 
 /** The whole project, or its last 7 days. */
 export type Span = "all" | "week";
@@ -265,13 +265,16 @@ export function makeDoc({ source, span, ticked, texts, t, language }: Making): C
   ];
 
   const section = (title: Key, blocks: Block[]) => (blocks.length > 0 ? [heading(2, t(title)), ...blocks] : []);
+  const known = new Set(source.known);
+  // A title may name another record: it loses that first, or it would come out with the number.
+  const said = (title: string) => textOf(cleanRuns(plain(title), { known, titleOf: () => undefined, t }));
   const titles = new Map([
-    ...gone.map(({ id, title }) => [topicKey(id), title] as const),
+    ...gone.map(({ id, title }) => [topicKey(id), said(title)] as const),
     ...source.epics
       .filter(({ id }) => titled && gone.some(({ epicId }) => epicId === id))
-      .map(({ id, title }) => [shortId("epic", id), title] as const),
+      .map(({ id, title }) => [shortId("epic", id), said(title)] as const),
   ]);
-  const naming = { known: new Set(source.known), titleOf: (id: string) => titles.get(id), t };
+  const naming = { known, titleOf: (id: string) => titles.get(id), t };
   const blocks = [
     ...head,
     ...section(week ? "client.topics.week" : "client.topics", topics),

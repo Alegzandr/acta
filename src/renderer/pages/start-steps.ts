@@ -30,8 +30,9 @@ export function useStartSteps(tree: ProjectTree | undefined, owner: Owner, page:
   const fill = useFill(app, projectId);
   const filled = useQuery("imports.toUndo", { id: projectId ?? 0 }).data != null;
   // With no topic yet, their own list is under everything else.
-  const meetings = usePaged("transcripts.under", { owner, limit: LISTED }, 1).data?.items ?? [];
-  const meeting = meetings.findLast(({ processed }) => !processed) ?? meetings[0];
+  const latest = usePaged("transcripts.under", { owner, limit: LISTED }, 1).data?.items[0];
+  const waiting = useQuery("transcripts.unprocessed", { owner }).data;
+  const meeting = waiting && (waiting[0] ?? latest);
   const setup: StartStep = {
     ...{ id: "claude", title: t("cmd.setup"), done },
     onOpen: () => (only ? setupDialog.set({ ask: "install", agent: only }) : openSettings(app, "claude")),
@@ -44,7 +45,7 @@ export function useStartSteps(tree: ProjectTree | undefined, owner: Owner, page:
             ...{
               id: "transcript",
               title: t("onboarding.transcript", { title: meeting.title }),
-              done: meeting.processed,
+              done: waiting?.length === 0,
             },
             ...{ hint: t("transcript.process_hint"), onOpen: () => app.go({ page: "transcript", id: meeting.id }) },
           },

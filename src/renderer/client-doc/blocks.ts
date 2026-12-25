@@ -24,6 +24,9 @@ const withoutComments = (text: string) =>
 /** A line break in the source is a space. */
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, " ");
 
+/** An address as it is written on paper. */
+export const bareAddress = (url: string) => url.replace(/^(?:https?:\/\/|mailto:)/i, "").replace(/\/$/, "");
+
 class Reader {
   readonly blocks: Block[] = [];
   readonly #doc: Document;
@@ -146,9 +149,8 @@ class Reader {
     if (target.kind !== "web" && target.kind !== "mail") return this.runs(node, style);
     const href = target.url;
     const said = this.runs(node, { ...style, href });
-    const bare = (url: string) => url.replace(/^(?:https?:\/\/|mailto:)/i, "").replace(/\/$/, "");
-    if (bare(plainText(node as Nodes).trim()).toLowerCase() === bare(href).toLowerCase()) return said;
-    return [...said, { ...style, text: ` (${bare(href)})` }];
+    if (bareAddress(plainText(node as Nodes).trim()).toLowerCase() === bareAddress(href).toLowerCase()) return said;
+    return [...said, { ...style, text: ` (${bareAddress(href)})` }];
   }
 }
 

@@ -230,6 +230,9 @@ describe("what a client may read", () => {
     expect(html).toContain("kept (Alexandre, kickoff). Waits for “Load contacts” and another topic.");
     expect(html).toContain("Is “Load contacts” for exercice N-1?");
     expect(html).not.toMatch(/\b[TR]-\d/);
+    // Nor through the title of another.
+    records.updateTopic(store, load, { title: `Follow-up of T-${price}` }, H);
+    expect(made(store, projectId, { flip: [`T-${price}`] }).html).toContain("Waits for “Follow-up of another topic”");
     vi.useRealTimers();
   });
 
@@ -299,7 +302,7 @@ describe("a text in the document", () => {
 });
 
 describe("the numbers of records", () => {
-  const known = new Set(["T-3", "T-5", "E-1", "Q-2", "R-1", "K-4", "A-4", "N-1", "V-2"]);
+  const known = new Set(["T-3", "T-5", "T-6", "E-1", "Q-2", "R-1", "K-4", "A-4", "N-1", "V-2"]);
   const titleOf = (id: string) => (id === "T-3" ? "Load contacts" : undefined);
   const cleaned = (text: string, language: "en" | "fr" = "en") =>
     textOf(cleanRuns(new Texts().tasks(`- [ ] ${text}`)[0] ?? [], { known, titleOf, t: translator(language) }));
@@ -308,7 +311,17 @@ describe("the numbers of records", () => {
     ["Kept (Inès, kickoff, R-1).", "Kept (Inès, kickoff)."],
     ["Kept (R-1).", "Kept."],
     ["Kept (R-1, Inès) today", "Kept (Inès) today"],
-    ["Kept [see T-3#1, T-9 and R-1] today", "Kept today"],
+    ["Kept [see T-3#1, T-5 and R-1] today", "Kept today"],
+    ["Kept [[T-3]] today", "Kept today"],
+    ["Kept (T-3: Load contacts) today", "Kept (Load contacts) today"],
+    ["Waits for T-3, T-5.", "Waits for “Load contacts” and another topic."],
+    ["Waits for T-3/T-5", "Waits for “Load contacts” and another topic"],
+    ["Order: T-5, T-6, T-3", "Order: other topics and “Load contacts”"],
+    ["Which first? T-3.", "Which first? “Load contacts”."],
+    ["The topics T-5 and T-6 are late", "The topics are late"],
+    ["The T-5 is late", "Another topic is late"],
+    ["R-1", "The meeting"],
+    ["Load contacts T-3 is late", "Load contacts is late"],
     ["Kept (**R-1**) today", "Kept today"],
     ["Kept (T-5, R-1, Inès)", "Kept (Inès)"],
     ["R-1: the key is X", "the key is X"],
@@ -326,10 +339,24 @@ describe("the numbers of records", () => {
       "Retenu (Inès Morel, réunion de lancement).",
     );
     expect(cleaned("Attend T-3 et T-5", "fr")).toBe("Attend « Load contacts » et un autre sujet");
+    expect(cleaned("Dépend de T-5", "fr")).toBe("Dépend d’un autre sujet");
+    expect(cleaned("Dépend de T-5 et T-6", "fr")).toBe("Dépend d’autres sujets");
+    expect(cleaned("Le T-5 suit celui du T-6", "fr")).toBe("Un autre sujet suit celui d’un autre sujet");
+    expect(cleaned("Issu de R-1, voir T-3", "fr")).toBe("Issu de la réunion, voir « Load contacts »");
+  });
+
+  it("take no time on long texts", () => {
+    const start = performance.now();
+    for (const text of [`T-3${" ".repeat(50_000)}x`, "T-5, ".repeat(10_000), "(".repeat(50_000), "T-5/".repeat(10_000)])
+      cleanRuns([{ text: `T-3 ${text}` }], { known, titleOf, t });
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 
   it.each([
     "Exercice N-1 (N-1), format A-4, V-2 of the API, C-19",
+    "Vitamin K (K-2), visa (E-3), slip (T-4), fuel, E-85",
+    "E-10: supply the fuel, c-19",
+    "[ticket](https://example.test/?id=T-3) and x.test/?id=T-3",
     "T-99 and visa E-3, MT-3, T-3.5, T-3-x, x/T-3",
     "`T-3` and `(R-1)`",
     "[T-3](https://example.test/T-3) (year 2026)",

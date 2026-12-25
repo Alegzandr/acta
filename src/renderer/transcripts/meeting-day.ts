@@ -1,11 +1,10 @@
 /** The day of a meeting, from what its text says before anyone speaks, or from the name of its file. */
 import type { IsoDate } from "../../core/date.ts";
-import { splitLines } from "../../core/transcript-lines.ts";
 import { parseTyped } from "../../core/typed-date.ts";
 
 /** What stands above a transcript is short. */
 const HEAD_LINES = 5;
-const HEAD_CHARS = 160;
+const HEAD_CHARS = 100;
 
 /** With its year, always: "le 3 mars" said in a meeting may be any other day. */
 const DATES = [
@@ -16,37 +15,40 @@ const DATES = [
   /(?<!\p{L})(?<month>\p{L}+)\.?[ _-]+(?<day>\d\d?)(?:st|nd|rd|th)?,?[ _-]+(?<year>\d{4})(?!\d)/gu,
 ];
 
+/** The latest day in a text that is not to come: a file is named, and a meeting held, after what it speaks of. */
 function dayIn(text: string, today: IsoDate): IsoDate | null {
-  const found = DATES.flatMap((pattern) => [...text.matchAll(pattern)]).sort((x, y) => x.index - y.index);
-  for (const { groups } of found) {
+  const days = DATES.flatMap((pattern) => [...text.matchAll(pattern)]).flatMap(({ groups }) => {
     const { iso, a, b, day, month, year } = groups ?? {};
     const digits = iso?.replace(/\D/g, "");
-    const written = digits
-      ? [`${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`]
-      : a
-        ? // The day first, as in the date picker, unless it can only be the month.
-          [`${a}/${b}/${year}`, `${b}/${a}/${year}`]
-        : [`${day} ${month} ${year}`];
-    for (const one of written) {
-      const date = parseTyped(one, today);
-      if (date === null) continue;
-      // What was said has been: a later date is the next meeting's.
-      if (date <= today) return date;
-      break;
-    }
-  }
-  return null;
+    if (digits) return parseTyped(`${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`, today) ?? [];
+    if (!a) return parseTyped(`${day} ${month} ${year}`, today) ?? [];
+    // The day first, as in the date picker, unless it can only be the month.
+    return parseTyped(`${a}/${b}/${year}`, today) ?? parseTyped(`${b}/${a}/${year}`, today) ?? [];
+  });
+  return latest(days.filter((day) => day <= today));
 }
 
-/** `Date: 28 December 2026`, which a transcript reads as someone who speaks. */
-const LABEL = /^(?:date|day|jour|when|quand|le|on|meeting|réunion|title|titre|subject|objet)$/iu;
+const latest = (days: IsoDate[]) => days.sort().at(-1) ?? null;
+
+/** `Date: 28 December 2026` says it outright. */
+const LABEL = /^(?:date|meeting date|date (?:de|of) .*|le|on|when|quand|day|jour)\s?$/iu;
+/** `Kickoff: …`, `Compte rendu : …`. Any other word before a colon is someone who speaks. */
+const HEADING =
+  /^(?:(?:the|le|la|les) )?(?:réunion|meeting|kick-?off|atelier|workshop|comité|committee|steering|point|call|appel|compte[ -]rendu|minutes|notes|transcription|transcript|title|titre|subject|objet|sujet)(?!\p{L})/iu;
 
 export function meetingDay(file: string | null, text: string, today: IsoDate): IsoDate | null {
+  const above: IsoDate[] = [];
   // Enough for the lines above a transcript, however long it is.
-  for (const { time, speaker, words } of splitLines(text.split("\n", HEAD_LINES).join("\n"))) {
-    if (time !== null || (speaker !== null && !LABEL.test(speaker.split(" ", 1)[0] ?? ""))) break;
-    const day = words.length <= HEAD_CHARS ? dayIn(words, today) : null;
-    if (day) return day;
+  for (const line of text.split("\n", HEAD_LINES)) {
+    if (/^\[\d\d:\d\d:\d\d\] /.test(line)) break;
+    const label = /^([^:]{1,60}): /.exec(line)?.[1];
+    const isDate = label !== undefined && LABEL.test(label);
+    if (label !== undefined && !isDate && !HEADING.test(label) && !/\d/.test(label)) break;
+    // A sentence is something said.
+    if (line.length > HEAD_CHARS || (!label && /[.!?…]$/.test(line))) continue;
+    const day = dayIn(line, today);
+    if (day && isDate) return day;
+    if (day) above.push(day);
   }
-  return file ? dayIn(file, today) : null;
+  return latest(above) ?? (file ? dayIn(file, today) : null);
 }

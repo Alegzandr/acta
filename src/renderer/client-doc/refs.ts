@@ -5,6 +5,7 @@
  */
 import type { Block, Run } from "../../shared/client-doc.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
+import { bareAddress } from "./blocks.ts";
 
 export interface Naming {
   /** The records that the texts name and that are there, as `T-12`. */
@@ -14,33 +15,39 @@ export interface Naming {
   t: Translate;
 }
 
-const REF = String.raw`(?<![\p{L}\p{N}_/.\-#@])(?:TE|[TEQRKACFNPV])-[1-9]\d{0,14}(?:#\d+)?(?![\p{L}\p{N}_/\-]|\.\d)`;
-const REFS = String.raw`${REF}(?:\s*(?:,|&|\+|/|et|and)\s*${REF})*`;
+const NUMBER = String.raw`(?:TE|[TEQRKACFNPV])-[1-9]\d{0,14}(?:#\d{1,9})?`;
+/** A slash between two of them parts them; any other is an address or a path. */
+const BEFORE = String.raw`(?:(?<![\p{L}\p{N}_/.\-#@=?&])|(?<=(?<![\p{L}\p{N}_/.\-#@=?&])${NUMBER}/))`;
+const REF = String.raw`${BEFORE}${NUMBER}(?![\p{L}\p{N}_\-]|\.\d|/(?!${NUMBER}))`;
+const AND = String.raw`\s{0,3}(?:,|&|\+|/|et|and)\s{0,3}`;
+const REFS = String.raw`${REF}(?:${AND}${REF}){0,20}`;
 /** What leads to a source: it goes with it. */
-const LEAD = String.raw`(?:(?:voir(?: aussi)?|cf\.?|see(?: also)?|source|sources|ref|réf|from|selon|d['’]après)\s*:?\s*)?`;
+const LEAD = String.raw`(?:(?:[Vv]oir(?: aussi)?|[Cc]f\.?|[Ss]ee(?: also)?|[Ss]ources?|[Rr][ée]f\.?|[Ff]rom|[Ss]elon|[Dd]['’]après)\s{0,3}:?\s{0,3})`;
+/** What is a source without a word that says so: a meeting, an entry, a document. */
+const SOURCE = String.raw`(?=(?:R|TE|K)-)${REFS}`;
 
 const ONE = new RegExp(REF, "gu");
 const HAS = new RegExp(REF, "u");
-const BRACKETS = /[ \t\u00a0]*([([])([^()[\]]*)[)\]]/g;
-const CITED = new RegExp(String.raw`^\s*${LEAD}${REFS}\s*$`, "iu");
+const GROUP = new RegExp(REFS, "gu");
+const BRACKETS = /[ \t\u00a0]{0,3}(\[\[|[([])([^()[\]]*)(?:\]\]|[)\]])/g;
+const CITED = new RegExp(String.raw`^\s{0,3}${LEAD}?${REFS}\s{0,3}$`, "u");
 /** At the start of a text: `R-1: what was said`. */
-const OPENING = new RegExp(String.raw`^\s*${REFS}\s*:\s+`, "u");
-/** After the last sentence, or the last comma: `The key is X. See R-1.` */
+const OPENING = new RegExp(String.raw`^\s{0,3}${SOURCE}\s{0,3}:\s{1,3}`, "u");
+/** After the last sentence, or the last comma: `The key is X. See R-1.` Not the last of a list. */
 const CLOSING = new RegExp(
-  String.raw`(?:(?:^|(?<=[.!?])\s+)${LEAD}${REFS}\.?|(?:[,;]\s+|\s+[-–—]\s+)${LEAD}${REFS}(?=\.?\s*$))(?=\.?\s*$)`,
-  "iu",
+  String.raw`(?:(?<=[.!])\s{1,3}(?:${LEAD}${REFS}|${SOURCE})\.?$|(?:(?<!-\d{1,15})[,;]\s{1,3}|\s[-–—]\s)(?:${LEAD}${REFS}|${SOURCE})(?=\.?$))`,
+  "u",
 );
-/** The kind of the record is said before its number: `the topic T-3`. */
+/** The kind of the record is said before its number: `the topics T-3 and T-5`. */
 const SAID_BEFORE =
-  /(?<!\p{L})(?:sujet|topic|epic|question|réunion|meeting|transcription|transcript|document|mémoire|memory|décision|decision)s?\s+$/iu;
+  /(?<!\p{L})(?:sujet|topic|epic|question|réunion|meeting|transcription|transcript|document|mémoire|memory|décision|decision)s?\s{1,3}$/iu;
 
-/** The kinds that a text names as words of its sentence. The others look like words of the client: `N-1`, `A-4`, `C-19`. */
+/** The kinds that a text names as words of its sentence. The others look like words of the client: `A-4`, `C-19`. */
 const NAMED = { T: "topic", E: "topic", Q: "question", R: "meeting", K: "document", TE: "decision" } as const;
 /** "Exercice N-1" is last year, whatever the notes. */
 const YEAR_BEFORE = /^N-[1-3]$/;
-const prefix = (id: string) => id.slice(0, id.indexOf("-"));
 const kindOf = (id: string) =>
-  NAMED[prefix(id) as keyof typeof NAMED] as (typeof NAMED)[keyof typeof NAMED] | undefined;
+  NAMED[id.slice(0, id.indexOf("-")) as keyof typeof NAMED] as (typeof NAMED)[keyof typeof NAMED] | undefined;
 const recordOf = (ref: string) => ref.replace(/#.*/, "");
 
 /** Stands for a run that is left alone. */
@@ -75,9 +82,7 @@ function edit(line: Line, edits: Edit[]): Line {
 
 /** Whether all the numbers of a citation are ours to take away. */
 const ours = (text: string, { known }: Naming) =>
-  [...text.matchAll(ONE)].every(
-    ([ref]) => kindOf(ref) !== undefined || (known.has(recordOf(ref)) && !YEAR_BEFORE.test(ref)),
-  );
+  [...text.matchAll(ONE)].every(([ref]) => known.has(recordOf(ref)) && !YEAR_BEFORE.test(ref));
 
 /** `(Inès, kickoff, R-1)` loses its last part, `(see T-3, R-1)` all of it. */
 function brackets(line: Line, naming: Naming): Line {
@@ -85,7 +90,7 @@ function brackets(line: Line, naming: Naming): Line {
   for (const found of line.text.matchAll(BRACKETS)) {
     const inside = found[2] as string;
     if (!HAS.test(inside)) continue;
-    const open = found.index + found[0].length - inside.length - 1;
+    const open = found.index + found[0].indexOf(found[1] as string) + (found[1] as string).length;
     const cuts: Edit[] = [];
     let kept = 0;
     let at = 0;
@@ -114,43 +119,104 @@ function cut(line: Line, pattern: RegExp, naming: Naming): Line {
   return found && ours(found[0], naming) ? edit(line, [[found.index, found.index + found[0].length, ""]]) : line;
 }
 
-/** In a sentence, a number gives way to a title that the client reads too, or to what it is. */
-function words(line: Line, { known, titleOf, t }: Naming): Line {
+/** Enough of the text before a number to know what leads to it. */
+const NEAR = 60;
+
+/** In a sentence, numbers give way to titles that the client reads too, or to what they are. */
+function words(line: Line, naming: Naming): Line {
   const edits: Edit[] = [];
-  for (const { 0: ref, index } of line.text.matchAll(ONE)) {
-    const id = recordOf(ref);
-    const kind = kindOf(id);
-    if (!kind || !known.has(id)) continue;
-    const end = index + ref.length;
-    const before = line.text.slice(0, index);
-    const title = titleOf(id);
-    const beside = title && line.text.slice(Math.max(0, index - title.length - 4), end + title.length + 4);
-    if (title && !beside?.includes(title)) {
-      edits.push([index, end, t("client.ref.named", { title })]);
-    } else if (title || SAID_BEFORE.test(before)) {
-      // One of the two spaces around it goes with it.
-      const space = /\s$/.test(before);
-      edits.push([space ? index - 1 : index, !space && line.text[end] === " " ? end + 1 : end, ""]);
-    } else {
-      const said = t(`client.ref.${kind}`);
-      const starts = /(?:^|[.!?]\s+)$/.test(before);
-      edits.push([index, end, starts ? said.charAt(0).toUpperCase() + said.slice(1) : said]);
+  for (const { 0: group, index } of line.text.matchAll(GROUP)) {
+    const end = index + group.length;
+    const before = line.text.slice(Math.max(0, index - NEAR), index);
+    const refs = [...group.matchAll(ONE)].map(([ref]) => ref);
+    const [first] = refs;
+    const title = refs.length === 1 && first ? naming.titleOf(recordOf(first)) : undefined;
+    const beside = title ? besideTitle(line.text, index, end, title) : null;
+    if (beside) edits.push(beside);
+    else {
+      const said = saying(refs, naming);
+      if (said) edits.push(inSentence(said, before, index, end));
     }
   }
   return edits.length > 0 ? edit(line, edits) : line;
 }
 
+/** `T-3: Load contacts` and `Load contacts T-3` have the title already: the number goes, with what parts them. */
+function besideTitle(text: string, start: number, end: number, title: string): Edit | null {
+  const [parted = ""] = /^\s{0,3}(?:[:–—-]\s{0,3})?/.exec(text.slice(end, end + 8)) ?? [];
+  const after = text.slice(end + parted.length, end + parted.length + title.length + 3);
+  if (after.replace(/^["“«]\s?/, "").startsWith(title)) return [start, end + parted.length, ""];
+  const before = text.slice(Math.max(0, start - title.length - 4), start);
+  const [quoted = ""] = /(?:\s?["”»])?\s{0,2}$/.exec(before) ?? [];
+  if (!before.slice(0, before.length - quoted.length).endsWith(title)) return null;
+  return [start - (/\s$/.test(before) ? 1 : 0), end, ""];
+}
+
+interface Said {
+  text: string;
+  /** No title in it, nor a number that is not ours. */
+  isVague: boolean;
+}
+
+/** Null when none of them is to be changed. */
+function saying(refs: string[], { known, titleOf, t }: Naming): Said | null {
+  const others = refs.filter((ref) => {
+    const id = recordOf(ref);
+    return kindOf(id) === "topic" && known.has(id) && titleOf(id) === undefined;
+  }).length;
+  const changes = refs.map((ref) => {
+    const id = recordOf(ref);
+    const kind = kindOf(id);
+    if (!kind || !known.has(id)) return { text: ref, isOurs: false, isVague: false };
+    const title = titleOf(id);
+    if (title !== undefined) return { text: t("client.ref.named", { title }), isOurs: true, isVague: false };
+    const text = t(kind === "topic" && others > 1 ? "client.ref.topics" : `client.ref.${kind}`);
+    return { text, isOurs: true, isVague: true };
+  });
+  if (!changes.some(({ isOurs }) => isOurs)) return null;
+  const all = [...new Set(changes.map(({ text }) => text))];
+  const last = all.pop() as string;
+  return {
+    text: all.length > 0 ? t("client.ref.and", { list: all.join(", "), last }) : last,
+    isVague: changes.every(({ isVague }) => isVague),
+  };
+}
+
+/** The article before a number has no use before "another topic", and French elides. */
+const ARTICLE = /(?<!\p{L})(le|the|du|au)\s$/iu;
+const ARTICLES: Record<string, string> = { du: "de ", au: "à " };
+const elided = (text: string) => text.replace(/^de (?=un)/, "d’").replace(/^de (?=d’)/, "");
+
+function inSentence({ text, isVague }: Said, before: string, start: number, end: number): Edit {
+  if (isVague && SAID_BEFORE.test(before)) return [start - 1, end, ""];
+  let put = text;
+  let from = start;
+  const lead = (isVague && (ARTICLE.exec(before)?.[0] ?? /(?<!\p{L})de\s$/u.exec(before)?.[0])) || "";
+  if (lead) {
+    const word = lead.trim().toLowerCase();
+    from -= lead.length;
+    put = elided(`${word === "de" ? "de " : (ARTICLES[word] ?? "")}${text}`);
+  }
+  const opens = isVague && /(?:^|[.!?]\s{1,3})$/.test(before.slice(0, before.length - lead.length));
+  return [from, end, opens ? put.charAt(0).toUpperCase() + put.slice(1) : put];
+}
+
+/** The address that is written beside the words of a link. */
+const isAddress = (run: Run, before: Run | undefined) =>
+  before?.href !== undefined && run.text === ` (${bareAddress(before.href)})`;
+
 export function cleanRuns(runs: Run[], naming: Naming): Run[] {
-  if (!runs.some((run) => !isKept(run) && HAS.test(run.text))) return runs;
+  const kept = runs.map((run, i) => isKept(run) || isAddress(run, runs[i - 1]));
+  if (!runs.some((run, i) => !kept[i] && HAS.test(run.text))) return runs;
   let line: Line = { text: "", from: [] };
   runs.forEach((run, i) => {
-    const text = isKept(run) ? KEPT : run.text;
+    const text = kept[i] ? KEPT : run.text;
     line.text += text;
     for (let n = 0; n < text.length; n++) line.from.push(i);
   });
-  line = brackets(line, naming);
-  line = cut(line, OPENING, naming);
-  line = cut(line, CLOSING, naming);
+  const cited = cut(cut(brackets(line, naming), OPENING, naming), CLOSING, naming);
+  // What is nothing but a number still says something.
+  if (/[\p{L}\p{N}\ufffc]/u.test(cited.text)) line = cited;
   line = words(line, naming);
   const cleaned: Run[] = [];
   for (let at = 0; at < line.text.length; ) {
@@ -158,27 +224,22 @@ export function cleanRuns(runs: Run[], naming: Naming): Run[] {
     let end = at + 1;
     while (line.from[end] === i) end++;
     const run = runs[i] as Run;
-    cleaned.push(isKept(run) ? run : { ...run, text: line.text.slice(at, end) });
+    cleaned.push(kept[i] ? run : { ...run, text: line.text.slice(at, end) });
     at = end;
   }
   return cleaned;
 }
 
-/** Without the texts that were nothing but numbers. */
+/** All but the name of the project, which is the title of the file too. */
 export function cleanBlocks(blocks: Block[], naming: Naming): Block[] {
-  return blocks.flatMap((block): Block[] => {
-    if (block.kind === "rule" || block.kind === "code") return [block];
-    if (block.kind === "table") {
-      return [
-        {
-          ...block,
-          head: block.head.map((runs) => cleanRuns(runs, naming)),
-          rows: block.rows.map((row) => row.map((cell) => cleanBlocks(cell, naming))),
-        },
-      ];
-    }
-    const runs = cleanRuns(block.runs, naming);
-    if (runs === block.runs) return [block];
-    return runs.some(({ text }) => /[\p{L}\p{N}]/u.test(text)) ? [{ ...block, runs }] : [];
+  return blocks.map((block): Block => {
+    if (block.kind === "rule" || block.kind === "code") return block;
+    if (block.kind === "heading" && block.level === 1) return block;
+    if (block.kind !== "table") return { ...block, runs: cleanRuns(block.runs, naming) };
+    return {
+      ...block,
+      head: block.head.map((runs) => cleanRuns(runs, naming)),
+      rows: block.rows.map((row) => row.map((cell) => cleanBlocks(cell, naming))),
+    };
   });
 }
