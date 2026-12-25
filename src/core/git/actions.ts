@@ -157,6 +157,26 @@ export async function alias(dir: string, name: string): Promise<string | null> {
   return (code === 0 && stdout.toString("utf8").trim()) || null;
 }
 
+/**
+ * What may send a plain `git push` to other branches than the current one:
+ * `key` and value, in the order git reads them.
+ */
+export async function pushConfig(dir: string): Promise<[string, string][]> {
+  const args = ["config", "--includes", "-z", "--get-regexp", "^(push\\.default|remote\\..*\\.(push|mirror))$"];
+  const { code, stdout, stderr, truncated } = await output(dir, args, { limit: ALIAS_LIMIT });
+  // 1: no such key.
+  if (code > 1 || code < 0 || truncated) throw classify(stderr);
+  return stdout
+    .toString("utf8")
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => {
+      const at = entry.indexOf("\n");
+      // A key alone is true.
+      return at < 0 ? [entry, "true"] : [entry.slice(0, at), entry.slice(at + 1)];
+    });
+}
+
 export async function isTracked(dir: string, file: string): Promise<boolean> {
   return (await local(dir, "ls-files", "--", file)).trim() !== "";
 }
