@@ -72,6 +72,14 @@ Some things stay longer: a contact that is still named somewhere, a project that
 
 Snapshots taken before still hold what was deleted for good, until newer ones replace them. That takes about five weeks of use for the daily and weekly ones. A snapshot taken before an import, a restore or an update stays until later ones of the same kind replace it.
 
+### At the end of a mission
+
+To leave nothing of a client in Acta, delete the project, then in the trash use "Delete permanently…" and tick "Also delete the snapshots". Acta first makes a new snapshot of everything that stays, checks it, then deletes the others. Your other projects keep that one, but none of them can go back to an earlier day any more.
+
+Already deleted the project for good? Use Settings › Data › "Delete snapshots…".
+
+Acta cannot reach the backups you saved as files, nor what you sent to someone: delete those yourself.
+
 ## Reset Acta
 
 Settings › Data › "Reset Acta…" erases everything: projects, notes, the vault and the snapshots. It cannot be undone.
