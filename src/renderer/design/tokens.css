@@ -18,6 +18,8 @@
   --s5: 24px;
   --s6: 32px;
   --s7: 48px;
+  /* Inside a card, and between two. */
+  --room: 20px;
 
   /* Radii: a checkbox; rows, badges and tags; buttons, inputs and cards; what floats. */
   --radius-xs: 4px;

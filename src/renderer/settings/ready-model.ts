@@ -93,6 +93,17 @@ export function readyRows(t: Translate, state: ReadyState, look: Look): ReadyVie
   if (main && main.act.do !== "log") main.variant = "primary";
   return views;
 }
+
+/** Why a check gave no answer. The check says it in English, for the log. */
+export function unknownText(t: Translate, reason: string): string {
+  const seconds = /^no answer within (\d+) s$/.exec(reason)?.[1];
+  if (seconds) return t("ready.unknown.no_answer", { seconds });
+  if (reason.endsWith("could not be run")) return t("ready.unknown.not_run");
+  if (reason.endsWith("did not print a version")) return t("ready.unknown.no_version");
+  if (reason.endsWith(" failed")) return t("ready.unknown.failed", { command: reason.slice(0, -" failed".length) });
+  return reason;
+}
+
 export const hasPrimary = (views: ReadyView[]) =>
   views.some(({ buttons }) => buttons.some(({ variant }) => variant === "primary"));
 
@@ -103,7 +114,7 @@ function rowView(t: Translate, state: ReadyState, row: ReadyRow, { windows, now,
     ...{ mark: "unknown", state: null, buttons: [] },
   };
   const unknown = (reason: string): ReadyView => ({
-    ...{ ...base, state: t("settings.check.unknown"), stateTip: reason },
+    ...{ ...base, state: t("settings.check.unknown"), stateTip: unknownText(t, reason) },
     buttons: [{ label: t("ready.check_again"), act: { do: "check" }, variant }],
   });
   const busy = busyTool(state) !== null && { disabled: t("ready.one_at_a_time") };

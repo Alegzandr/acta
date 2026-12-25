@@ -1001,6 +1001,10 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `ready.failed.exit` | The installer stopped with code {code}. | Le programme d'installation s'est arrêté avec le code {code}. |
 | `ready.failed.not_found` | Installed, but Acta cannot find {name} yet. Restart Acta. | Installé, mais Acta ne trouve pas encore {name}. Redémarrez Acta. |
 | `ready.failed.no_start` | Could not start the installer. | Impossible de lancer le programme d'installation. |
+| `ready.unknown.no_answer` | No answer within {seconds} s. | Pas de réponse en {seconds} s. |
+| `ready.unknown.not_run` | It could not be run. | Impossible de le lancer. |
+| `ready.unknown.no_version` | It did not print a version. | Il n'a pas indiqué de version. |
+| `ready.unknown.failed` | {command} failed. | {command} a échoué. |
 | `ready.no_manager` | No package manager Acta can use was found here. Install {name} from its download page, then check again. | Aucun gestionnaire de paquets utilisable par Acta n'a été trouvé. Installez {name} depuis sa page de téléchargement, puis vérifiez à nouveau. |
 | `ready.dialog.install` | Install {name}? | Installer {name} ? |
 | `ready.dialog.update` | Update {name}? | Mettre à jour {name} ? |

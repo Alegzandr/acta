@@ -11,7 +11,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s2);
-  padding: var(--s4) var(--s4) var(--s2);
+  padding: var(--room) var(--room) var(--s2);
   flex: none;
 }
 .a-list-line {
@@ -24,7 +24,7 @@
   min-height: var(--height-control-compact);
 }
 .a-list-scroll {
-  padding: 0 var(--s4) var(--s4);
+  padding: 0 var(--room) var(--room);
 }
 .a-list-scroll:focus-visible {
   outline: 0;
@@ -50,8 +50,8 @@
 /* The whole line is the target, the chevron included, which hangs in the padding. */
 .a-list-fold {
   position: relative;
-  margin: 0 calc(-1 * var(--s2)) 0 calc(-1 * var(--s4));
-  padding: 0 var(--s2) 0 var(--s4);
+  margin: 0 calc(-1 * var(--s2)) 0 calc(-1 * var(--room));
+  padding: 0 var(--s2) 0 var(--room);
   display: flex;
   flex: 1;
   align-items: center;

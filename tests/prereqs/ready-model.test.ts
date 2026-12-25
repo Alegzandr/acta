@@ -8,6 +8,7 @@ import {
   hasPrimary,
   readyRows,
   rowsShown,
+  unknownText,
 } from "../../src/renderer/settings/ready-model.ts";
 import { translator } from "../../src/shared/i18n/index.ts";
 import { type Job, NOTHING_CHECKED, type ReadyState, readiness, rowOf } from "../../src/shared/ready.ts";
@@ -155,6 +156,15 @@ test("before any check nothing is claimed", () => {
   expect(rows(NOTHING_CHECKED).every(({ state: said, buttons }) => said === null && buttons.length === 0)).toBe(true);
   expect(firstRunShows(NOTHING_CHECKED)).toBe(false);
   expect(readiness(NOTHING_CHECKED, "claude")).toBeNull();
+});
+
+test("why a check gave no answer is said in the language of the app", () => {
+  const french = translator("fr");
+  const said = (reason: string) => unknownText(french, reason);
+  expect(said("no answer within 5 s")).toBe("Pas de réponse en 5 s.");
+  expect(said("claude could not be run")).toBe("Impossible de le lancer.");
+  expect(said("it did not print a version")).toBe("Il n’a pas indiqué de version.");
+  expect(said("claude auth status failed")).toBe("claude auth status a échoué.");
 });
 
 test("the confirmation says where it comes from, for whom, and how it is removed", () => {

@@ -1,7 +1,7 @@
 /* Topic, epic and project pages: one page that scrolls, the matter at the left,
    what is around it in one card at the right. Narrow, that card goes under. */
 .a-topic-main {
-  gap: var(--s4);
+  gap: var(--room);
 }
 /* Sections that belong together share one card, a line between them. */
 .a-brief,

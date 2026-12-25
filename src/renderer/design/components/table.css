@@ -1,7 +1,7 @@
 /* The table of records. It measures its own width and drops columns itself. */
 .a-table {
   container: table / inline-size;
-  margin: 0 calc(-1 * var(--s4)) calc(-1 * var(--s4));
+  margin: 0 calc(-1 * var(--room)) calc(-1 * var(--room));
 }
 .a-table-row {
   position: relative;
@@ -9,7 +9,7 @@
   gap: var(--s3);
   align-items: center;
   height: var(--height-row-table);
-  padding: 0 var(--s4);
+  padding: 0 var(--room);
   border-top: 1px solid var(--border);
   color: var(--text-muted);
 }
@@ -18,8 +18,8 @@
   display: flex;
   align-items: center;
   height: var(--height-row-table);
-  margin: 0 calc(-1 * var(--s4));
-  padding: 0 var(--s4);
+  margin: 0 calc(-1 * var(--room));
+  padding: 0 var(--room);
   border-top: 1px solid var(--border);
   background: var(--accent-soft);
 }
@@ -66,18 +66,23 @@
     display: none;
   }
 }
-@container table (width < 640px) {
+@container table (width < 720px) {
   .a-table-cell[data-column="person"] {
     display: none;
   }
 }
-@container table (width < 520px) {
+@container table (width < 640px) {
   .a-table-cell[data-column="questions"] {
     display: none;
   }
 }
-@container table (width < 440px) {
+@container table (width < 480px) {
   .a-table-cell[data-column="updated"] {
+    display: none;
+  }
+}
+@container table (width < 400px) {
+  .a-table-cell[data-column="due"] {
     display: none;
   }
 }
@@ -142,7 +147,7 @@
   gap: var(--s2);
   width: 100%;
   height: var(--height-row-table-compact);
-  padding: 0 var(--s4);
+  padding: 0 var(--room);
   border-top: 1px solid var(--border);
   font: var(--type-ui-medium);
 }

@@ -16,7 +16,7 @@
 }
 .a-first-missing {
   margin-top: var(--s6);
-  padding: var(--s2) var(--s4);
+  padding: var(--s3) var(--room) var(--s2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -26,6 +26,7 @@
   font: var(--type-heading);
 }
 .a-first-missing > p {
+  margin-top: var(--s1);
   color: var(--text-subtle);
   font: var(--type-small);
 }
