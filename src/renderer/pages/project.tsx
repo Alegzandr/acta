@@ -220,7 +220,7 @@ function Loader({ owner, projectId, record, notice }: LoaderProps) {
         start={topics.isEmpty ? <GettingStarted steps={startSteps} /> : undefined}
         asks={
           <>
-            <MessagesSection owner={owner} />
+            {!notice && <MessagesSection owner={owner} />}
             <QuestionsSection owner={owner} projectId={projectId} editing={questions} />
           </>
         }

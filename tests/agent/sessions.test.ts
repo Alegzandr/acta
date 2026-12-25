@@ -32,6 +32,8 @@ async function linked() {
   const other = createProject(store, { title: "Private" }, "human");
   createTopic(store, { projectId: other, title: "Elsewhere" }, "human");
   addNote(store, { projectId: other, text: "Elsewhere" }, "human");
+  const words = { channel: "mail" as const, to: [], subject: "Elsewhere", text: "Elsewhere" };
+  addMessage(store, { owner: { level: "topic", id: 3 }, ...words }, "human");
   return desk;
 }
 
@@ -48,6 +50,9 @@ const EVERY_CALL: [string, Record<string, unknown>][] = [
   ["kb", { id: "T-3" }],
   ["kb_write", { kind: "memory", owner: "T-3", title: "x", summary: "x", text: "x" }],
   ["transcript", { id: "T-3" }],
+  ["message", { on: "T-3", text: "x", subject: "x" }],
+  ["message", { id: "M-1" }],
+  ["message", { id: "M-1", text: "x" }],
 ];
 
 test("another project is out of reach, even by id", async () => {

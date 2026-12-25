@@ -2410,6 +2410,8 @@
   "message.opened": "Ouvert dans {app}",
   "message.hint": "S’ouvre comme brouillon : c’est vous qui l’envoyez.",
   "message.too_long": "Trop long pour s’ouvrir avec son texte : il sera copié, collez-le dans le brouillon.",
+  "message.too_long_at_all": "Trop long pour s’ouvrir, même sans son texte : raccourcissez l’objet ou retirez quelqu’un.",
+  "message.rewritten": "{agent} vient de réécrire ce message. Relisez-le.",
   "message.teams_hint": "Ouvre la conversation sans envoyer. Le texte est aussi copié : collez-le si Teams ne l’affiche pas.",
   "message.teams_needs": "Teams a besoin de l’adresse e-mail d’au moins une personne.",
   "message.opened_hint": "Ouvert dans {app}, mais pas envoyé. Une fois envoyé, vous pouvez le supprimer ici.",

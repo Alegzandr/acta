@@ -25,13 +25,13 @@ describe("an address that opens a message", () => {
     // What the app's process hands to the system is the same.
     for (const through of ["mail", "outlook_web", "teams"] as const) {
       const link = messageLink(through, said).url;
-      expect(classifyLink(link)).toMatchObject({ url: link });
+      expect(classifyLink(link ?? "")).toMatchObject({ url: link });
     }
   });
 
   it("cannot be given another field by its words", () => {
     const { url } = messageLink("mail", { ...said, subject: "a&bcc=x@example.com", to: ["a?cc=b@example.com"] });
-    expect([...new URL(url).searchParams.keys()]).toEqual(["subject", "body"]);
+    expect([...new URL(url ?? "").searchParams.keys()]).toEqual(["subject", "body"]);
   });
 
   it("leaves a text that is too long out, whole", () => {
@@ -41,7 +41,9 @@ describe("an address that opens a message", () => {
     expect(long.whole).toBe(false);
     expect(long.url).toBe("https://teams.microsoft.com/l/chat/0/0?users=marie@example.com,a%2Bb@example.com");
     const people = Array.from({ length: 20 }, (_, i) => `${"x".repeat(60)}${i}@example.com`);
-    expect(messageLink("mail", { ...said, to: people }).url.length).toBeLessThan(LINK_MAX);
+    expect(messageLink("mail", { ...said, to: people }).url?.length).toBeLessThan(LINK_MAX);
+    expect(messageLink("mail", { ...said, to: people, subject: "é".repeat(150) }).url).toBeNull();
+    expect(messageLink("mail", { ...said, text: "a\u202eb" }).url).toMatch(/body=ab$/);
   });
 });
 
@@ -81,8 +83,12 @@ describe("a message", () => {
     messages.markOpened(store, { id, through: "mail" });
     expect(read()).toMatchObject({ text: "Who signs, and when?", by: "claude", at, opened: "mail" });
     // Typed over a version that an agent has replaced.
-    messages.editMessage(store, { ...words, id, at: at - 1, text: "old" });
+    expect(messages.editMessage(store, { ...words, id, at: at - 1, text: "old" })).toBe(true);
     expect(read().text).toBe("Who signs, and when?");
+    // An agent reads what the person changed before it writes over it.
+    const again = () => messages.rewriteMessage(store, { id, text: "Again" }, "claude");
+    expect(refusal(again)).toMatch(/the user changed M-1: read it/);
+    messages.markRead(store, id);
     messages.rewriteMessage(store, { id, text: "Again" }, "claude");
     expect(read()).toMatchObject({ text: "Again", subject: "Signature", opened: null });
 
@@ -117,6 +123,21 @@ describe("a message", () => {
     expect(refusal(() => add({ to: Array.from({ length: 21 }, (_, i) => `a${i}@example.com`) }))).toMatch(/21 rec/);
     for (let i = 0; i < messages.MESSAGES_MAX; i++) add();
     expect(refusal(() => add())).toMatch(/already has 20 messages/);
+  });
+
+  it("on a page in the trash is still corrected, deleted and put back", () => {
+    const { store, topic, words, add } = setup();
+    const id = add();
+    moveToTrash(store, { kind: "topic", id: topic }, "human");
+    const { at } = messages.message(store, id);
+    messages.editMessage(store, { ...words, id, at, text: "Later" });
+    const before = messages.message(store, id);
+    messages.deleteMessage(store, { id });
+    messages.putMessageBack(store, before);
+    expect(messages.message(store, id).text).toBe("Later");
+    expect(refusal(() => add())).toMatch(/^not_found/);
+    purge(store, [{ kind: "topic", id: topic }]);
+    expect(refusal(() => messages.putMessageBack(store, before))).toMatch(/^not_found/);
   });
 
   it("is in no backup, and goes with its page", () => {

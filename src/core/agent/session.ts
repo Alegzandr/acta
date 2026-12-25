@@ -22,9 +22,9 @@ import type { Store } from "../store/store.ts";
 import { MS_PER_DAY } from "../time.ts";
 import { GitCache } from "./git-flags.ts";
 
-/** What a process knows of its session when it starts. */
 export { parseOwner };
 
+/** What a process knows of its session when it starts. */
 export interface Launch {
   provider: Provider;
   dir: string | null;

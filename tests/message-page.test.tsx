@@ -28,7 +28,8 @@ async function opened(patch = {}) {
   const button = (text: string) => [...document.querySelectorAll("dialog button")].find((b) => b.textContent === text);
   const field = (label: string) => document.querySelector(`dialog [aria-label="${label}"]`);
   await click(document.querySelector(".a-item"));
-  await page.settle();
+  // Loaded when first shown.
+  for (let i = 0; i < 100 && !document.querySelector("dialog"); i++) await page.settle();
   return { ...page, marie, id, button, field, now: () => messages.message(store, id) };
 }
 
@@ -74,14 +75,47 @@ test("Teams needs an address and always gets a copy; a long text is copied and s
   expect(document.querySelector("dialog")?.textContent).toContain("paste it in Teams");
 });
 
-test("what is typed is kept on closing, and an agent's new version takes its place", async () => {
-  const { id, store, button, field, now, agent, toasts } = await opened();
-  await agent(() => messages.rewriteMessage(store, { id, text: "By the agent" }, "claude"));
-  expect((field("Text") as HTMLTextAreaElement).value).toBe("By the agent");
-  expect(toasts).toHaveLength(1);
+test("an agent's new version comes in, but not over what is being typed", async () => {
+  const { id, store, button, field, now, agent, settle, toasts } = await opened();
   await type(field("Subject"), "Signature of the contract");
-  await act(async () => void (button("Close") as HTMLElement).click());
-  await new Promise((done) => setTimeout(done, 30));
+  await agent(() => messages.rewriteMessage(store, { id, text: "By the agent", subject: "Other" }, "claude"));
+  expect((field("Text") as HTMLTextAreaElement).value).toBe("By the agent");
+  expect((field("Subject") as HTMLInputElement).value).toBe("Signature of the contract");
+  expect(document.querySelector("dialog")?.textContent).toContain("Claude Code has just rewritten this message");
+  expect(toasts).toHaveLength(1);
+  await click(button("Close"));
+  await settle();
   expect(now()).toMatchObject({ subject: "Signature of the contract", text: "By the agent" });
   expect(document.querySelector("dialog")).toBeNull();
+});
+
+test("an address counts as soon as it is typed, and a wrong one opens nothing", async () => {
+  const { button, field, ...page } = await opened();
+  const address = field("E-mail address of Marie");
+  await type(address, "marie");
+  expect((button("Open in Outlook") as HTMLButtonElement).disabled).toBe(true);
+  await type(address, "marie@example.com");
+  await click(button("Open in Outlook"));
+  await page.settle();
+  expect(page.opened[0]).toMatch(/^mailto:marie@example.com\?/);
+});
+
+test("people taken off one after the other stay off, and an undone deletion is no news", async () => {
+  const { id, store, now, agent, settle, toasts, button } = await opened();
+  await agent(() =>
+    messages.rewriteMessage(store, { id, to: ["a@example.com", "b@example.com", "c@example.com"] }, "claude"),
+  );
+  const off = (name: string) => document.querySelector<HTMLElement>(`dialog [aria-label="Remove: ${name}"]`);
+  await act(async () => {
+    off("a@example.com")?.click();
+    off("b@example.com")?.click();
+  });
+  await settle();
+  expect(now().to.map(({ to }) => to)).toEqual(["c@example.com"]);
+  const before = now();
+  await click(button("Delete"));
+  await settle();
+  const said = toasts.length;
+  await agent(() => messages.putMessageBack(store, before));
+  expect(toasts).toHaveLength(said);
 });

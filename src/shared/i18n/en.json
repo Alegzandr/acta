@@ -2331,6 +2331,8 @@
   "message.opened": "Opened in {app}",
   "message.hint": "Opens as a draft: you send it yourself.",
   "message.too_long": "Too long to open with its text: it will be copied, paste it in the draft.",
+  "message.too_long_at_all": "Too long to open, even without its text: shorten the subject or take someone off.",
+  "message.rewritten": "{agent} has just rewritten this message. Read it again.",
   "message.teams_hint": "Opens the conversation without sending. The text is copied too: paste it if Teams leaves it out.",
   "message.teams_needs": "Teams needs the e-mail address of someone at least.",
   "message.opened_hint": "Opened in {app}, not sent. Once you have sent it, you can delete it here.",

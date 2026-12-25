@@ -328,7 +328,7 @@ function Loader({ topic, notice }: { topic: Topic; notice: React.ReactNode }) {
         {...(notice && { noDays: t("deleted.timeline") })}
         asks={
           <>
-            <MessagesSection owner={owner} />
+            {!notice && <MessagesSection owner={owner} />}
             <QuestionsSection owner={owner} projectId={projectId} editing={questions} />
           </>
         }

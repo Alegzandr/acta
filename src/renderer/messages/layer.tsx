@@ -19,7 +19,8 @@ export function MessagesLayer() {
   useEffect(() => {
     if (!heads) return;
     const before = seen.current;
-    seen.current = new Map(heads.map(({ id, at }) => [id, at]));
+    // One that is gone stays known: it may be put back.
+    seen.current = new Map([...(before ?? []), ...heads.map(({ id, at }) => [id, at] as const)]);
     if (!before) return;
     for (const { id, at, by, owner, names } of heads) {
       if (!isAgent(by) || at <= (before.get(id) ?? 0) || reading.get()?.id === id) continue;

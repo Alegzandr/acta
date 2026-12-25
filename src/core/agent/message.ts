@@ -10,6 +10,7 @@ import {
   addMessage,
   type Message,
   type MessageText,
+  markRead,
   messageId,
   type Recipient,
   rewriteMessage,
@@ -39,7 +40,10 @@ export function message(agent: Agent, args: Args["message"]): string {
       ...(text !== undefined && { text }),
       ...(args.by !== undefined && { channel: channelArg(args.by) }),
     };
-    if (Object.keys(patch).length === 0) return read(found);
+    if (Object.keys(patch).length === 0) {
+      markRead(store, id);
+      return read(found);
+    }
     rewriteMessage(store, { id, ...patch }, session.author);
     return ack("rewritten", stored(store, id));
   }

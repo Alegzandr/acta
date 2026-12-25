@@ -22,13 +22,13 @@ The user works on machines of clients, often locked: no app registration, no adm
 
 No sign-in, no permission, no file on the disk, and the same on the three systems. New lines are `%0D%0A`, spaces `%20`.
 
-**Plain text, 2,048 characters of address.** That is Teams' limit on Windows, and Electron opens 2,081. An accent takes six. A longer message opens with its people and subject only, its text on the clipboard, and the dialog says so before and after. For Teams the text is always copied too: some versions were reported to leave `message` out.
+**Plain text, 2,048 characters of address.** That is Teams' limit on Windows, and Electron opens 2,081. An accent takes six. A longer message opens with its people and subject only, its text on the clipboard, and the dialog says so before and after. When the people and the subject alone do not fit, nothing opens and the dialog asks to shorten them. For Teams the text is always copied too: some versions were reported to leave `message` out.
 
 **To only.** Outlook on the web does not take "Cc" reliably, and two fields that behave differently by app would mislead.
 
 **The recipient is a contact.** `contacts.email` (schema 19) is typed by the person, once, in the message or on the contact. It is in backups. The agent is never told the address of a contact: only that one is missing. It may pass an address the user gave it in words.
 
-**A message is not a record.** It is kept in `meta` as a draft is (`local.message.T-42.7`): encrypted, on this computer, in no backup, handover, search or export, gone with its page. 20 a page. `M-n` lets the agent read it back, with the person's corrections, and rewrite it.
+**A message is not a record.** It is kept in `meta` as a draft is (`local.message.T-42.7`): encrypted, on this computer, in no backup, handover, search or export, gone with its page. 20 a page. `M-n` lets the agent read it back, with the person's corrections, and rewrite it. An agent that has not read those corrections is refused. When it rewrites a message that is open, what the person has just typed stays theirs, and the dialog says that the rest is new.
 
 **What goes in.** The skill tells the agent to leave out rates, opinions, other clients and any secret; vault values never reach the agent in the first place (ADR 0014). The guarantee is the person's reading: hidden characters are removed, so what is read is what leaves.
 

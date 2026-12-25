@@ -68,9 +68,14 @@ function address(through: Through, { to, subject, text }: Outgoing): string {
   }
 }
 
-/** What opens the message, and whether its text is in it: one that is too long is pasted by the person. */
-export function messageLink(through: Through, message: Outgoing): { url: string; whole: boolean } {
-  const url = address(through, message);
+/**
+ * What opens the message, and whether its text is in it: one that is too long
+ * is pasted by the person. Null when its people and subject alone do not fit.
+ */
+export function messageLink(through: Through, message: Outgoing): { url: string | null; whole: boolean } {
+  const words = { to: message.to, subject: cleanSubject(message.subject), text: cleanText(message.text) };
+  const url = address(through, words);
   if (url.length <= LINK_MAX) return { url, whole: true };
-  return { url: address(through, { ...message, text: "" }), whole: false };
+  const short = address(through, { ...words, text: "" });
+  return { url: short.length <= LINK_MAX ? short : null, whole: false };
 }

@@ -5,10 +5,10 @@
  */
 import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Owner } from "../../core/model.ts";
-import type { Message, Recipient } from "../../core/store/messages.ts";
+import { isAgent, type Owner } from "../../core/model.ts";
+import type { Message, MessageText, Recipient } from "../../core/store/messages.ts";
 import {
-  type Channel,
+  cleanText,
   EMAIL_MAX,
   isEmail,
   messageLink,
@@ -16,6 +16,7 @@ import {
   TEXT_MAX,
   type Through,
 } from "../../shared/message.ts";
+import { ABOUT } from "../../shared/providers.ts";
 import { act } from "../act.ts";
 import { createContact, saveField } from "../contacts/actions.ts";
 import { useApp } from "../context.ts";
@@ -57,60 +58,102 @@ export function MessageDialog({ owner, id, onClose }: Props) {
     if (gone) onClose();
   }, [gone, onClose]);
   if (!message || mailApp === undefined) return null;
-  // Written again by an agent, it is another text to read.
-  return <Form key={message.at} {...{ message, mailApp, onClose }} />;
+  return <Form {...{ message, mailApp, onClose }} />;
 }
 
-function Form({ message, mailApp, onClose }: { message: Message; mailApp: string; onClose(): void }) {
-  const app = useApp();
-  const { t, toast } = app;
-  const { id, at, owner, to, opened } = message;
-  const place = usePlaces().get(owner)?.place ?? { projectId: 0, epicId: null };
-  const [channel, setChannel] = useState<Channel>(message.channel);
-  const [subject, setSubject] = useState(message.subject);
-  const [text, setText] = useState(message.text);
-  const [adding, setAdding] = useState<Anchor | null>(null);
-  const [pasted, setPasted] = useState(false);
+const wordsOf = ({ channel, to, subject, text }: Message): MessageText => ({
+  ...{ channel, to: to.map((one) => one.to), subject, text },
+});
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-  const people = to.map((one) => one.to);
-  const now = { id, at, channel, to: people, subject, text };
-  const latest = useRef(now);
-  latest.current = now;
-  const kept = useRef(JSON.stringify(now));
-  /** False when it could not be kept, which is said. */
-  const save = useCallback(
-    async (recipients?: Recipient[]) => {
-      const next = { ...latest.current, ...(recipients && { to: recipients }) };
-      const said = JSON.stringify(next);
-      if (said === kept.current) return true;
-      kept.current = said;
-      const result = await call("messages.edit", next);
-      if ("ok" in result) return true;
-      kept.current = "";
+/**
+ * What is typed, kept as it comes. An agent may write the message again
+ * meanwhile: what the person has not touched since the last save becomes the
+ * agent's, what they have stays theirs, and `onRewritten` says it.
+ */
+function useWords(message: Message, onRewritten: () => void) {
+  const { t, toast } = useApp();
+  const [words, setWords] = useState(() => wordsOf(message));
+  /** At once, for what is asked before the next draw. */
+  const typed = useRef(words);
+  /** As it is stored, and of which version. */
+  const stored = useRef({ words, at: message.at });
+  const change = useCallback((patch: Partial<MessageText> | ((now: MessageText) => Partial<MessageText>)) => {
+    typed.current = { ...typed.current, ...(typeof patch === "function" ? patch(typed.current) : patch) };
+    setWords(typed.current);
+  }, []);
+  const told = useRef(onRewritten);
+  told.current = onRewritten;
+  useEffect(() => {
+    const { at, words: before } = stored.current;
+    if (message.at === at) return;
+    const now = wordsOf(message);
+    const mine = Object.entries(typed.current).filter(
+      ([name, value]) => !same(value, before[name as keyof MessageText]),
+    );
+    stored.current = { words: now, at: message.at };
+    change({ ...now, ...Object.fromEntries(mine) });
+    told.current();
+  }, [message, change]);
+
+  /** A failure is said. */
+  const save = useCallback(async (): Promise<"kept" | "rewritten" | "failed"> => {
+    const { at } = stored.current;
+    const next = typed.current;
+    if (same(next, stored.current.words)) return "kept";
+    const result = await call("messages.edit", { id: message.id, at, ...next });
+    if ("error" in result) {
       toast(saveError(t, result.error), "error");
-      return false;
-    },
-    [t, toast],
-  );
+      return "failed";
+    }
+    if (result.ok) return "rewritten";
+    if (stored.current.at === at) stored.current = { words: next, at };
+    return "kept";
+  }, [message.id, t, toast]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: after each thing typed
   useEffect(() => {
     const timer = setTimeout(() => void save(), SAVE_MS);
     return () => clearTimeout(timer);
-  }, [channel, subject, text, save]);
+  }, [words, save]);
   useEffect(() => {
     const leave = () => void save();
     window.addEventListener("beforeunload", leave);
     return () => window.removeEventListener("beforeunload", leave);
   }, [save]);
+  return { words, change, save };
+}
 
+function Form({ message, mailApp, onClose }: { message: Message; mailApp: string; onClose(): void }) {
+  const app = useApp();
+  const { t, toast } = app;
+  const { id, owner, opened } = message;
+  const place = usePlaces().get(owner)?.place ?? { projectId: 0, epicId: null };
+  const [adding, setAdding] = useState<Anchor | null>(null);
+  const [pasted, setPasted] = useState(false);
+  const [rewritten, setRewritten] = useState(false);
+  /** Of the people without an address, by contact, until it is kept on them. */
+  const [typed, setTyped] = useState<Record<number, string>>({});
+  const { words, change, save } = useWords(message, () => setRewritten(true));
+  const { channel, subject, text } = words;
+  // Someone just added is drawn once their name is read.
+  const to = words.to.flatMap((one) => message.to.find((person) => person.to === one) ?? []);
+
+  const failed = useRef(false);
   const close = async () => {
-    if (!(await save())) return;
+    const result = await save();
+    if (result === "rewritten") return;
+    // Said the first time: the dialog never holds the person who cannot save.
+    if (result === "failed" && !failed.current) {
+      failed.current = true;
+      return;
+    }
     // What was typed is on the page behind.
     reload();
     onClose();
   };
-  const setPeople = async (next: Recipient[]) => {
-    if (await save(next)) reload();
+  const setPeople = async (next: (now: Recipient[]) => Recipient[]) => {
+    change(({ to }) => ({ to: next(to) }));
+    if ((await save()) === "kept") reload();
   };
   const add = async (person: Person | null) => {
     if (!person) return;
@@ -120,46 +163,53 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
       (isEmail(person.name)
         ? person.name
         : await createContact(app, person.name, { projectId: place.projectId, epicId: null }));
-    if (one !== null && !people.includes(one)) await setPeople([...people, one]);
+    if (one !== null) await setPeople((now) => [...new Set([...now, one])]);
   };
   const remove = async () => {
-    const undo = () => void act(app, "messages.putBack", { ...message, channel, subject, text });
+    const undo = () => void act(app, "messages.putBack", { ...message, ...words, to });
     const result = await act(app, "messages.delete", { id });
     if (!("ok" in result)) return;
     toast(t("message.deleted"), { label: t("common.undo"), run: undo });
     onClose();
   };
 
-  const addresses = to.flatMap(({ email }) => email ?? []);
+  // One that is typed counts at once: it is being kept.
+  const typedFor = (one: Recipient) => (typeof one === "number" ? (typed[one]?.trim() ?? "") : "");
+  const addresses = to.flatMap(({ to: one, email }) => email ?? (isEmail(typedFor(one)) ? typedFor(one) : []));
+  const wrong = to.some(({ to: one, email }) => !email && typedFor(one) !== "" && !isEmail(typedFor(one)));
   const outgoing = { to: addresses, subject, text };
   const main: Through = channel === "teams" ? "teams" : mailApp ? "mail" : "outlook_web";
-  const whole = messageLink(main, outgoing).whole;
+  const link = messageLink(main, outgoing);
   const open = async (through: Through) => {
     const name = appName(t, through, mailApp);
-    const link = messageLink(through, outgoing);
-    if (!(await save())) return;
-    const paste = !link.whole || through === "teams";
-    if (paste) await window.acta.copyText(text);
-    const done = await window.acta.openLink(link.url).catch(() => false);
+    const { url, whole } = messageLink(through, outgoing);
+    if (!url) return toast(t("message.too_long_at_all"), "error");
+    // Not a text that another has just taken the place of.
+    if ((await save()) !== "kept") return;
+    if (!whole || through === "teams") await window.acta.copyText(cleanText(text));
+    const done = await window.acta.openLink(url).catch(() => false);
     if (!done) return toast(t("message.open_failed", { app: name }), "error");
-    setPasted(!link.whole);
+    setPasted(!whole);
+    setRewritten(false);
     await act(app, "messages.opened", { id, through });
   };
   const copy = () => {
-    void window.acta.copyText(text);
+    void window.acta.copyText(cleanText(text));
     toast(t("common.copied"));
   };
 
-  const ready = text.trim() !== "" && (channel === "mail" || addresses.length > 0);
+  const ready = text.trim() !== "" && !wrong && link.url !== null && (channel === "mail" || addresses.length > 0);
   /** Not of the other channel, once it is changed. */
   const isOpened = opened && (opened === "teams") === (channel === "teams");
-  const note = isOpened
-    ? t(pasted ? "message.opened_paste" : "message.opened_hint", { app: appName(t, opened, mailApp) })
-    : channel === "teams" && addresses.length === 0
-      ? t("message.teams_needs")
-      : !whole
-        ? t("message.too_long")
-        : t(channel === "teams" ? "message.teams_hint" : "message.hint");
+  const note = !link.url
+    ? t("message.too_long_at_all")
+    : isOpened
+      ? t(pasted ? "message.opened_paste" : "message.opened_hint", { app: appName(t, opened, mailApp) })
+      : channel === "teams" && addresses.length === 0
+        ? t("message.teams_needs")
+        : !link.whole
+          ? t("message.too_long")
+          : t(channel === "teams" ? "message.teams_hint" : "message.hint");
   return (
     <Dialog size="wide" label={t("message.title")} onClose={() => (adding ? setAdding(null) : void close())}>
       <DialogForm
@@ -196,7 +246,7 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
               { value: "mail", label: t("message.mail") },
               { value: "teams", label: t("message.teams") },
             ]}
-            onChange={setChannel}
+            onChange={(next) => change({ channel: next })}
           />
         </div>
         <Labelled label={t("message.to")}>
@@ -208,13 +258,18 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
                   (one.email ? (
                     <span className="g-address a-truncate">{one.email}</span>
                   ) : (
-                    <Address id={one.to} name={one.name} />
+                    <Address
+                      id={one.to}
+                      name={one.name}
+                      typed={typed[one.to] ?? ""}
+                      onType={(email) => setTyped((all) => ({ ...all, [one.to]: email }))}
+                    />
                   ))}
                 <IconButton
                   icon={X}
                   compact
                   label={`${t("attach.remove")}: ${one.name}`}
-                  onClick={() => void setPeople(people.filter((other) => other !== one.to))}
+                  onClick={() => void setPeople((now) => now.filter((other) => other !== one.to))}
                 />
               </li>
             ))}
@@ -236,7 +291,7 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
               aria-label={t("message.subject")}
               maxLength={SUBJECT_MAX}
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              onChange={(e) => change({ subject: e.target.value })}
             />
           </Labelled>
         )}
@@ -246,9 +301,14 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
             aria-label={t("message.text")}
             maxLength={TEXT_MAX}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => change({ text: e.target.value })}
           />
         </Labelled>
+        {rewritten && (
+          <FieldNote tone="warning">
+            {t("message.rewritten", { agent: isAgent(message.by) ? ABOUT[message.by].name : "" })}
+          </FieldNote>
+        )}
         <FieldNote>{note}</FieldNote>
       </DialogForm>
       {adding && (
@@ -257,7 +317,7 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
           place={place}
           at={adding}
           current={null}
-          without={people.filter((one) => typeof one === "number")}
+          without={words.to.filter((one) => typeof one === "number")}
           onPick={(person) => void add(person)}
           onClose={() => setAdding(null)}
         />
@@ -267,9 +327,15 @@ function Form({ message, mailApp, onClose }: { message: Message; mailApp: string
 }
 
 /** The address of a contact who has none yet, kept on the contact. */
-function Address({ id, name }: { id: number; name: string }) {
+interface AddressProps {
+  id: number;
+  name: string;
+  typed: string;
+  onType(email: string): void;
+}
+
+function Address({ id, name, typed, onType }: AddressProps) {
   const app = useApp();
-  const [typed, setTyped] = useState("");
   const [wrong, setWrong] = useState(false);
   const label = app.t("message.address_of", { name });
   const save = async () => {
@@ -288,7 +354,7 @@ function Address({ id, name }: { id: number; name: string }) {
         invalid={wrong}
         value={typed}
         onChange={(e) => {
-          setTyped(e.target.value);
+          onType(e.target.value);
           setWrong(false);
         }}
         onBlur={() => void save()}

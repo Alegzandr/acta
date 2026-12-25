@@ -18,7 +18,7 @@ import {
 import { ifThere, invalid, notFound } from "../error.ts";
 import { type Author, type Owner, ownerId, parseOwner } from "../model.ts";
 import { length } from "../text.ts";
-import { placeOfOwner } from "./owners.ts";
+import { placeOfOwner, tableOf } from "./owners.ts";
 import { checkRef, contact, contactAny } from "./people.ts";
 import type { Store } from "./store.ts";
 
@@ -34,6 +34,8 @@ interface Stored {
   at: number;
   /** Where it was last opened, since it was last written. */
   opened: Through | null;
+  /** The person changed it since an agent wrote or read it: an agent that has not read that does not write over it. */
+  edited: boolean;
 }
 
 export interface Message extends Omit<Stored, "to"> {
@@ -123,10 +125,9 @@ function checked(
   if (!CHANNELS.includes(channel)) throw invalid("a message goes by mail or teams");
   const people = [...new Set(to.map((one) => (typeof one === "string" ? one.trim() : one)))];
   if (people.length > RECIPIENTS_MAX) throw invalid(`${people.length} recipients; the limit is ${RECIPIENTS_MAX}`);
-  const place = placeOfOwner(store, owner);
   for (const one of people) {
     if (had.includes(one)) continue;
-    if (typeof one === "number") checkRef(store, one, place, ownerId(owner));
+    if (typeof one === "number") checkRef(store, one, placeOfOwner(store, owner), ownerId(owner));
     else if (!isEmail(one)) throw invalid("an e-mail address looks like name@example.com");
   }
   const clean = { subject: cleanSubject(subject), text: cleanText(text) };
@@ -146,6 +147,8 @@ const put = (store: Store, owner: Owner, id: number, value: Stored) =>
 
 export function addMessage(store: Store, { owner, ...words }: MessageText & { owner: Owner }, by: Author): number {
   return store.write(() => {
+    // Refused when the page is in the trash.
+    placeOfOwner(store, owner);
     const kept = checked(store, owner, words);
     if (rows(store, `${ownerId(owner)}.*`).length >= MESSAGES_MAX) {
       throw invalid(`${ownerId(owner)} already has ${MESSAGES_MAX} messages waiting; the user deletes some in Acta`);
@@ -153,38 +156,58 @@ export function addMessage(store: Store, { owner, ...words }: MessageText & { ow
     // Never used again: an agent may still hold the id of one that is gone.
     const id = Number(store.localValue(LAST) ?? 0) + 1;
     store.setLocalValue(LAST, String(id));
-    put(store, owner, id, { ...kept, by, at: Date.now(), opened: null });
+    put(store, owner, id, { ...kept, by, at: Date.now(), opened: null, edited: false });
     return id;
   });
 }
 
 const ids = (to: Message["to"]) => to.map((one) => one.to);
+const wordsOf = ({ channel, to, subject, text }: Pick<Message, keyof MessageText>): MessageText => ({
+  ...{ channel, to: ids(to), subject, text },
+});
 
-/** Written again, by whoever: the last one is the one there is. */
+/** Written again by an agent. Refused over what the person changed and it has not read. */
 export function rewriteMessage(
   store: Store,
   { id, ...patch }: Partial<MessageText> & { id: number },
   by: Author,
 ): void {
   store.write(() => {
-    const { owner, channel, to, subject, text } = message(store, id);
-    const kept = checked(store, owner, { ...{ channel, to: ids(to), subject, text }, ...patch }, ids(to));
-    put(store, owner, id, { ...kept, by, at: Date.now(), opened: null });
+    const now = message(store, id);
+    const { owner } = now;
+    if (now.edited)
+      throw invalid(`the user changed ${messageId(id)}: read it with message(id="${messageId(id)}") first`);
+    const before = wordsOf(now);
+    const kept = checked(store, owner, { ...before, ...patch }, before.to);
+    put(store, owner, id, { ...kept, by, at: Math.max(Date.now(), now.at + 1), opened: null, edited: false });
   });
 }
 
 /**
  * What the person changes as they read it: who wrote it stays. `at` says which
- * version they read: one written since is not typed over. False, as for a
- * draft: the pages have nothing to read again while someone types.
+ * version they read. False once it is kept, as for a draft: the pages have
+ * nothing to read again while someone types. True when it was written again
+ * since: nothing is kept, and there is another text to read.
  */
-export function editMessage(store: Store, { id, at, ...words }: MessageText & { id: number; at: number }): false {
-  store.write(() => {
+export function editMessage(store: Store, { id, at, ...words }: MessageText & { id: number; at: number }): boolean {
+  return store.write(() => {
     const now = message(store, id);
-    if (now.at !== at) return;
-    put(store, now.owner, id, { ...checked(store, now.owner, words, ids(now.to)), by: now.by, at, opened: now.opened });
+    if (now.at !== at) return true;
+    const { owner, by, opened, edited } = now;
+    const before = wordsOf(now);
+    const next = checked(store, owner, words, before.to);
+    const same = JSON.stringify(next) === JSON.stringify(before);
+    put(store, owner, id, { ...next, by, at, opened, edited: edited || !same });
+    return false;
   });
-  return false;
+}
+
+/** An agent has read it as it is now: it may write it again. */
+export function markRead(store: Store, id: number): void {
+  store.write(() => {
+    const { owner, by, at, opened, edited, ...rest } = message(store, id);
+    if (edited) put(store, owner, id, { ...wordsOf(rest), by, at, opened, edited: false });
+  });
 }
 
 export function markOpened(store: Store, { id, through }: { id: number; through: Through }): void {
@@ -197,10 +220,11 @@ export function markOpened(store: Store, { id, through }: { id: number; through:
 export const deleteMessage = (store: Store, { id }: { id: number }): void =>
   store.write(() => store.setLocalValue(key(message(store, id).owner, id), null));
 
-/** The undo of a deletion, while its page is still there. */
+/** The undo of a deletion, while its page is still there, be it in the trash. */
 export function putMessageBack(store: Store, { id, owner, to, ...rest }: Message): void {
   store.write(() => {
-    placeOfOwner(store, owner);
+    if (!store.value(`SELECT count(*) FROM ${tableOf(owner.level)} WHERE id = ?`, owner.id))
+      throw notFound(ownerId(owner));
     // A contact deleted meanwhile is left out.
     const people = ids(to).filter((one) => typeof one === "string" || ifThere(() => contact(store, one)));
     put(store, owner, id, { ...rest, to: people });
