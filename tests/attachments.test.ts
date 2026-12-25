@@ -241,3 +241,15 @@ it("remembers the working copies until they are gone", () => {
     { dir: "a1", attachmentId: id, versionId: null, readOnly: false, refused: true },
   ]);
 });
+
+describe("the files a text names", () => {
+  it("are the live ones of its project", () => {
+    const { store, owner, project } = setup();
+    const kept = add(store, owner, "plan.png", png(4, 4));
+    const gone = add(store, owner, "old.png", png(5, 5));
+    moveToTrash(store, { kind: "attachment", id: gone.id }, H);
+    const ids = [gone.id, kept.id, 99];
+    expect(attachments.attachmentsIn(store, { projectId: project, ids }).map(({ id }) => id)).toEqual([kept.id]);
+    expect(attachments.attachmentsIn(store, { projectId: project + 1, ids })).toEqual([]);
+  });
+});

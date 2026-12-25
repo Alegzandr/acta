@@ -38,12 +38,14 @@ import * as revise from "./store/revise.ts";
 import * as search from "./store/search.ts";
 import * as seen from "./store/seen.ts";
 import type { Store } from "./store/store.ts";
+import { canTick, type TickInput, tickText } from "./store/ticks.ts";
 import * as timeline from "./store/timeline.ts";
 import { transcriptOutputs } from "./store/transcript-outputs.ts";
 import * as transcripts from "./store/transcripts.ts";
 import * as trash from "./store/trash.ts";
 import { trashDetails } from "./store/trash-details.ts";
 import * as vault from "./store/vault.ts";
+import * as vaultStates from "./store/vault-states.ts";
 import { parsePastedTranscript, parseTranscriptFile } from "./transcript.ts";
 import { applyStep, type Step } from "./undo.ts";
 
@@ -101,6 +103,7 @@ export const queries = {
   "timeline.entry": (s: Store, a: Id) => timeline.entry(s, a.id),
   "timeline.entries": (s: Store, a: Id & Offset & { filter?: timeline.EntryFilter }) =>
     timeline.entries(s, a.id, a.filter, page(a)),
+  "tasks.canTick": canTick,
   "notes.note": (s: Store, a: Id) => notes.note(s, a.id),
   "notes.inbox": (s: Store, a: Id & Offset) => notes.inbox(s, a.id, page(a)),
   "notes.filed": (s: Store, a: Id & Offset) => notes.filedNotes(s, a.id, page(a)),
@@ -167,6 +170,9 @@ export const queries = {
   "vault.projects": (s: Store, _: null) => vault.vaultProjects(s),
   "vault.foreignKeys": (s: Store, _: null) => vault.foreignKeys(s),
   "vault.entry": (s: Store, a: Id) => vault.entry(s, a.id),
+  "vault.certificateEnds": (s: Store, a: { projectId: number }) => vault.certificateEnds(s, a.projectId),
+  "vault.sealOf": (s: Store, a: Id) => vault.sealOf(s, a.id),
+  "vault.stateOf": (s: Store, a: Id) => vaultStates.stateOf(s, a.id),
   "vault.entries": (s: Store, a: { projectId: number | null }) => vault.entries(s, a.projectId),
   "kb.rows": (s: Store, a: { owner: Owner }) => kbPage.kbRows(s, a.owner),
   "kb.find": (s: Store, a: { owner: Owner; query: string }) => kbPage.findRows(s, a),
@@ -194,6 +200,7 @@ export const queries = {
   "data.resetCounts": (s: Store, _: null) => resetCounts(s),
   "backup.lastAt": (s: Store, _: null) => lastExportAt(s),
   "files.of": (s: Store, a: { owners: AttachOwner[] }) => files.attachments(s, a.owners),
+  "files.inProject": (s: Store, a: Ids & { projectId: number }) => files.attachmentsIn(s, a),
   "files.movedFrom": (s: Store, a: Id) => files.movedFrom(s, a.id),
   "files.content": (s: Store, a: Id & { max?: number }) => files.content(s, a),
   "files.versions": (s: Store, a: Id) => files.versions(s, a.id),
@@ -225,6 +232,8 @@ const plainCommands = {
   "records.setDue": human(records.setDue),
   "records.reorder": human(records.reorder),
   "records.saveText": human(revise.saveText),
+  "tasks.tick": (s: Store, a: TickInput) =>
+    a.of.kind === "kb" ? checked(s, a.of.id, () => tickText(s, a, "human")) : tickText(s, a, "human"),
   "drafts.set": drafts.setDraft,
   "drafts.settle": human(drafts.settleDrafts),
   "drafts.toNote": human(drafts.draftToNote),
@@ -322,6 +331,9 @@ const plainCommands = {
   "vault.updateField": human(vault.updateField),
   "vault.deleteField": human(vault.deleteField),
   "vault.setProp": human(vault.setProp),
+  "vault.deleteFile": human(vault.deleteFile),
+  "vault.discard": (s: Store, a: Id) => vault.discardEntry(s, a),
+  "vault.putBack": human(vaultStates.putBack),
   "trash.delete": human(trash.moveToTrash),
   "trash.restore": human(trash.restore),
   "trash.restoreMany": (s: Store, a: { records: RecordRef[] }) => trash.restoreMany(s, a.records, "human"),

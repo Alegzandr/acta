@@ -40,6 +40,26 @@
 .r-goto .a-field {
   height: var(--height-control-compact);
 }
+.r-find {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  flex: none;
+}
+.r-find .a-field {
+  width: 200px;
+  height: var(--height-control-compact);
+}
+.r-find-place {
+  min-width: 64px;
+  white-space: nowrap;
+}
+/* The menu has it too. */
+@container viewer (width < 640px) {
+  .r-roomy {
+    display: none;
+  }
+}
 .r-actions {
   display: flex;
   gap: var(--s2);
@@ -55,6 +75,25 @@
   color: var(--text-subtle);
   font: var(--type-small);
   user-select: none;
+}
+/* On checks: a transparent picture is told from its page. */
+.r-image {
+  display: flex;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: repeating-conic-gradient(var(--surface-muted) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  overflow: hidden;
+}
+.r-image > img {
+  height: auto;
+  max-height: 100%;
+  margin: auto;
+}
+.r-image-note {
+  margin: 0;
+  color: var(--text-subtle);
+  font: var(--type-small);
 }
 .r-document {
   flex: 1;

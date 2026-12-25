@@ -313,6 +313,7 @@ button.a-fact:active {
 .a-item-end {
   display: flex;
   align-items: center;
+  gap: var(--s2);
   height: 20px;
   color: var(--text-subtle);
   font: var(--type-small);

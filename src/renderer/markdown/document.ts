@@ -35,6 +35,8 @@ export interface Note {
   definition: FootnoteDefinition;
   /** The source its positions point into. */
   part: Part;
+  /** Whether the text has a reference to it. */
+  cited: boolean;
 }
 
 export interface Facts {
@@ -55,6 +57,57 @@ const MDAST = [
 ];
 const INLINE = combineExtensions([gfm(), math()]);
 const START = combineExtensions([INLINE, frontmatter(["yaml", "toml"])]);
+
+/** A link to a heading, or a definition that leads to one. */
+export const LEADS_INSIDE = /\]\(\s*<?#|\]:\s*<?#/;
+
+/** Names headings as GitHub does: a name already given takes `-1`, then `-2`. */
+export function slugger(): (heading: string) => string {
+  const given = new Map<string, number>();
+  return (heading) => {
+    const name = heading
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "")
+      .replaceAll(" ", "-");
+    let slug = name;
+    let count = given.get(name) ?? 0;
+    while (given.has(slug)) {
+      count += 1;
+      slug = `${name}-${count}`;
+    }
+    given.set(name, count);
+    given.set(slug, given.get(slug) ?? 0);
+    return slug;
+  };
+}
+
+/** The name of the heading `#name` leads to, in any case. */
+export function anchorOf(destination: string): string {
+  const name = destination.trim().slice(1);
+  try {
+    return decodeURIComponent(name).toLowerCase();
+  } catch {
+    return name.toLowerCase();
+  }
+}
+
+/** Where a node of a part is in the whole text. */
+export const at = (part: Part, { position }: Nodes): { from: number; to: number } => ({
+  from: part.from + (position?.start.offset ?? 0),
+  to: part.from + (position?.end.offset ?? 0),
+});
+
+/** What `node` shows, without its markup. */
+export function plainText(node: Nodes): string {
+  let text = "";
+  walk(node, (inner) => {
+    if (inner.type === "text" || inner.type === "inlineCode") text += inner.value;
+    else if (inner.type === "break") text += " ";
+    else if (inner.type === "image" || inner.type === "imageReference") text += inner.alt ?? "";
+  });
+  return text;
+}
 
 /** Makes the parser know the definitions of the other parts, before it reads anything. */
 function knowing(links: Iterable<string>, notes: Iterable<string>): Extension {
@@ -87,6 +140,7 @@ export class Document {
   /** What the facts are, as a key: a part that uses brackets depends on it. */
   private readonly known: string;
   private readonly trees: Map<string, Root | null>;
+  private headings: Map<string, number> | undefined;
 
   /** `previous` lends its trees to the parts that did not change. */
   constructor(text: string, previous?: Document) {
@@ -99,7 +153,7 @@ export class Document {
     this.trees = new Map();
     const lent = previous?.known === "" ? previous.trees : undefined;
     const { definitions } = this.facts;
-    const found = new Map<string, Omit<Note, "number">>();
+    const found = new Map<string, Omit<Note, "number" | "cited">>();
     for (const part of this.parts) {
       if (!part.source.includes("]:")) continue;
       const root = lent?.get(this.key(part)) ?? this.parse(part);
@@ -122,15 +176,31 @@ export class Document {
 
     if (found.size === 0) return;
     const { notes } = this.facts;
-    const add = (id: string) => {
+    const add = (id: string, cited: boolean) => {
       const note = found.get(id);
-      if (note && !notes.has(id)) notes.set(id, { ...note, number: notes.size + 1 });
+      if (note && !notes.has(id)) notes.set(id, { ...note, number: notes.size + 1, cited });
     };
     for (const part of this.parts) {
       const root = part.source.includes("[^") && this.tree(part);
-      if (root) walk(root, (node) => node.type === "footnoteReference" && add(node.identifier));
+      if (root) walk(root, (node) => node.type === "footnoteReference" && add(node.identifier, true));
     }
-    for (const id of found.keys()) add(id);
+    for (const id of found.keys()) add(id, false);
+  }
+
+  /** Where each heading starts, by the name a link in the text gives it. Nothing when no link asks for one. */
+  get anchors(): ReadonlyMap<string, number> {
+    if (this.headings) return this.headings;
+    this.headings = new Map();
+    if (!LEADS_INSIDE.test(this.text)) return this.headings;
+    const slug = slugger();
+    for (const part of this.parts) {
+      const root = this.tree(part);
+      if (!root) continue;
+      walk(root, (node) => {
+        if (node.type === "heading") this.headings?.set(slug(plainText(node)), at(part, node).from);
+      });
+    }
+    return this.headings;
   }
 
   /** The tree of a part, its positions from the part's start; `null` when it draws as plain text. */

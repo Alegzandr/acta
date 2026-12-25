@@ -96,3 +96,46 @@ test("a new file is read before the first commit, and a binary one by its size",
   expect(await diff("a.txt")).toMatchObject({ added: 1, hunks: [{ lines: [{ kind: "added", text: "Alexandre" }] }] });
   expect(await diff("b.bin")).toMatchObject({ binary: true, sizes: { before: null, after: 4 } });
 });
+
+const PNG = (width: number, height: number) => {
+  const head = Buffer.alloc(33);
+  head.write("\x89PNG\r\n\x1a\n", 0, "latin1");
+  head.write("IHDR", 12, "latin1");
+  head.writeUInt32BE(width, 16);
+  head.writeUInt32BE(height, 20);
+  return head;
+};
+
+test("both versions of an image are read, from git and from the disk", async () => {
+  const repo = new TestRepo();
+  repo.commit("logo.png", PNG(10, 20), "Logo");
+  const second = repo.commit("logo.png", PNG(30, 40), "Larger logo");
+  repo.write("logo.png", PNG(50, 60));
+  repo.write("new.png", PNG(1, 1));
+  repo.write("huge.png", PNG(30_000, 30_000));
+  repo.write("not.png", Buffer.from([0, 1, 2, 3]));
+  const { store, folder } = linked(repo.dir);
+  const images = (commit: string | null, path: string, kind: "M" | "A" | "D" = "M") =>
+    onDisk["git.images"](store, { folder, commit, file: { path, kind } });
+  expect(await images(second, "logo.png")).toMatchObject({
+    ...{ before: { type: "image/png", width: 10, bytes: PNG(10, 20) }, after: { width: 30, size: 33 } },
+  });
+  expect(await images(null, "logo.png")).toMatchObject({ before: { width: 30 }, after: { width: 50 } });
+  expect(await images(null, "logo.png", "D")).toMatchObject({ before: { width: 30 }, after: null });
+  expect(await images(null, "new.png", "A")).toMatchObject({ before: null, after: { width: 1 } });
+  expect(await images(null, "huge.png", "A")).toEqual({ before: null, after: { size: 33, problem: "too_large" } });
+  expect(await images(null, "not.png", "A")).toBeNull();
+  expect(await refused(images(null, "../secret.png", "A"))).toMatch(/^(disk|invalid)/);
+  expect(
+    await onDisk["git.diff"](store, { folder, commit: null, file: { path: "logo.png", kind: "M" } }),
+  ).toMatchObject({ binary: true, sizes: { before: 33, after: 33 } });
+});
+
+test("a whole untracked folder is marked as one, and a file is told from what is not there", async () => {
+  const { repo, store, folder } = inSubfolder();
+  repo.write("app/new/a.ts", "new\n");
+  expect(await onDisk["git.marks"](store, { folder })).toEqual({ new: { mark: "U", isDir: true } });
+  const exists = (path: string) => onDisk["files.exists"](store, { folder, path });
+  expect(await exists("new/a.ts")).toBe(true);
+  for (const path of ["new", "gone.ts", "../lib/none.ts"]) expect(await exists(path), path).toBe(false);
+});

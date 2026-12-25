@@ -15,6 +15,8 @@ export const PUBLIC_KEY_MAX = 4096;
 export const FIELDS_MAX = 20;
 export const VARIABLES_MAX = 200;
 export const SECRET_MAX_BYTES = 64 * 1024;
+/** The largest file an entry keeps. */
+export const FILE_MAX_BYTES = 256 * 1024;
 export const MASTER_PASSWORD_MIN = 12;
 
 export const VAULT_KINDS = ["login", "api_token", "server", "database", "env", "certificate", "secret_note"] as const;
@@ -79,8 +81,36 @@ export function defaultPort(kind: VaultKind, protocolOrEngine: string | null): n
   return (Object.hasOwn(ports, protocolOrEngine ?? "") ? ports[protocolOrEngine ?? ""] : ports[""]) ?? null;
 }
 
+/** What an entry's file says of itself, stored as public fields under these names. */
+export const FILE_FIELDS = [
+  ...(["@file_name", "@file_type", "@file_size"] as const),
+  /** "1" when the sealed file is text, which can be revealed and copied. */
+  "@file_text",
+  /** "1" when the entry's password came with the file, and goes with it. */
+  "@file_password",
+  /** The certificates in PEM, never the key: read by `fileBytes` alone. */
+  "@chain",
+  ...(["@subject", "@issuer", "@serial", "@fingerprint"] as const),
+  /** Milliseconds since 1970. */
+  ...(["@valid_from", "@valid_until"] as const),
+] as const;
+export type FileField = (typeof FILE_FIELDS)[number];
+export const isFileField = (name: string): name is FileField => name.startsWith("@");
+
+export const FILE_TYPES = [
+  /** A certificate with its private key. */
+  "pem_pair",
+  ...(["pem_cert", "der_cert", "pem_key", "der_key", "pkcs12", "openvpn", "wireguard", "kubeconfig", "file"] as const),
+] as const;
+export type FileType = (typeof FILE_TYPES)[number];
+
 /** Names a custom field never takes: a template's own, by which Claude Code asks for a value. */
-export const BUILTIN_NAMES: readonly string[] = [...SECRETS, "secret", "username", "sites", "hosts", ...PROPS];
+export const BUILTIN_NAMES: readonly string[] = [
+  ...SECRETS,
+  ...(["secret", "username", "sites", "hosts"] as const),
+  ...PROPS,
+  ...FILE_FIELDS,
+];
 export const isBuiltinName = (name: string) => BUILTIN_NAMES.includes(name.toLowerCase());
 
 /** A field's name as a reference writes it: other characters become one `_`. */
@@ -173,6 +203,35 @@ export interface ForeignKey {
 }
 
 export const prop = (entry: VaultEntry, name: string) => entry.fields.find((f) => !f.secret && f.name === name);
+/** The file of an entry, as its public fields tell it. */
+export interface EntryFile {
+  name: string;
+  type: FileType;
+  size: number;
+  /** Its sealed bytes are text: they can be shown and copied. */
+  text: boolean;
+}
+export function fileOf(entry: VaultEntry): EntryFile | null {
+  const value = (name: FileField) => prop(entry, name)?.value ?? null;
+  const name = value("@file_name");
+  if (name === null) return null;
+  const type = FILE_TYPES.find((one) => one === value("@file_type")) ?? "file";
+  return { name, type, size: Number(value("@file_size")), text: value("@file_text") === "1" };
+}
+/**
+ * Whether who reads the file gets in: it holds a private key, or the
+ * credentials of a VPN or a cluster. Certificates sealed with their file came
+ * with something that is not one.
+ */
+export const holdsKey = (type: FileType, sealed: boolean): boolean =>
+  type === "pem_cert" ? sealed : type !== "der_cert" && type !== "file";
+
+/** When the entry's certificate ends, while it is of the kind that shows one. */
+export function validUntil(entry: VaultEntry): number | null {
+  const value = entry.kind === "certificate" ? prop(entry, "@valid_until")?.value : null;
+  return value ? Number(value) : null;
+}
+
 export const customFields = (entry: VaultEntry) => entry.fields.filter((f) => !isBuiltinName(f.name));
 export const hasSecret = (entry: VaultEntry, field: SecretField) => entry.secrets.some((s) => s.field === field);
 export const isFromBackup = (entry: VaultEntry) => entry.secrets.some((s) => s.fromBackup);
@@ -186,6 +245,7 @@ export function fieldNameProblem(
   renamed?: string,
 ): { problem: "builtin" | "taken"; name: string } | null {
   const wanted = refName(name);
+  if (isFileField(name.trim())) return { problem: "builtin", name: name.trim() };
   if (isBuiltinName(wanted)) return { problem: "builtin", name: wanted };
   const taken = customFields(entry)
     .filter((f) => f.uuid !== renamed)

@@ -103,6 +103,8 @@ type CommitRowProps = {
   /** Kind, hash, subject, author, date and refs, as one sentence. */
   label: string;
   selected?: boolean;
+  /** Its place in the list. */
+  row?: number;
   onOpen: () => void;
   onKeyDown?: (event: KeyboardEvent) => void;
 };
@@ -115,6 +117,7 @@ export function CommitRow(props: CommitRowProps) {
       aria-label={props.label}
       aria-selected={props.selected ?? false}
       tabIndex={props.selected ? 0 : -1}
+      data-row={props.row}
       data-changes={props.graph.node === "changes" || undefined}
       onClick={props.onOpen}
       onKeyDown={props.onKeyDown}
@@ -256,16 +259,31 @@ type ChangedFileProps = {
   folder: string;
   /** Delta, or "binary". */
   size: ReactNode;
-  onOpen: () => void;
+  /** The one the keys start from. */
+  selected?: boolean;
+  onOpen: (event: { newTab: boolean }) => void;
 };
 
-export function ChangedFile({ mark, name, folder, size, onOpen }: ChangedFileProps) {
+/** An option of a list that has the keys. */
+export function ChangedFile({ mark, name, folder, size, selected, onOpen }: ChangedFileProps) {
   return (
-    <button type="button" className="a-changed" onClick={onOpen}>
+    <div
+      className="a-changed"
+      role="option"
+      aria-selected={selected ?? false}
+      tabIndex={selected ? 0 : -1}
+      onClick={(e) => onOpen({ newTab: e.ctrlKey || e.metaKey })}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen({ newTab: e.ctrlKey || e.metaKey });
+      }}
+    >
       <GitLetter mark={mark} />
       <span className="a-truncate">{name}</span>
       <span className="a-changed-folder a-truncate">{folder}</span>
       {size}
-    </button>
+    </div>
   );
 }

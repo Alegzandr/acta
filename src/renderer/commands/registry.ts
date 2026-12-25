@@ -10,6 +10,8 @@ import type { Key, Translate } from "../../shared/i18n/index.ts";
 import { VIEWS, type ViewId } from "../../shared/layout.ts";
 import { PROXY_MODES } from "../../shared/network.ts";
 import { LANGUAGES, TEXT_SIZES, THEMES, ZOOMS } from "../../shared/preferences.ts";
+import { showKey } from "../repo/show-key.ts";
+import { COPY_KEYS, type MainWord, REVEAL_KEYS } from "../vault/rows.ts";
 import { canonical } from "./keys.ts";
 
 export const MENUS = ["file", "edit", "view", "go", "page", "tools", "help"] as const;
@@ -44,6 +46,9 @@ const command = (home: Home, id: string, words: Words, { keys, ...more }: More =
   ...{ id, home, words, keys: list(keys) },
   ...more,
 });
+
+/** What the vault's entry has to copy or show: its password when nothing says otherwise. */
+const wordOf = (args?: Args) => (args?.word ?? "login") as MainWord;
 
 export const VIEW_NAMES: Record<ViewId, Key> = {
   projects: "view.projects",
@@ -149,6 +154,21 @@ export const COMMANDS: readonly Command[] = [
   command("view", "sections.collapse", "cmd.sections_collapse", { keys: "Mod+Shift+[" }),
   command("view", "sections.expand", "cmd.sections_expand", { keys: "Mod+Shift+]" }),
   command("view", "editor.source", "cmd.md_source_show", { keys: "Mod+Shift+M" }),
+  // The keys of these are the editor's own (editor/view.ts).
+  command("row", "editor.bold", "cmd.md_bold", { keys: "Mod+B", native: true }),
+  command("row", "editor.italic", "cmd.md_italic", { keys: "Mod+I", native: true }),
+  command("row", "editor.code", "cmd.md_code", { keys: "Mod+E", native: true }),
+  command("row", "editor.strike", "cmd.md_strike"),
+  command("row", "editor.link", "cmd.md_link", { keys: "Mod+K", native: true }),
+  command("row", "editor.text", "slash.text"),
+  command("row", "editor.h1", "slash.h1", { keys: "Mod+Shift+1", native: true }),
+  command("row", "editor.h2", "slash.h2", { keys: "Mod+Shift+2", native: true }),
+  command("row", "editor.h3", "slash.h3", { keys: "Mod+Shift+3", native: true }),
+  command("row", "editor.bullets", "slash.bullets", { keys: "Mod+Shift+8", native: true }),
+  command("row", "editor.numbers", "slash.numbers", { keys: "Mod+Shift+7", native: true }),
+  command("row", "editor.tasks", "slash.tasks", { keys: "Mod+Shift+9", native: true }),
+  command("row", "editor.quote", "slash.quote"),
+  command("row", "editor.pastePlain", "cmd.md_paste_plain", { keys: "Mod+Shift+V", native: true }),
 
   command("go", "palette", "cmd.search", { keys: ["Mod+K", "Mod+Shift+K"] }),
   command("go", "go.topic", "cmd.go_topic", { keys: "Mod+P" }),
@@ -162,6 +182,7 @@ export const COMMANDS: readonly Command[] = [
   command("go", "go.questions", "cmd.questions_open"),
   command("go", "go.contacts", "cmd.contacts_open"),
   command("go", "go.vault", "cmd.vault_go"),
+  command("go", "vault.entry_go", "cmd.vault_entry_go"),
   command("go", "go.trash", "cmd.go_trash"),
   command("go", "back", "cmd.back", { keys: "Alt+ArrowLeft", macKeys: ["Mod+["] }),
   command("go", "forward", "cmd.forward", { keys: "Alt+ArrowRight", macKeys: ["Mod+]"] }),
@@ -281,6 +302,18 @@ export const COMMANDS: readonly Command[] = [
   command("row", "contact.rename", "cmd.contact_rename", { keys: "F2" }),
   command("row", "contact.move", "cmd.contact_move", { keys: "M" }),
   command("row", "contact.delete", "cmd.contact_delete", { keys: "Delete", danger: true }),
+  command("row", "vault.copy", (t, args) => t(COPY_KEYS[wordOf(args)]), { keys: "Mod+C", native: true }),
+  command("row", "vault.copy_username", "vault.copy_username", { keys: "Mod+Shift+C" }),
+  command("row", "vault.copy_totp", "vault.copy_totp"),
+  command("row", "vault.reveal", (t, args) => t(REVEAL_KEYS[wordOf(args)])),
+  command("row", "vault.generate", "cmd.vault_generate"),
+  command("row", "vault.env_paste", "cmd.vault_env_paste"),
+  command("row", "vault.env_import", "cmd.vault_env_import"),
+  command("row", "vault.file_choose", "cmd.vault_file_choose"),
+  command("row", "vault.rename", "cmd.vault_rename", { keys: ["F2", "E"] }),
+  command("row", "vault.move", "cmd.vault_move", { keys: "M" }),
+  command("row", "vault.change_kind", "cmd.vault_change_kind"),
+  command("row", "vault.delete", "cmd.vault_delete", { keys: "Delete", danger: true }),
   command("row", "kb.move", "kb.move_to", { keys: "M" }),
   command("row", "kb.delete", "common.delete", { keys: "Delete", danger: true }),
   command("row", "transcript.rename", "cmd.transcript_rename", { keys: "F2" }),
@@ -289,6 +322,31 @@ export const COMMANDS: readonly Command[] = [
   command("row", "file.open", "cmd.attachment_open"),
   command("row", "files.refresh", "cmd.files_refresh"),
   command("row", "files.collapse", "cmd.files_collapse"),
+  command("row", "files.changed_only", (t, args) => t(args?.shown ? "cmd.files_all" : "files.changed_only")),
+  command("row", "repo.files_folder", "cmd.files_folder"),
+  command("row", "repo.commits_folder", "cmd.commits_folder"),
+  command("row", "repo.open_default", "files.open_default"),
+  command("row", "repo.show", (t, args) => t(showKey(String(args?.platform)))),
+  command("row", "repo.mention", "files.mention", { keys: "Shift+Enter" }),
+  command("row", "repo.show_changes", "files.show_changes"),
+  command("row", "repo.history", "files.history"),
+  command("row", "repo.reveal", "files.reveal"),
+  command("row", "repo.copy_path", "folders.copy_path"),
+  command("row", "repo.copy_relative", "files.copy_relative"),
+  command("row", "viewer.find", "cmd.viewer_find", { keys: "Mod+F" }),
+  command("row", "viewer.go_to_line", "cmd.viewer_go_to_line", { keys: "Mod+G" }),
+  command("row", "viewer.source", "cmd.viewer_source"),
+  command("row", "viewer.rendered", "cmd.viewer_rendered"),
+  command("row", "diff.next_change", "diff.next_change", { keys: "F7" }),
+  command("row", "diff.prev_change", "diff.prev_change", { keys: "Shift+F7" }),
+  command("row", "diff.next_file", "cmd.diff_next_file", { keys: "Alt+ArrowDown" }),
+  command("row", "diff.prev_file", "cmd.diff_prev_file", { keys: "Alt+ArrowUp" }),
+  command("row", "diff.open_current", "diff.open_current"),
+  command("row", "commits.branch", "cmd.commits_branch"),
+  command("row", "commits.all", "cmd.commits_all"),
+  command("row", "commits.head", "cmd.commits_head"),
+  command("row", "commits.copy_hash", "cmd.commits_copy_hash"),
+  command("row", "commits.clear_path", "commits.clear_path"),
   command("row", "files.ignored", (t, args) => t(args?.shown ? "cmd.files_ignored_hide" : "files.show_ignored")),
 
   ...LANGUAGES.map((language) =>

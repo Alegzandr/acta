@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { Bridge } from "../shared/ipc.ts";
 
 function subscribe<T extends unknown[]>(channel: string, listener: (...values: T) => void): () => void {
@@ -11,6 +11,7 @@ const bridge: Bridge = {
   info: () => ipcRenderer.invoke("info"),
   call: (name, args, tag) => ipcRenderer.invoke("call", name, args, tag),
   vault: (name, args) => ipcRenderer.invoke("vault", name, args),
+  vaultDrop: (id, file) => ipcRenderer.invoke("vault.drop", id, webUtils.getPathForFile(file)),
   onVault: (listener) => subscribe("vault", listener),
   setPreferences: (patch) => ipcRenderer.invoke("preferences", patch),
   onChanged: (listener) => subscribe("changed", listener),

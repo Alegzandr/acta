@@ -67,6 +67,7 @@ Acta holds the project's topics (T-n) in epics (E-n). Each topic has a current s
 - Memory: one durable fact worth not relearning (a convention, a pitfall, a preference, a constraint, where something lives), a few lines.
 - Document: long-form reference that is re-read (spec, architecture, research result).
 - Deliverable: anything the human asked you to produce for other people (a report, a proposal, slides, a client document) is a file in the working folder, never a `kb_write`. Log an entry naming its path.
+- In your Markdown, `![alt](A-n)` alone in a paragraph shows that attached image (no other image is drawn), HTML shows as typed except `<br>`, and a task box the user ticks is an edit by them.
 
 ## Durable memory goes to Acta
 
