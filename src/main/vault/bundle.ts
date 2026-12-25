@@ -8,8 +8,8 @@ import type { OpenBundle, OpenedBundle } from "../../core/vault/file.ts";
 
 const WAIT_MS = 10_000;
 
-/** What was sent and what comes back stay in memory. A bundle that takes too long reads as one of an unknown form. */
-export const openBundleApart: OpenBundle = (bytes, password) =>
+/** What was sent and what comes back stay in memory. */
+export const openBundleApart = (...[bytes, password]: Parameters<OpenBundle>): Promise<OpenedBundle> =>
   new Promise((resolve) => {
     const child = utilityProcess.fork(path.join(__dirname, "bundle.cjs"), [], {
       serviceName: "Acta Certificate Reader",
@@ -20,8 +20,8 @@ export const openBundleApart: OpenBundle = (bytes, password) =>
       resolve(opened);
       child.kill();
     };
-    const timer = setTimeout(() => over({ cert: null }), WAIT_MS);
+    const timer = setTimeout(() => over("no_answer"), WAIT_MS);
     child.once("message", over);
-    child.once("exit", () => over({ cert: null }));
+    child.once("exit", () => over("no_answer"));
     child.postMessage({ bytes, password });
   });

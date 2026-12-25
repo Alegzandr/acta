@@ -107,6 +107,8 @@ export function FilePassword({
             value={password}
             invalid={state === "wrong"}
             onChange={(e) => {
+              // The one being tried is not the one shown: wait for its answer.
+              if (state === "busy") return;
               setState("asked");
               setPassword(e.target.value);
             }}

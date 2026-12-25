@@ -334,7 +334,12 @@ export function Secrets({ entry, start, files, reader }: SecretsProps) {
     if (variables) return setOpen({ what: "add" });
     openMenu(at, t("vault.add_secret_field"), [
       ...missingSecrets(entry).map((field) => ({ label: t(secretKey(kind, field)), run: () => change(field) })),
-      { label: t("vault.add_custom_field"), disabled: full, run: () => setOpen({ what: "add" }) },
+      {
+        label: t("vault.add_custom_field"),
+        icon: iconOf("topic.new"),
+        disabled: full,
+        run: () => setOpen({ what: "add" }),
+      },
     ]);
   };
 

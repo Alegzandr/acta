@@ -264,8 +264,8 @@ export interface BundleRequest {
   bytes: Uint8Array;
   password: Uint8Array;
 }
-/** The certificate of the bundle's key in DER; null in a form this build does not read. */
-export type OpenedBundle = "wrong_password" | { cert: Uint8Array | null };
+/** The certificate of the bundle's key in DER, null in a form this build does not read. Or no answer: it took too long. */
+export type OpenedBundle = "wrong_password" | "no_answer" | { cert: Uint8Array | null };
 export type OpenBundle = (bytes: Buffer, password: Buffer) => Promise<OpenedBundle>;
 
 /** May take as long as the bundle asks: `workWithinLimits` does not see the parts that are locked in others. */
@@ -291,6 +291,12 @@ async function readBundle(
     // Some bundles have no password: nothing to ask then.
     const opened = await open(bytes, password ?? Buffer.alloc(0));
     if (opened === "wrong_password") return password === null ? "needs_password" : "wrong_password";
+    // Nothing says then whether it has a password: the person may know.
+    if (opened === "no_answer") {
+      if (password === null) return "needs_password";
+      file.password = password.length > 0 ? Buffer.from(password) : null;
+      return null;
+    }
     const cert = opened.cert && readCert(Buffer.from(opened.cert));
     if (cert) file.cert = infoOf(cert);
   }

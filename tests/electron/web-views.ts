@@ -3,11 +3,14 @@
  * `npm run test:web`. Each check is a function; the first that fails ends the run.
  */
 import assert from "node:assert/strict";
+import { X509Certificate } from "node:crypto";
+import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { app, BaseWindow, type Session, type WebContents, webContents } from "electron";
+import { openBundleApart } from "../../src/main/vault/bundle.ts";
 import { ElectronView, openProfile } from "../../src/main/web/electron-view.ts";
 import { translate } from "../../src/shared/i18n/index.ts";
 import type { WebKind } from "../../src/shared/web.ts";
@@ -159,6 +162,15 @@ const checks: Record<string, () => Promise<void>> = {
     await sleep(200);
     assert.deepEqual(said, [`popup by the user ${blocked}/a`, `refused ${blocked}/b`]);
     view.close();
+  },
+  "a bundle is opened in a process of its own": async () => {
+    const bundle = fs.readFileSync("tests/fixtures/vault/own.p12");
+    assert.equal(await openBundleApart(bundle, Buffer.from("other")), "wrong_password");
+    const opened = await openBundleApart(bundle, Buffer.from("alexandre"));
+    assert(typeof opened === "object" && opened.cert);
+    assert.match(new X509Certificate(opened.cert).subject, /api\.example\.test/);
+    const readers = () => app.getAppMetrics().filter(({ name }) => name === "Acta Certificate Reader");
+    await until(() => readers().length === 0, "the readers ended");
   },
 };
 

@@ -167,6 +167,19 @@ describe("a file read for the vault", () => {
     expect((file as VaultFile).sealed?.equals(P12)).toBe(true);
   });
 
+  it("asks the password of a bundle that gave no answer, and keeps it", async () => {
+    const silent = (password: string | null) =>
+      readVaultFile(
+        "own.p12",
+        Buffer.from(P12),
+        password === null ? null : Buffer.from(password),
+        async () => "no_answer",
+      );
+    expect(await silent(null)).toBe("needs_password");
+    const file = (await silent(PASSWORD)) as VaultFile;
+    expect([file.cert, file.password?.toString()]).toEqual([null, PASSWORD]);
+  });
+
   it("does not pay for work out of reach", async () => {
     const der = derOf(blocks(LOCKED).find((one) => one.includes("ENCRYPTED")) as string);
     expect(workWithinLimits(der) && workWithinLimits(P12)).toBe(true);
