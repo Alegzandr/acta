@@ -111,7 +111,11 @@ jobs:
       - name: Web pages in a real view
         run: |
           run=
-          if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            run='xvfb-run -a'
+            # Ubuntu keeps Chromium's sandbox, which extensions need, to the programs it knows.
+            sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
           $run npm run test:web
       - name: Memory of the running app
         run: |

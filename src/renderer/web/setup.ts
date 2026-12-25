@@ -1,4 +1,4 @@
-/** The browser's profiles and extensions as the page knows them (ADR 0025). Small: it loads with the app. */
+/** The browser's profiles and extensions as the page knows them (ADR 0026). Small: it loads with the app. */
 import type { BrowserProfile, BrowserSetup, ExtensionAsk } from "../../shared/browser-setup.ts";
 import type { Translate } from "../../shared/i18n/index.ts";
 import { store } from "../store.ts";

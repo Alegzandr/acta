@@ -1,5 +1,5 @@
 /**
- * The profiles of Acta's browser and its extensions (ADR 0025). A profile keeps
+ * The profiles of Acta's browser and its extensions (ADR 0026). A profile keeps
  * its own sign-ins. Everything else is set up once: a new profile has it.
  */
 

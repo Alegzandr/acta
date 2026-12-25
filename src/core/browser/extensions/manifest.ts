@@ -1,7 +1,7 @@
 /**
  * What an extension says of itself, what it asks for, and what Acta changes in
  * its copy so that it runs in Electron, which knows only a part of Chrome's
- * extensions (ADR 0025).
+ * extensions (ADR 0026).
  */
 import { isPlainPath } from "./unzip.ts";
 

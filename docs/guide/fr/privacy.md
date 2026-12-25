@@ -26,7 +26,7 @@ Dans tous les cas, cela ne protège pas vos données d’un programme lancé sou
 
 - Vos réglages, la disposition, la liste des onglets ouverts et les pourcentages d’utilisation de votre forfait Claude. Ils ne contiennent ni titre ni texte.
 - `linked-folders` : des empreintes de vos dossiers de travail, pour qu’une session Claude Code sache aussitôt si Acta connaît son dossier. Les chemins eux-mêmes n’y sont pas.
-- Les cookies et les données de site du chat et du navigateur de l’agent, dans le dossier des données, comme dans tout navigateur.
+- Les cookies et les données de site du chat et du navigateur de l’agent, dans le dossier des données, comme dans tout navigateur. Ce que garde une extension s’y trouve aussi.
 - Un fichier joint, tant que vous l’avez ouvert dans une autre application. Voir [quand la copie est supprimée](notes.md#travailler-avec-les-fichiers-joints).
 - Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.

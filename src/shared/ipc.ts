@@ -152,7 +152,7 @@ export interface SessionsBridge {
   drawn(key: string, run: number, length: number): void;
 }
 
-/** The profiles of the browser and its extensions (ADR 0025). `key` names a browser. */
+/** The profiles of the browser and its extensions (ADR 0026). `key` names a browser. */
 export interface BrowserBridge {
   state(): Promise<BrowserSetup>;
   onChanged(listener: (setup: BrowserSetup) => void): () => void;

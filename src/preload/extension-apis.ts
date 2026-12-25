@@ -2,7 +2,7 @@
 /**
  * The parts of `chrome` that extensions use and Electron does not have: tabs,
  * the button, the side panel, menus, and their settings kept the same in every
- * profile (ADR 0025). Runs in the extension's own world, in its worker and in
+ * profile (ADR 0026). Runs in the extension's own world, in its worker and in
  * its pages, before its code. `installApis` is sent there as text: it may use
  * nothing of this module.
  */

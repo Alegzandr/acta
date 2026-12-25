@@ -1,4 +1,4 @@
-/** Settings, "Browser": its profiles, and the extensions that are the same in all of them (ADR 0025). */
+/** Settings, "Browser": its profiles, and the extensions that are the same in all of them (ADR 0026). */
 import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import {

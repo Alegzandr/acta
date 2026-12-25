@@ -93,6 +93,20 @@ Claude Code can open web pages in Acta: your local site, or a site you signed in
 
 This browser has its own sign-ins, separate from the chat's and from your usual browser. "Clear browser data…", in the view's menu, removes them.
 
+### Several profiles
+
+A profile has its own sign-ins: two accounts on the same site, an administrator access, a test environment. Create as many as you like with the button at the right of the address, and name them as you like. Changing the profile opens the page again with the sign-ins of the other one.
+
+The rest is common to all profiles, those you create later included: extensions, their settings, the chat and Claude Code. Nothing is set up twice.
+
+### Chrome extensions
+
+Add an extension in Settings › Browser, with the address of its page in the Chrome Web Store. Level up for Dynamics 365 is suggested. Acta says what the extension will be able to read before it installs it. Only you can install one.
+
+It shows at the right of the address, in every profile. To turn it off in one of them, open its menu in the settings. New versions install by themselves, unless they ask for more: Acta then waits for your approval.
+
+Some extensions use parts of Chrome that Acta does not have. The dialog names them.
+
 <!-- only with: codex gemini -->
 ## Codex and Gemini
 

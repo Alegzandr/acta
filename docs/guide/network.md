@@ -13,7 +13,7 @@ Acta works offline. It uses the internet for a few things only, and this chapter
 
 GitHub and Hugging Face choose the second host, where the file itself is. They can change it, and it can differ from one country to another. These are the ones seen in December 2026.
 
-Claude Code, the chat and the agent browser connect by themselves: Claude Code and the chat to Anthropic, the agent browser to the pages it opens.
+Claude Code, the chat and the agent browser connect by themselves: Claude Code and the chat to Anthropic, the agent browser to the pages it opens. With extensions, Acta asks the Chrome Web Store (`clients2.google.com`, then the host it names) for new versions, once a day at most.
 
 Without a connection, everything else works: your projects, notes, knowledge, search and dictation.
 

@@ -13,7 +13,7 @@ Acta fonctionne hors ligne. Il n’utilise Internet que pour quelques tâches. C
 
 GitHub et Hugging Face choisissent le second hôte, où se trouve le fichier lui-même. Ils peuvent en changer, et il peut différer d’un pays à l’autre. Ceux-ci ont été constatés en décembre 2026.
 
-Claude Code, le chat et le navigateur de l’agent se connectent par eux-mêmes : Claude Code et le chat à Anthropic, le navigateur de l’agent aux pages qu’il ouvre.
+Claude Code, le chat et le navigateur de l’agent se connectent par eux-mêmes : Claude Code et le chat à Anthropic, le navigateur de l’agent aux pages qu’il ouvre. Avec des extensions, Acta demande les nouvelles versions au Chrome Web Store (`clients2.google.com`, puis l’hôte qu’il indique), une fois par jour au plus.
 
 Sans connexion, tout le reste fonctionne : vos projets, les notes, les connaissances, la recherche et la dictée.
 
