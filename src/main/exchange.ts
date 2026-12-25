@@ -6,6 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { app, type BrowserWindow, dialog, shell } from "electron";
 import { isApiName, isCommand } from "../core/api.ts";
 import { DB_FILE, type OpenConfig } from "../core/db.ts";
@@ -24,13 +25,13 @@ import { MODELS_DIR } from "../core/voice/models.ts";
 import { backupName, handoverName } from "../shared/backup-name.ts";
 import type { ExchangeBridge, Imported, Lost, Notice, OpenedBackup, Preview, SavedFile } from "../shared/exchange.ts";
 import type { Result } from "../shared/ipc.ts";
-import type { ExchangeWork, Merged, Saving } from "./exchange-work.ts";
+import { type ExchangeWork, type Merged, NOTICE_KEY, type Saving } from "./exchange-work.ts";
 import type { Register } from "./ipc.ts";
 import { errorKind, log } from "./log.ts";
 import type { VaultSession } from "./vault/session.ts";
 
-/** Kept in the database across a restart, then said once. */
-export const NOTICE_KEY = "notice";
+/** How long quitting waits for a thread that writes nothing: it may be held by a drive that does not answer. */
+const STOP_MS = 2_000;
 
 interface Desk {
   window: BrowserWindow;
@@ -123,7 +124,10 @@ export class ExchangeDesk {
 
   async stop(): Promise<void> {
     this.close();
-    await Promise.all([...this.#works].map((work) => this.#end(work)));
+    const ended = Promise.all([...this.#works].map((work) => this.#end(work)));
+    await this.#writing;
+    await Promise.race([ended, setTimeout(STOP_MS)]);
+    this.#works.clear();
   }
 
   // ---- out ----
@@ -353,7 +357,6 @@ export class ExchangeDesk {
     try {
       merged = await work.merge(null);
       const { report, hadAutomatic } = merged;
-      store.setLocalValue(NOTICE_KEY, null);
       notice = { kind: "recovered", imported: { report, missing: await work.missing(), hadAutomatic } };
       log("database: a new one from a backup, the unreadable one is kept");
     } catch (error) {
@@ -368,7 +371,16 @@ export class ExchangeDesk {
 }
 
 /** What needs no database, or must not wait: a lock least of all. */
-const AT_ONCE: ReadonlySet<unknown> = new Set(["state", "touch", "lock", "asks", "dismiss", "cancel", "importSeen"]);
+const AT_ONCE: ReadonlySet<unknown> = new Set([
+  "state",
+  "touch",
+  "lock",
+  "asks",
+  "dismiss",
+  "revoke",
+  "cancel",
+  "importSeen",
+]);
 
 /** What may write to the database waits for an import that does (`writing`): here, it would hold the window until then. */
 export const mayWrite = (channel: string, name: unknown): boolean =>

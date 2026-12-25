@@ -13,7 +13,7 @@ import { Store } from "../src/core/store/store.ts";
 import { createEntry, foreignKeys } from "../src/core/store/vault.ts";
 import { type BackupKey, backupWrap, resealImported } from "../src/core/vault/backup.ts";
 import { UnlockedVault } from "../src/core/vault/unlocked.ts";
-import { LocalWork } from "../src/main/exchange-work.ts";
+import { LocalWork, NOTICE_KEY } from "../src/main/exchange-work.ts";
 import type { VaultSession } from "../src/main/vault/session.ts";
 import type { Lost, Notice } from "../src/shared/exchange.ts";
 import type { Result } from "../src/shared/ipc.ts";
@@ -28,7 +28,7 @@ vi.mock("electron", () => ({
   },
   shell: { showItemInFolder: (file: string) => chosen.shown.push(file) },
 }));
-const { ExchangeDesk, handleExchange, mayWrite, NOTICE_KEY } = await import("../src/main/exchange.ts");
+const { ExchangeDesk, handleExchange, mayWrite } = await import("../src/main/exchange.ts");
 
 /** On the test's own store, which stays open. */
 class Here extends LocalWork {
@@ -187,6 +187,17 @@ it("ends its work when the dialog closes, when another file is chosen, and as Ac
   expect(there.atWork).toBe(false);
 });
 
+it("quitting does not wait for a drive that does not answer", async () => {
+  const { file } = await backedUp();
+  const there = desk(openStore(dir, keys));
+  chosen.open = file;
+  await there.choose();
+  const end = vi.spyOn(Here.prototype, "end").mockReturnValue(new Promise(() => {}));
+  await there.stop();
+  end.mockRestore();
+  expect(there.atWork).toBe(false);
+});
+
 describe("a backup of another vault", () => {
   const master = () => Buffer.from("master password of Alexandre");
   /** What the desk asks of the vault's session. */
@@ -291,12 +302,28 @@ describe("without the key", () => {
     chosen.open = file;
     await there.choose();
     await there.open(secret());
-    const merge = vi.spyOn(LocalWork.prototype, "merge").mockReturnValue(new Promise(() => {}));
-    void there.import(null);
+    const cut = Promise.withResolvers<never>();
+    const merge = vi.spyOn(LocalWork.prototype, "merge").mockReturnValue(cut.promise);
+    const importing = there.import(null);
     merge.mockRestore();
     const store = openStore(dir, keys);
     expect(JSON.parse(store.localValue(NOTICE_KEY) ?? "")).toEqual({ kind: "recovery_failed", keptAs: lost.keptAs });
     expect(reopened).toEqual([]);
+    // Only to close the store it holds: Windows deletes no open file.
+    cut.reject(new Error("the end"));
+    await importing;
+    opened(first(reopened).store).close();
+  });
+
+  it("a recovery that is whole is not told as failed, even when Acta quits before it hears of it", async () => {
+    const { file } = await backedUp();
+    const store = openStore(dir, keys);
+    store.setLocalValue(NOTICE_KEY, "{}");
+    const work = new Here(() => store);
+    await work.open({ path: file, passphrase: secret(), alone: true });
+    await work.merge(null);
+    expect(projects(store)).toHaveLength(1);
+    expect(store.localValue(NOTICE_KEY)).toBeNull();
   });
 
   it("a reset erases on the spot and goes on empty", async () => {
