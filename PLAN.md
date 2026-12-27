@@ -7,6 +7,7 @@ What is open, one line per item: what is left, never how it was built. What is d
 - [ ] Before a version that needs a newer macOS than 13.5: have the updater check the system first. The feed says nothing of it, and `release.yml` refuses a feed with a field it does not know
 
 ## To build or measure
+- [ ] Website: films made again when the screens they show change (`site/README.md`)
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process
 - [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), where the 400 ms launch target of interaction.md 6.3 is to be judged (about 520 ms in a container, ADR 0022 says why)
 - [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
@@ -22,6 +23,9 @@ What is open, one line per item: what is left, never how it was built. What is d
 
 ## By hand, with the user
 What no agent can verify. The short list to run before a release is in the "Acta: hand checks" artifact, this is the whole of it.
+
+### Website
+- [ ] GitHub Pages turned on (Settings > Pages > Source: GitHub Actions, then Custom domain: `acta.alegzandr.com`), then the DNS record (`acta`, CNAME, `alegzandr.github.io`, no proxy), then Actions > Site > Run workflow on `main`, then the site seen online and Enforce HTTPS ticked; its address in the repository's description, with topics such as `claude-code`; the sitemap given to Google Search Console
 
 ### Window, menus and pages
 - [ ] Text on Windows at 100%: Schibsted Grotesk is not too soft, nor squeezed

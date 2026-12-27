@@ -1,0 +1,10 @@
+{
+  "seconds": 22,
+  "filmed": "2026-12-27",
+  "captions": [
+    "AWS keys and passwords have their own lock",
+    "A key belongs to a project, and stays sealed",
+    "Claude Code does not know it exists, unless you say so",
+    "Then it asks each time, and you read the exact command"
+  ]
+}

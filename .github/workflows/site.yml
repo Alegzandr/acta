@@ -1,0 +1,61 @@
+name: Site
+
+# The site of Acta (site/README.md), on GitHub Pages. Every push that touches it is built; it goes online
+# from main only, and only once Pages is turned on in the settings of the repository (Source: GitHub Actions).
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'site/**'
+      - 'docs/guide/**'
+      - 'src/renderer/design/**'
+      - 'src/shared/**'
+      - 'assets/fonts/**'
+      - 'assets/icons/**'
+      - 'src/renderer/guide/model.ts'
+      - 'src/renderer/markdown/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  # A deployment that has started is left to end.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node site/build.mjs
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/out
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

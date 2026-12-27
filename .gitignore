@@ -13,3 +13,4 @@ node_modules/
 *.tsbuildinfo
 /.cache/
 /next/
+/site/out/
