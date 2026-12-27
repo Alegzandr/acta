@@ -45,6 +45,7 @@ function frame(at, { title, description, body, data = [], image, kind = "website
 <meta property="og:description" content="${escaped(description)}">
 <meta property="og:url" content="${whole}">
 <meta property="og:image" content="${picture}">
+${image ? "" : `<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n`}<meta property="og:image:alt" content="${escaped(title)}">
 <meta property="og:locale" content="${language === "fr" ? "fr_FR" : "en_US"}">
 <meta property="og:locale:alternate" content="${language === "fr" ? "en_US" : "fr_FR"}">
 <meta name="twitter:card" content="summary_large_image">
@@ -107,7 +108,7 @@ function film(at, name, { label, tour = false }) {
   const { play, pause, seek, whole } = text.film;
   const words = Object.entries({ play, pause, seek, whole }).map(([key, value]) => `data-${key}="${escaped(value)}"`);
   words.push(`data-film="${file}"`, ...(shown.light ? ["data-light"] : []), ...(shown.small ? ["data-small"] : []));
-  return `<figure class="film" ${words.join(" ")}${tour ? " data-tour" : ""}>
+  return `<figure class="film" ${words.join(" ")} data-seconds="${shown.seconds}"${tour ? " data-tour" : ""}>
 <video controls${tour ? " loop" : ""} muted playsinline preload="none" width="1440" height="1004" poster="${file}.webp" aria-label="${escaped(`${text.film.of} : ${label}`.replace(" :", at.language === "fr" ? " :" : ":"))}">
 ${shown.small ? `<source src="${file}-small.mp4" type="video/mp4" media="${PHONE}">\n` : ""}<source src="${file}.mp4" type="video/mp4">
 </video>
@@ -129,7 +130,7 @@ const filmData = ({ films, base, language }, name, title, description) =>
       uploadDate: `${films[name].filmed}T12:00:00Z`,
       duration: clock(films[name].seconds),
       inLanguage: language,
-      transcript: films[name].captions.join(". "),
+      transcript: films[name].captions.map((line) => (/[.?!]$/.test(line) ? line : `${line}.`)).join(" "),
     },
   ];
 
@@ -397,6 +398,7 @@ export function missingPage({ base }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${TEXT.en.missing.title}, Acta</title>
+${THEME}
 <link rel="icon" type="image/png" href="${base}icon.png">
 <link rel="stylesheet" href="${base}style.css">
 </head>

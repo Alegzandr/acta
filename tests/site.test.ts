@@ -4,13 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 // @ts-expect-error: a script, without types.
-import { build } from "../site/build.mjs";
+import { BASE, build } from "../site/build.mjs";
 // @ts-expect-error: a script, without types.
 import { COMMANDS, TEXT } from "../site/text.mjs";
 import { CHAPTERS } from "../src/shared/guide.ts";
 
 const root = path.join(import.meta.dirname, "..");
-const BASE = "https://alegzandr.github.io/acta/";
 let out = "";
 let pages: { name: string; html: string }[] = [];
 

@@ -9,6 +9,7 @@
       "site/site.js",
       "!site/out",
       "site/**/*.ts",
+      "site/**/*.tsx",
       "*.ts",
       "*.json",
       "!package-lock.json",

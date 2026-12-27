@@ -93,8 +93,8 @@ terminal, in that folder. Ask it to work on something, and Acta fills itself in 
 `/acta:init` fills a project from what is already in its folder.
 
 The [guide](docs/guide/README.md) explains each part, in English and in
-[French](docs/guide/fr/README.md). It is also in the app (press `F1`) and, with a short film
-of each part, on [the website](https://acta.alegzandr.com/guide/).
+[French](docs/guide/fr/README.md). It is also in the app (press `F1`) and, with short films
+of most parts, on [the website](https://acta.alegzandr.com/guide/).
 
 Acta updates itself when it starts. Builds are not signed (the project has no budget
 for certificates); the commands above avoid most warnings, and the

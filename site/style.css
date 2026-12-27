@@ -140,14 +140,6 @@ summary {
   color: var(--text-muted);
   font: var(--site-lead);
 }
-.unseen {
-  position: absolute;
-  clip-path: inset(50%);
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  white-space: nowrap;
-}
 .skip {
   position: absolute;
   left: var(--pad);
@@ -470,9 +462,6 @@ code {
 .code:has(button:not([hidden])) pre {
   padding-right: 92px;
 }
-.wrapped pre {
-  white-space: pre-wrap;
-}
 .keys {
   display: inline-flex;
   gap: 3px;
@@ -788,6 +777,7 @@ mark {
 /* Install */
 .systems {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   padding: 40px var(--side) 0;
 }

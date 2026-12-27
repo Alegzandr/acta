@@ -194,6 +194,11 @@ export function build({ out = path.join(site, "out"), docs = path.join(root, "do
   fs.cpSync(path.join(site, "fonts"), path.join(out, "fonts"), { recursive: true });
   const text = path.join(root, "assets", "fonts", "schibsted-grotesk");
   for (const name of fs.readdirSync(text)) fs.copyFileSync(path.join(text, name), path.join(out, "fonts", name));
+  // The other family has a licence of the same name.
+  fs.copyFileSync(
+    path.join(root, "assets", "fonts", "jetbrains-mono-nl", "OFL.txt"),
+    path.join(out, "fonts", "JetBrainsMono-OFL.txt"),
+  );
   const media = path.join(site, "media");
   if (fs.existsSync(media))
     fs.cpSync(media, path.join(out, "media"), { recursive: true, filter: (from) => !from.endsWith(".json") });

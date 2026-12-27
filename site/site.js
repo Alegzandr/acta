@@ -31,6 +31,8 @@ const night = matchMedia("(prefers-color-scheme: dark)");
 const theme = () => root.dataset.theme || (night.matches ? "dark" : "light");
 const themed = () => {
   for (const button of document.querySelectorAll(".theme")) button.dataset.now = theme();
+  const ground = getComputedStyle(root).backgroundColor;
+  for (const bar of document.querySelectorAll('[name="theme-color"]')) bar.content = ground;
   for (const video of document.querySelectorAll("video")) dress(video);
 };
 const phone = matchMedia("(max-width: 700px)");
@@ -106,7 +108,10 @@ for (const figure of document.querySelectorAll(".film")) {
   // The small one says the same to a screen reader and to the keyboard.
   big.tabIndex = -1;
   big.setAttribute("aria-hidden", "true");
-  const seek = Object.assign(document.createElement("input"), { type: "range", min: 0, max: 1, step: 0.001, value: 0 });
+  const seek = Object.assign(document.createElement("input"), { type: "range", min: 0, step: 0.1 });
+  // In seconds: known from the page, before the film is there.
+  seek.max = says.seconds;
+  seek.value = 0;
   seek.setAttribute("aria-label", says.seek);
   const whole = button(WHOLE, says.whole);
   const bar = Object.assign(document.createElement("div"), { className: "bar" });
@@ -127,13 +132,22 @@ for (const figure of document.querySelectorAll(".film")) {
     video.controls = document.fullscreenElement === video;
   });
   seek.addEventListener("input", () => {
-    if (video.duration) video.currentTime = seek.value * video.duration;
-    else video.load();
+    video.currentTime = seek.value;
+    if (!video.readyState) video.load();
+    tell();
   });
+  // An arrow is two seconds, not a tenth.
+  seek.addEventListener("keydown", ({ key }) => {
+    const way = { ArrowRight: 1.9, ArrowUp: 1.9, ArrowLeft: -1.9, ArrowDown: -1.9 }[key];
+    if (way) seek.value = Number(seek.value) + way;
+  });
+  const tell = () => {
+    seek.style.setProperty("--at", `${(seek.value / seek.max) * 100}%`);
+    seek.setAttribute("aria-valuetext", `${Math.round(seek.value)} s / ${seek.max} s`);
+  };
   const show = () => {
-    const at = video.duration ? video.currentTime / video.duration : 0;
-    seek.value = at;
-    seek.style.setProperty("--at", `${at * 100}%`);
+    seek.value = video.currentTime;
+    tell();
     if (!video.paused) requestAnimationFrame(show);
   };
   const turned = () => {
@@ -152,24 +166,31 @@ const tour = document.querySelector("[data-tour] video");
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData;
 if (tour && !calm) {
   let mine = true;
+  let leaving = false;
   new IntersectionObserver(
     ([{ isIntersecting }]) => {
       if (isIntersecting && mine && !tour.ended) tour.play().catch(() => {});
-      else if (!isIntersecting && !tour.paused) tour.pause();
+      else if (!isIntersecting && !tour.paused) {
+        leaving = true;
+        tour.pause();
+      }
     },
     { threshold: 0.5 },
   ).observe(tour);
   // Stopped by hand, it stays so.
   tour.addEventListener("pause", () => {
-    const { top, bottom } = tour.getBoundingClientRect();
-    if (top < innerHeight / 2 && bottom > innerHeight / 2) mine = false;
+    if (!leaving && !tour.ended) mine = false;
+    leaving = false;
   });
 }
 
-// The pieces of the app that move do so while they are seen.
+// The pieces of the app that move do so when they come in sight, once: then the page is still.
 const seen = new IntersectionObserver(
   (all) => {
-    for (const { target, isIntersecting } of all) target.toggleAttribute("data-seen", isIntersecting);
+    for (const { target, isIntersecting } of all) {
+      target.toggleAttribute("data-seen", isIntersecting);
+      if (isIntersecting) for (const move of target.getAnimations({ subtree: true })) move.currentTime = 0;
+    }
   },
   { threshold: 0.3 },
 );
@@ -183,7 +204,10 @@ if (marks.size) {
   const titles = [...marks.keys()].map((id) => document.getElementById(id));
   const mark = () => {
     const now = titles.findLast((title) => title.getBoundingClientRect().top < innerHeight / 3);
-    for (const [id, link] of marks) link.toggleAttribute("aria-current", id === now?.id);
+    for (const [id, link] of marks) {
+      if (id === now?.id) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
   };
   new IntersectionObserver(mark, { rootMargin: "0px 0px -66% 0px" }).observe(titles[0]);
   addEventListener("scroll", mark, { passive: true });
@@ -203,7 +227,12 @@ if (box) {
   const load = () => {
     entries ??= fetch(box.dataset.index)
       .then((answer) => answer.json())
-      .then((all) => all.map((one) => ({ one, title: plain(`${one[1]} ${one[2]}`), text: plain(one[3]) })));
+      .then((all) => all.map((one) => ({ one, title: plain(`${one[1]} ${one[2]}`), text: plain(one[3]) })))
+      .catch(() => {
+        // Asked again at the next letter.
+        entries = null;
+        return [];
+      });
     return entries;
   };
   input.addEventListener("focus", load);

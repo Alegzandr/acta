@@ -898,14 +898,14 @@ main > .faq {
 }
 
 /* --- What moves. Only what explains something: nothing comes in, rises or loops for show. The session plays on one
-   clock, while it is seen (site.js). --- */
+   clock, once each time it comes in sight (site.js). --- */
 @media (prefers-reduced-motion: no-preference) {
   .js :is([data-clock], [data-piece="where"]):not([data-seen]) * {
     animation-play-state: paused !important;
   }
   /* What an agent reads goes out, and nothing else does */
   .js .link[data-out] {
-    animation: along 1.6s linear infinite;
+    animation: along 1.6s linear 3;
   }
   /* Under the pointer, the note is written */
   .others > li:hover .typed {
@@ -915,7 +915,7 @@ main > .faq {
     --clock: 16s;
   }
   .js [data-clock] [data-step] {
-    animation: step-1 var(--clock) var(--out) -1.4s infinite;
+    animation: step-1 var(--clock) var(--out) -1.4s both;
   }
   .js [data-clock] [data-step="2"] {
     animation-name: step-2;
@@ -936,13 +936,10 @@ main > .faq {
     animation: none;
   }
   .js [data-clock] [data-leaves] {
-    animation: leave var(--clock) var(--out) -1.4s infinite;
+    animation: leave var(--clock) var(--out) -1.4s both;
   }
   .js [data-clock] [data-grows] {
     animation-name: grow;
-  }
-  .js [data-clock] [data-grows][data-step="2"] {
-    animation-name: grow-soon;
   }
 }
 @keyframes along {
@@ -956,12 +953,8 @@ main > .faq {
     opacity: 0;
   }
   10%,
-  96% {
+  to {
     opacity: 1;
-  }
-  98%,
-  100% {
-    opacity: 0;
   }
 }
 @keyframes step-2 {
@@ -970,12 +963,8 @@ main > .faq {
     opacity: 0;
   }
   19%,
-  96% {
+  to {
     opacity: 1;
-  }
-  98%,
-  100% {
-    opacity: 0;
   }
 }
 @keyframes step-3 {
@@ -984,12 +973,8 @@ main > .faq {
     opacity: 0;
   }
   27%,
-  96% {
+  to {
     opacity: 1;
-  }
-  98%,
-  100% {
-    opacity: 0;
   }
 }
 @keyframes step-4 {
@@ -998,12 +983,8 @@ main > .faq {
     opacity: 0;
   }
   35%,
-  96% {
+  to {
     opacity: 1;
-  }
-  98%,
-  100% {
-    opacity: 0;
   }
 }
 @keyframes step-5 {
@@ -1012,12 +993,8 @@ main > .faq {
     opacity: 0;
   }
   43%,
-  96% {
+  to {
     opacity: 1;
-  }
-  98%,
-  100% {
-    opacity: 0;
   }
 }
 @keyframes step-6 {
@@ -1026,12 +1003,8 @@ main > .faq {
     opacity: 0;
   }
   50%,
-  96% {
+  to {
     opacity: 1;
-  }
-  98%,
-  100% {
-    opacity: 0;
   }
 }
 @keyframes leave {
@@ -1040,11 +1013,8 @@ main > .faq {
     opacity: 1;
   }
   46%,
-  98% {
+  to {
     opacity: 0;
-  }
-  100% {
-    opacity: 1;
   }
 }
 @keyframes grow {
@@ -1054,31 +1024,9 @@ main > .faq {
     opacity: 0;
   }
   51%,
-  96% {
+  to {
     grid-template-rows: 1fr;
     opacity: 1;
-  }
-  99%,
-  100% {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-@keyframes grow-soon {
-  0%,
-  26% {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-  32%,
-  96% {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-  99%,
-  100% {
-    grid-template-rows: 0fr;
-    opacity: 0;
   }
 }
 /* From the left, as it is written */

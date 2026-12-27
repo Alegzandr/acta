@@ -9,9 +9,9 @@ import {
   Check,
   CircleHelp,
   Download,
-  FolderPlus,
   Folder,
   FolderGit2,
+  FolderPlus,
   GitCommitHorizontal,
   Globe,
   HardDrive,
@@ -49,6 +49,7 @@ import en from "../src/shared/i18n/en.json";
 import fr from "../src/shared/i18n/fr.json";
 
 export { DOC_CSS };
+
 type Language = "en" | "fr";
 type Say = (english: string, french: string) => string;
 type Text = (key: string, values?: Record<string, string | number>) => string;
@@ -97,10 +98,7 @@ function Week({ L, t }: { L: Say; t: Text }) {
     text: n === 1 ? t("due.tomorrow") : t("due.in_days", { n }),
     state: "later",
   });
-  const [platform, partners] = [
-    L("Orders platform", "Plateforme commandes"),
-    L("Partner API", "API partenaires"),
-  ];
+  const [platform, partners] = [L("Orders platform", "Plateforme commandes"), L("Partner API", "API partenaires")];
   return (
     <>
       <Region title={t("week.late")} count={2}>
@@ -142,68 +140,72 @@ function Session({ L, t }: { L: Say; t: Text }) {
     </Step>
   );
   const today = (
-<Timeline
-              onMenu={nothing}
-              days={[
-                {
-                  label: L("Today", "Aujourd’hui"),
-                  entries: [
-                    {
-                      id: "3",
-                      kind: "progress",
-                      author: claude,
-                      time: "09:14",
-                      fullTime: "09:14",
-                      body: (
-                        <p>
-                          {L(
-                            "Old pods finish their requests before they stop. 20 deploys on staging, none lost.",
-                            "Les anciens pods finissent leurs requêtes avant de s’arrêter. 20 déploiements de test, aucune perte.",
-                          )}
-                        </p>
-                      ),
-                    },
-                  ],
-                },
-              ]}
-            />
+    <Timeline
+      onMenu={nothing}
+      days={[
+        {
+          label: L("Today", "Aujourd’hui"),
+          entries: [
+            {
+              id: "3",
+              kind: "progress",
+              author: claude,
+              time: "09:14",
+              fullTime: "09:14",
+              body: (
+                <p>
+                  {L(
+                    "Old pods finish their requests before they stop. 20 deploys on staging, none lost.",
+                    "Les anciens pods finissent leurs requêtes avant de s’arrêter. 20 déploiements de test, aucune perte.",
+                  )}
+                </p>
+              ),
+            },
+          ],
+        },
+      ]}
+    />
   );
   const thursday = (
-<Timeline
-            onMenu={nothing}
-            days={[
-              {
-                label: L("Thursday", "Jeudi"),
-                entries: [
-                  {
-                    id: "2",
-                    kind: "decision",
-                    author: you,
-                    time: "16:44",
-                    fullTime: "16:44",
-                    body: (
-                      <p>
-                        {L("A readiness probe of its own, ", "Une sonde à part, ")}
-                        <code>/ready</code>
-                        {L(", waits for the database.", ", attend la base de données.")}
-                      </p>
-                    ),
-                  },
-                ],
-              },
-            ]}
-          />
+    <Timeline
+      onMenu={nothing}
+      days={[
+        {
+          label: L("Thursday", "Jeudi"),
+          entries: [
+            {
+              id: "2",
+              kind: "decision",
+              author: you,
+              time: "16:44",
+              fullTime: "16:44",
+              body: (
+                <p>
+                  {L("A readiness probe of its own, ", "Une sonde à part, ")}
+                  <code>/ready</code>
+                  {L(", waits for the database.", ", attend la base de données.")}
+                </p>
+              ),
+            },
+          ],
+        },
+      ]}
+    />
   );
   return (
     <>
       <div className="term">
-        {line(0, L("Acta: T-1, its state, 2 decisions, 1 question", "Acta : T-1, son état, ses décisions, 1 question"), "quiet")}
+        {line(
+          0,
+          L("Acta: T-1, its state, 2 decisions, 1 question", "Acta : T-1, son état, ses décisions, 1 question"),
+          "quiet",
+        )}
         {line(1, L("> Go on with the next step", "> Continue avec la prochaine étape"), "typed")}
         {line(2, L("Next step: let the old pods finish", "Prochaine étape : laisser finir les anciens pods"))}
         {line(3, L("Editing src/ready.ts", "Modification de src/ready.ts"))}
         {line(4, L("20 deploys on staging, no request lost", "20 déploiements de test, aucune requête perdue"))}
         {line(5, L("Written down in Acta", "Noté dans Acta"))}
-      <p className="prompt" aria-hidden>
+        <p className="prompt" aria-hidden>
           &gt; <i />
         </p>
       </div>
@@ -226,7 +228,10 @@ function Session({ L, t }: { L: Say; t: Text }) {
               )}
             </p>
             <p data-step={6}>
-              {L("Ready for production. Waits for the evening Marie chooses.", "Prêt pour la production. Attend le soir choisi par Marie.")}
+              {L(
+                "Ready for production. Waits for the evening Marie chooses.",
+                "Prêt pour la production. Attend le soir choisi par Marie.",
+              )}
             </p>
           </div>
         </Region>
@@ -365,7 +370,11 @@ function Meeting({ L, t }: { L: Say; t: Text }) {
   return (
     <>
       <div className="said">
-        {said("10:02", "Karim", L("Two partners still use the old key.", "Deux partenaires utilisent encore l’ancienne clé."))}
+        {said(
+          "10:02",
+          "Karim",
+          L("Two partners still use the old key.", "Deux partenaires utilisent encore l’ancienne clé."),
+        )}
         {said("10:04", "Marie", <mark>{L("We stop it on January 15.", "On l’arrête le 15 janvier.")}</mark>)}
         {said("10:05", "Karim", <mark>{L("Who warns them?", "Qui les prévient ?")}</mark>)}
       </div>
@@ -464,7 +473,7 @@ const Secrets = ({ L }: { L: Say }) => (
   </div>
 );
 
-/** Where everything is, and the one thing that leaves. */
+/** Where everything is, and what leaves of it: what an agent reads. */
 function Where({ L }: { L: Say }) {
   const place = (icon: LucideIcon, name: string, about: string) => (
     <div className="place">

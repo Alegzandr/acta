@@ -28,7 +28,6 @@ export const GROUPS = {
 
 export const TEXT = {
   en: {
-    name: "English",
     skip: "Skip to the content",
     nav: {
       label: "Site",
@@ -38,12 +37,10 @@ export const TEXT = {
       faq: "FAQ",
       guide: "Docs",
       install: "Install",
-      source: "Source code",
       language: "Français",
       theme: "Change theme",
     },
     copy: "Copy",
-    copied: "Copied",
     film: {
       steps: "What the film shows",
       honest: "The app is the real one. The projects are made up, and the agent’s answers are played back.",
@@ -61,7 +58,7 @@ export const TEXT = {
       lead: "Acta keeps the state, the decisions and the questions of each project. You find them again, and so does Claude Code, Codex or Gemini.",
       install: "Install Acta",
       see: "Read the documentation",
-      facts: "Free and open source. Windows, macOS and Linux. No account.",
+      facts: "Free and open source, in alpha. Windows, macOS and Linux. No account.",
       tour: "Acta in half a minute",
       tourAbout:
         "A Monday morning in Acta: what waits for you, the state of a bug, an agent that starts knowing it, and the week of all your projects.",
@@ -69,8 +66,8 @@ export const TEXT = {
         title: "How it works",
         steps: [
           ["Add a project", "Choose the folder you work in."],
-          ["Connect your agent", "You agree to each change, and one click undoes it."],
-          ["Work as usual", "Your agent writes down what it did. You read it again."],
+          ["Connect your agent", "Acta shows what changes, and asks you first."],
+          ["Work as usual", "Your agent writes down what it did. You review it."],
         ],
       },
       features: {
@@ -89,15 +86,15 @@ export const TEXT = {
           notes: ["Notes", "Write now, sort later."],
           knowledge: ["Project rules", "Written once, read in every session."],
           people: ["Questions", "Who has to answer, and by when."],
-          vault: ["Passwords", "Never shown to an agent."],
+          vault: ["Passwords", "Used by an agent only if you approve."],
         },
       },
       privacy: {
         title: "Security",
         items: [
           ["On your computer", "No account, no tracking, no server."],
-          ["Encrypted", "One encrypted database. On macOS, turn on FileVault as well."],
-          ["What leaves", "Only what your agent reads, to its maker."],
+          ["Encrypted", "One encrypted database. Turn on the encryption of your disk as well."],
+          ["What leaves", "What your agent reads goes to its maker. Updates carry nothing of your projects."],
         ],
         more: "Read what is stored, and where",
       },
@@ -115,7 +112,7 @@ export const TEXT = {
           ["Does it replace Jira or Linear?", "No. Those are for the team, Acta is for the detail of your own work."],
           [
             "Which agents does it work with?",
-            "Claude Code, Codex and Gemini (Antigravity CLI). They share the same memory. You choose which ones are on in the settings.",
+            "Claude Code, Codex and Gemini (Antigravity CLI). They share the same memory. Codex and Gemini are off until you turn them on in the settings.",
           ],
           [
             "Does the agent have to run inside Acta?",
@@ -158,7 +155,7 @@ export const TEXT = {
       description:
         "Install Acta in one command on Windows 10 and 11, macOS 13.5 or later, and Linux. No administrator rights. What to do if Windows or macOS shows a warning.",
       h1: "Install Acta",
-      lead: "For you only, without administrator rights. The download is about 200 MB, and Acta opens when it is done. After that, it updates itself when it starts.",
+      lead: "For you only, without administrator rights. The download is about 180 MB, and Acta opens when it is done. After that, it updates itself when it starts.",
       command: "Paste this in {where}:",
       file: "Or download the file with your browser:",
       warning: "If a warning appears",
@@ -189,6 +186,7 @@ export const TEXT = {
           where: "a terminal",
           warnings: [
             "No warning is expected. A file downloaded by hand must first be made executable: `chmod +x Acta-linux-x64.AppImage`.",
+            "The AppImage needs FUSE (`fusermount3`), and GTK 3 and NSS, which most desktops have.",
           ],
         },
       },
@@ -196,7 +194,7 @@ export const TEXT = {
         title: "Then, three steps",
         steps: [
           "Choose the folder you work in, or only type the name of a project.",
-          "Choose **Set up Claude Code**. Acta shows what will change and asks you first. One click undoes it.",
+          "Choose **Set up Claude Code**. Acta shows what will change and asks you first. You can undo it in the settings.",
           "Write a first note, or start Claude Code and work as usual.",
         ],
         more: "Read Getting started",
@@ -209,7 +207,7 @@ export const TEXT = {
     missing: {
       title: "Page not found",
       text: "This page does not exist, or has moved.",
-      home: "Go to the first page",
+      home: "Back to the home page",
     },
     footer: {
       licence: "MIT licence",
@@ -220,22 +218,19 @@ export const TEXT = {
   },
 
   fr: {
-    name: "Français",
     skip: "Aller au contenu",
     nav: {
       label: "Site",
       how: "Fonctionnement",
-      features: "Fonctions",
+      features: "Fonctionnalités",
       privacy: "Sécurité",
       faq: "FAQ",
       guide: "Docs",
       install: "Installer",
-      source: "Code source",
       language: "English",
       theme: "Changer de thème",
     },
     copy: "Copier",
-    copied: "Copié",
     film: {
       steps: "Ce que montre la vidéo",
       honest: "L’application est la vraie. Les projets sont inventés, et les réponses de l’agent sont rejouées.",
@@ -253,7 +248,7 @@ export const TEXT = {
       lead: "Acta garde l’état, les décisions et les questions de chaque projet. Vous les retrouvez, et Claude Code, Codex ou Gemini aussi.",
       install: "Installer Acta",
       see: "Lire la documentation",
-      facts: "Gratuit et open source. Windows, macOS et Linux. Aucun compte.",
+      facts: "Gratuit et open source, en version alpha. Windows, macOS et Linux. Aucun compte.",
       tour: "Acta en une demi-minute",
       tourAbout:
         "Un lundi matin dans Acta : ce qui vous attend, l’état d’un bug, un agent qui démarre en le connaissant, et la semaine de tous vos projets.",
@@ -261,7 +256,7 @@ export const TEXT = {
         title: "Fonctionnement",
         steps: [
           ["Ajouter un projet", "Choisissez le dossier où vous travaillez."],
-          ["Relier votre agent", "Avec votre accord, et un clic pour tout annuler."],
+          ["Relier votre agent", "Acta montre ce qui change, et demande votre accord."],
           ["Travailler comme d’habitude", "Votre agent note ce qu’il a fait. Vous relisez."],
         ],
       },
@@ -281,15 +276,18 @@ export const TEXT = {
           notes: ["Notes", "Écrire maintenant, classer plus tard."],
           knowledge: ["Règles du projet", "Écrites une fois, lues à chaque session."],
           people: ["Questions", "Qui doit répondre, et pour quand."],
-          vault: ["Mots de passe", "Jamais montrés à un agent."],
+          vault: ["Mots de passe", "Utilisés par un agent seulement si vous l’approuvez."],
         },
       },
       privacy: {
         title: "Sécurité",
         items: [
           ["Sur votre ordinateur", "Aucun compte, aucun suivi, aucun serveur."],
-          ["Chiffré", "Une base de données chiffrée. Sous macOS, activez aussi FileVault."],
-          ["Ce qui sort", "Ce que lit votre agent, chez son éditeur."],
+          ["Chiffré", "Une base de données chiffrée. Activez aussi le chiffrement de votre disque."],
+          [
+            "Ce qui sort",
+            "Ce que lit votre agent va chez son éditeur. Les mises à jour ne transmettent rien de vos projets.",
+          ],
         ],
         more: "Lire ce qui est gardé, et où",
       },
@@ -310,7 +308,7 @@ export const TEXT = {
           ],
           [
             "Avec quels agents fonctionne-t-il ?",
-            "Claude Code, Codex et Gemini (Antigravity CLI). Ils partagent la même mémoire. Vous choisissez dans les paramètres ceux que vous activez.",
+            "Claude Code, Codex et Gemini (Antigravity CLI). Ils partagent la même mémoire. Codex et Gemini s’activent dans les paramètres.",
           ],
           [
             "L’agent doit-il tourner dans Acta ?",
@@ -353,7 +351,7 @@ export const TEXT = {
       description:
         "Installez Acta en une commande sur Windows 10 et 11, macOS 13.5 ou plus récent, et Linux. Sans droits d’administrateur. Que faire si un avertissement s’affiche.",
       h1: "Installer Acta",
-      lead: "Pour vous seul, sans droits d’administrateur. Le téléchargement pèse environ 200 Mo, et Acta s’ouvre à la fin. Ensuite, il se met à jour tout seul à chaque lancement.",
+      lead: "Pour vous seul, sans droits d’administrateur. Le téléchargement pèse environ 180 Mo, et Acta s’ouvre à la fin. Ensuite, il se met à jour tout seul à chaque lancement.",
       command: "Collez ceci dans {where} :",
       file: "Ou téléchargez le fichier avec votre navigateur :",
       warning: "Si un avertissement s’affiche",
@@ -384,6 +382,7 @@ export const TEXT = {
           where: "un terminal",
           warnings: [
             "Aucun avertissement n’est attendu. Un fichier téléchargé à la main doit d’abord être rendu exécutable : `chmod +x Acta-linux-x64.AppImage`.",
+            "L’AppImage a besoin de FUSE (`fusermount3`), et de GTK 3 et NSS, présents sur la plupart des bureaux.",
           ],
         },
       },
@@ -391,7 +390,7 @@ export const TEXT = {
         title: "Ensuite, trois étapes",
         steps: [
           "Choisissez le dossier où vous travaillez, ou tapez seulement le nom d’un projet.",
-          "Choisissez **Configurer Claude Code**. Acta montre ce qui va changer et demande votre accord. Un clic annule tout.",
+          "Choisissez **Configurer Claude Code**. Acta montre ce qui va changer et demande votre accord. Vous pourrez tout annuler dans les paramètres.",
           "Écrivez une première note, ou lancez Claude Code et travaillez comme d’habitude.",
         ],
         more: "Lire Premiers pas",
@@ -404,7 +403,7 @@ export const TEXT = {
     missing: {
       title: "Page introuvable",
       text: "Cette page n’existe pas, ou a changé d’adresse.",
-      home: "Aller à la première page",
+      home: "Retour à l’accueil",
     },
     footer: {
       licence: "Licence MIT",
