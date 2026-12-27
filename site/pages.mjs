@@ -19,6 +19,10 @@ function links({ language, path, base }) {
 
 const json = (data) => `<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`;
 
+/** On a block of code. Once it is copied, the check takes the icon's place for a moment, and the name says so. */
+export const copyButton = ({ text, icon }) =>
+  `<button type="button" data-copy="${text.copied}" aria-label="${text.copy}" title="${text.copy}" hidden>${icon("copy")}${icon("check")}</button>`;
+
 /** Before the first paint: the theme chosen with the button, else the system's. */
 const THEME = `<script>try{document.documentElement.className="js",document.documentElement.dataset.theme=localStorage.theme||""}catch{}</script>`;
 
@@ -181,7 +185,8 @@ ${at.pieces[piece]}
 export function homePage(at) {
   const { text, language, base } = at;
   const { home } = text;
-  const command = (label, value) => `<div><h3>${at.icon("terminal")}${label}</h3>${codeBlock(value, text.copy)}</div>`;
+  const command = (label, value) =>
+    `<div><h3>${at.icon("terminal")}${label}</h3>${codeBlock(value, copyButton(at))}</div>`;
   const install = `<a class="button primary big" href="install/">${at.icon("install", 18)}${home.install}</a>`;
   const body = `<section class="hero">
 <h1>${home.h1}</h1>
@@ -372,7 +377,7 @@ export function installPage(at) {
 <h2>${one.name}</h2>
 <p class="quiet">${one.needs}</p>
 <p>${install.command.replace("{where}", one.where)}</p>
-${codeBlock(id === "windows" ? COMMANDS.windows : COMMANDS.unix, text.copy)}
+${codeBlock(id === "windows" ? COMMANDS.windows : COMMANDS.unix, copyButton(at))}
 <p>${install.file} ${files.join(", ")}</p>
 <h3>${install.warning}</h3>
 <ul>${one.warnings.map((line) => `<li>${inline(line, language)}</li>`).join("")}</ul>

@@ -10,7 +10,7 @@ import * as esbuild from "esbuild";
 import { chapterAt, readChapter } from "../src/renderer/guide/model.ts";
 import { CHAPTERS } from "../src/shared/guide.ts";
 import { render, summary } from "./markdown.mjs";
-import { chapterPage, guidePage, homePage, installPage, missingPage } from "./pages.mjs";
+import { chapterPage, copyButton, guidePage, homePage, installPage, missingPage } from "./pages.mjs";
 import { REPO, TEXT } from "./text.mjs";
 
 /** Where it is online: search engines and shared links want whole addresses. */
@@ -98,7 +98,7 @@ function readGuide(docs, language) {
     const { title, body } = readChapter(fs.readFileSync(path.join(dir, `${id}.md`), "utf8"), ALL_AGENTS);
     const drawn = render(body, {
       language,
-      copy: TEXT[language].copy,
+      copy: copyButton({ text: TEXT[language], icon: pieces.icon }),
       href(link) {
         if (/^(https:|#)/.test(link)) return link;
         const to = chapterAt(link);

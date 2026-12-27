@@ -1,5 +1,4 @@
 /** The few things a page cannot do alone. Without this file, every page still reads and every film still plays. */
-const french = document.documentElement.lang === "fr";
 const agent = navigator.userAgent;
 const system = /Windows/.test(agent)
   ? "windows"
@@ -16,12 +15,25 @@ const own = document.querySelector(`.systems > #${system || "none"}`);
 if (own && !/Android|iPhone|iPad/.test(agent) && !location.hash) own.parentElement.prepend(own);
 
 for (const button of document.querySelectorAll("[data-copy]")) {
-  const label = button.textContent;
+  const label = button.title;
+  let after;
+  const say = (words, done) => {
+    button.title = words;
+    button.setAttribute("aria-label", words);
+    button.toggleAttribute("data-done", done);
+  };
   button.hidden = !navigator.clipboard;
   button.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(button.parentElement.querySelector("code").textContent);
-    button.textContent = french ? "Copié" : "Copied";
-    setTimeout(() => (button.textContent = label), 1_500);
+    const code = button.parentElement.querySelector("code");
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+    } catch {
+      // Refused by the browser: the command is selected, to copy by hand.
+      return getSelection().selectAllChildren(code);
+    }
+    say(button.dataset.copy, true);
+    clearTimeout(after);
+    after = setTimeout(say, 1_500, label, false);
   });
 }
 
