@@ -262,7 +262,7 @@
   opacity: 1;
 }
 /* Short of room, the names come before the crosses of the views that are not in front. */
-@container strip (width < 520px) {
+@container strip (width < 580px) {
   .a-tab[data-view]:not([aria-selected="true"]) {
     padding-right: var(--s2);
   }
@@ -270,8 +270,13 @@
     display: none;
   }
 }
-/* Shorter still, the names say enough without their icons. */
-@container strip (280px <= width < 480px) {
+/* Shorter still, the names say enough without their icons, in small text. */
+@container strip (280px <= width < 540px) {
+  .a-tab[data-view][aria-selected] {
+    gap: var(--s1);
+    padding-inline: 6px;
+    font: var(--type-label);
+  }
   .a-tab[data-view] > svg {
     display: none;
   }
