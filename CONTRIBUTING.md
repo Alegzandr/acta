@@ -1,14 +1,13 @@
 # Contributing to Acta
 
-Thank you for taking the time. Acta is alpha and moves milestone by milestone
-([PLAN.md](PLAN.md)), so the most useful contributions right now are bug reports from
+Thank you for taking the time. Acta is alpha, and what is open is in
+[PLAN.md](PLAN.md), so the most useful contributions right now are bug reports from
 installing and updating on your system, and ideas that fit the plan.
 
 ## Issues
 
-- **Bugs:** use the bug form. Say which system, which Acta version (shown in the status
-  bar) and what you expected. The log is `%LOCALAPPDATA%\ActaStore\logs\acta.log` on
-  Windows, `~/Library/Logs/Acta/acta.log` on macOS and `~/.local/state/acta/acta.log` on
+- **Bugs:** use the bug form. Say which system, which Acta version (in Settings > About)
+  and what you expected. The log is `%LOCALAPPDATA%\ActaStore\logs\acta.log` on Windows, `~/Library/Logs/Acta/acta.log` on macOS and `~/.local/state/acta/acta.log` on
   Linux; it holds no user content, but read it before you paste it.
 - **Ideas:** use the feature form. Say what you are trying to do, not only the feature.
 - **Security problems:** never in a public issue; see [SECURITY.md](SECURITY.md).

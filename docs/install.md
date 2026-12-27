@@ -8,7 +8,7 @@ how updates behave, how to uninstall, and how much of this has been seen working
 
 Per user, no wizard, no administrator rights. Acta starts when the install finishes.
 
-It needs Windows 10 or 11, macOS 13 or later, or a Linux desktop with glibc 2.35 or later.
+It needs Windows 10 or 11, macOS 13.5 or later, or a Linux desktop with glibc 2.35 or later.
 The download is about 180 MB.
 
 Windows, x64 (PowerShell):

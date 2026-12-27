@@ -30,6 +30,7 @@ GitHub release.
 - Working folders are reordered by dragging them, and the file you were viewing comes
   back when Acta starts again.
 - When an update is ready, "Restart to update" in the Help menu applies it at once.
+- On a Mac, Acta now needs macOS 13.5 or later.
 - The download grows from about 60 MB to about 180 MB. On a computer with 8 GB of memory,
   Acta draws without the graphics card to use less of it.
 - Topic and epic pages are laid out as project pages are: the current state, the
@@ -132,7 +133,7 @@ GitHub release.
   forward through what you read.
 - A menu bar: File, Edit, View, Go, Page, Tools and Help hold every command with its
   key. On Windows and Linux it opens from one button of the titlebar (press `Alt` or `F10`
-  to reach it by keyboard, `Alt+F` and the other first letters to open a menu); on macOS it
+  to reach it by keyboard, `Alt+F` and the other underlined letters to open a menu); on macOS it
   is the system menu bar.
 - The titlebar keeps the few controls used all day. The other view and area toggles and the
   Layout menu are in the View menu.
@@ -179,7 +180,7 @@ GitHub release.
 - Text fields show a clearer focus, rows answer while you press them, and an overdue date
   stands on a badge.
 - The Knowledge base's filters are menus that say what they show, with one Clear for all.
-- The status bar opens Settings at Claude Code or About.
+- The status bar opens Settings at Claude Code, and the release notes after an update.
 - An edit left unsaved in another tab comes back when you open the same editor again.
 - Acta says so when an update could not be applied or your preferences could not be saved.
 - The vault's password generator lets you choose the length and the characters, or a few

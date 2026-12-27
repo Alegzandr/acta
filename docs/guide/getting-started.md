@@ -4,7 +4,7 @@ Acta keeps track of your projects, and gives Claude Code a memory of them. You w
 
 ## What you need
 
-- Windows 10 or 11, macOS 13 or later, or Linux (x86_64).
+- Windows 10 or 11, macOS 13.5 or later, or Linux (x86_64).
 - A Claude subscription, for Claude Code. Acta can be read and edited without it, but it is made to work with it.
 
 You need no account for Acta itself.

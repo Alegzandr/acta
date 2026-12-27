@@ -3,7 +3,7 @@
 What is open, one line per item: what is left, never how it was built. What is done, its build notes and what the user settled on the way are in [docs/plan-history.md](docs/plan-history.md), what each version brings in [CHANGELOG.md](CHANGELOG.md). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user".
 
 ## Release
-- [ ] 0.8.0, the first Electron release: published from the tag `v0.8.0` (2ddd212), then `update-e2e.yml`
+- [ ] 0.8.0, the first Electron release: tagged `v0.8.0` (2ddd212). Check that the Release run published it, then `update-e2e.yml`
 
 ## To build or measure
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process
@@ -13,7 +13,7 @@ What is open, one line per item: what is left, never how it was built. What is d
 
 ## With a signed-in Claude Code
 - [ ] Dogfooding: `acta setup` on the user's machine, then this repository's sessions log to P-1
-- [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart`, seen in an interactive session
+- [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart`, seen in an interactive session, on macOS and Linux too
 - [ ] A headless `claude -p` run that files the inbox (`/acta:triage`)
 - [ ] Two headless Haiku runs in the agent browser: a screenshot and a click at 150%, and two sessions on one page
 - [ ] `acta kb quality` on P-1 before and after, numbers into ADR 0015, Evidence
@@ -25,7 +25,7 @@ What no agent can verify. The short list to run before a release is in the "Acta
 ### Window, menus and pages
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen, the Windows caption buttons on the canvas colour included
 - [ ] Window in Electron, on Windows and macOS: zoom, its minimum size while zoomed, web views zoomed live, captures at 200%, `-` on AZERTY in the web views, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
-- [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open; `Alt` tap, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab`, `AltGr`
+- [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open; `Alt` tap, `F10`, `Alt+letter`, arrows and type-ahead, pointer hover between menus and into submenus, a click outside, `Alt`+click and `Alt+Tab`, `AltGr`
 - [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
 - [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
 - [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection

@@ -1,6 +1,6 @@
 # 0005 - Claude Code integration
 
-Status: accepted (install path, `mcp_tool` hooks on SessionStart/SubagentStart and macOS/Linux to be proven in M3)
+Status: accepted; built in TypeScript since 2026-12-24 (`mcp_tool` hooks on SessionStart and SubagentStart still to be seen in an interactive session, PLAN.md)
 Date: 2026-11-20
 The Electron app keeps the surface and builds it otherwise: Amendment 2026-12-24, at the end.
 

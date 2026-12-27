@@ -53,6 +53,7 @@ What Claude Code receives at the start of a session (an example):
 Acta briefing (project tracker and memory; see the acta:using-acta skill).
 T-1 Resume interrupted downloads · active · high priority · due 12-31 (4d) · report to Marie
 State (12-27, claude): Range requests and retries work and are tested. Next: show the time left.
+Questions 1 open:
 Q-1 Marie · by tomorrow · Which file sizes must we support on 32-bit devices?
 #5 12-27 progress claude  Added 14 tests on interruptions. Next: the time left.
 #3 12-23 decision human  Wait 1, 2, 4, then 8 seconds between tries.
@@ -60,7 +61,7 @@ Q-1 Marie · by tomorrow · Which file sizes must we support on 32-bit devices?
 
 ## Get started
 
-You need Windows 10 or 11, macOS 13 or later, or Linux (x86_64), and a Claude subscription
+You need Windows 10 or 11, macOS 13.5 or later, or Linux (x86_64), and a Claude subscription
 for Claude Code. With a ChatGPT or Google account, Codex and Gemini work too: turn them on
 in Settings > Claude Code > Other agents. Acta installs what is missing (Claude Code itself,
 Git), but only after you confirm.

@@ -4,7 +4,7 @@ Acta suit vos projets et donne à Claude Code la mémoire de ces projets. Vous �
 
 ## Ce qu’il vous faut
 
-- Windows 10 ou 11, macOS 13 ou plus récent, ou Linux (x86_64).
+- Windows 10 ou 11, macOS 13.5 ou plus récent, ou Linux (x86_64).
 - Un abonnement Claude, pour Claude Code. Acta peut se lire et se modifier sans lui, mais il est fait pour travailler avec.
 
 Acta lui-même ne demande aucun compte.
