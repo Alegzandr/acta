@@ -495,7 +495,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `question.restored` | Question restored. | Question restaurée. |
 | `question.counter` | {n} / 300 | {n} / 300 |
 | `person.none` | None | Personne |
-| `count.person_asked` | {n} question to ask · {n} questions to ask | {n} question à poser · {n} questions à poser |
+| `count.person_asked` | {n} open question · {n} open questions | {n} question en suspens · {n} questions en suspens |
 | `count.person_report` | {n} thing to report · {n} things to report | {n} élément à rapporter · {n} éléments à rapporter |
 | `person.section.asked` | Questions asked | Questions posées |
 | `person.section.report` | To report | À rapporter |
@@ -1342,7 +1342,8 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `damaged.restart` | Restart and check | Redémarrer et vérifier |
 | `damaged.later` | Later | Plus tard |
 | `firstrun.title` | Start with a project | Commencez par un projet |
-| `firstrun.body` | A project is a folder you work on with Claude Code. Acta keeps its topics, decisions and notes. | Un projet est un dossier sur lequel vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes. |
+| `firstrun.body` | A project is what you work on with Claude Code. Acta keeps its topics, decisions and notes. Start from a folder you have, or from a name alone. | Un projet, c’est ce sur quoi vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes. Partez d’un dossier que vous avez, ou d’un simple nom. |
+| `firstrun.name` | Without a folder… | Sans dossier… |
 | `firstrun.choose` | Choose a folder | Choisir un dossier |
 | `firstrun.then` | Then | Ensuite |
 | `firstrun.step1` | Set up Claude Code | Configurer Claude Code |
@@ -2080,7 +2081,8 @@ From the clarity review of 2026-11-22 ([reviews/2026-11-22-clarity.md](reviews/2
 | `export.warning` | The file is not encrypted: anyone who opens it can read these projects. | Le fichier n'est pas chiffré : quiconque l'ouvre peut lire ces projets. |
 | `export.suggest` | Everything is on this computer only. An export is your copy if the keychain is lost. | Tout est sur cet ordinateur uniquement. Un export est votre copie si le trousseau est perdu. |
 | `import.safe` | Nothing will be deleted. Skipped records are the same as Acta's, or older. | Rien ne sera supprimé. Les éléments ignorés sont identiques à ceux d'Acta, ou plus anciens. |
-| `firstrun.body` | A project is a folder you work on with Claude Code. Acta keeps its topics, decisions and notes. | Un projet est un dossier sur lequel vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes. |
+| `firstrun.body` | A project is what you work on with Claude Code. Acta keeps its topics, decisions and notes. Start from a folder you have, or from a name alone. | Un projet, c’est ce sur quoi vous travaillez avec Claude Code. Acta en garde les sujets, les décisions et les notes. Partez d’un dossier que vous avez, ou d’un simple nom. |
+| `firstrun.name` | Without a folder… | Sans dossier… |
 | `folders.also_topic` | Also attached to topic {name}. | Également rattaché au sujet {name}. |
 | `folders.also_epic` | Also attached to epic {name}. | Également rattaché à l'epic {name}. |
 | `folders.located_for` | {folder} located for epic {name} and everything under it. | {folder} localisé pour l'epic {name} et tout ce qu'il contient. |

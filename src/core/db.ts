@@ -167,11 +167,20 @@ export function openDatabase(config: OpenConfig): Opened {
     const imports = config.legacy && fs.existsSync(path.join(config.legacy.dir, DB_FILE));
     const key = keyForNewDatabase(dir, keys);
     if (imports && config.legacy) {
-      // Built under another name: a failure leaves no half-filled database.
+      // Built under another name: a failure leaves no half-filled database, nor the room it took.
       const partial = path.join(dir, "import.partial.db");
       removeDatabase(partial);
-      importLegacy(config.legacy, dir, partial, key);
-      fs.renameSync(partial, file);
+      try {
+        importLegacy(config.legacy, dir, partial, key);
+        fs.renameSync(partial, file);
+      } catch (error) {
+        try {
+          removeDatabase(partial);
+        } catch {
+          // The next import removes it. What stopped this one is what to report.
+        }
+        throw error;
+      }
     }
     const db = connect(file, key, { create: !imports });
     return closing(db, () => {

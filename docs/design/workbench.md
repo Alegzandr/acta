@@ -24,7 +24,7 @@ User-facing words, in both languages, are exactly the catalogue's: "left sidebar
 | Area | Key | Position | Default size | Size range | Default content | Default visibility |
 |---|---|---|---|---|---|---|
 | Left sidebar | `left` | Full body height, left | 260 wide | active view's min width to 60% of the window | Projects | shown |
-| Right sidebar | `right` | Full body height, right | 648 wide (80 terminal columns) | active view's min width to 60% of the window | Terminal, Chat (tabs, Terminal active) | hidden |
+| Right sidebar | `right` | Full body height, right | 592 wide (73 terminal columns: at 1440 the page keeps its facts on a line) | active view's min width to 60% of the window | Terminal, Chat (tabs, Terminal active) | hidden |
 | Bottom panel | `bottom` | Under the page area only, between the sidebars | 320 high | active view's min height to 70% of the body height | nothing | hidden |
 | Page area | `page` | The rest | flexible | min 420 wide with one group, 400 per group when split; min 200 high | one group, the start page | always shown |
 
@@ -185,7 +185,7 @@ The layout is saved per window in `preferences.json` (4.7) under one `layout` ke
   "v": 1,
   "areas": {
     "left":   { "shown": true,  "size": 260, "groups": [ { "views": ["projects"], "active": 0 } ] },
-    "right":  { "shown": false, "size": 648, "groups": [ { "views": ["terminal", "chat"], "active": 0 } ] },
+    "right":  { "shown": false, "size": 592, "groups": [ { "views": ["terminal", "chat"], "active": 0 } ] },
     "bottom": { "shown": false, "size": 320, "groups": [] }
   },
   "page": {
@@ -209,7 +209,7 @@ The layout is saved per window in `preferences.json` (4.7) under one `layout` ke
 
 The defaults are 4.2's workbench, unchanged for someone who never moves anything:
 - Left sidebar shown, 260, Projects alone.
-- Right sidebar hidden, 648, Terminal, Chat and Agent browser as tabs (the last two on Windows), Terminal active. It is hidden on a new install because showing the terminal starts a shell and showing the chat creates a web view; both wait for the user (4.5, 5).
+- Right sidebar hidden, 592, Terminal, Chat and Agent browser as tabs (the last two on Windows), Terminal active. It is hidden on a new install because showing the terminal starts a shell and showing the chat creates a web view; both wait for the user (4.5, 5).
 - Bottom panel hidden, 320, holding Claude Code (no project) and Claude Code sessions, both hidden.
 - Page area: one group. Inbox and Knowledge are pages.
 

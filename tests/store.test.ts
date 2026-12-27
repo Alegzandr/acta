@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { connect, DB_FILE, userVersion } from "../src/core/db.ts";
 import { Key, KeyFile, LEGACY_KEYCHAIN_ACCOUNT, MemoryKeyStore, osKeyStores } from "../src/core/keys.ts";
 import { baseDirsFromEnv, dataDir, legacyDataDir } from "../src/core/paths.ts";
@@ -168,12 +168,57 @@ describe("the data of Acta 0.7", () => {
     running.close();
   });
 
+  it("comes over whole when it is larger than the page cache", () => {
+    const legacy = legacyFixture();
+    const old = connect(path.join(legacy, DB_FILE), new KeyFile(legacy).load() as Key);
+    // Sizes that broke a copy written with a rollback journal: most others did not.
+    old.transaction(() => {
+      const chunks = 40;
+      old
+        .prepare(
+          `INSERT INTO attachment_blobs (id, hash, size, media_type, complete, created_at)
+           VALUES (1, 'a', ?, 'x', 1, 1)`,
+        )
+        .run(chunks * 262_144);
+      const chunk = old.prepare("INSERT INTO attachment_chunks (blob_id, seq, data) VALUES (1, ?, ?)");
+      for (let seq = 0; seq < chunks; seq++) chunk.run(seq, Buffer.alloc(262_144, seq + 1));
+      const entry = old.prepare(
+        `INSERT INTO entries (uuid, topic_id, seq, kind, author, text, created_at, updated_at, updated_by)
+         VALUES (?, 1, ?, 'progress', 'human', ?, 1, 1, 'human')`,
+      );
+      for (let i = 0; i < 11_000; i++) entry.run(`entry-${i}`, 1000 + i, `Step ${i} ${"x".repeat(i % 300)}`);
+    })();
+    const content = (all: (sql: string) => unknown[]) => [
+      all("SELECT seq, hex(substr(data, 1, 1)) AS first, length(data) AS size FROM attachment_chunks ORDER BY seq"),
+      all("SELECT uuid, text FROM entries ORDER BY id"),
+    ];
+    const before = content((sql) => old.prepare(sql).all());
+    old.close();
+
+    const store = openStore(tempDir(), new MemoryKeyStore(), legacy);
+    expect(store.value("PRAGMA integrity_check")).toBe("ok");
+    expect(content((sql) => store.all(sql))).toEqual(before);
+  });
+
   it("leaves no database behind when it cannot be read", () => {
     const legacy = legacyFixture();
     fs.rmSync(path.join(legacy, "acta.key"));
     const dir = tempDir();
     expect(code(() => openStore(dir, new MemoryKeyStore(), legacy))).toBe("key_missing");
     expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(false);
+  });
+
+  it("leaves nothing of an import that fails at its end, and the next one goes through", () => {
+    const legacy = legacyFixture();
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+      throw new Error("held by another program");
+    });
+    expect(() => openStore(dir, keys, legacy)).toThrow("held by another program");
+    rename.mockRestore();
+    expect(fs.readdirSync(dir).filter((n) => n.startsWith("import") || n.startsWith(DB_FILE))).toEqual([]);
+    expect(openStore(dir, keys, legacy).outcome).toBe("imported");
   });
 
   it("has the schema this app creates", () => {

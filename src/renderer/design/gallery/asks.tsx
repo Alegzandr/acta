@@ -196,7 +196,12 @@ export function SampleFirstRun() {
     <FirstRun
       keys="Ctrl O"
       onChoose={nothing}
-      other={<Button variant="ghost">{t("keyloss.import")}</Button>}
+      other={
+        <>
+          <Button variant="ghost">{t("firstrun.name")}</Button>
+          <Button variant="ghost">{t("keyloss.import")}</Button>
+        </>
+      }
       then={[
         { title: t("firstrun.step1") },
         { title: t("firstrun.step2"), keys: "Ctrl N" },

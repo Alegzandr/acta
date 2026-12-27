@@ -213,7 +213,7 @@ button.a-fact:active {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  gap: 0 var(--s2);
   /* What does not fit beside the title goes under it. */
   flex-wrap: wrap;
   min-height: 48px;
@@ -563,5 +563,12 @@ button.a-figure:hover {
   .a-page-notice,
   .a-page-frame > .a-column {
     padding-inline: var(--room);
+  }
+}
+
+/* Beside a terminal in a small window: the choices stay whole. */
+@container page (width < 440px) {
+  .a-segment {
+    padding: 0 6px;
   }
 }

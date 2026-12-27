@@ -104,12 +104,21 @@ function withAttached<T>(db: Database, file: string, key: Key, action: () => T):
   }
 }
 
-/** Writes a copy of the open database to `file`, which must not exist. */
+/**
+ * Writes a copy of the open database to `file`, which must not exist.
+ *
+ * The copy is written in WAL mode. With a rollback journal, an encrypted file
+ * that uses `auto_vacuum` breaks (`SQLITE_CORRUPT`) once one transaction
+ * outgrows the page cache, which a few megabytes of attachments do.
+ */
 export function copyTo(db: Database, file: string, key: Key): void {
   withAttached(db, file, key, () => {
     db.pragma("other.auto_vacuum = INCREMENTAL");
+    db.pragma("other.journal_mode = WAL");
     // Deferred: a read snapshot of the live database, no lock on writers.
     db.transaction(() => replaceAll(db, "main", "other")).deferred();
+    // Brings the WAL into the file, which the caller may then rename alone.
+    db.pragma("other.journal_mode = DELETE");
   });
 }
 

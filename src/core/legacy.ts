@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { copyTo } from "./copy.ts";
-import { connect, DB_FILE, userVersion } from "./db.ts";
+import { checkWhole, connect, DB_FILE, userVersion } from "./db.ts";
 import { ActaError } from "./error.ts";
 import { createPrivateDir } from "./fsutil.ts";
 import { findKey, type Key, type KeyStore } from "./keys.ts";
@@ -44,6 +44,16 @@ function copyFiles(source: string, work: string): void {
   throw new ActaError("legacy_busy", "the earlier Acta is writing to its data; close it and try again");
 }
 
+/** Reads the whole copy before it becomes the database: better no import than a damaged one. */
+function checkCopy(target: string, key: Key): void {
+  const db = connect(target, key, { readonly: true });
+  try {
+    checkWhole(db);
+  } finally {
+    db.close();
+  }
+}
+
 /** Copies the earlier database into `target`, encrypted with the new key. */
 export function importLegacy(source: LegacySource, dir: string, target: string, newKey: Key): void {
   const { key } = findKey(source.dir, source.keys);
@@ -71,6 +81,7 @@ export function importLegacy(source: LegacySource, dir: string, target: string, 
     } finally {
       db.close();
     }
+    checkCopy(target, newKey);
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }

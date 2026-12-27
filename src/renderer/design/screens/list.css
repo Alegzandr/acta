@@ -398,3 +398,17 @@
   color: var(--text-subtle);
   font: var(--type-small);
 }
+
+/* Beside a terminal in a small window: the choices stay whole. */
+@container detail (width < 440px) {
+  .a-segment {
+    padding: 0 6px;
+  }
+  .a-reader-page .a-reader,
+  .a-reader-page > .a-crumbs {
+    width: calc(100% - 2 * var(--s4));
+  }
+  .a-reader-page .a-reader {
+    padding-inline: var(--s4);
+  }
+}

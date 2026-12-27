@@ -77,13 +77,24 @@
     display: none;
   }
 }
-@container table (width < 560px) {
-  .a-table-cell[data-column="priority"] {
+@container table (width < 540px) {
+  .a-table-cell[data-column="updated"] {
     display: none;
   }
 }
-@container table (width < 480px) {
-  .a-table-cell[data-column="updated"] {
+/* One column more: the others go sooner, or the titles would be cut after three words. */
+@container table (width < 840px) {
+  .a-table[data-priority] .a-table-cell[data-column="person"] {
+    display: none;
+  }
+}
+@container table (width < 740px) {
+  .a-table[data-priority] .a-table-cell[data-column="questions"] {
+    display: none;
+  }
+}
+@container table (width < 640px) {
+  .a-table-cell[data-column="priority"] {
     display: none;
   }
 }
@@ -119,7 +130,7 @@
 .a-table-row:has(.a-table-more):hover .a-table-cell[data-column="updated"] {
   opacity: 0;
 }
-@container table (width < 480px) {
+@container table (width < 540px) {
   .a-table-row:has(.a-table-more):hover .a-table-cell[data-column="due"] {
     opacity: 0;
   }

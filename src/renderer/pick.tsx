@@ -7,6 +7,7 @@ import { useApp } from "./context.ts";
 import { Palette, type PaletteRow } from "./design/index.ts";
 import { arrange, choices } from "./palette/model.ts";
 import { store } from "./store.ts";
+import { thenFocusPage } from "./workbench/focus.ts";
 
 export interface Pick {
   /** What is being chosen: "Go to heading…". */
@@ -91,8 +92,7 @@ function Picker({ label, scope, placeholder, rows, message, create, onPick }: Pi
         if (!current) return;
         // The focus is back where it was before anything is done with the choice.
         flushSync(close);
-        if (id === CREATE) create?.run(typed);
-        else onPick?.(id, event);
+        thenFocusPage(() => (id === CREATE ? create?.run(typed) : onPick?.(id, event)));
       }}
       onClose={close}
     />

@@ -30,19 +30,21 @@ import { GroupStrip, ViewFrame } from "./frame.tsx";
 import { GroupContext } from "./group.ts";
 import { useKeptPlace } from "./kept-place.ts";
 import { useMoves } from "./moves.ts";
+import { roomElements } from "./room.ts";
 import { VIEW_CONTENT } from "./views.ts";
 import "./workbench.css";
 
-/** The room between the titlebar and the status bar, once the shell is drawn. */
-function useBody(): { width: number; height: number } {
+/** Measured once the shell is drawn. */
+function useRoom(): { width: number; height: number } {
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   useLayoutEffect(() => {
-    const body = document.querySelector(".a-body");
-    if (!body) return;
-    const measure = () => setSize({ width: body.clientWidth, height: body.clientHeight });
+    const at = roomElements();
+    if (!at) return;
+    const measure = () => setSize({ width: at.shell.clientWidth, height: at.body.clientHeight });
     measure();
     const seen = new ResizeObserver(measure);
-    seen.observe(body);
+    seen.observe(at.shell);
+    seen.observe(at.body);
     return () => seen.disconnect();
   }, []);
   return size;
@@ -57,7 +59,7 @@ export interface Areas {
 export function useWorkbench(): Areas {
   const { layout } = bench.use();
   const { overlay, maximized } = windowed.use();
-  const body = useBody();
+  const body = useRoom();
   const { moveTabTo } = useMoves();
   const { t } = useApp();
   useEffect(rememberFocus, []);

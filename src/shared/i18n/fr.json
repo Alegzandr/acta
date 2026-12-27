@@ -305,6 +305,7 @@
   "deleted.timeline": "Restaurez-le pour retrouver son journal.",
   "deleted.topics": "Restaurez-le pour retrouver ses sujets.",
   "topic.new": "Nouveau sujet",
+  "topic.new.placeholder": "Titre, dans {place}",
   "topic.needs_title": "Un sujet doit avoir un titre.",
   "epic.needs_title": "L’epic doit avoir un titre.",
   "project.needs_title": "Le projet doit avoir un titre.",
@@ -718,8 +719,8 @@
   "question.counter": "{n} / 300",
   "person.none": "Personne",
   "count.person_asked": {
-    "one": "{n} question à poser",
-    "other": "{n} questions à poser"
+    "one": "{n} question en suspens",
+    "other": "{n} questions en suspens"
   },
   "count.person_report": {
     "one": "{n} élément à rapporter",
@@ -2021,9 +2022,10 @@
   "onboarding.fill_needs_setup": "Configurez d’abord {agent}",
   "onboarding.fill_busy": "{Agent} travaille dans la session de ce projet. Réessayez quand il aura terminé.",
   "firstrun.title": "Commencez par un projet",
-  "firstrun.body": "Un projet est un dossier sur lequel vous travaillez avec {agent}. Acta en garde les sujets, les décisions et les notes.",
-  "firstrun.body.several": "Un projet est un dossier sur lequel vous travaillez avec vos agents. Acta en garde les sujets, les décisions et les notes, que tous relisent.",
+  "firstrun.body": "Un projet, c’est ce sur quoi vous travaillez avec {agent}. Acta en garde les sujets, les décisions et les notes. Partez d’un dossier que vous avez, ou d’un simple nom.",
+  "firstrun.body.several": "Un projet, c’est ce sur quoi vous travaillez avec vos agents. Acta en garde les sujets, les décisions et les notes, que tous relisent. Partez d’un dossier que vous avez, ou d’un simple nom.",
   "firstrun.choose": "Choisir un dossier",
+  "firstrun.name": "Sans dossier…",
   "firstrun.then": "Ensuite",
   "firstrun.step1": "Configurer {agent}",
   "firstrun.step1.several": "Configurer les agents",

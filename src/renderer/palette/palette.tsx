@@ -30,6 +30,7 @@ import { call, useQuery } from "../data.ts";
 import { type PaletteRow, Palette as Screen, StatusGlyph } from "../design/index.ts";
 import { type Places, useActiveProject, usePlaces } from "../places.ts";
 import { bench } from "../workbench/bench.ts";
+import { thenFocusPage } from "../workbench/focus.ts";
 import { useNewRecords } from "../workbench/new-records.ts";
 import {
   arrange,
@@ -104,9 +105,12 @@ function Open({ scope: asked, from }: { scope: Scope | null; from: Element | nul
     const target = items.find(({ of }) => of.id === id)?.of;
     // The focus is back where the command was asked for.
     flushSync(closePalette);
-    if (target?.route) go(target.route, event);
-    else if (target?.url) void window.acta.openLink(target.url);
-    else target?.answer?.handler.run();
+    if (target?.url) void window.acta.openLink(target.url);
+    else
+      thenFocusPage(() => {
+        if (target?.route) go(target.route, event);
+        else target?.answer?.handler.run();
+      });
   };
   const nothing = typed !== "" && items.length === 0 && !pending;
   return (

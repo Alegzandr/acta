@@ -98,6 +98,11 @@
   color: var(--text-muted);
 }
 
+/* A page that has the keyboard before anything in it does: a ring around it all would point at nothing. */
+.w-group[data-group^="page"]:focus-visible {
+  outline: none;
+}
+
 /* --- Dragging a tab --- */
 [data-dragged] {
   opacity: 0.6;

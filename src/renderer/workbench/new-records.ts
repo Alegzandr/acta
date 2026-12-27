@@ -1,6 +1,7 @@
 /** New topics, epics and projects from anywhere: named in the field of the palette, then opened. */
 
 import { FolderOpen } from "lucide-react";
+import type { Route } from "../../shared/route.ts";
 import { act } from "../act.ts";
 import { useApp } from "../context.ts";
 import { pick } from "../pick.tsx";
@@ -8,12 +9,14 @@ import { useActiveProject, usePlaces } from "../places.ts";
 import { createTopic } from "../record/actions.ts";
 import { projectFromFolder } from "../start-folder.ts";
 import { created } from "../steps.ts";
+import { thenFocusPage } from "./focus.ts";
 
 const asTyped = (query: string) => query;
 
 export function useNewRecords() {
   const app = useApp();
-  const { t, go, route } = app;
+  const { t, route } = app;
+  const go = (to: Route) => thenFocusPage(() => app.go(to));
   const places = usePlaces();
   const projectId = useActiveProject();
   /** The epic of the page: a topic made there is one of its own. */
@@ -32,6 +35,11 @@ export function useNewRecords() {
     ask(
       t("cmd.new_topic"),
       (title) => void createTopic(app, { ...place, title }).then((id) => id !== null && go({ page: "topic", id })),
+      t("topic.new.placeholder", {
+        place: places.path(
+          place.epicId === null ? { level: "project", id: place.projectId } : { level: "epic", id: place.epicId },
+        ),
+      }),
     );
   const createEpic = async (title: string) => {
     if (projectId === null) return;
@@ -56,8 +64,8 @@ export function useNewRecords() {
     );
     if ("ok" in made) go({ page: "project", id: made.ok });
   };
-  const ask = (label: string, run: (title: string) => void) =>
-    pick({ label, placeholder: t("table.title"), rows: [], create: { label: asTyped, run } });
+  const ask = (label: string, run: (title: string) => void, placeholder = t("table.title")) =>
+    pick({ label, placeholder, rows: [], create: { label: asTyped, run } });
   /** From its folder, or by its name alone. */
   const newProject = () =>
     pick({
@@ -68,13 +76,15 @@ export function useNewRecords() {
       onPick: () => void projectFromFolder(app).then((id) => id !== null && go({ page: "project", id })),
       create: { label: asTyped, run: (title) => void createProject(title) },
     });
+  /** Its folder is made when an agent first starts there. */
+  const newNamedProject = () => ask(t("cmd.new_project"), (title) => void createProject(title));
   return {
     hasProject: projectId !== null,
     createTopicHere,
-    newTopic: () =>
-      projectId === null ? newProject() : ask(t("cmd.new_topic"), (title) => void createTopicHere(title)),
+    newTopic: () => (projectId === null ? newProject() : newTopicIn({ projectId, epicId })),
     newTopicIn,
     newEpic: () => ask(t("cmd.new_epic"), (title) => void createEpic(title)),
     newProject,
+    newNamedProject,
   };
 }

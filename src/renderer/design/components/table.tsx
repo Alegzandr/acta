@@ -70,7 +70,7 @@ export function TopicTable({ columns, sort, onSort, children }: TopicTableProps)
   const shown = HEADS.filter(({ column }) => ALWAYS.has(column) || columns.includes(column as TopicColumn));
   return (
     <ColumnsContext value={columns}>
-      <div className="a-table">
+      <div className="a-table" data-priority={columns.includes("priority") || undefined}>
         <div className="a-table-row" data-head>
           {shown.map(({ column, key, sorts }) => (
             <span key={column} className="a-table-cell" data-column={column}>

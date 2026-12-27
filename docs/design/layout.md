@@ -22,7 +22,7 @@ Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direc
 | Left sidebar  | Tab bar 32 (only with 2+ tabs)     | Right sidebar (hidden by default)   |
 | header 28     +------------------------------------+ header 28: Terminal | Chat          |
 | Projects      | Page area, bg.base                 | the active view                     |
-| bg.sunken     | flexible, min 420                  | 648 = 80 columns                    |
+| bg.sunken     | flexible, min 420                  | 592 = 73 columns                    |
 | 260           | page grid, 4.2.2: head + regions   | (view min to 60% window)            |
 |               +------------------------------------+                                     |
 |               | Bottom panel (hidden), header 28   |                                     |

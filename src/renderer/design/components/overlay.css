@@ -216,6 +216,13 @@
   padding: var(--s1) var(--s2) var(--s2);
   overflow-y: auto;
 }
+/* Nothing to list: a title to type. */
+.a-palette-list:empty {
+  padding: 0;
+}
+.a-palette-list:empty + .a-palette-foot {
+  border-top: 0;
+}
 .a-palette-group {
   display: flex;
   align-items: center;
