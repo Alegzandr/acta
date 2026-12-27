@@ -32,6 +32,19 @@ test("every page exists in both languages", () => {
   expect(pages.map(({ name }) => name).sort()).toEqual(wanted.sort());
 });
 
+test("each page offers both languages, and only an English one sends who reads French elsewhere", () => {
+  for (const { name, html } of pages) {
+    const [dialog = ""] = all(html, /<dialog class="languages"([\s\S]+?)<\/dialog>/g);
+    expect(all(dialog, /hreflang="(\w+)"/g), name).toEqual(["en", "fr"]);
+    expect(all(dialog, /hreflang="(\w+)" lang="\w+" aria-current="true"/g), name).toEqual([
+      name.startsWith("fr/") ? "fr" : "en",
+    ]);
+    const [french] = all(html, /location\.replace\("([^"]+)"/g);
+    if (name.startsWith("fr/")) expect(french, name).toBeUndefined();
+    else expect(path.posix.join(path.posix.dirname(name), french ?? "", "index.html")).toBe(`fr/${name}`);
+  }
+});
+
 test("no address of the site leads nowhere, films and anchors included", () => {
   const broken: string[] = [];
   for (const { name, html } of pages) {

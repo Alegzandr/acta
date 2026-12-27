@@ -47,7 +47,7 @@ Pour dire à un client où en est un projet, sans lui donner Acta :
 3. Décochez ce que le client ne doit pas lire. La page à côté de la liste montre exactement ce que dira le fichier : relisez-la.
 4. Enregistrez le fichier, et envoyez-le comme vous voulez.
 
-Il contient l’état des sujets, les décisions, les questions en suspens et ce qui reste à faire. Décocher un sujet retire aussi ses décisions et ses questions. L’état actuel et les tâches d’un sujet sont décochés au départ, car Claude Code les écrit pour lui-même. Acta retient ce que vous avez laissé de côté pour la fois suivante. Pour les 7 derniers jours, les sujets qui ont bougé viennent en premier et les autres sujets ouverts ensuite.
+Il contient l’état des sujets, les décisions, les questions en suspens et ce qui reste à faire. Décocher un sujet retire aussi ses décisions et ses questions. L’état actuel et les tâches d’un sujet sont décochés au départ, car votre agent les écrit pour lui-même. Acta retient ce que vous avez laissé de côté pour la fois suivante. Pour les 7 derniers jours, les sujets qui ont bougé viennent en premier et les autres sujets ouverts ensuite.
 
 Les numéros qu’Acta donne à vos éléments, comme `T-12` ou `R-1`, sont retirés des textes : un sujet présent dans le document y est nommé par son titre.
 
@@ -84,7 +84,7 @@ Acta n’a pas accès aux sauvegardes que vous avez enregistrées en fichiers, n
 
 Paramètres › Données › « Réinitialiser Acta… » efface tout : projets, notes, accès et instantanés. C’est irréversible.
 
-Ce qui reste : vos réglages et votre disposition, le plugin d’Acta pour Claude Code, et le journal technique. Les modèles vocaux et les connexions du chat et du navigateur de l’agent restent aussi, sauf si vous cochez leurs cases. Vos propres fichiers et vos sauvegardes ne sont pas touchés.
+Ce qui reste : vos réglages et votre disposition, le plugin d’Acta pour votre agent, et le journal technique. Les modèles vocaux et les connexions du chat et du navigateur de l’agent restent aussi, sauf si vous cochez leurs cases. Vos propres fichiers et vos sauvegardes ne sont pas touchés.
 
 Sauvegardez d’abord : la fenêtre vous le propose.
 

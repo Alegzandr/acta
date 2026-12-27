@@ -2,7 +2,7 @@
 
 Acta a trois niveaux. Un **projet** est un dossier sur lequel vous travaillez. Un **sujet** est un travail qui a un début et une fin : une fonctionnalité, un bug, une étude. Un **epic** regroupe les sujets d’un domaine plus large. Les epics sont facultatifs : un sujet peut se trouver directement dans son projet.
 
-Chaque epic et chaque sujet a un identifiant court, comme `E-2` ou `T-42`. Vous et Claude Code pouvez l’utiliser pour le désigner.
+Chaque epic et chaque sujet a un identifiant court, comme `E-2` ou `T-42`. Vous et votre agent pouvez l’utiliser pour le désigner.
 
 ## L’arborescence
 
@@ -16,7 +16,7 @@ La barre latérale gauche montre vos projets, avec leurs epics et leurs sujets. 
 
 Les sujets terminés et abandonnés sont repliés sous une ligne comme « 12 clos ».
 
-Un petit point sur une ligne signifie que Claude Code y a modifié quelque chose depuis votre dernier passage.
+Un petit point sur une ligne signifie que votre agent y a modifié quelque chose depuis votre dernier passage.
 
 ## Créer, renommer, supprimer
 
@@ -38,23 +38,23 @@ Aucune confirmation n’est demandée, car vous pouvez revenir en arrière : `M
 | Terminé | Fini |
 | Abandonné | Ne se fera pas |
 
-Sur un sujet, appuyez sur `S`, puis sur un chiffre de `1` à `6`. Claude Code change aussi le statut quand le travail évolue.
+Sur un sujet, appuyez sur `S`, puis sur un chiffre de `1` à `6`. Votre agent change aussi le statut quand le travail évolue.
 
 ## Priorité
 
 Quand des sujets comptent plus que d’autres, donnez-leur une priorité : **Critique**, **Haute**, **Moyenne** ou **Basse**. Elle peut aussi dire la gravité d’un constat. Sur un sujet, appuyez sur `P`, puis sur un chiffre de `1` à `4`, ou sur `5` pour n’en mettre aucune.
 
-Le sujet l’affiche sous son titre, dans le tableau du projet et dans « Ma semaine ». Cliquez sur « Priorité » en haut du tableau pour voir d’abord les sujets les plus pressants. Claude Code la voit aussi, et la change quand vous le demandez.
+Le sujet l’affiche sous son titre, dans le tableau du projet et dans « Ma semaine ». Cliquez sur « Priorité » en haut du tableau pour voir d’abord les sujets les plus pressants. Votre agent la voit aussi, et la change quand vous le demandez.
 
 ## La page d’un sujet
 
-- **État actuel** dit ce qui est vrai maintenant et ce qui vient ensuite, en quelques lignes. Claude Code le réécrit au fil du travail. C’est la première chose à lire quand vous revenez.
+- **État actuel** dit ce qui est vrai maintenant et ce qui vient ensuite, en quelques lignes. Votre agent le réécrit au fil du travail. C’est la première chose à lire quand vous revenez.
 - **Description** dit de quoi parle le sujet.
 - **Questions** : ce que vous attendez d’apprendre de quelqu’un. Voir [Questions et contacts](people.md).
 - **Connaissances** : les documents et les mémoires qui s’appliquent ici. Voir [Connaissances](knowledge.md).
 - **Journal** : ce qui s’est passé, avancement, décisions et discussions, du plus récent au plus ancien. Affichez seulement les décisions pour voir ce qui a été tranché, et pourquoi.
 
-Vous pouvez corriger tout ce que Claude Code a écrit : modifier l’état ou une entrée, changer le type d’une entrée, ou la supprimer. Pour ajouter quelque chose vous-même, écrivez une note et classez-la dans le sujet. Voir [Les notes et la boîte de réception](notes.md).
+Vous pouvez corriger tout ce que votre agent a écrit : modifier l’état ou une entrée, changer le type d’une entrée, ou la supprimer. Pour ajouter quelque chose vous-même, écrivez une note et classez-la dans le sujet. Voir [Les notes et la boîte de réception](notes.md).
 
 ## Liens
 
@@ -64,7 +64,7 @@ La page d’un projet garde les adresses où vous allez toute la journée : les 
 - Survolez un lien pour lire son adresse. Un clic droit, ou `Shift+F10`, permet de copier l’adresse, de le modifier, de le déplacer ou de le supprimer. `F2` et `Delete` marchent aussi.
 - Depuis n’importe quelle page, `Mod+K` et les premières lettres de son nom l’ouvrent. Ajoutez les premières lettres du projet quand plusieurs liens ont le même nom.
 
-Seules les adresses web (`http` et `https`) sont acceptées, sans mot de passe dedans : gardez les mots de passe dans les [accès](vault.md). Claude Code peut lire les liens d’un projet, pas les changer. Ils sont dans les sauvegardes du projet, pas dans ce que vous transmettez à un collègue.
+Seules les adresses web (`http` et `https`) sont acceptées, sans mot de passe dedans : gardez les mots de passe dans les [accès](vault.md). Votre agent peut lire les liens d’un projet, pas les changer. Ils sont dans les sauvegardes du projet, pas dans ce que vous transmettez à un collègue.
 
 ## Échéances
 

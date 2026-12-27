@@ -221,7 +221,7 @@ export const SCENES = {
     },
   },
 
-  "claude-code": {
+  agent: {
     async play(film) {
       const { L, say, read, snap, click, live, script, zoom, settle, poster } = film;
       await click(errors(film));

@@ -2,7 +2,7 @@
 
 Acta has three levels. A **project** is a folder you work on. A **topic** is one piece of work with a beginning and an end: a feature, a bug, a study. An **epic** groups the topics of a larger area. Epics are optional: a topic can sit directly in its project.
 
-Each epic and topic has a short id, such as `E-2` or `T-42`. You and Claude Code can use it to name the record.
+Each epic and topic has a short id, such as `E-2` or `T-42`. You and your agent can use it to name the record.
 
 ## The tree
 
@@ -16,7 +16,7 @@ The left sidebar shows your projects, with their epics and topics. Each project 
 
 Done and dropped topics are folded away under a line such as "12 closed".
 
-A small dot on a row means that Claude Code changed something there since you last looked.
+A small dot on a row means that your agent changed something there since you last looked.
 
 ## Create, rename, delete
 
@@ -38,23 +38,23 @@ There is no confirmation, because you can take it back: `Mod+Z` undoes the last 
 | Done | Finished |
 | Dropped | Will not be done |
 
-Press `S` on a topic, then `1` to `6`. Claude Code also changes the status when the work changes.
+Press `S` on a topic, then `1` to `6`. Your agent also changes the status when the work changes.
 
 ## Priority
 
 When some topics matter more than others, give them a priority: **Critical**, **High**, **Medium** or **Low**. It can also say how serious a finding is. Press `P` on a topic, then `1` to `4`, or `5` for none.
 
-The topic shows it under its title, in the project's table and in My week. Click "Priority" at the top of the table to put the most pressing topics first. Claude Code sees it too, and sets it when you ask.
+The topic shows it under its title, in the project's table and in My week. Click "Priority" at the top of the table to put the most pressing topics first. Your agent sees it too, and sets it when you ask.
 
 ## A topic's page
 
-- **Current state** says what is true now and what comes next, in a few lines. Claude Code rewrites it as it works. This is the first thing to read when you come back.
+- **Current state** says what is true now and what comes next, in a few lines. Your agent rewrites it as it works. This is the first thing to read when you come back.
 - **Description** says what the topic is about.
 - **Questions** are what you are waiting to hear from someone. See [Questions and contacts](people.md).
 - **Knowledge** lists the documents and memories that apply here. See [Knowledge](knowledge.md).
 - **Timeline** is what happened: progress, decisions and discussions, newest first. Show only the decisions to see what was settled, and why.
 
-You can correct anything Claude Code wrote: edit the state or an entry, change an entry's type, or delete it. To add something of your own, write a note and file it on the topic. See [Notes and the inbox](notes.md).
+You can correct anything your agent wrote: edit the state or an entry, change an entry's type, or delete it. To add something of your own, write a note and file it on the topic. See [Notes and the inbox](notes.md).
 
 ## Links
 
@@ -64,7 +64,7 @@ A project page keeps the addresses you go to all day, such as the environments o
 - Hover a link to read its address. Right-click it, or press `Shift+F10`, to copy the address, edit it, move it or delete it. `F2` and `Delete` work too.
 - From any page, `Mod+K` and the first letters of its name open it. Add the first letters of the project when several have the same name.
 
-Only web addresses (`http` and `https`) are accepted, without a password in them: keep passwords in the [vault](vault.md). Claude Code can read the links of a project, not change them. They are in the backups of the project, not in what you hand over to a colleague.
+Only web addresses (`http` and `https`) are accepted, without a password in them: keep passwords in the [vault](vault.md). Your agent can read the links of a project, not change them. They are in the backups of the project, not in what you hand over to a colleague.
 
 ## Due dates
 

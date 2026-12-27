@@ -1,16 +1,16 @@
 # Files and commits
 
-Acta shows the files and the git history of your working folders, next to the work they belong to. It only reads them: files are changed by Claude Code, by git, or by your own editor.
+Acta shows the files and the git history of your working folders, next to the work they belong to. It only reads them: files are changed by your agent, by git, or by your own editor.
 
 ## Working folders
 
-A working folder is where Claude Code works. A project usually has one. An epic or a topic can have its own, for example a git worktree for one feature.
+A working folder is where your agent works. A project usually has one. An epic or a topic can have its own, for example a git worktree for one feature.
 
 - Page › Working folders › Add working folder… adds one.
-- Page › Working folders › Switch active folder… chooses the one Claude Code starts in. It can use the others too.
+- Page › Working folders › Switch active folder… chooses the one your agent starts in. It can use the others too.
 - To change their order, drag a row in Page › Working folders › Show working folders, or use `Alt+Up` and `Alt+Down` on it.
 - A page without its own folder uses its epic's, then its project's.
-- A project without any gets one when Claude Code first starts there: `acta-projects` in your home folder, then the project's name. To use another, choose Page › Working folders › Set working folder… before, or add one after.
+- A project without any gets one when your agent first starts there: `acta-projects` in your home folder, then the project's name. To use another, choose Page › Working folders › Set working folder… before, or add one after.
 
 If a folder has moved, Acta says "Not found on this computer". Choose "Locate…" and show it the new place.
 
@@ -22,11 +22,11 @@ The Working folders menu of the page can also pull and fetch, or switch to anoth
 
 Acta never asks for a git password. If the remote asks for one, sign in with git first.
 
-## Commits by Claude Code
+## Commits by your agent
 
-You decide, for each folder, how far Claude Code may go. Use Page › Working folders › Set commit mode…:
+You decide, for each folder, how far your agent may go. Use Page › Working folders › Set commit mode…:
 
-| Mode | What Claude Code does |
+| Mode | What the agent does |
 |---|---|
 | Manual | Commits only when you ask |
 | Commit | Commits each finished, tested change |
@@ -35,7 +35,7 @@ You decide, for each folder, how far Claude Code may go. Use Page › Working fo
 Manual is the default. In the folder's settings you can also:
 
 - allow automatic commits on the default branch, which is off at first;
-- commit in your name only, without the "Co-Authored-By" line.
+- commit in your name only, without crediting the agent.
 
 These rules are written in the folder's `.claude/settings.local.json`, which Acta keeps out of git.
 

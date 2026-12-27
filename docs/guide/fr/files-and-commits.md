@@ -1,16 +1,16 @@
 # Fichiers et commits
 
-Acta montre les fichiers et l’historique git de vos dossiers de travail, à côté du travail auquel ils appartiennent. Il ne fait que les lire : les fichiers sont modifiés par Claude Code, par git ou par votre propre éditeur.
+Acta montre les fichiers et l’historique git de vos dossiers de travail, à côté du travail auquel ils appartiennent. Il ne fait que les lire : les fichiers sont modifiés par votre agent, par git ou par votre propre éditeur.
 
 ## Dossiers de travail
 
-Un dossier de travail est l’endroit où travaille Claude Code. Un projet en a généralement un. Un epic ou un sujet peut avoir le sien, par exemple un worktree git pour une fonctionnalité.
+Un dossier de travail est l’endroit où travaille votre agent. Un projet en a généralement un. Un epic ou un sujet peut avoir le sien, par exemple un worktree git pour une fonctionnalité.
 
 - Page › Dossiers de travail › Ajouter un dossier de travail… en ajoute un.
-- Page › Dossiers de travail › Changer de dossier actif… choisit celui où démarre Claude Code. Il peut aussi utiliser les autres.
+- Page › Dossiers de travail › Changer de dossier actif… choisit celui où démarre votre agent. Il peut aussi utiliser les autres.
 - Pour changer leur ordre, faites glisser une ligne dans Page › Dossiers de travail › Afficher les dossiers de travail, ou utilisez `Alt+Up` et `Alt+Down` sur elle.
 - Une page sans dossier propre utilise ceux de son epic, puis ceux de son projet.
-- Un projet qui n’en a aucun en reçoit un quand Claude Code y démarre pour la première fois : `acta-projects` dans votre dossier personnel, puis le nom du projet. Pour en utiliser un autre, choisissez Page › Dossiers de travail › Définir le dossier de travail… avant, ou ajoutez-en un après.
+- Un projet qui n’en a aucun en reçoit un quand votre agent y démarre pour la première fois : `acta-projects` dans votre dossier personnel, puis le nom du projet. Pour en utiliser un autre, choisissez Page › Dossiers de travail › Définir le dossier de travail… avant, ou ajoutez-en un après.
 
 Si un dossier a été déplacé, Acta indique « Introuvable sur cet ordinateur ». Choisissez « Localiser… » et montrez-lui le nouvel emplacement.
 
@@ -22,11 +22,11 @@ Le sous-menu Dossiers de travail de la page permet aussi de faire un pull ou un 
 
 Acta ne demande jamais de mot de passe git. Si le dépôt distant en demande un, connectez-vous d’abord avec git.
 
-## Les commits de Claude Code
+## Les commits de votre agent
 
-Vous décidez, pour chaque dossier, jusqu’où Claude Code peut aller. Utilisez Page › Dossiers de travail › Définir le mode de commit… :
+Vous décidez, pour chaque dossier, jusqu’où votre agent peut aller. Utilisez Page › Dossiers de travail › Définir le mode de commit… :
 
-| Mode | Ce que fait Claude Code |
+| Mode | Ce que fait l’agent |
 |---|---|
 | Manuel | Il ne commite que si vous le demandez |
 | Commit | Il commite chaque modification terminée et testée |

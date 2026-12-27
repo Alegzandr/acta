@@ -1,6 +1,6 @@
 /** The pages, as functions from texts to HTML. Every address in them is relative: they work under any folder. */
 import { codeBlock, escaped, keys, render } from "./markdown.mjs";
-import { COMMANDS, FILES, GROUPS, REPO, TEXT } from "./text.mjs";
+import { COMMANDS, FILES, GROUPS, NAMES, REPO, TEXT } from "./text.mjs";
 
 const other = (language) => (language === "en" ? "fr" : "en");
 const folder = (language) => (language === "en" ? "" : `${language}/`);
@@ -21,6 +21,13 @@ const json = (data) => `<script type="application/ld+json">${JSON.stringify(data
 
 /** Before the first paint: the theme chosen with the button, else the system's. */
 const THEME = `<script>try{document.documentElement.className="js",document.documentElement.dataset.theme=localStorage.theme||""}catch{}</script>`;
+
+/**
+ * On an English page, which is the one for any language: who reads French goes to the French one, unless they chose
+ * (site.js keeps it) or come from a page of the site. Before the first paint, so that nothing is seen twice.
+ */
+const reader = (french) =>
+  `<script>try{const l=localStorage.language||(navigator.languages.find((one)=>/^(en|fr)\\b/.test(one))||"en").slice(0,2);if(l==="fr"&&!document.referrer.startsWith(location.origin+"/"))location.replace(${JSON.stringify(french)}+location.search+location.hash)}catch{}</script>`;
 
 function frame(at, { title, description, body, data = [], image, kind = "website", home: first = false }) {
   const { language, text, path, base, icon } = at;
@@ -55,7 +62,7 @@ ${image ? "" : `<meta property="og:image:width" content="1200">\n<meta property=
 <link rel="apple-touch-icon" href="${root}icon.png">
 <link rel="preload" href="${root}fonts/SchibstedGrotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}style.css">${first ? `\n<link rel="stylesheet" href="${root}home.css">` : ""}
-${THEME}
+${language === "en" ? `${reader(`${root}fr/${path}`)}\n` : ""}${THEME}
 <script type="module" src="${root}site.js"></script>
 ${data.map(json).join("\n")}
 </head>
@@ -68,7 +75,6 @@ ${["how", "features", "privacy", "faq"].map((id) => `<a class="part" href="${fir
 <a href="${home}guide/"${here("guide/")}>${text.nav.guide}</a>
 </nav>
 <div class="end">
-<a class="quiet-link" href="${root}${folder(there)}${path}" hreflang="${there}" lang="${there}" aria-label="${text.nav.language}">${there.toUpperCase()}</a>
 <button type="button" class="theme" aria-label="${text.nav.theme}" hidden>${icon("sun")}${icon("moon")}</button>
 <a class="button primary" href="${home}install/"${here("install/")}>${text.nav.install}</a>
 </div>
@@ -84,8 +90,20 @@ ${body}
 <a href="${REPO}/issues" rel="noopener">${text.footer.issues}</a>
 <a href="${REPO}" rel="noopener">GitHub</a>
 <a href="${REPO}/blob/main/LICENSE" rel="noopener">${text.footer.licence}</a>
-<a href="${root}${folder(there)}${path}" hreflang="${there}" lang="${there}">${text.nav.language}</a></p>
+<button type="button" class="world" aria-haspopup="dialog" aria-label="${text.nav.language} : ${NAMES[language]}" hidden>${icon("world")}${NAMES[language]}</button>
+<noscript><a href="${root}${folder(there)}${path}" hreflang="${there}" lang="${there}">${NAMES[there]}</a></noscript></p>
 </footer>
+<dialog class="languages" aria-labelledby="languages">
+<div><h2 id="languages">${text.nav.language}</h2><button type="button" class="close" aria-label="${text.nav.close}">${icon("close", 18)}</button></div>
+<ul>
+${Object.entries(NAMES)
+  .map(
+    ([one, name]) =>
+      `<li><a href="${root}${folder(one)}${path}" hreflang="${one}" lang="${one}"${one === language ? ' aria-current="true"' : ""}>${name}${one === language ? icon("check", 18) : ""}</a></li>`,
+  )
+  .join("\n")}
+</ul>
+</dialog>
 </body>
 </html>
 `;

@@ -73,6 +73,28 @@ const again = () => {
 addEventListener("storage", again);
 addEventListener("pageshow", (event) => event.persisted && again());
 
+// The language: chosen at the bottom of the page, and kept for the next visit.
+const languages = document.querySelector(".languages");
+const world = document.querySelector(".world");
+if (languages) {
+  world.hidden = false;
+  world.addEventListener("click", () => languages.showModal());
+  languages.addEventListener("click", (event) => {
+    const { target } = event;
+    const chosen = target.closest("a");
+    const here = chosen?.hasAttribute("aria-current");
+    if (chosen) {
+      try {
+        localStorage.language = chosen.hreflang;
+      } catch {}
+      // The page one is on: nothing to load.
+      if (here) event.preventDefault();
+    }
+    // The dialog itself is full of what it holds: only the ground behind hits it.
+    if (target === languages || target.closest(".close") || here) languages.close();
+  });
+}
+
 const icon = (paths) => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

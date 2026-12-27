@@ -53,9 +53,9 @@ Outils › Verrouiller les accès les verrouille tout de suite. Faites-le quand 
 - Si Windows Hello n’ouvre plus les accès, lancez « Déverrouiller avec la clé de récupération… » depuis la palette, puis configurez à nouveau Windows Hello.
 - « Remplacer la clé de récupération… » en crée une nouvelle. L’ancienne cesse d’ouvrir les accès, mais ouvre toujours les sauvegardes faites avant.
 
-## Claude Code et les accès
+## Votre agent et les accès
 
-Claude Code ne sait pas qu’un accès existe tant que vous n’avez pas activé son autorisation, dans l’accès lui-même. Elle est désactivée pour tout nouvel accès.
+Votre agent ne sait pas qu’un accès existe tant que vous n’avez pas activé son autorisation, dans l’accès lui-même. Elle est désactivée pour tout nouvel accès.
 
 Une fois activée, les sessions qui travaillent là où l’accès est rangé voient son titre, son nom d’utilisateur, ses sites et le nom de ses champs, jamais une valeur. Elles peuvent demander à l’utiliser, de la façon que vous permettez :
 
@@ -65,7 +65,7 @@ Une fois activée, les sessions qui travaillent là où l’accès est rangé vo
 
 Acta affiche la demande et attend votre réponse. Vous choisissez si elle revient à chaque fois ou une fois par session, jusqu’au verrouillage des accès, sauf pour les commandes, qui demandent toujours. L’activité de l’accès garde chaque demande.
 
-Claude Code ne voit jamais la valeur : Acta remplit le champ ou fait l’appel lui-même. Une commande que vous autorisez, elle, la reçoit : lisez-la avant d’accepter.
+Votre agent ne voit jamais la valeur : Acta remplit le champ ou fait l’appel lui-même. Une commande que vous autorisez, elle, la reçoit : lisez-la avant d’accepter.
 
 ## Sauvegardes
 

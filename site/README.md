@@ -25,6 +25,8 @@ until GitHub has made the certificate) and the README. With this source, GitHub 
 | The films, their pictures and captions | `media` |
 | The fonts | the app's own Schibsted Grotesk, copied from `assets/fonts` with its licence, and in `fonts` the Latin letters of its JetBrains Mono |
 
+The language is chosen at the bottom of each page and kept in the browser. On a first visit, an English page sends who reads French to the French one, unless they come from a page of the site.
+
 `tests/site.test.ts` checks every link, the titles and descriptions, and that both languages say the same things.
 
 ## The first page

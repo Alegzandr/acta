@@ -21,10 +21,13 @@ export const FILES = {
 /** The chapters of the Guide by what one comes for, in the order they are read here. */
 export const GROUPS = {
   start: ["getting-started", "records", "notes"],
-  agent: ["claude-code", "knowledge", "transcripts-and-voice"],
+  agent: ["agent", "knowledge", "transcripts-and-voice"],
   daily: ["people", "files-and-commits", "workbench"],
   data: ["vault", "data", "network", "privacy"],
 };
+
+/** Each in its own words: who looks for one must be able to read it. */
+export const NAMES = { en: "English", fr: "Français" };
 
 export const TEXT = {
   en: {
@@ -37,7 +40,8 @@ export const TEXT = {
       faq: "FAQ",
       guide: "Docs",
       install: "Install",
-      language: "Français",
+      language: "Language",
+      close: "Close",
       theme: "Change theme",
     },
     copy: "Copy",
@@ -227,7 +231,8 @@ export const TEXT = {
       faq: "FAQ",
       guide: "Docs",
       install: "Installer",
-      language: "English",
+      language: "Langue",
+      close: "Fermer",
       theme: "Changer de thème",
     },
     copy: "Copier",

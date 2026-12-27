@@ -22,7 +22,7 @@ Appuyez sur `Mod+F` sur sa page pour trouver un mot ou un nom. Sélectionnez des
 
 ### La traiter
 
-Choisissez « Traiter avec Claude Code » sur sa page. Claude Code démarre dans le terminal à côté, lit tout le texte, puis classe ce qui en ressort :
+Choisissez « Traiter avec votre agent » sur sa page. L’agent démarre dans le terminal à côté, lit tout le texte, puis classe ce qui en ressort :
 
 - les décisions, dans le journal ;
 - les questions posées à quelqu’un, avec la personne et la date ;
@@ -33,7 +33,7 @@ Tant qu’un projet n’a pas de sujet, « Pour commencer » sur sa page vous m�
 
 La page de la transcription montre ensuite tout ce qui en a été tiré. Si le résultat ne convient pas, utilisez Page › Marquer comme non traitée et relancez le traitement.
 
-Claude Code ne modifie et ne supprime jamais une transcription.
+Votre agent ne modifie et ne supprime jamais une transcription.
 
 ## Dictée
 
