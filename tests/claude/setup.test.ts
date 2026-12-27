@@ -9,6 +9,7 @@ import {
   ASK_FILL_RULE,
   check,
   install,
+  NotInstalled,
   remove,
   type Setup,
   type Step,
@@ -65,6 +66,17 @@ const step = (steps: Step[], name: string) => steps.find((s) => s.name === name)
 const failed = (steps: Step[]) => steps.filter(({ ok }) => !ok).map(({ name }) => name);
 
 describe("setup", () => {
+  test("takes nothing out of a computer without Claude Code, and says it went well", async () => {
+    const none = async (): Promise<string> => {
+      throw new NotInstalled("claude");
+    };
+    expect(failed(await remove({ ...setup, claude: none }))).toEqual([]);
+    expect(fs.existsSync(settings)).toBe(false);
+    // One that is there and does not answer may still hold the plugin.
+    claude.failing = true;
+    expect(failed(await remove(setup))).toContain("plugin");
+  });
+
   test("installs once, checks clean, and takes out all it made", async () => {
     expect(failed(await check(setup))).toContain("plugin");
     expect(failed(await install(setup, all))).toEqual([]);

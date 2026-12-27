@@ -5,7 +5,7 @@ Acta suit vos projets et donne à Claude Code la mémoire de ces projets. Vous �
 ## Ce qu’il vous faut
 
 - Windows 10 ou 11, macOS 13.5 ou plus récent, ou Linux (x86_64).
-- Un abonnement Claude, pour Claude Code. Acta peut se lire et se modifier sans lui, mais il est fait pour travailler avec.
+- Un agent de code, avec votre propre abonnement. Un seul suffit, et ce n’est pas forcément Claude Code : le premier écran demande lequel vous utilisez. Ce guide parle de Claude Code. Les autres fonctionnent de la même façon.
 
 Acta lui-même ne demande aucun compte.
 
@@ -29,7 +29,7 @@ Les versions d’Acta ne sont pas signées. Si vous téléchargez plutôt un fic
 
 ## Votre premier projet
 
-Un projet est un dossier sur lequel vous travaillez avec Claude Code. Au premier lancement, choisissez « Choisir un dossier » et indiquez le vôtre. Le projet prend le nom du dossier ; vous pourrez le renommer. Acta ne modifie pas vos fichiers.
+Un projet est un dossier sur lequel vous travaillez avec Claude Code. Au premier lancement, indiquez l’agent que vous utilisez à côté de « Votre agent », puis choisissez « Choisir un dossier » et indiquez le vôtre. Le projet prend le nom du dossier ; vous pourrez le renommer. Acta ne modifie pas vos fichiers.
 
 Pour ajouter un autre projet, utilisez Fichier › Nouveau projet… ou le `+` à côté de « Projets », puis « Choisir un dossier ». Un projet sans dossier n’a besoin que d’un nom : tapez-le au même endroit. `Mod+O` passe d’un projet à l’autre.
 

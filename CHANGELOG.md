@@ -5,6 +5,9 @@ GitHub release.
 
 ## 0.8.1 (2026-12-27)
 
+- Claude Code is no longer the only way in: the first screen asks which agent you use, Claude
+  Code, Codex or Gemini, and Acta then only speaks of that one. Turning Claude Code off on a
+  computer that does not have it no longer ends with an error.
 - Acta updates Claude Code when it starts, in the background, so that a new session has the
   newest version and its models. Open sessions are left alone. To turn it off: Settings ›
   Claude Code, "Update Claude Code when Acta starts".
