@@ -257,7 +257,8 @@ if (scenario === "rust") {
   }
   if (running().length === 0) launch();
   await verify(current.Version);
-  check(/database: imported/.test(logged()), "the data of the Rust app was imported");
+  // Behind the window, which a slow machine shows well before.
+  await until(() => /database: imported/.test(logged()), "the data of the Rust app was imported", 60_000);
   check(fingerprint(at.oldData) === before, "the old database and key are as they were");
 } else if (scenario === "electron") {
   install(path.join(root, "releases", channel, installer));
