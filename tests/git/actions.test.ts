@@ -71,7 +71,7 @@ test("a pull fast-forwards, or stops with nothing changed", async () => {
   await expect(actions.pull(clone)).rejects.toMatchObject(problem("detached"));
 });
 
-test("a limit never stops git while it writes files", { timeout: 20_000 }, async () => {
+test("a limit never stops git while it writes files", async () => {
   const { r, clone, inClone, push, read } = remoteAndClone();
   r.git("switch", "-q", "-c", "feature");
   r.git("push", "-q", "-u", "origin", "feature");
