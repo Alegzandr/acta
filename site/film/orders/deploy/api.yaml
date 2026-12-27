@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+spec:
+  replicas: 3
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  selector:
+    matchLabels: { app: orders-api }
+  template:
+    metadata:
+      labels: { app: orders-api }
+    spec:
+      containers:
+        - name: api
+          image: registry.example.com/orders-api:1.42.0
+          ports: [{ containerPort: 8080 }]
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+          readinessProbe:
+            httpGet: { path: /ready, port: 8080 }
+            periodSeconds: 2

@@ -5,10 +5,13 @@
       "src/**",
       "tests/**",
       "scripts/*.mjs",
+      "site/**/*.mjs",
+      "site/**/*.ts",
       "*.ts",
       "*.json",
       "!package-lock.json",
       "!tests/fixtures",
+      "!site/film/orders",
       "!dist"
     ]
   },
@@ -22,7 +25,7 @@
   },
   "overrides": [
     {
-      "includes": ["scripts/**", "src/renderer/design/gallery/**", "src/renderer/design/check-contrast.ts"],
+      "includes": ["scripts/**", "site/**", "src/renderer/design/gallery/**", "src/renderer/design/check-contrast.ts"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     }
   ]
