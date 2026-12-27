@@ -55,8 +55,8 @@ export function render(text, { language, href, copy }) {
       case "break":
         return "<br>";
       case "inlineCode": {
-        const chord = chordIn(node.value);
-        return chord ? keys(chord, language) : `<code>${escaped(node.value)}</code>`;
+        const chord = chordIn(node.value.trim());
+        return chord ? keys(chord, language) : `<code>${escaped(node.value.trim())}</code>`;
       }
       case "link": {
         const to = href(node.url);

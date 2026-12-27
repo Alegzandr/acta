@@ -22,23 +22,27 @@ npx serve site/out         # or any other static server
 
 `tests/site.test.ts` checks every link, the titles and descriptions, and that both languages say the same things.
 
-## The films
+## The films and the captures
+
+Made again by one command each, when a screen they show has changed.
 
 `film/` drives the real app on made-up data: the mission of a cloud consultant, with several projects at one client.
 Claude Code is played by a stand-in (`film/demo.ts`) that writes to Acta through the same core, so that a film costs
 nothing and is the same each time. The site says so.
 
 ```sh
-npm run build
-xvfb-run -a -s "-screen 0 2700x1700x24" node site/film/film.mjs tour,notes --only fr --stills /tmp/stills
-xvfb-run -a -s "-screen 0 2700x1700x24" node site/film/film.mjs tour
-node site/film/card.mjs    # the picture that shared links show, from the first film
+npm run build                                          # the app as it is now
+npm run film -- tour,notes --only fr --stills /tmp/s   # one picture for each caption, no film: look at them first
+npm run film -- tour,notes                             # these films, in both languages; without a name, all of them
+node site/film/card.mjs                                # the picture of shared links, after the first film
+npm run captures                                       # the pictures of the README, docs/images
 ```
 
-It needs ffmpeg and Playwright, which Acta does not depend on. `--stills` saves one picture for each caption and no
-film: look at them first. Then watch each film before you commit it.
+It runs on Linux (a cloud session does), with ffmpeg, Xvfb and Playwright, which Acta does not depend on. Watch each
+film before you commit it.
 
 - `scenes.mjs` says what happens. Names of buttons come from the app's strings: a scene stops when a button goes.
+- `captures.mjs` has one line for each capture.
 - `camera.mjs` draws the pointer, the camera and the captions over still pictures of the app. The first film is
   `lively` (60 pictures a second, a camera that never quite rests), those of the chapters are `gentle`.
 - A film stays in the history of git for good: commit it once, when it is right, and only make again the ones that

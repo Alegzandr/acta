@@ -36,7 +36,10 @@ test("every page exists in both languages", () => {
 test("no address of the site leads nowhere, films and anchors included", () => {
   const broken: string[] = [];
   for (const { name, html } of pages) {
-    for (const link of [...all(html, /(?:href|src|poster|data-index)="([^"]+)"/g)].map(decoded)) {
+    const data = all(html, /"(?:contentUrl|thumbnailUrl|image|screenshot)":"([^"]+)"/g);
+    for (const link of [...data, ...all(html, /(?:href|src|poster|data-index|og:image" content)="([^"]+)"/g)].map(
+      decoded,
+    )) {
       if (/^https:/.test(link) && !link.startsWith(BASE)) continue;
       const [to = "", anchor] = link.replace(BASE, "/").split("#");
       let file = path.join(out, to.startsWith("/") ? to : path.join(path.dirname(name), to));
@@ -92,4 +95,14 @@ test("both languages say the same things", () => {
         ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, shape(one)]))
         : typeof value;
   expect(shape(TEXT.fr)).toEqual(shape(TEXT.en));
+});
+
+test("every chapter that has a film has it in both languages, and the films stay light", () => {
+  const media = fs.readdirSync(path.join(root, "site", "media"));
+  const names = (language: string) =>
+    media.filter((name) => name.endsWith(`-${language}.mp4`)).map((name) => name.slice(0, -7));
+  expect(names("fr").sort()).toEqual(names("en").sort());
+  expect(names("en")).toContain("tour");
+  const size = media.reduce((sum, name) => sum + fs.statSync(path.join(root, "site", "media", name)).size, 0);
+  expect(size).toBeLessThan(32 * 1024 * 1024);
 });

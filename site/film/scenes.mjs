@@ -454,7 +454,7 @@ export const SCENES = {
         "Claude Code l’ignore, sauf si vous l’autorisez",
       );
       await zoom({ x: 660, y: 330, width: 590, height: 420 }, 1.5);
-      await click(page.getByRole("radio", { name: t("vault.access.on") }).first(), { wait: 600 });
+      await click(page.getByRole("radio", { name: t("vault.access.on"), exact: true }).first(), { wait: 600 });
       await read(300);
       await click(page.getByText(t("vault.use.run"), { exact: true }).first(), { wait: 600 });
       await say(

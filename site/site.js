@@ -1,7 +1,13 @@
 /** The few things a page cannot do alone. Without this file, every page still reads and every film still plays. */
 const french = document.documentElement.lang === "fr";
 const agent = navigator.userAgent;
-const system = /Windows/.test(agent) ? "windows" : /Mac OS X/.test(agent) ? "macos" : /Linux/.test(agent) ? "linux" : "";
+const system = /Windows/.test(agent)
+  ? "windows"
+  : /Mac OS X/.test(agent)
+    ? "macos"
+    : /Linux/.test(agent)
+      ? "linux"
+      : "";
 
 if (system === "macos") for (const key of document.querySelectorAll("[data-mod]")) key.textContent = "Cmd";
 
@@ -17,6 +23,82 @@ for (const button of document.querySelectorAll("[data-copy]")) {
     button.textContent = french ? "Copié" : "Copied";
     setTimeout(() => (button.textContent = label), 1_500);
   });
+}
+
+const icon = (paths) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+};
+const PLAY = ["M6 4.5v15l13-7.5z"];
+const PAUSE = ["M8 5v14", "M16 5v14"];
+const WHOLE = [
+  "M8 3H5a2 2 0 0 0-2 2v3",
+  "M21 8V5a2 2 0 0 0-2-2h-3",
+  "M3 16v3a2 2 0 0 0 2 2h3",
+  "M16 21h3a2 2 0 0 0 2-2v-3",
+];
+
+for (const figure of document.querySelectorAll(".film")) {
+  const video = figure.querySelector("video");
+  const says = figure.dataset;
+  const button = (paths, label) => {
+    const made = Object.assign(document.createElement("button"), { type: "button" });
+    made.setAttribute("aria-label", label);
+    made.append(icon(paths));
+    return made;
+  };
+  const play = button(PLAY, says.play);
+  const big = button(PLAY, says.play);
+  big.className = "big";
+  // The small one says the same to a screen reader and to the keyboard.
+  big.tabIndex = -1;
+  big.setAttribute("aria-hidden", "true");
+  const seek = Object.assign(document.createElement("input"), { type: "range", min: 0, max: 1, step: 0.001, value: 0 });
+  seek.setAttribute("aria-label", says.seek);
+  const whole = button(WHOLE, says.whole);
+  const bar = Object.assign(document.createElement("div"), { className: "bar" });
+  bar.append(play, seek);
+  if (document.fullscreenEnabled) bar.append(whole);
+  const frame = Object.assign(document.createElement("div"), { className: "frame" });
+  video.before(frame);
+  frame.append(video, big);
+  frame.after(bar);
+  video.controls = false;
+
+  const toggle = () => (video.paused ? video.play().catch(() => {}) : video.pause());
+  play.addEventListener("click", toggle);
+  big.addEventListener("click", toggle);
+  video.addEventListener("click", toggle);
+  whole.addEventListener("click", () => video.requestFullscreen());
+  document.addEventListener("fullscreenchange", () => {
+    video.controls = document.fullscreenElement === video;
+  });
+  seek.addEventListener("input", () => {
+    if (video.duration) video.currentTime = seek.value * video.duration;
+    else video.load();
+  });
+  const show = () => {
+    const at = video.duration ? video.currentTime / video.duration : 0;
+    seek.value = at;
+    seek.style.setProperty("--at", `${at * 100}%`);
+    if (!video.paused) requestAnimationFrame(show);
+  };
+  const turned = () => {
+    const { paused } = video;
+    play.replaceChildren(icon(paused ? PLAY : PAUSE));
+    play.setAttribute("aria-label", paused ? says.play : says.pause);
+    figure.toggleAttribute("data-playing", !paused);
+    show();
+  };
+  for (const event of ["play", "pause", "ended"]) video.addEventListener(event, turned);
+  video.addEventListener("seeked", show);
 }
 
 // The first film starts alone once it is seen, silent as they all are, and stops when it is not.
@@ -41,12 +123,7 @@ if (tour && !calm) {
 if (innerWidth <= 860) document.querySelector(".reader aside details")?.removeAttribute("open");
 
 // The search of the guide: all of it fits in one small file, read at the first letter.
-const plain = (text) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll("’", "'");
+const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("’", "'");
 const box = document.querySelector(".search");
 if (box) {
   box.hidden = false;

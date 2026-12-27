@@ -94,7 +94,10 @@ function film(at, name, { label, tour = false }) {
   const { text } = at;
   const file = `${root}media/${shown.name}`;
   // The first film starts by itself (site.js), except for who asked for less movement or less data.
-  return `<figure class="film"${tour ? " data-tour" : ""}>
+  // Its captions are at the bottom, where a browser puts its own controls: site.js puts these under it instead.
+  const { play, pause, seek, whole } = text.film;
+  const words = Object.entries({ play, pause, seek, whole }).map(([key, value]) => `data-${key}="${escaped(value)}"`);
+  return `<figure class="film" ${words.join(" ")}${tour ? " data-tour" : ""}>
 <video controls muted playsinline preload="none" width="1440" height="1004" poster="${file}.webp" aria-label="${escaped(`${text.film.of} : ${label}`.replace(" :", at.language === "fr" ? " :" : ":"))}">
 <source src="${file}.mp4" type="video/mp4">
 </video>

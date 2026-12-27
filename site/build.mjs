@@ -128,10 +128,9 @@ export function build({ out = path.join(site, "out"), docs = path.join(root, "do
   write(".nojekyll", "");
   fs.copyFileSync(path.join(site, "site.js"), path.join(out, "site.js"));
   fs.cpSync(path.join(site, "fonts"), path.join(out, "fonts"), { recursive: true });
-  fs.cpSync(path.join(site, "media"), path.join(out, "media"), {
-    recursive: true,
-    filter: (from) => !from.endsWith(".json"),
-  });
+  const media = path.join(site, "media");
+  if (fs.existsSync(media))
+    fs.cpSync(media, path.join(out, "media"), { recursive: true, filter: (from) => !from.endsWith(".json") });
   fs.copyFileSync(
     path.join(root, "assets", "icons", "hicolor", "128x128", "apps", "acta.png"),
     path.join(out, "icon.png"),

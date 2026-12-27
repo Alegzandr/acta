@@ -26,7 +26,10 @@
     "test:web": "node scripts/web-views.mjs",
     "memory": "node scripts/memory.mjs",
     "perf": "node scripts/perf.mjs",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "site": "node site/build.mjs",
+    "film": "xvfb-run -a -s '-screen 0 2700x1700x24' node site/film/film.mjs",
+    "captures": "xvfb-run -a -s '-screen 0 3000x1900x24' node site/film/captures.mjs"
   },
   "dependencies": {
     "@napi-rs/keyring": "2.1.3",

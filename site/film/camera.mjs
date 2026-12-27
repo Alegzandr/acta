@@ -14,7 +14,7 @@ const OUT = { width: 1440, height: 1004, app: 900 };
  * more frames for its quicker moves. `gentle` is for those that teach: slower moves, then a still picture to read.
  */
 const PACES = {
-  lively: { fps: 60, camera: 1_000, drift: 0.011, crf: 30, pointer: 0.9 },
+  lively: { fps: 60, camera: 1_000, drift: 0.011, crf: 28, pointer: 0.9 },
   gentle: { fps: 30, camera: 1_500, drift: 0, crf: 27, pointer: 1.25 },
 };
 

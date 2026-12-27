@@ -6,6 +6,8 @@
       "tests/**",
       "scripts/*.mjs",
       "site/**/*.mjs",
+      "site/site.js",
+      "!site/out",
       "site/**/*.ts",
       "*.ts",
       "*.json",

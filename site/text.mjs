@@ -18,14 +18,26 @@ export const FILES = {
   linux: [["Acta-linux-x64.AppImage", `${DOWNLOAD}/Acta-linux-x64.AppImage`]],
 };
 
-/** What Claude Code receives when it starts on the topic of the films. It is in English for everyone. */
+/**
+ * What Claude Code receives when it starts on the topic of the films: the real one, for the data of `film/demo.ts`.
+ * It is in English for everyone.
+ */
 export const BRIEFING = `Acta briefing (project tracker and memory; see the acta:using-acta skill).
-T-1 502 errors at each deploy · active · high priority · due 12-31 (4d) · report to Marie Laurent
+Commits here: only when the user asks.
+[acta data 04a50af9]
+T-1 502 errors at each deploy · active · high priority · due 12-31 (4d) · report to Marie Laurent (Tech lead, Verdier) · E-1 Deployments (1/4 done) · focus
 State (12-26, claude): Fixed on staging. Next: let the old pods finish their requests before they stop.
 Questions 1 open:
 Q-1 Marie Laurent · by tomorrow · Which evening can we deploy to production?
-#4 12-26 progress claude  The probe is in src/ready.ts. No request lost on 20 deploys in staging.
-#3 12-25 decision human  A readiness probe of its own, /ready, waits for the database.`;
+#4 12-26 progress claude  The probe is in \`src/ready.ts\`. No request lost on 20 deploys in staging.
+#3 12-25 decision human  A readiness probe of its own, \`/ready\`, waits for the database. \`/health\` is for restarts only.
+#2 12-25 discussion human  Marie: the partners see these errors. No deploy in the afternoon until it is fixed.
+4 entries · knowledge in scope: 1 document, 3 memories · inbox 2
+Folders: work in orders-platform (active).
+User: Alexandre, Cloud consultant
+Recent memories: K-1 Staging has one pod, not three · K-3 Never run terraform apply by hand · K-2? Staging sleeps at night
+[end acta data 04a50af9]
+1 memory to check (kb shows why).`;
 
 export const TEXT = {
   en: {
@@ -39,6 +51,10 @@ export const TEXT = {
       honest:
         "The app is the real one. The projects are made up, and what Claude Code answers is played back, so that the film stays short.",
       of: "Film",
+      play: "Play",
+      pause: "Pause",
+      seek: "Position in the film",
+      whole: "Full screen",
     },
     home: {
       title: "Acta, project tracker and memory for Claude Code",
@@ -125,16 +141,19 @@ export const TEXT = {
       },
       briefing: {
         title: "What Claude Code reads when it starts",
-        lead: "This is all of it, for the topic of the films. A few lines, only on the work of this session: the rest stays one question away, and your context stays free.",
+        lead: "This is the whole briefing, for the topic of the films, with your name and your role in it. About fifteen lines on the work of this session: Claude Code asks Acta for the rest when it needs it, and your context stays free.",
       },
       privacy: {
-        title: "Your client's work stays on your computer",
+        title: "No server between you and your client's work",
         items: [
-          ["No server", "There is no Acta account, no Acta server and no usage tracking."],
-          ["Encrypted", "Projects, notes and files are in one encrypted database on your disk."],
+          ["On your computer", "There is no Acta account, no Acta server and no usage tracking."],
+          [
+            "Encrypted",
+            "Projects, notes and files are in one encrypted database on your disk. On macOS the key is a file beside it: turn on disk encryption as well.",
+          ],
           [
             "What leaves",
-            "What Claude Code reads goes to Anthropic, as in any session. Passwords and keys have their own vault: Claude Code is not shown their values, and a command that needs one asks you first.",
+            "What Claude Code reads goes to Anthropic, as in any session, and to OpenAI or Google if you turn on Codex or Gemini. Passwords and keys are in a vault: no agent is shown their values, but a command that you approve receives the one it needs.",
           ],
         ],
         more: "Read what is stored, and where",
@@ -268,6 +287,10 @@ export const TEXT = {
       honest:
         "L’application est la vraie. Les projets sont inventés, et les réponses de Claude Code sont rejouées, pour que la vidéo reste courte.",
       of: "Vidéo",
+      play: "Lire",
+      pause: "Pause",
+      seek: "Position dans la vidéo",
+      whole: "Plein écran",
     },
     home: {
       title: "Acta, suivi de projets et mémoire pour Claude Code",
@@ -354,16 +377,19 @@ export const TEXT = {
       },
       briefing: {
         title: "Ce que Claude Code lit en démarrant",
-        lead: "Voici tout ce qu’il reçoit, pour le sujet des vidéos. Quelques lignes, en anglais, seulement sur le travail de cette session : le reste est à une question de là, et votre contexte reste libre.",
+        lead: "Voici le résumé entier, pour le sujet des vidéos, avec votre nom et votre fonction. Une quinzaine de lignes, en anglais, sur le travail de cette session : Claude Code demande le reste à Acta quand il en a besoin, et votre contexte reste libre.",
       },
       privacy: {
-        title: "Le travail de votre client reste sur votre ordinateur",
+        title: "Aucun serveur entre vous et le travail de votre client",
         items: [
-          ["Aucun serveur", "Il n’y a ni compte Acta, ni serveur Acta, ni suivi d’utilisation."],
-          ["Chiffré", "Projets, notes et fichiers sont dans une base de données chiffrée, sur votre disque."],
+          ["Sur votre ordinateur", "Il n’y a ni compte Acta, ni serveur Acta, ni suivi d’utilisation."],
+          [
+            "Chiffré",
+            "Projets, notes et fichiers sont dans une base de données chiffrée, sur votre disque. Sous macOS, la clé est un fichier à côté : activez aussi le chiffrement du disque.",
+          ],
           [
             "Ce qui sort",
-            "Ce que Claude Code lit va chez Anthropic, comme dans toute session. Les mots de passe et les clés sont à part, dans les accès : Claude Code n’en voit pas la valeur, et une commande qui en a besoin vous demande d’abord.",
+            "Ce que Claude Code lit va chez Anthropic, comme dans toute session, et chez OpenAI ou Google si vous activez Codex ou Gemini. Les mots de passe et les clés sont à part, dans les accès : aucun agent n’en voit la valeur, mais une commande que vous autorisez reçoit celle dont elle a besoin.",
           ],
         ],
         more: "Lire ce qui est gardé, et où",
@@ -389,7 +415,7 @@ export const TEXT = {
           ],
           [
             "Claude Code doit-il tourner dans Acta ?",
-            "Non. Acta a un terminal, mais une session lancée dans le vôtre, dans un dossier relié à un projet, reçoit le même résumé et les mêmes outils.",
+            "Non. Acta a un terminal, mais une session lancée dans le vôtre, dans un dossier rattaché à un projet, reçoit le même résumé et les mêmes outils.",
           ],
           [
             "Pourquoi Windows ou macOS affiche-t-il un avertissement ?",
