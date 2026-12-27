@@ -141,6 +141,59 @@ function Session({ L, t }: { L: Say; t: Text }) {
       <p data-kind={kind}>{text}</p>
     </Step>
   );
+  const today = (
+<Timeline
+              onMenu={nothing}
+              days={[
+                {
+                  label: L("Today", "Aujourd’hui"),
+                  entries: [
+                    {
+                      id: "3",
+                      kind: "progress",
+                      author: claude,
+                      time: "09:14",
+                      fullTime: "09:14",
+                      body: (
+                        <p>
+                          {L(
+                            "Old pods finish their requests before they stop. 20 deploys on staging, none lost.",
+                            "Les anciens pods finissent leurs requêtes avant de s’arrêter. 20 déploiements de test, aucune perte.",
+                          )}
+                        </p>
+                      ),
+                    },
+                  ],
+                },
+              ]}
+            />
+  );
+  const thursday = (
+<Timeline
+            onMenu={nothing}
+            days={[
+              {
+                label: L("Thursday", "Jeudi"),
+                entries: [
+                  {
+                    id: "2",
+                    kind: "decision",
+                    author: you,
+                    time: "16:44",
+                    fullTime: "16:44",
+                    body: (
+                      <p>
+                        {L("A readiness probe of its own, ", "Une sonde à part, ")}
+                        <code>/ready</code>
+                        {L(", waits for the database.", ", attend la base de données.")}
+                      </p>
+                    ),
+                  },
+                ],
+              },
+            ]}
+          />
+  );
   return (
     <>
       <div className="term">
@@ -178,57 +231,19 @@ function Session({ L, t }: { L: Say; t: Text }) {
           </div>
         </Region>
         <Region title={t("section.timeline")}>
-          <div data-step={6} data-grows>
-            <Timeline
-              onMenu={nothing}
-              days={[
-                {
-                  label: L("Today", "Aujourd’hui"),
-                  entries: [
-                    {
-                      id: "3",
-                      kind: "progress",
-                      author: claude,
-                      time: "09:14",
-                      fullTime: "09:14",
-                      body: (
-                        <p>
-                          {L(
-                            "Old pods finish their requests before they stop. 20 deploys on staging, none lost.",
-                            "Les anciens pods finissent leurs requêtes avant de s’arrêter. 20 déploiements de test, aucune perte.",
-                          )}
-                        </p>
-                      ),
-                    },
-                  ],
-                },
-              ]}
-            />
+          {/* The first one is not seen: it keeps the room of all the entries, so that nothing under moves when one comes. */}
+          <div className="kept">
+            <div>
+              {today}
+              {thursday}
+            </div>
+            <div>
+              <div data-step={6} data-grows>
+                {today}
+              </div>
+              {thursday}
+            </div>
           </div>
-          <Timeline
-            onMenu={nothing}
-            days={[
-              {
-                label: L("Thursday", "Jeudi"),
-                entries: [
-                  {
-                    id: "2",
-                    kind: "decision",
-                    author: you,
-                    time: "16:44",
-                    fullTime: "16:44",
-                    body: (
-                      <p>
-                        {L("A readiness probe of its own, ", "Une sonde à part, ")}
-                        <code>/ready</code>
-                        {L(", waits for the database.", ", attend la base de données.")}
-                      </p>
-                    ),
-                  },
-                ],
-              },
-            ]}
-          />
         </Region>
       </div>
     </>

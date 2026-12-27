@@ -12,11 +12,12 @@ const OUT = { width: 1440, height: 1004, app: 900, ratio: 1.5 };
 /**
  * How a film moves. `lively` is for the first one, which has to be wanted: the camera never quite rests, and there are
  * more frames for its quicker moves. `gentle` is for those that teach: slower moves, then a still picture to read.
- * `lean` is how far the window turns away, in degrees, when the camera is close.
+ * `lean` is how far the window turns away, in degrees, when the camera is close. `camera` is how long a move takes to
+ * settle, and `lead` how long before its time it starts: it leaves slowly and is there when something happens.
  */
 const PACES = {
-  lively: { fps: 60, camera: 1_050, drift: 0, lean: 28, crf: 19, pointer: 0.9 },
-  gentle: { fps: 30, camera: 1_500, drift: 0, lean: 18, crf: 19, pointer: 1.25 },
+  lively: { fps: 60, camera: 1_250, lead: 320, lean: 22, crf: 19, pointer: 0.9 },
+  gentle: { fps: 30, camera: 1_550, lead: 400, lean: 15, crf: 19, pointer: 1.25 },
 };
 
 /**
@@ -42,9 +43,9 @@ export class Reel {
     this.pace = PACES[pace];
   }
 
-  /** `cut`: it takes the place of the one before at once. Text that is being written would look doubled in a fade. */
-  shot(jpeg, cut = false) {
-    this.shots.push({ at: this.now, jpeg, cut });
+  /** It takes the place of the one before at once, as in the app: in a fade, the text of both would look doubled. */
+  shot(jpeg) {
+    this.shots.push({ at: this.now, jpeg });
   }
   hold(ms) {
     this.now += ms;
@@ -80,7 +81,7 @@ function painter({ app, out, reel, fonts, strip }) {
   const g = canvas.getContext("2d", { alpha: false });
   g.scale(out.ratio, out.ratio);
   g.imageSmoothingQuality = "high";
-  const { camera: settling, drift, lean } = reel.pace;
+  const { camera: settling, lead, lean } = reel.pace;
   /** Slow, fast, slow, with a longer end than start: a hand that arrives. */
   const ease = (t) => {
     const u = 1 - (1 - t) ** 1.4;
@@ -92,38 +93,35 @@ function painter({ app, out, reel, fonts, strip }) {
   let before = "";
 
   /**
-   * Where the camera should be: the last thing asked, and a little closer as time goes. Close, the window leans: what is
-   * looked at comes nearer and the rest goes back, further the closer it is.
+   * Where the camera should be: the last thing asked. Close, the window leans: what is looked at comes nearer and the
+   * rest goes back, further the closer it is to a side. Near the middle it leans little, so that it never swings over.
    */
   const wanted = (at) => {
     const zoom = last(reel.zooms, at) ?? { at: 0, x: app.width / 2, y: app.height / 2, factor: 1 };
-    const since = Math.min(8, (at - zoom.at) / 1000);
-    const factor = zoom.factor * Math.exp(drift * since);
-    const [w, h] = [app.width / factor, app.height / factor];
+    const [w, h] = [app.width / zoom.factor, app.height / zoom.factor];
     const within = (from, size, whole) =>
       size >= whole ? (whole - size) / 2 : Math.max(0, Math.min(whole - size, from));
     const close = Math.min(1, Math.abs(zoom.factor - 1) / 0.45);
-    const side = zoom.x < app.width * 0.45 ? -1 : 1;
-    const off = Math.min(1, 0.55 + Math.abs(zoom.x / app.width - 0.5) * 1.3);
-    const live = drift ? 1 - 0.035 * since : 1;
+    const off = zoom.x / app.width - 0.5;
+    const turn = Math.sign(off) * Math.min(1, Math.max(0.45, Math.abs(off) * 3));
     return [
       within(zoom.x - w / 2, w, app.width),
       within(zoom.y - h / 2, h, app.height),
       w,
-      side * lean * off * close * live,
-      lean * 0.55 * close * live,
+      lean * turn * close,
+      lean * 0.5 * close,
     ];
   };
   /**
-   * The camera follows it through four filters in a row. Its speed has no jump, even when a move starts before the
+   * The camera follows it through six filters in a row. Neither its speed nor its push has a jump, even when a move starts before the
    * last one has ended, and it never goes past where it is wanted. One place for each 2 ms.
    */
   const STEP = 2;
   const part = 1 - Math.exp((-10.6 / settling) * STEP);
-  const stages = Array.from({ length: 4 }, () => wanted(0));
+  const stages = Array.from({ length: 6 }, () => wanted(0));
   const path = [];
   for (let at = 0; at <= reel.end + 100; at += STEP) {
-    let aim = wanted(at);
+    let aim = wanted(at + lead);
     for (const stage of stages) {
       for (let n = 0; n < stage.length; n++) stage[n] += (aim[n] - stage[n]) * part;
       aim = stage;
@@ -191,9 +189,9 @@ function painter({ app, out, reel, fonts, strip }) {
     gl.FRAGMENT_SHADER,
     `#version 300 es
     precision highp float;
-    uniform sampler2D now, old;
+    uniform sampler2D now;
     uniform vec2 app;
-    uniform float fade, round, shade;
+    uniform float round, shade;
     in vec2 at;
     out vec4 color;
     float outside(vec2 p) {
@@ -205,7 +203,6 @@ function painter({ app, out, reel, fonts, strip }) {
       float inside = clamp(0.5 - edge / max(fwidth(edge), 1e-4), 0.0, 1.0);
       vec2 uv = at / app;
       vec3 shot = texture(now, uv, -0.6).rgb;
-      if (fade < 1.0) shot = mix(texture(old, uv, -0.6).rgb, shot, fade);
       float dark = shade * pow(clamp(1.0 - outside(at - vec2(0.0, 24.0)) / 130.0, 0.0, 1.0), 2.0);
       color = vec4(shot * inside, inside + (1.0 - inside) * dark);
     }`,
@@ -219,7 +216,6 @@ function painter({ app, out, reel, fonts, strip }) {
   set("eye", EYE);
   set("shade", strip.shade);
   gl.uniform1i(gl.getUniformLocation(program, "now"), 0);
-  gl.uniform1i(gl.getUniformLocation(program, "old"), 1);
   const finer = gl.getExtension("EXT_texture_filter_anisotropic");
   const pointerAt = (at) => {
     let now = reel.moves[0]?.a ?? { x: app.width * 2, y: 0 };
@@ -248,7 +244,6 @@ function painter({ app, out, reel, fonts, strip }) {
     }
     return pictures.get(n);
   };
-  const FADE = 130;
   const TURN = 320;
 
   window.frame = async (at, again = false) => {
@@ -260,24 +255,17 @@ function painter({ app, out, reel, fonts, strip }) {
     const pointer = pointerAt(at);
     const said = reel.captions.findLastIndex((one) => one.at <= at);
     const turn = said < 0 ? 1 : Math.min(1, (at - reel.captions[said].at) / TURN);
-    // From one shot to the next, a short fade.
-    const fade = shot > 0 && !reel.shots[shot].cut ? Math.min(1, (at - reel.shots[shot].at) / FADE) : 1;
     const pressed = reel.clicks.some((click) => at >= click && at < click + 160);
-    const state = JSON.stringify([shot, fade, camera, pointer, said, turn, pressed]);
+    const state = JSON.stringify([shot, camera, pointer, said, turn, pressed]);
     if (state === before && !again) return null;
     before = state;
     for (const [n, old] of pictures) {
-      if (n >= shot - 1 && n <= shot) continue;
+      if (n === shot) continue;
       gl.deleteTexture(old);
       pictures.delete(n);
     }
     const view = lens(camera);
-    const [now, old] = [await picture(shot), fade < 1 ? await picture(shot - 1) : null];
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, old ?? now);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, now);
-    set("fade", fade);
+    gl.bindTexture(gl.TEXTURE_2D, await picture(shot));
     set("k", view.k);
     set("middle", ...view.middle);
     set("ax", ...view.x);
@@ -367,7 +355,7 @@ export async function develop(browser, reel, file, { font, poster, theme }) {
     captions,
     moves,
     clicks,
-    shots: reel.shots.map(({ at, cut }) => ({ at, cut })),
+    shots: reel.shots.map(({ at }) => ({ at })),
   };
   await page.evaluate(() => document.fonts.load("600 38px Film", "Aé"));
   await page.evaluate(() => {

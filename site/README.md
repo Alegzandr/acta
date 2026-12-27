@@ -57,6 +57,6 @@ film before you commit it.
   second, quick moves), those of the chapters are `gentle`. `crf` is the quality: at 19 the moves look like the
   original, over 23 the thin lines of the dark theme go away and blocks show. The picture is 2160 wide, so that it is
   sharp on a whole screen. The ground behind the window is one flat colour: gradients that move come out in bands.
-- What is typed or printed comes without a fade, or the letters look doubled.
+- One picture takes the place of the other at once, as in the app: in a fade, letters look doubled.
 - A film stays in the history of git for good: commit it once, when it is right, and only make again the ones that
   no longer look like the app.

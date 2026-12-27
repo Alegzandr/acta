@@ -637,6 +637,16 @@ main > .hero {
 .swap > [data-leaves] {
   opacity: 0;
 }
+.kept {
+  display: grid;
+}
+.kept > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.kept > :first-child {
+  visibility: hidden;
+}
 [data-grows] {
   display: grid;
   grid-template-rows: 1fr;

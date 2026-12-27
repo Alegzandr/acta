@@ -17,6 +17,8 @@ const start = (film) =>
     .getByRole("button", { name: film.t("tool.start_with") })
     .first();
 /** Starts Claude Code from the page, then leaves the pointer where it covers nothing. */
+/** Where a note is written. */
+const NOTE = { x: 320, y: 30, width: 640, height: 230 };
 const launch = async (film) => {
   await film.click(start(film), { wait: 700 });
   await film.point(film.page.locator(".xterm-screen").first(), { x: 330, y: 330 });
@@ -114,7 +116,7 @@ export const SCENES = {
   "getting-started": {
     empty: true,
     async play(film) {
-      const { page, L, t, say, read, snap, click, type, key, poster } = film;
+      const { page, L, t, say, read, snap, click, type, key, zoom, poster } = film;
       await snap();
       await say("First start: Acta checks what Claude Code needs", "Premier lancement : Acta vérifie l’essentiel");
       await read(500);
@@ -129,9 +131,11 @@ export const SCENES = {
       );
       await read(900);
       await say("Write a first note: what is on your mind?", "Écrivez une première note : qu’avez-vous en tête ?");
+      await zoom(NOTE, 1.45);
       await key("Control+n");
       await type(L("502 errors at each deploy since Thursday", "Des erreurs 502 à chaque déploiement depuis jeudi"));
       await key("Control+Enter", { wait: 600 });
+      await zoom(null);
       await key("Control+i", { wait: 600 });
       await read(900);
     },
@@ -173,15 +177,17 @@ export const SCENES = {
 
   notes: {
     async play(film) {
-      const { page, L, t, say, read, click, type, key, live, script, settle, poster } = film;
+      const { page, L, t, say, read, click, type, key, live, script, zoom, settle, poster } = film;
       await visit(film);
       await say("In the middle of a bug, another idea: Ctrl+N", "En plein bug, une autre idée : Ctrl+N");
+      await zoom(NOTE, 1.45);
       await key("Control+n");
       await type(
         L("Delete the preview environments after 7 days", "Supprimer les environnements de test après 7 jours"),
       );
       await read();
       await key("Control+Enter", { wait: 500 });
+      await zoom(null);
       await say("Written, and you never left your page", "C’est noté, sans avoir quitté la page");
       await read(300);
       await say("Later, Claude Code files the whole inbox", "Plus tard, Claude Code classe toute la boîte");
