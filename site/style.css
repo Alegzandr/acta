@@ -7,6 +7,10 @@
   --raised: var(--surface);
   --hair: rgb(20 22 26 / 9%);
   --hair-strong: rgb(20 22 26 / 17%);
+  /* The first page: a section of its own blue, and what is behind its pictures */
+  --blue: #3b5bdb;
+  --ground: var(--surface);
+  --tint: 13%;
 }
 /* dark */
 :root {
@@ -14,6 +18,9 @@
   --raised: var(--canvas);
   --hair: rgb(255 255 255 / 8%);
   --hair-strong: rgb(255 255 255 / 14%);
+  --blue: #8da2fb;
+  --ground: #131316;
+  --tint: 0%;
 }
 
 @font-face {
@@ -493,7 +500,7 @@ main > .contents {
   margin-top: clamp(40px, 5vw, 64px);
 }
 .group h2 {
-  padding-top: 18px;
+  padding-top: 12px;
   font-size: 24px;
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -504,11 +511,7 @@ main > .contents {
 }
 .group li {
   position: relative;
-  padding: 18px 0;
-  border-top: 1px solid var(--hair);
-}
-.group li:last-child {
-  border-bottom: 1px solid var(--hair);
+  padding: 14px 0;
 }
 .group a {
   font: var(--site-h3);
@@ -535,9 +538,9 @@ main > .contents {
 .group li::before {
   content: "";
   position: absolute;
-  inset: 0 -16px;
+  inset: 0 -18px;
   z-index: -1;
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 .group li:hover::before {
   background: var(--fill-hover);
@@ -558,12 +561,19 @@ main > .contents {
   scrollbar-width: thin;
   font: 400 15px / 21px var(--font-sans);
 }
+/* It scrolls, so it cuts what goes past its edges: the filled row and the focus of the search need this room. */
+.reader > aside {
+  margin: -4px 0 0 -12px;
+  padding: 4px 4px 12px 12px;
+}
 .reader aside nav summary {
   display: none;
 }
+/* A group is a small quiet label, the chapter one reads is a filled row: neither is taken for the other */
 .reader aside nav p {
-  margin: 24px 0 6px;
-  font-weight: 650;
+  margin: 26px 0 6px;
+  color: var(--text-subtle);
+  font: 500 13px / 18px var(--font-sans);
 }
 .reader aside ul,
 .sections ul {
@@ -576,13 +586,22 @@ main > .contents {
   color: var(--text-muted);
   text-decoration: none;
 }
+.reader aside nav a {
+  margin: 0 0 2px -12px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+}
 .reader aside nav a:hover,
 .sections a:hover {
   color: var(--text);
 }
+.reader aside nav a:hover {
+  background: var(--fill-hover);
+}
 .reader aside nav a[aria-current] {
+  background: var(--fill-selected);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
 }
 .reader > .sections {
   font: 400 14px / 20px var(--font-sans);
@@ -844,9 +863,12 @@ mark {
   .reader > aside {
     position: static;
     max-height: none;
-    margin-bottom: 28px;
-    padding-bottom: 8px;
+    margin: 0 0 28px;
+    padding: 0 0 8px;
     border-bottom: 1px solid var(--hair);
+  }
+  .reader aside nav a {
+    margin-left: 0;
   }
   .reader aside nav summary {
     display: list-item;

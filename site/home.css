@@ -7,7 +7,6 @@ main:has(> .hero) {
   /* From a title to what it names, and inside a card */
   --under: clamp(28px, 3vw, 40px);
   --inside: clamp(20px, 2.2vw, 28px);
-  --ground: #131316;
   --site-small: 400 16px / 25px var(--font-sans);
   --site-h3: 650 18px / 26px var(--font-sans);
 }
@@ -53,7 +52,7 @@ main > .hero {
 /* --- One colour for each section: where one is when scrolling. In light it is behind the pictures as well. In dark a
    tinted ground turns muddy, so the ground stays neutral and the colour is in the icons and the details. --- */
 #how {
-  --hue: light-dark(#3b5bdb, #8da2fb);
+  --hue: var(--blue);
 }
 #features {
   --hue: var(--warning);
@@ -124,7 +123,7 @@ main > .hero {
   display: grid;
   align-items: center;
   border-bottom: 1px solid var(--hair);
-  background-color: light-dark(color-mix(in srgb, var(--hue) 13%, var(--raised)), var(--ground));
+  background-color: color-mix(in srgb, var(--hue) var(--tint), var(--ground));
 }
 .art {
   height: 232px;
@@ -428,14 +427,14 @@ main > .hero {
   background: inherit;
   rotate: 45deg;
 }
-.who {
+.asked {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-top: 10px;
   white-space: nowrap;
 }
-.who > span:first-child {
+.asked > span:first-child {
   display: grid;
   place-items: center;
   width: 36px;
@@ -444,10 +443,10 @@ main > .hero {
   background: color-mix(in srgb, var(--hue) 30%, var(--surface));
   font: var(--type-label);
 }
-.who b {
+.asked b {
   font: var(--type-ui-medium);
 }
-.who > :last-child {
+.asked > :last-child {
   margin-left: auto;
 }
 /* An entry of the vault */
@@ -677,7 +676,7 @@ main > .hero {
   padding: clamp(20px, 3.4vw, 48px);
   border: 1px solid var(--hair);
   border-radius: var(--radius-lg);
-  background-color: light-dark(color-mix(in srgb, var(--hue) 13%, var(--raised)), var(--ground));
+  background-color: color-mix(in srgb, var(--hue) var(--tint), var(--ground));
   overflow: hidden;
 }
 .feature[data-feature="week"] .app {
@@ -752,6 +751,29 @@ main > .faq {
 }
 .faq [open] summary::after {
   rotate: 45deg;
+}
+/* The answer unfolds, and the lines under it make room. Where the browser cannot, it is there at once. */
+.faq details {
+  interpolate-size: allow-keywords;
+}
+.faq details::details-content {
+  block-size: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    block-size 320ms var(--out),
+    opacity 200ms,
+    content-visibility 320ms allow-discrete;
+}
+.faq details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
+.faq summary h3 {
+  transition: color 160ms;
+}
+.faq summary:hover::after {
+  color: var(--text);
 }
 .faq details p {
   max-width: 62ch;

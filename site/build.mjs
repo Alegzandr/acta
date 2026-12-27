@@ -84,6 +84,7 @@ function readFilms(language) {
         ...{
           name: `${name}-${language}`,
           light: fs.existsSync(path.join(site, "media", `${name}-${language}-light.mp4`)),
+          small: fs.existsSync(path.join(site, "media", `${name}-${language}-small.mp4`)),
         },
         ...JSON.parse(fs.readFileSync(file, "utf8")),
       };

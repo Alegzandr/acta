@@ -1,28 +1,31 @@
 /**
- * Turns shots of the app into a film. The app is photographed at twice its size, one shot for each thing that
+ * Turns shots of the app into a film. The app is photographed at three times its size, one shot for each thing that
  * changes; the pointer, the moves of the camera and the captions are drawn over the shots afterwards, on a clock of
  * their own. So a film is sharp and even on any computer, and what does not move costs almost nothing in the file.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 
-/** The window of the app, in its own pixels, and the picture. */
-export const APP = { width: 1280, height: 800, scale: 2 };
-const OUT = { width: 1440, height: 1004, app: 900 };
+/** The window of the app, in its own pixels, and the picture: `ratio` is how many real pixels there are in each of its. */
+export const APP = { width: 1280, height: 800, scale: 3 };
+const OUT = { width: 1440, height: 1004, app: 900, ratio: 1.5 };
 /**
  * How a film moves. `lively` is for the first one, which has to be wanted: the camera never quite rests, and there are
  * more frames for its quicker moves. `gentle` is for those that teach: slower moves, then a still picture to read.
  * `lean` is how far the window turns away, in degrees, when the camera is close.
  */
 const PACES = {
-  lively: { fps: 60, camera: 1_050, drift: 0, lean: 17, crf: 22, pointer: 0.9 },
-  gentle: { fps: 30, camera: 1_500, drift: 0, lean: 10, crf: 23, pointer: 1.25 },
+  lively: { fps: 60, camera: 1_050, drift: 0, lean: 28, crf: 19, pointer: 0.9 },
+  gentle: { fps: 30, camera: 1_500, drift: 0, lean: 18, crf: 19, pointer: 1.25 },
 };
 
-/** Where the captions are, under the window, and what is behind the window when it leans. */
+/**
+ * Where the captions are, under the window, and what is behind the window when it leans: one flat colour, because a
+ * gradient that moves comes out of a video in bands. For the same reason there is a shadow in light only.
+ */
 const STRIPS = {
-  dark: { behind: ["#26262b", "#0b0b0d"], back: "#18181b", line: "#2e2e33", text: "#f1f1f3", shade: 0.55 },
-  light: { behind: ["#ffffff", "#dcdce1"], back: "#ffffff", line: "#e2e2e6", text: "#1a1a1e", shade: 0.2 },
+  dark: { behind: "#0b0b0d", back: "#18181b", line: "#2e2e33", text: "#f1f1f3", shade: 0 },
+  light: { behind: "#e6e6ea", back: "#ffffff", line: "#e2e2e6", text: "#1a1a1e", shade: 0.2 },
 };
 
 /** Time, in ms of the film, and all that happens on it. */
@@ -70,8 +73,12 @@ export class Reel {
 
 /** Runs in the page that draws. Each call gives a frame as a JPEG, or null for the same as before. */
 function painter({ app, out, reel, fonts, strip }) {
-  const canvas = Object.assign(document.createElement("canvas"), { width: out.width, height: out.height });
+  const canvas = Object.assign(document.createElement("canvas"), {
+    width: out.width * out.ratio,
+    height: out.height * out.ratio,
+  });
   const g = canvas.getContext("2d", { alpha: false });
+  g.scale(out.ratio, out.ratio);
   g.imageSmoothingQuality = "high";
   const { camera: settling, drift, lean } = reel.pace;
   /** Slow, fast, slow, with a longer end than start: a hand that arrives. */
@@ -131,7 +138,7 @@ function painter({ app, out, reel, fonts, strip }) {
     return { left, top, w, h: (w * app.height) / app.width, turn, tip };
   };
   /** The eye is this far from the picture, in pixels of the film. */
-  const EYE = 2_300;
+  const EYE = 1_800;
   /** From the window to the picture: turned around the middle of what is looked at, then seen from the eye. */
   const lens = ({ left, top, w, h, turn, tip }) => {
     const [a, b] = [(turn * Math.PI) / 180, (tip * Math.PI) / 180];
@@ -154,7 +161,7 @@ function painter({ app, out, reel, fonts, strip }) {
     };
   };
 
-  // The window is drawn by the graphics library, at twice the size, then brought down: letters stay sharp when it leans.
+  // The window is drawn by the graphics library, larger than the film, then brought down: letters stay sharp when it leans.
   const glass = new OffscreenCanvas(out.width * 2, out.app * 2);
   const gl = glass.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
   const program = gl.createProgram();
@@ -236,14 +243,11 @@ function painter({ app, out, reel, fonts, strip }) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+      if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 8);
       pictures.set(n, texture);
     }
     return pictures.get(n);
   };
-  const behind = g.createRadialGradient(out.width / 2, 0, 0, out.width / 2, 0, out.width * 0.75);
-  behind.addColorStop(0, strip.behind[0]);
-  behind.addColorStop(1, strip.behind[1]);
   const FADE = 130;
   const TURN = 320;
 
@@ -285,7 +289,7 @@ function painter({ app, out, reel, fonts, strip }) {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    g.fillStyle = behind;
+    g.fillStyle = strip.behind;
     g.fillRect(0, 0, out.width, out.app);
     g.drawImage(glass, 0, 0, out.width, out.app);
     const tip = seen(view, pointer);
@@ -332,7 +336,7 @@ function painter({ app, out, reel, fonts, strip }) {
     // The last one leaves upwards, the next one comes from under.
     line(said - 1, 1 - turn * 2.5, -16 * ease(Math.min(1, turn * 2)));
     line(said, Math.min(1, turn * 1.6), 22 * (1 - turn) ** 3);
-    return canvas.toDataURL("image/jpeg", 0.95).slice("data:image/jpeg;base64,".length);
+    return canvas.toDataURL("image/jpeg", 0.98).slice("data:image/jpeg;base64,".length);
   };
 }
 

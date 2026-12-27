@@ -92,6 +92,9 @@ ${body}
 
 const clock = (seconds) => `PT${Math.floor(seconds / 60) ? `${Math.floor(seconds / 60)}M` : ""}${seconds % 60}S`;
 
+/** Where the first film comes in its small version. The same is in site.js. */
+const PHONE = "(max-width: 700px)";
+
 /** A film and, for who does not play it, what it shows, line by line. */
 function film(at, name, { label, tour = false }) {
   const shown = at.films[name];
@@ -103,10 +106,10 @@ function film(at, name, { label, tour = false }) {
   // Its captions are at the bottom, where a browser puts its own controls: site.js puts these under it instead.
   const { play, pause, seek, whole } = text.film;
   const words = Object.entries({ play, pause, seek, whole }).map(([key, value]) => `data-${key}="${escaped(value)}"`);
-  words.push(`data-film="${file}"`, ...(shown.light ? ["data-light"] : []));
+  words.push(`data-film="${file}"`, ...(shown.light ? ["data-light"] : []), ...(shown.small ? ["data-small"] : []));
   return `<figure class="film" ${words.join(" ")}${tour ? " data-tour" : ""}>
 <video controls${tour ? " loop" : ""} muted playsinline preload="none" width="1440" height="1004" poster="${file}.webp" aria-label="${escaped(`${text.film.of} : ${label}`.replace(" :", at.language === "fr" ? " :" : ":"))}">
-<source src="${file}.mp4" type="video/mp4">
+${shown.small ? `<source src="${file}-small.mp4" type="video/mp4" media="${PHONE}">\n` : ""}<source src="${file}.mp4" type="video/mp4">
 </video>
 <details><summary>${text.film.steps}</summary>
 <ol>${shown.captions.map((line) => `<li>${escaped(line)}</li>`).join("")}</ol>
@@ -253,7 +256,7 @@ ${command("macOS, Linux", COMMANDS.unix)}
 
 const search = ({ text, language }, root) =>
   `<search class="search" data-index="${root}search-${language}.json" data-none="${text.guide.none}" data-result="${text.guide.result}" data-results="${text.guide.results}" hidden>
-<input type="search" aria-label="${text.guide.search}" placeholder="${text.guide.search}" autocomplete="off" spellcheck="false">
+<input type="search" aria-label="${text.guide.search}" placeholder="${text.guide.find}" autocomplete="off" spellcheck="false">
 <p class="quiet" role="status"></p>
 <ol></ol>
 </search>`;

@@ -33,9 +33,10 @@ const themed = () => {
   for (const button of document.querySelectorAll(".theme")) button.dataset.now = theme();
   for (const video of document.querySelectorAll("video")) dress(video);
 };
-/** A film in the theme of the page, where there is one. */
+const phone = matchMedia("(max-width: 700px)");
+/** A film in the theme of the page, where there is one. A phone gets the small version. */
 function dress(video) {
-  const { film, light } = video.closest(".film").dataset;
+  const { film, light, small } = video.closest(".film").dataset;
   const name = light !== undefined && theme() === "light" ? `${film}-light` : film;
   if (video.dataset.name === name) return;
   const first = !video.dataset.name && name === film;
@@ -43,7 +44,7 @@ function dress(video) {
   if (first) return;
   const { currentTime, paused } = video;
   video.poster = `${name}.webp`;
-  video.src = `${name}.mp4`;
+  video.src = `${name}${small !== undefined && phone.matches ? "-small" : ""}.mp4`;
   if (currentTime) video.currentTime = currentTime;
   if (!paused) video.play().catch(() => {});
 }

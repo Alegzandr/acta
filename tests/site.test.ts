@@ -104,7 +104,7 @@ test("every chapter that has a film has it in both languages, and the films stay
   expect(names("fr").sort()).toEqual(names("en").sort());
   expect(names("en")).toContain("tour");
   const sizes = media.map((name) => fs.statSync(path.join(root, "site", "media", name)).size);
-  expect(Math.max(...sizes)).toBeLessThan(12 * 1024 * 1024);
+  expect(Math.max(...sizes)).toBeLessThan(20 * 1024 * 1024);
   // Two languages and two themes, and all of it stays in git.
-  expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(140 * 1024 * 1024);
+  expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(220 * 1024 * 1024);
 });

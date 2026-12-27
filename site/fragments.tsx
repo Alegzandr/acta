@@ -426,7 +426,7 @@ const Asked = ({ L, t }: { L: Say; t: Text }) => (
     <div className="pane ask">
       <p>{L("Which evening may we deploy?", "Quel soir peut-on déployer ?")}</p>
     </div>
-    <p className="who">
+    <p className="asked">
       <span>ML</span>
       <b>Marie Laurent</b>
       <DueText due={{ text: t("due.tomorrow"), state: "later" }} />

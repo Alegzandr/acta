@@ -3,7 +3,7 @@
  * The site shows a film in the theme of the page: `-light` ends the name of those in the light one.
  *
  * Needs `npm run build`, ffmpeg, and Playwright with its Chromium, which are not dependencies of Acta: nothing but
- * this script uses them. It runs on Linux only. Without a screen, use `xvfb-run -a -s "-screen 0 2700x1700x24"`.
+ * this script uses them. It runs on Linux only. Without a screen, use `xvfb-run -a -s "-screen 0 4000x2600x24"`.
  * The films go to `site/media`. Look at each one before you commit it.
  */
 import { execFileSync } from "node:child_process";
@@ -59,11 +59,19 @@ async function film(name, language, theme, browser) {
     "error",
     "-i",
     `${file}.jpg`,
+    "-vf",
+    "scale=1440:-2:flags=lanczos",
     "-quality",
     "80",
     file.replace(/mp4$/, "webp"),
   ]);
   fs.rmSync(`${file}.jpg`);
+  // The first film starts by itself: a phone gets one that weighs less.
+  if (name === "tour") {
+    const small = ["-vf", "scale=960:-2:flags=lanczos,fps=30", "-c:v", "libx264", "-preset", "slow", "-crf", "24"];
+    const out = ["-pix_fmt", "yuv420p", "-movflags", "+faststart", file.replace(/\.mp4$/, "-small.mp4")];
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", file, ...small, ...out]);
+  }
   // The words are the same in both themes: the dark film keeps them.
   if (theme === "dark")
     fs.writeFileSync(
@@ -80,7 +88,7 @@ function director({ page, app, reel, t, language, steps, folder }) {
   const snap = async (cut) => {
     const { data } = await (await cdp).send("Page.captureScreenshot", {
       format: "jpeg",
-      quality: 92,
+      quality: 98,
       optimizeForSpeed: true,
     });
     reel.shot(Buffer.from(data, "base64"), cut);

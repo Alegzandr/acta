@@ -48,13 +48,15 @@ npm run captures                                       # the pictures of the REA
 It runs on Linux (a cloud session does), with ffmpeg, Xvfb and Playwright, which Acta does not depend on. Watch each
 film before you commit it.
 
-- The page shows a film in its own theme: the light one ends in `-light`. `--theme light` makes only that one.
+- The page shows a film in its own theme: the light one ends in `-light`. `--theme light` makes only that one. The first film also has
+  a small version for phones, which ends in `-small`.
 - `scenes.mjs` says what happens. Names of buttons come from the app's strings: a scene stops when a button goes.
 - `captures.mjs` has one line for each capture.
 - `camera.mjs` draws the pointer, the camera and the captions over still pictures of the app. When the camera comes
   close, the window leans away in true perspective (`lean`, in degrees). The first film is `lively` (60 pictures a
-  second, quick moves), those of the chapters are `gentle`. `crf` is the quality: over 23 the thin lines of the dark
-  theme go away and blocks show in the moves.
+  second, quick moves), those of the chapters are `gentle`. `crf` is the quality: at 19 the moves look like the
+  original, over 23 the thin lines of the dark theme go away and blocks show. The picture is 2160 wide, so that it is
+  sharp on a whole screen. The ground behind the window is one flat colour: gradients that move come out in bands.
 - What is typed or printed comes without a fade, or the letters look doubled.
 - A film stays in the history of git for good: commit it once, when it is right, and only make again the ones that
   no longer look like the app.
