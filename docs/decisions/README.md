@@ -6,11 +6,11 @@ can change it. The full status is the `Status:` line of each file; this index sh
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-ui-stack.md) | UI stack | accepted; points 1, 3 and 7 superseded by 0017 |
-| [0002](0002-terminal.md) | Terminal embedding | accepted, amended 2026-12-24 (node-pty, bundled ConPTY) and 2026-12-27 (a resumed conversation takes the current model) |
+| [0001](0001-ui-stack.md) | UI stack | superseded by 0021 |
+| [0002](0002-terminal.md) | Terminal embedding | accepted, except point 4 (bundled ConPTY deferred); built with xterm.js and node-pty since 0021; amended 2026-12-27: a resumed conversation takes the current model |
 | [0003](0003-storage.md) | Encrypted storage and key management | accepted on all three systems |
-| [0004](0004-packaging-and-updates.md) | Packaging, silent install and auto-update | accepted (macOS and Linux paths to be proven) |
-| [0005](0005-claude-code-integration.md) | Claude Code integration | accepted (parts to be proven in M3) |
+| [0004](0004-packaging-and-updates.md) | Packaging, silent install and auto-update | accepted, proven on Windows, macOS (Apple silicon) and Linux; packages amended by 0021 |
+| [0005](0005-claude-code-integration.md) | Claude Code integration | accepted; built in TypeScript since 2026-12-24 |
 | [0006](0006-import-export-and-backups.md) | Import, export and backups | accepted, amended by 0024 |
 | [0007](0007-knowledge-base.md) | Knowledge base: documents and agent memory | accepted |
 | [0008](0008-working-folders.md) | Working folders | accepted, amended by 0011 and on 2026-12-27 |
@@ -22,7 +22,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0014](0014-voice-dictation.md) | Dictation: local Whisper, on-device only | accepted (hand checks pending) |
 | [0015](0015-memory-quality.md) | Memory quality | accepted |
 | [0016](0016-meeting-transcripts.md) | Meeting transcripts | accepted |
-| [0017](0017-official-gpui.md) | Official GPUI, Longbridge's redistribution dropped | accepted |
+| [0017](0017-official-gpui.md) | Official GPUI, Longbridge's redistribution dropped | superseded by 0021 |
 | [0018](0018-vault.md) | Vault: a password manager Claude Code can use without reading | accepted (design); built in stages |
 | [0019](0019-corporate-networks.md) | Corporate networks: proxies and TLS inspection | accepted; built |
 | [0020](0020-first-fill-in-bulk.md) | First fill in bulk (`/acta:init`, the `fill` tool, undo import) | accepted; built |
@@ -32,7 +32,6 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0024](0024-client-export.md) | Export for the client (Word, PDF) | accepted (hand checks pending) |
 | [0025](0025-messages.md) | Messages for Outlook and Teams | accepted (hand checks pending) |
 | [0026](0026-browser-profiles-extensions.md) | Browser profiles and Chrome extensions | accepted (hand checks pending) |
-
 
 Template:
 

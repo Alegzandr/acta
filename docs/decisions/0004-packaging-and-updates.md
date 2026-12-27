@@ -1,6 +1,6 @@
 # 0004 - Packaging, silent install and auto-update
 
-Status: accepted (macOS and Linux paths to be proven by the M1 releases)
+Status: accepted; proven on Windows, macOS (Apple silicon) and Linux by every release since 0.3.0. Amended by 0021 (the app and `acta` are two executables, built by `scripts/package.mjs`)
 Date: 2026-11-20
 
 ## Context

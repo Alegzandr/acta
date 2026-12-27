@@ -10,6 +10,9 @@ GitHub release.
   Claude Code, "Update Claude Code when Acta starts".
 - A conversation that continues moves to the current version of its model, such as from
   Opus 5.5 to 5.6, with nothing to type. A version you chose yourself stays.
+- The tab of a view, such as Terminal, Chat or the agent browser, has a cross that hides it,
+  and even space around its name. The browser's own tabs show from the first one, each with
+  its cross.
 
 ## 0.8.0 (2026-12-27)
 
@@ -38,12 +41,12 @@ GitHub release.
 - Working folders are reordered by dragging them, and the file you were viewing comes
   back when Acta starts again.
 - When an update is ready, "Restart to update" in the Help menu applies it at once.
+- On a Mac, Acta now needs macOS 13.5 or later.
 - The download grows from about 60 MB to about 180 MB. On a computer with 8 GB of memory,
   Acta draws without the graphics card to use less of it.
-- Topic and epic pages fill the window as project pages do: the current state, the
-  description, the timeline, the questions, transcripts and knowledge each have their
-  own place and scroll on their own, in two columns or in three on a wide window. They
-  stayed one narrow column before.
+- Topic and epic pages are laid out as project pages are: the current state, the
+  description and the timeline on the left, the questions, transcripts and knowledge
+  beside them. They stayed one narrow column before.
 - The knowledge base shows the list and, beside it, the entry of the focused row to read
   or edit; `Enter` opens it as a page.
 - A document or memory page shows its contents, its properties and its history beside its
@@ -54,8 +57,7 @@ GitHub release.
 - The groups of the knowledge base, Questions and Contacts, and the epics in a project's
   topics, fold and unfold with a click on their title.
 - Contacts shows the list and, beside it, who the focused contact is and what is open with
-  them. A contact's page fills the window the same way and lists the meeting transcripts
-  they took part in.
+  them, with the meeting transcripts they took part in.
 - A meeting transcript shows its words on the left and its date, people and what Claude
   Code made of it on the right.
 - A meeting transcript can be added to a whole project, when the meeting was about more
@@ -72,12 +74,10 @@ GitHub release.
   `D` act on it. The place a new topic goes to is said where you type its title.
 - The status bar gives way in order when the window is narrow, and always keeps the files
   open in another app.
-- The Questions page and the trash fill the window, with who was asked, the answer date
-  or the place and the days left in columns.
-- Settings shows its sections side by side, each with its own place, and the keyboard
-  shortcuts stand in columns, so most of them are in view at once.
-- The inbox shows the notes to file and the filed ones side by side, with the filed notes
-  as short rows that open on a click.
+- Questions, the trash and the inbox show the list and, beside it, what you selected: the
+  whole question, what a deleted page held, or a note with the places it can go to.
+- Settings lists its sections at the left, and the keyboard shortcuts stand in columns, so
+  most of them are in view at once.
 - A long vault list stays fast to scroll, and the vault says when it could not be read
   instead of looking empty.
 - The text shown before Claude Code is set up says exactly which permission rules setup
@@ -121,7 +121,7 @@ GitHub release.
 - A page that cannot be read now says so, with Try again and Show the log, instead
   of showing an empty list, a blank page or a "deleted" notice. A failed status, due
   date or transcript change offers Try again, and so do folders, commits and files
-  that could not be read. Loading lines appear only after 400 ms, and the palette
+  that could not be read. What is quick to read shows no loading state, and the palette
   says when a search failed.
 - The vault (French « Accès »): keep logins, API keys, servers, databases, `.env`
   variables, certificates and secret notes, sealed until you unlock them. On Windows it
@@ -143,12 +143,11 @@ GitHub release.
   Code, see an image before and after, show only the changed files, and go back and
   forward through what you read.
 - A menu bar: File, Edit, View, Go, Page, Tools and Help hold every command with its
-  key. On Windows and Linux it sits in the titlebar (press `Alt` or `F10` to reach it
-  by keyboard, `Alt+F` and the other underlined letters to open a menu; on a narrow
-  window it folds into one menu button); on macOS it is the system menu bar.
-- The titlebar keeps six controls: Back, Forward, Search, Left sidebar, Terminal and
-  (Windows) Chat. The other view and area toggles and the Layout menu are in the View
-  menu.
+  key. On Windows and Linux it opens from one button of the titlebar (press `Alt` or `F10`
+  to reach it by keyboard, `Alt+F` and the other underlined letters to open a menu); on macOS it
+  is the system menu bar.
+- The titlebar keeps the few controls used all day. The other view and area toggles and the
+  Layout menu are in the View menu.
 - New keys: `Ctrl+Shift+T` (`Cmd+Shift+T`) reopens the last closed tab, `Ctrl+D`
   (`Cmd+D`) opens a document or memory, `Ctrl+Q` quits on Linux.
 - macOS: the Edit menu now carries cut, copy, paste and select all, so they work in the
@@ -156,8 +155,6 @@ GitHub release.
 - The Keyboard shortcuts page is grouped by menu. Palette toggles read "Terminal: Show"
   or "Terminal: Hide". Back, Forward and every "More" button have tooltips, and key
   hints on a highlighted menu row are easier to read.
-- The menu bar's underlined letters show only when you use the keyboard (`Alt` held,
-  an `Alt` tap or `F10`), no longer when you open a menu with the mouse.
 - Vault: a value revealed in one tab group stays hidden in another showing the same
   entry, and Reveal there shows it there instead of hiding it; a one-time code that
   cannot be read again hides instead of staying at 0 s; a `.env` holding only names
@@ -192,13 +189,11 @@ GitHub release.
 - Menus, dialogs, tooltips and messages fade in, and the palette, dialogs and messages
   fade out, unless your system asks for reduced motion.
 - Text fields show a clearer focus, rows answer while you press them, and an overdue date
-  is marked by a sign rather than by coloured words.
+  stands on a badge.
 - The Knowledge base's filters are menus that say what they show, with one Clear for all.
-- Settings scrolls by column with every section whole, and the status bar opens it at
-  Claude Code or About.
+- The status bar opens Settings at Claude Code, and the release notes after an update.
 - An edit left unsaved in another tab comes back when you open the same editor again.
 - Acta says so when an update could not be applied or your preferences could not be saved.
-- The Trash's buttons and count no longer overlap in a narrow window.
 - The vault's password generator lets you choose the length and the characters, or a few
   words, and shows the password and its strength before you use it.
 - Vault entries take fields of your own, public or secret, and the optional ones of their

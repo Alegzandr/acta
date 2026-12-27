@@ -13,13 +13,14 @@
 <p align="center">
   <a href="https://github.com/Alegzandr/acta/releases/latest">Download</a> ·
   <a href="#get-started">Get started</a> ·
-  <a href="docs/install.md">Install guide</a> ·
+  <a href="docs/guide/README.md">Guide</a> ·
+  <a href="docs/install.md">Install details</a> ·
   <a href="LICENSE">MIT licence</a>
 </p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/screenshot-light.png">
-  <img src="docs/images/screenshot-dark.png" alt="Acta showing a topic page: the project tree on the left; on the page, the current state, the description and the timeline of decisions and progress, with the open questions and the knowledge beside them">
+  <img src="docs/images/screenshot-dark.png" alt="Acta showing a topic page: the project tree on the left; on the page, the status, the priority and the due date, then the current state, the description and the timeline of decisions and progress, with the open questions and the knowledge beside them">
 </picture>
 
 ## Why
@@ -50,17 +51,20 @@ What Claude Code receives at the start of a session (an example):
 
 ```
 Acta briefing (project tracker and memory; see the acta:using-acta skill).
-T-12 Resume interrupted downloads · active
-State (11-21, claude): Range requests work and are tested. Next: retry with backoff.
-#4 11-21 decision human  Keep the partial file next to the target, never in temp
-#3 11-20 progress claude  Resume tested against a local server: cut, wrong hash, redirect
+T-1 Resume interrupted downloads · active · high priority · due 12-31 (4d) · report to Marie
+State (12-27, claude): Range requests and retries work and are tested. Next: show the time left.
+Questions 1 open:
+Q-1 Marie · by tomorrow · Which file sizes must we support on 32-bit devices?
+#5 12-27 progress claude  Added 14 tests on interruptions. Next: the time left.
+#3 12-23 decision human  Wait 1, 2, 4, then 8 seconds between tries.
 ```
 
 ## Get started
 
-You need a Claude subscription to use Claude Code. If you also have ChatGPT or Gemini, or
-have one of them instead, turn on Codex or Gemini in Settings > Claude Code > Other agents. Acta installs anything else
-that is missing (Claude Code itself, Git), but only after you confirm.
+You need Windows 10 or 11, macOS 13.5 or later, or Linux (x86_64), and a Claude subscription
+for Claude Code. With a ChatGPT or Google account, Codex and Gemini work too: turn them on
+in Settings > Claude Code > Other agents. Acta installs what is missing (Claude Code itself,
+Git), but only after you confirm.
 
 **1. Install.** Per user, no administrator rights; Acta opens when it is done.
 
@@ -70,20 +74,25 @@ Windows 10 or 11, in PowerShell:
 irm https://github.com/Alegzandr/acta/releases/latest/download/install.ps1 | iex
 ```
 
-macOS (Apple silicon or Intel) and Linux (x86_64, glibc 2.35+):
+macOS (Apple silicon or Intel) and Linux (glibc 2.35 or later):
 
 ```sh
 curl -fsSL https://github.com/Alegzandr/acta/releases/latest/download/install.sh | sh
 ```
 
-**2. Choose a folder.** Pick the repository you work on: it becomes your first project.
+**2. Start a project.** Choose the folder you work in, or only type a name: Acta then makes a
+folder when Claude Code first needs one.
 
 **3. Set up Claude Code.** Click **Set up Claude Code** (in Settings > Claude Code), or
-run `acta setup` in a terminal. This adds Acta to Claude Code, for you only; `acta setup
---remove` undoes it.
+run `acta setup` in a terminal. This adds Acta to Claude Code, for you only, and
+`acta setup --remove` undoes it.
 
 **4. Work as usual.** Start Claude Code in Acta's terminal (`` Ctrl+` ``) or in your own
-terminal, in that folder. Ask it to work on something; Acta fills itself in as it goes.
+terminal, in that folder. Ask it to work on something, and Acta fills itself in as it goes.
+`/acta:init` fills a project from what is already in its folder.
+
+The [guide](docs/guide/README.md) explains each part, in English and in
+[French](docs/guide/fr/README.md). It is also in the app: press `F1`.
 
 Acta updates itself when it starts. Builds are not signed (the project has no budget
 for certificates); the commands above avoid most warnings, and the
@@ -91,32 +100,44 @@ for certificates); the commands above avoid most warnings, and the
 
 ## Also in Acta
 
+- **My week.** What is late and what is due in the next 7 days, across all your projects,
+  the most pressing first.
 - **One window for the work.** The tracker, a terminal running Claude Code in the right
-  folder, and your repositories' branch state, side by side.
-- **Knowledge base.** Documents and notes worth keeping, on each project or topic, that
-  you and Claude Code both read.
+  folder, and your files and commits with coloured code, side by side.
+- **Knowledge base.** Documents and memories worth keeping, on each project, epic or topic,
+  that you and Claude Code both read. Acta marks the ones that may no longer be true.
 - **Questions and contacts.** What you asked of whom, and who you report to, so nothing
   waits unnoticed.
+- **Meetings.** Add a transcript, and Claude Code files its decisions, questions and actions.
+- **E-mails and Teams messages.** Claude Code writes them, you read them, and they open as
+  drafts in Outlook or Teams. Acta never sends.
+- **Export for the client.** Where a project stands, in Word or PDF, with what you choose.
+- **A browser for Claude Code.** Several profiles, each with its own sign-ins, and Chrome
+  extensions such as Level up for Dynamics 365.
+- **A vault.** Passwords and keys that Claude Code can use without seeing them, except in a
+  command you approve.
 - **Your rules for commits.** Per folder: Claude Code leaves commits to you, commits,
   or commits and pushes.
-- **Files and voice.** Attach files to notes; dictate with a local Whisper model.
+- **Dictation.** Speak your notes, with a Whisper model that runs on your computer.
 - **Keyboard first.** One command palette (`Ctrl+K`) reaches everything.
 
 On macOS, `Cmd` replaces `Ctrl`, except for the terminal's `` Ctrl+` ``.
 
 ## Your data stays yours
 
-Everything is in one encrypted file on your computer. The key is in Windows Credential
+Your projects, notes and files are in one encrypted database on your computer. The key is in Windows Credential
 Manager or the Linux Secret Service; on macOS it is a private file beside the data,
 because unsigned builds would otherwise ask for your password after every update
 ([why](docs/decisions/0003-storage.md)). No account, no Acta server, no telemetry.
+What Claude Code reads goes to Anthropic, as with any session: the
+[privacy chapter](docs/guide/privacy.md) says exactly what is where.
 Back up at any time to one file locked with a passphrase you choose; it opens with
 Acta, or with any [age](https://age-encryption.org) tool.
 
 ## Status
 
-Alpha: used every day to build Acta itself, with rough edges. What is planned and open
-is in [PLAN.md](PLAN.md); report problems in
+Alpha, with rough edges. [CHANGELOG.md](CHANGELOG.md) says what each version brings, and
+[PLAN.md](PLAN.md) what is still open. Report problems in
 [issues](https://github.com/Alegzandr/acta/issues).
 
 ## Contributing

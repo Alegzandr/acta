@@ -1,6 +1,6 @@
 # The `.acta-backup` format
 
-ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only way data leaves Acta: there is no plaintext export. The code is `src/core/exchange/`: `backup.ts` (the container), `format.ts`, `export.ts` and `import.ts` (the payload). This build writes payload version 10 when a transcript is on a project (ADR 0016: its `epic` and its `topic` are both absent), else 9 when Codex or Gemini wrote something in it (ADR 0023), 8 otherwise, and reads 5 to 10.
+ADR 0006 (amended 2026-11-22) makes this format a public contract: a backup written by any Acta can be opened without Acta, and imported by any later Acta. It is the only export that holds everything: a document for a client (ADR 0024) is a second one, in clear, of what the person ticks. The code is `src/core/exchange/`: `backup.ts` (the container), `format.ts`, `export.ts` and `import.ts` (the payload). This build writes payload version 10 when a transcript is on a project (ADR 0016: its `epic` and its `topic` are both absent), else 9 when Codex or Gemini wrote something in it (ADR 0023), 8 otherwise, and reads 5 to 10.
 
 ## Container
 
@@ -19,7 +19,7 @@ One UTF-8 JSON object, pretty-printed, ending with a newline.
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | `"acta"` | Identifies the file. |
-| `version` | integer | `7` (`5` and `6` still import). An Acta refuses a payload whose version is above the one it writes. Versions 1 to 4 were plaintext `.acta.json` files (Acta 0.3 to 0.6); no Acta imports them. |
+| `version` | integer | `8`, `9` or `10`, as said above (`5` to `7` still import). An Acta refuses a payload whose version is above the one it writes. Versions 1 to 4 were plaintext `.acta.json` files (Acta 0.3 to 0.6); no Acta imports them. |
 | `exported_at` | integer | Unix milliseconds, UTC. |
 | `project` | string or null | UUID of the exported project, or null for a whole-database export. |
 | `projects`, `epics`, `topics`, `entries`, `notes`, `knowledge`, `folders` | arrays | The records, each array sorted by `uuid`. |
@@ -73,7 +73,7 @@ Version 7 adds **vault** (ADR 0018, 9), present when the database has a vault; v
 
 ## Handover files
 
-A handover to a colleague (ADR 0006, amendment 2026-12-16) is the same file: payload version 8 (7 before the vault's screens), the same container and passphrase, read by the same import. Its payload is one project's restricted to ticked topics and whole epics, with no marker: `project` names the project; `projects` holds it and `epics` the epics of the selected topics and any epic ticked whole, an empty one included; `topics` the selection; `entries`, `notes`, `questions`, `knowledge` (and its `kb_pairs`), `transcripts`, `attachments` and `blobs` what belongs to those topics (and to whole epics); `contacts` those the carried records name. It has no `vault` key, no `folders` rows, no `active_folder`, no `web_links`, no knowledge `context_folder`, `context_branch`, revision `branch` or file source, no `profile` and no trashed record (except a contact still named). A reference to a record left out is removed from the copy, a transcript's `outputs` included. An epic carried only as an ancestor brings its record (title, description) but not its own questions, knowledge, notes, transcripts or files.
+A handover to a colleague (ADR 0006, amendment 2026-12-16) is the same file: payload version 8, or 9 when Codex or Gemini wrote something in it (7 before the vault's screens), the same container and passphrase, read by the same import. Its payload is one project's restricted to ticked topics and whole epics, with no marker: `project` names the project; `projects` holds it and `epics` the epics of the selected topics and any epic ticked whole, an empty one included; `topics` the selection; `entries`, `notes`, `questions`, `knowledge` (and its `kb_pairs`), `transcripts`, `attachments` and `blobs` what belongs to those topics (and to whole epics); `contacts` those the carried records name. It has no `vault` key, no `folders` rows, no `active_folder`, no `web_links`, no knowledge `context_folder`, `context_branch`, revision `branch` or file source, no `profile` and no trashed record (except a contact still named). A reference to a record left out is removed from the copy, a transcript's `outputs` included. An epic carried only as an ancestor brings its record (title, description) but not its own questions, knowledge, notes, transcripts or files.
 
 ## Import
 
@@ -81,4 +81,4 @@ A merge keyed on UUID, in one transaction, after an automatic `import` snapshot.
 
 The vault merges as its entries do, by `uuid`, a written entry taking the file's custom and sealed fields as they are. Into a database with no vault, the file's vault is adopted with its master password record or its recovery key record, whichever it has (never Windows Hello's: it is enrolled again on that computer after an unlock with the recovery key). Into the same vault (same `uuid`), its own key records are not added, so a master password changed since never unlocks it again. Into another vault, each wrap the file holds of that vault's key is added as `foreign` (unless the same wrap is already there, so backups made either side of a master password change both open) and its entries wait, sealed, until the app re-seals them with that backup's passphrase (its `backup` record), or that vault's recovery key or master password; the app, given the `backup` record, adopts the vault unlocked or re-seals in the import itself; a `backup` record is never stored as this vault's own; a value that does not open stays sealed under the foreign key, which goes once no value names it. Entry and field `uuid`s must be 36 characters of hex digits and hyphens, or the import is refused. An import by Claude Code leaves the vault section out.
 
-A backup is the one place user data leaves the encrypted store, encrypted with a passphrase the user chooses, written only on an explicit user action, to a path the user chooses.
+A backup leaves the encrypted store encrypted with a passphrase the user chooses, written only on an explicit user action, to a path the user chooses.

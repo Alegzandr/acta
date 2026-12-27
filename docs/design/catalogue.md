@@ -1,6 +1,8 @@
 # Acta design: copy catalogue
 
-Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direction, principles and the never-list; the review checklist is [checklist.md](checklist.md). Section numbers are shared across all parts.
+Part of the Acta design system, written for the GPUI app (before 2026-12-24). It says what each part does. How it looks and how pages are laid out is in [DESIGN.md](../../DESIGN.md) and [electron.md](electron.md), which win. The index, with the direction and the principles, is [gpui.md](gpui.md). Section numbers are shared across all parts.
+
+> The strings the app reads are in `src/shared/i18n/en.json` and `fr.json`. This list was their source in the GPUI app and is no longer kept in step: change a text there, not here. Only the gallery of `src/renderer/design/` still reads it.
 
 ## 10. Languages (continued)
 

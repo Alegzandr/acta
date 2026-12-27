@@ -25,6 +25,12 @@ Utilisez Fichier › Nouvel accès et choisissez sa catégorie : compte, clé d
 
 Aller › Aller aux accès les montre tous. Un projet qui a des accès a aussi sa propre ligne Accès dans l’arborescence.
 
+### Depuis un autre gestionnaire de mots de passe
+
+Utilisez Outils › Importer des mots de passe… et choisissez le fichier exporté par votre gestionnaire. Acta lit les fichiers CSV de Bitwarden, 1Password, KeePassXC, Chrome et Firefox, et le JSON non chiffré de Bitwarden.
+
+Le fichier exporté contient encore tous les mots de passe en clair : mettez-le à la corbeille quand Acta le propose, puis videz cette corbeille.
+
 ## Utiliser une valeur
 
 Choisissez « Copier » à côté de la valeur. Acta vide le presse-papiers après 30 secondes. « Afficher » montre la valeur un court instant.

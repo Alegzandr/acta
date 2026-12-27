@@ -1,6 +1,6 @@
 /** The browser that an agent drives, for the page on screen (ADR 0010). The user can use it at any time. */
 import { Globe, Link, Plus, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { allows } from "../../core/browser/policy.ts";
 import { MAIN_PROFILE } from "../../shared/browser-setup.ts";
 import { named, type Translate } from "../../shared/i18n/index.ts";
@@ -45,16 +45,24 @@ export function AgentBrowserView() {
     if (page) select({ kind: "browser", page }, key);
     focusView("agent_browser");
   };
+  /** Closed here, until it is gone. */
+  const closing = useRef<string | null>(null);
   const close = (key: string) => {
     const next = afterClosing(
       own.map(({ n }) => n),
       own.find((i) => i.key === key)?.n ?? 0,
     );
     const nextKey = own.find(({ n }) => n === next)?.key;
-    focusView("agent_browser");
     if (page && nextKey && shown?.key === key) select({ kind: "browser", page }, nextKey);
+    closing.current = key;
     void window.acta.web.close(key);
   };
+  // Once it is gone: what had the focus in the last one goes with it.
+  useEffect(() => {
+    if (!closing.current || own.some(({ key }) => key === closing.current)) return;
+    closing.current = null;
+    focusView("agent_browser");
+  }, [own]);
   const go = async (address: string) => {
     // Before a browser is made for it.
     if (!page || !allows(BROWSER_POLICY, typedAddress(address))) return false;
@@ -113,7 +121,7 @@ export function AgentBrowserView() {
           {t(`browser.pipe.${unreachable}`)}
         </Notice>
       )}
-      {own.length > 1 && (
+      {own.length > 0 && (
         <TabStrip
           label={t("view.agent_browser")}
           tabs={own.map(
