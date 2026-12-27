@@ -208,9 +208,13 @@ async function withData(version) {
   // The scenario before this one left its own, perhaps of a version that this one cannot read.
   if (!process.env.CI) throw new Error("this deletes Acta's data: for a CI runner only");
   fs.rmSync(at.data, { recursive: true, force: true });
+  // On Windows the log was in there.
+  seen = wholeLog().length;
   const nothing = await feed("no-update");
   launch(nothing.env);
   await verify(version);
+  const opened = new RegExp(`\\[${version} pid \\d+\\] database: (created|imported)`);
+  await until(() => opened.test(logged()), `Acta ${version} made its database`, 60_000);
   await stopped();
   nothing.close();
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "acta-data-"));
