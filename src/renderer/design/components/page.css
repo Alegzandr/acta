@@ -572,15 +572,3 @@ button.a-figure:hover {
     padding: 0 6px;
   }
 }
-@container detail (width < 440px) {
-  .a-segment {
-    padding: 0 6px;
-  }
-  .a-reader-page .a-reader,
-  .a-reader-page > .a-crumbs {
-    width: calc(100% - 2 * var(--s4));
-  }
-  .a-reader-page .a-reader {
-    padding-inline: var(--s4);
-  }
-}

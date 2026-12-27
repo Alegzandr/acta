@@ -77,7 +77,7 @@ export type Target =
   | { area: Side };
 
 const DIRECTION: Record<Side, Direction> = { left: "column", right: "column", bottom: "row" };
-export const SIZES: Record<Side, number> = { left: 220, right: 648, bottom: 320 };
+export const SIZES: Record<Side, number> = { left: 220, right: 592, bottom: 320 };
 const SIZE = { min: 120, max: 4000 };
 export const maxGroups = (place: Place) => (place === "page" ? 3 : 2);
 
@@ -609,11 +609,12 @@ export const withoutPages = (value: StoredLayout): StoredLayout =>
 
 // ---- what fits in the window ----
 
-/** `fair`: what a page takes from a terminal nobody resized, for its facts and figures to stay on a line. */
-const PAGE = { width: 420, fair: 620, group: 400, height: 200 };
+const PAGE = { width: 420, group: 400, height: 200 };
 /** Between two cards: `--gutter`. */
 export const GUTTER = 8;
 const OVERLAY_EDGE = 48;
+/** Around the areas: the handle of the left sidebar, and the room at both ends of the desk. */
+const CHROME = 3 * GUTTER;
 
 export interface Fitted {
   /** Docked, or over the page when the window has no room for it. */
@@ -644,22 +645,20 @@ export function fitLayout(layout: Layout, body: { width: number; height: number 
   let right = wanted("right", share);
   let leftOver = false;
   let rightOver = false;
+  const wide = body.width - CHROME;
   const rightLeast = right === null ? 0 : minimumOf(layout.right, "right") + GUTTER;
-  if (left !== null && left + rightLeast + PAGE.width > body.width) {
+  if (left !== null && left + rightLeast + PAGE.width > wide) {
     // The sidebar gives way down to its least before it leaves.
-    const least = body.width - rightLeast - PAGE.width;
+    const least = wide - rightLeast - PAGE.width;
     if (least >= minimumOf(layout.left, "left")) left = least;
     else {
       leftOver = true;
       left = over("left");
     }
   }
-  const beside = body.width - (left !== null && !leftOver ? left : 0);
+  const beside = wide - (left !== null && !leftOver ? left : 0);
   if (right !== null) {
     const room = beside - PAGE.width - GUTTER;
-    if (layout.right.size === SIZES.right) {
-      right = Math.min(right, Math.max(minimumOf(layout.right, "right"), beside - PAGE.fair - GUTTER));
-    }
     if (room >= minimumOf(layout.right, "right")) right = Math.min(right, room);
     else {
       rightOver = true;

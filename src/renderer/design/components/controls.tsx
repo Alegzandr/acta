@@ -297,10 +297,12 @@ const TIP_DELAY_MS = 500;
 type Tip = { text: string; keys?: string; left: number; top?: number; bottom?: number };
 
 /** Its text is there, and whole: a tip would only repeat it over what is below. */
-function saysItself(target: Element): boolean {
+export function saysItself(target: Element): boolean {
   if (target.hasAttribute("data-tip-keys") || !(target instanceof HTMLElement)) return false;
   if (target.innerText?.trim() !== target.dataset.tip) return false;
-  return [target, ...target.querySelectorAll(".a-truncate")].every((box) => box.scrollWidth <= box.clientWidth);
+  // An inline text has no width of its own: what cuts it is around it.
+  const boxes = [target, target.closest(".a-truncate"), ...target.querySelectorAll(".a-truncate")];
+  return boxes.every((box) => !box || box.scrollWidth <= box.clientWidth);
 }
 
 /** Mounted once, at the root of the window. */

@@ -344,23 +344,20 @@ describe("what fits", () => {
   test("each area has the size chosen while there is room", () => {
     expect(fitLayout(shown("terminal", "sessions"), body)).toEqual({
       left: { width: 220, over: false },
-      right: { width: 1440 - 220 - 628, over: false },
+      right: { width: 592, over: false },
       bottom: 320,
       folded: false,
     });
-    expect(fitLayout(shown("terminal"), { ...body, width: 1600 }).right).toEqual({ width: 648, over: false });
     expect(fitLayout(base(), body)).toMatchObject({ right: null, bottom: null });
   });
 
   test("the right sidebar narrows, then the left one leaves the page its place", () => {
     const layout = shown("terminal");
-    // As it comes, it leaves the page more than it does once somebody chose its size.
-    expect(fitLayout(layout, { ...body, width: 1200 }).right).toEqual({ width: 400, over: false });
     layout.right.size = 640;
-    expect(fitLayout(layout, { ...body, width: 1200 }).right).toEqual({ width: 1200 - 220 - 428, over: false });
+    expect(fitLayout(layout, { ...body, width: 1200 }).right).toEqual({ width: 1200 - 24 - 220 - 428, over: false });
     const narrow = fitLayout(layout, { ...body, width: 880 });
     expect(narrow.left).toEqual({ width: 220, over: true });
-    expect(narrow.right).toEqual({ width: 452, over: false });
+    expect(narrow.right).toEqual({ width: 428, over: false });
     expect(fitLayout(layout, { ...body, width: 760 }).right).toEqual({ width: 640, over: true });
   });
 

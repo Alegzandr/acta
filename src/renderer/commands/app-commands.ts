@@ -307,7 +307,12 @@ function maximize(): void {
 function grow(by: number): void {
   const { layout } = bench.get();
   const { place, index, element } = groupInFocus();
-  if (place !== "page") return void change(setAreaSize(layout, place, layout[place].size + by), "grow");
+  if (place !== "page") {
+    // From what is seen: the window may have no room for all of the size chosen.
+    const area = element?.closest<HTMLElement>("[data-side]");
+    const drawn = (place === "bottom" ? area?.clientHeight : area?.clientWidth) || layout[place].size;
+    return void change(setAreaSize(layout, place, drawn + by), "grow");
+  }
   const { shares, direction, groups } = layout.page;
   const box = element?.closest(".w-groups");
   const extent = (direction === "row" ? box?.clientWidth : box?.clientHeight) ?? 0;
