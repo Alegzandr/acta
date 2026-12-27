@@ -12,7 +12,7 @@ Acta tient dans une fenêtre. Les pages sont au milieu, avec des vues autour : 
 
 ## Menus
 
-Sous Windows et Linux, les menus sont dans la barre de titre. Appuyez sur `Alt` ou `F10` pour y aller au clavier. Sous macOS, ils sont dans la barre des menus du système.
+Sous Windows et Linux, les menus sont derrière le bouton Menu, dans la barre de titre. Appuyez sur `Alt` ou `F10` pour y aller au clavier. Sous macOS, ils sont dans la barre des menus du système.
 
 Le menu **Page** change avec la page : il contient ce que vous pouvez faire du sujet, du document ou du contact que vous lisez.
 
@@ -48,6 +48,7 @@ Le menu Affichage montre et masque chaque vue.
 Faites glisser l’onglet d’une vue vers un autre côté de la fenêtre. Faites glisser l’onglet d’une page vers le bord d’une page pour diviser la zone en deux, ou appuyez sur `Mod+\`.
 
 - `Mod+Shift+Enter` donne toute la fenêtre à la zone active. Le même raccourci revient en arrière.
+- La croix sur l’onglet d’une vue la masque. Ce qui y tourne continue.
 - Affichage › Annuler le changement de disposition reprend le dernier déplacement.
 - Affichage › Réinitialiser la disposition remet tout à sa place.
 

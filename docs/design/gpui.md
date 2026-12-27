@@ -73,4 +73,4 @@ Load only the part a task needs. Section numbers are global: "4.7" or "DESIGN 4.
 | [electron.md](electron.md) | all | The journeys and page layouts of the Electron edition. |
 | [checklist.md](checklist.md) | 9 | Review checklist: run against every screen before UI work is called done or merged. |
 
-Section 1 (principles) and the Direction are in this file. The token table (2.1), the contrast table (2.2) and the catalogue (10.4) are parsed by tests in `crates/acta-app` (`theme.rs`, `i18n/mod.rs`): keep their headings and table shapes.
+Section 1 (principles) and the Direction are in this file. The gallery of `src/renderer/design/` reads the tables of the catalogue (10.4): keep their shape. Names of Rust files and crates in these parts are of the app before 2026-12-24 (`git worktree add --detach ../acta-rust 026e1aa`).

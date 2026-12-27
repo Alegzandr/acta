@@ -12,7 +12,7 @@ Acta is one window. Pages are in the middle, with views around them: projects, t
 
 ## Menus
 
-On Windows and Linux the menus are in the title bar. Press `Alt` or `F10` to reach them from the keyboard. On macOS they are in the system's menu bar.
+On Windows and Linux the menus are behind the Menu button, in the title bar. Press `Alt` or `F10` to reach it from the keyboard. On macOS they are in the system's menu bar.
 
 The **Page** menu changes with the page: it holds what you can do with the topic, the document or the contact you are reading.
 
@@ -46,6 +46,7 @@ The View menu shows and hides each view.
 Drag the tab of a view to another side of the window. Drag a page's tab to the edge of a page to split the area in two, or press `Mod+\`.
 
 - `Mod+Shift+Enter` gives the whole window to the area in use. Press it again to come back.
+- The cross on the tab of a view hides it. What runs in it goes on.
 - View › Undo layout change takes back the last move.
 - View › Reset layout puts everything back in its place.
 

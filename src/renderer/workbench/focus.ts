@@ -7,7 +7,9 @@ import { store } from "../store.ts";
 import { bench, bring, currentRoute, isShown, putAway } from "./bench.ts";
 
 const CONTROLS = "a[href], button, input, textarea, select, [contenteditable=true], [tabindex]";
-const usable = (element: HTMLElement) => element.tabIndex >= 0 && element.checkVisibility();
+/** A disabled control keeps its `tabIndex` and takes no focus. */
+const usable = (element: HTMLElement) =>
+  element.tabIndex >= 0 && !element.matches(":disabled") && element.checkVisibility();
 
 /** What had the focus last in each group, by its place in the window. */
 const lastIn = new Map<string, HTMLElement>();

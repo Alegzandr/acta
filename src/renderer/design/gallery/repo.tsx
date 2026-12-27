@@ -106,9 +106,10 @@ export function SampleCommits() {
           label={t("view.commits")}
           active="commits"
           onSelect={nothing}
+          onClose={nothing}
           tabs={[
-            { id: "commits", title: t("view.commits"), icon: GitGraph },
-            { id: "files", title: t("view.files"), icon: FolderTree },
+            { id: "commits", title: t("view.commits"), icon: GitGraph, view: true },
+            { id: "files", title: t("view.files"), icon: FolderTree, view: true },
           ]}
         >
           <IconButton icon={Ellipsis} compact label={t("common.more")} />
@@ -202,9 +203,10 @@ export function SampleFiles() {
           label={t("view.files")}
           active="files"
           onSelect={nothing}
+          onClose={nothing}
           tabs={[
-            { id: "files", title: t("view.files"), icon: FolderTree },
-            { id: "commits", title: t("view.commits"), icon: GitGraph },
+            { id: "files", title: t("view.files"), icon: FolderTree, view: true },
+            { id: "commits", title: t("view.commits"), icon: GitGraph, view: true },
           ]}
         >
           <IconButton icon={Ellipsis} compact label={t("common.more")} />

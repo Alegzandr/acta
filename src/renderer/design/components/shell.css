@@ -221,10 +221,14 @@
   gap: var(--s2);
   height: var(--height-control-compact);
   max-width: 220px;
-  padding: 0 var(--s1) 0 var(--s2);
+  padding: 0 var(--s2);
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   min-width: 0;
+}
+/* The cross has its own room around it. */
+.a-tab:has(> .a-tab-close) {
+  padding-right: var(--s1);
 }
 .a-tab:hover {
   background: var(--fill-hover);
@@ -240,6 +244,7 @@
 }
 .a-tab-close {
   display: grid;
+  flex: none;
   place-items: center;
   width: 20px;
   height: 20px;
@@ -256,12 +261,27 @@
 .a-tab[aria-selected="true"] .a-tab-close {
   opacity: 1;
 }
+/* Short of room, the names come before the crosses of the views that are not in front. */
+@container strip (width < 520px) {
+  .a-tab[data-view]:not([aria-selected="true"]) {
+    padding-right: var(--s2);
+  }
+  .a-tab[data-view]:not([aria-selected="true"]) > .a-tab-close {
+    display: none;
+  }
+}
+/* Shorter still, the names say enough without their icons. */
+@container strip (280px <= width < 480px) {
+  .a-tab[data-view] > svg {
+    display: none;
+  }
+}
 /* In a narrow sidebar the views keep their icon, and the one in front its name. */
 @container strip (width < 280px) {
   .a-tab[data-view]:not([aria-selected="true"]) > .a-truncate {
     display: none;
   }
-  .a-tab[data-view] {
+  .a-tab[data-view][aria-selected] {
     gap: var(--s1);
     padding: 0 6px;
     flex: none;
