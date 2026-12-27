@@ -598,7 +598,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `folders.from_project` | from project {name} | du projet {name} |
 | `folders.add` | Add folder... | Ajouter un dossier... |
 | `folders.hint` | Claude Code starts in the active folder and can also use the others. | Claude Code démarre dans le dossier actif et peut aussi utiliser les autres. |
-| `folders.none` | No working folder yet. At the first start of {agent}, Acta makes one for the project in {folder}, in your home folder. Or choose one now. | Pas encore de dossier de travail. Au premier démarrage de {agent}, Acta en crée un pour le projet dans {folder}, dans votre dossier personnel. Vous pouvez aussi en choisir un. |
+| `folders.none` | No working folder yet. At the first start of {agent}, Acta makes one named after the project in {folder}, in your home folder. Or choose one now. | Pas encore de dossier de travail. Au premier démarrage de {agent}, Acta en crée un au nom du projet dans {folder}, dans votre dossier personnel. Vous pouvez aussi en choisir un. |
 | `folders.set` | Set working folder... | Définir le dossier de travail... |
 | `folders.not_found` | Not found on this computer | Introuvable sur cet ordinateur |
 | `folders.locate` | Locate... | Localiser... |
@@ -1413,6 +1413,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `tool.claude_start` | Start Claude Code here | Démarrer Claude Code ici |
 | `tool.claude_new` | New Claude Code session here | Nouvelle session Claude Code ici |
 | `tool.claude_none` | No Claude Code on this {level_lower} | Pas de Claude Code sur ce {level_lower} · Pas de Claude Code sur cet {level_lower} |
+| `tool.claude_none_base` | Starts in a new folder named after this project, made in {folder}, in your home folder. | Démarre dans un nouveau dossier au nom de ce projet, créé dans {folder}, dans votre dossier personnel. |
 | `tool.claude_none_body` | Starts in {folder} with what this {level_lower} knows. | Démarre dans {folder} avec ce que sait ce {level_lower}. |
 | `tool.no_owner` | Claude Code belongs to a project, an epic or a topic. Open one to start it or see its sessions. | Claude Code appartient à un projet, un epic ou un sujet. Ouvrez-en un pour le démarrer ou voir ses sessions. |
 | `tool.chat_new` | New chat here | Nouveau chat ici |
@@ -2172,6 +2173,7 @@ From the user's decisions of 2026-11-22 (layout.md 4.5.1, data.md 11 request 27)
 | `tool.claude_start` | Start Claude Code here | Démarrer Claude Code ici |
 | `tool.claude_new` | New Claude Code session here | Nouvelle session Claude Code ici |
 | `tool.claude_none` | No Claude Code on this {level_lower} | Pas de Claude Code sur ce {level_lower} · Pas de Claude Code sur cet {level_lower} |
+| `tool.claude_none_base` | Starts in a new folder named after this project, made in {folder}, in your home folder. | Démarre dans un nouveau dossier au nom de ce projet, créé dans {folder}, dans votre dossier personnel. |
 | `tool.claude_none_body` | Starts in {folder} with what this {level_lower} knows. | Démarre dans {folder} avec ce que sait ce {level_lower}. |
 | `tool.no_owner` | Claude Code belongs to a project, an epic or a topic. Open one to start it or see its sessions. | Claude Code appartient à un projet, un epic ou un sujet. Ouvrez-en un pour le démarrer ou voir ses sessions. |
 | `tool.chat_new` | New chat here | Nouveau chat ici |

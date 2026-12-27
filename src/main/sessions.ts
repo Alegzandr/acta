@@ -423,9 +423,15 @@ export class SessionManager {
     }));
     // Once the page has folders, the one used without saving it no longer counts.
     const unsaved = seen.length === 0 ? this.#unsaved.get(projectId) : undefined;
-    const base = seen.length === 0 && !unsaved ? this.#makeBaseFolder(projectId) : null;
-    const only = unsaved ?? base;
-    if (only) seen.push({ path: only, own: true, active: true });
+    if (unsaved) seen.push({ path: unsaved, own: true, active: true });
+    if (seen.length === 0) {
+      // Made only for a session that can start: a failed one leaves nothing behind.
+      if (!(await resolveAgent(provider, searchPath))) return { phase: "not_found" };
+      if (!current()) return null;
+      const base = this.#makeBaseFolder(owner, projectId);
+      if (!base) return { phase: "ask" };
+      seen.push({ path: base, own: true, active: true });
+    }
     const active = seen.find((folder) => folder.active);
     if (!active) return { phase: "ask" };
     const plan = await planFolders(seen);
@@ -473,10 +479,13 @@ export class SessionManager {
   }
 
   /** Null when none can be made, such as in a home that cannot be written: the user is asked then. */
-  #makeBaseFolder(projectId: number): string | null {
+  #makeBaseFolder(page: Owner, projectId: number): string | null {
     const { store } = this.#host;
     if (!store.writable) return null;
     try {
+      // Another session of the project may have made it meanwhile.
+      const there = visibleFolders(store, page).find((seen) => seen.active);
+      if (there) return there.folder.path;
       const made = makeBaseFolder(store, projectId, os.homedir());
       this.#host.dataChanged();
       return made;

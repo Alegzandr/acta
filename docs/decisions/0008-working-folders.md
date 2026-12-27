@@ -84,6 +84,8 @@ The user found that being asked for a folder on new work gets in the way. A topi
 - **Never someone else's.** A folder of that name is used only when it is empty and attached nowhere, or when this project had it before. Otherwise a number follows the name.
 - **Another folder.** "Set working folder..." before the first start, "Add folder..." on any page after it: a topic given its own starts there (ADR 0011). Removing the folder from the project deletes nothing on the disk.
 - **When none can be made** (the home folder cannot be written), the terminal asks, as before.
+- **Only for a session that can start.** The agent is found first; a start that fails, or that is closed meanwhile, makes nothing.
+- **Privacy.** The folder's name is the project's title, readable on the disk, unlike the database: a name one recognises is the point of a folder the user opens. The screens that announce it say so, and the guide lists it under what is not encrypted. To keep a title off the disk, choose a folder first. Neither a reset nor uninstalling deletes these folders, which hold the user's own files.
 - **Not one folder per topic.** A project is usually one repository or one set of files that its topics share; a folder each would part them. A topic that needs its own is given one.
 - The status bar no longer says "no folder": nothing is missing before a session can start.
 

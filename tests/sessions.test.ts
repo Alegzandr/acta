@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as programs from "../src/core/claude/program.ts";
 import type { CommitMode } from "../src/core/model.ts";
 import { currentOs } from "../src/core/paths.ts";
 import { Presence } from "../src/core/presence.ts";
@@ -206,6 +207,20 @@ test("a project without a folder gets one of its own, which its topics share", {
   addFolder(a.store, { owner: onTopic, path: own }, "human");
   a.sessions.restart("T-1#1", null);
   expect(fs.realpathSync.native((await a.running("T-1#1")).cwd)).toBe(own);
+  a.sessions.dispose();
+});
+
+test("a start that comes to nothing leaves no folder behind", async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const root = path.join(os.homedir(), BASE_FOLDERS);
+  a.sessions.close(a.sessions.start("T-1", null) as string);
+  const program = vi.spyOn(programs, "resolveAgent").mockResolvedValue(null);
+  const key = a.sessions.start("T-1", null) as string;
+  await until(() => a.phase(key) === "not_found");
+  program.mockRestore();
+  expect(folders(a.store, onProject)).toEqual([]);
+  expect(fs.existsSync(root)).toBe(false);
   a.sessions.dispose();
 });
 
