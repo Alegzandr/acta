@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://alegzandr.github.io/acta/"><strong>Website, with films of the app</strong></a> ·
   <a href="https://github.com/Alegzandr/acta/releases/latest">Download</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="docs/guide/README.md">Guide</a> ·
@@ -92,7 +93,8 @@ terminal, in that folder. Ask it to work on something, and Acta fills itself in 
 `/acta:init` fills a project from what is already in its folder.
 
 The [guide](docs/guide/README.md) explains each part, in English and in
-[French](docs/guide/fr/README.md). It is also in the app: press `F1`.
+[French](docs/guide/fr/README.md). It is also in the app (press `F1`) and, with a short film
+of each part, on [the website](https://alegzandr.github.io/acta/guide/).
 
 Acta updates itself when it starts. Builds are not signed (the project has no budget
 for certificates); the commands above avoid most warnings, and the

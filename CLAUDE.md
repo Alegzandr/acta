@@ -12,6 +12,7 @@ Local-first desktop app that complements Claude Code, and Codex or Gemini for wh
 - `scripts/` - `build.mjs` (app), `cli.mjs` (`acta` as one executable), `package.mjs` (packages), `memory.mjs` (memory of the running app), `perf.mjs` (its speed).
 - `PLAN.md` - open work only, one line per item (what is left, never how it was built). Build notes and items that are done and verified go to `docs/plan-history.md` (read that only to learn how something was built). Checks only the user can make go in its "By hand, with the user" section.
 - `DESIGN.md` - the design system (tokens, type, components, never-list), from the user's own file; the behaviour of each screen, journeys and layouts are in `docs/design/` (`electron.md` wins over the others, `gpui.md` indexes the GPUI-era parts), load only the part a task needs. UI code must conform to them.
+- `site/` - the website (GitHub Pages): built from `docs/guide`, `text.mjs` and films of the real app. Its `README.md` says how to build it and film.
 - `docs/guide/` - the user's guide, shown in the app (`F1`), in English and in `fr/`: what people see changes in both and in `CHANGELOG.md`, in the same branch.
 - `docs/decisions/` - ADRs, one file per decision, indexed in its `README.md`. Many are long: read the `Status:` line and the `## Decision` section first. Those before 0021 name Rust crates: what they decide still holds unless 0021 says otherwise, how it was built does not.
 - `.claude/agents/` - the team.

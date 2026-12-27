@@ -63,10 +63,14 @@ export const SCENES = {
     pace: "lively",
     async play(film) {
       const { page, L, t, say, read, snap, click, point, live, script, zoom, hold, settle, poster } = film;
+      // It opens on a move: from the figures of the project to all of it.
+      await zoom({ x: 230, y: 30, width: 640, height: 260 }, 1.75);
       await snap();
-      poster();
       await say("Monday, 9 am. Where were you on this project?", "Lundi, 9 h. Où en étiez-vous sur ce projet ?");
-      await read(100);
+      await hold(500);
+      await zoom(null);
+      await read(300);
+      poster();
       await say("Acta shows what waits for you", "Acta montre ce qui vous attend");
       await zoom({ x: 500, y: 200, width: 500, height: 400 }, 1.55);
       await point(page.getByText(t("overview.attention")).first());
