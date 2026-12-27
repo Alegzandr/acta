@@ -86,6 +86,9 @@ runner, except for `osx-x64` (`scripts/ci/update.mjs`):
 - `rust`: the released 0.7.0 is installed, makes its data, and takes this build's
   package as its own updater would. Acta must start, import the data, export `acta`, and
   leave the old database and key as they were.
+- `latest`: the latest published release is installed and given a topic, then takes this
+  build from a local feed. Acta must become it with no question, open the same database and
+  still have the topic. Skipped when this version is the latest already.
 - `electron`: this build is installed, finds a higher version on a local feed, and must
   become it with no question. On macOS the bundle's signature is checked after the
   update, on Windows Acta is then uninstalled and the data must stay.
@@ -118,7 +121,7 @@ gh workflow run update-e2e.yml --ref main -f from=0.8.0
 ```
 
 It installs `from` as the install scripts do, starts it, and waits for the latest release
-to take its place: the same checks as the dry run, with GitHub's feed.
+to take its place: the same checks as `latest` in the dry run, with GitHub's feed.
 
 ## Yank a bad release
 

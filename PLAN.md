@@ -4,7 +4,7 @@ What is open, one line per item: what is left, never how it was built. What is d
 
 ## Release
 - [ ] After the next release, `update-e2e.yml` from 0.8.0: the first real self-update of the Electron app (the workflow takes 0.8.0 or later only)
-- [ ] Check the macOS version before an update: 0.8.0 needs macOS 13 (its `acta` command 13.5), and 0.7.0 would take it on an older one
+- [ ] Before a version that needs a newer macOS than 13.5: have the updater check the system first. The feed says nothing of it, and `release.yml` refuses a feed with a field it does not know
 
 ## To build or measure
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process
