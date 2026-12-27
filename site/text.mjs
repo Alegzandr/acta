@@ -116,7 +116,7 @@ export const TEXT = {
           ],
           [
             "Does the agent have to run inside Acta?",
-            "No. It gets the same memory in your own terminal, in the folder of a project.",
+            "No. Once connected, it gets the same memory in your own terminal, in the folder of a project.",
           ],
           [
             "Why does Windows or macOS show a warning?",
@@ -312,7 +312,7 @@ export const TEXT = {
           ],
           [
             "L’agent doit-il tourner dans Acta ?",
-            "Non. Il a la même mémoire dans votre propre terminal, dans le dossier d’un projet.",
+            "Non. Une fois relié, il a la même mémoire dans votre propre terminal, dans le dossier d’un projet.",
           ],
           [
             "Pourquoi Windows ou macOS affiche-t-il un avertissement ?",

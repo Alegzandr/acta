@@ -143,7 +143,7 @@ for (const figure of document.querySelectorAll(".film")) {
   });
   const tell = () => {
     seek.style.setProperty("--at", `${(seek.value / seek.max) * 100}%`);
-    seek.setAttribute("aria-valuetext", `${Math.round(seek.value)} s / ${seek.max} s`);
+    seek.setAttribute("aria-valuetext", `${Math.round(seek.value)} s / ${Math.round(seek.max)} s`);
   };
   const show = () => {
     seek.value = video.currentTime;
@@ -159,6 +159,11 @@ for (const figure of document.querySelectorAll(".film")) {
   };
   for (const event of ["play", "pause", "ended"]) video.addEventListener(event, turned);
   video.addEventListener("seeked", show);
+  // The page only knows whole seconds.
+  video.addEventListener("loadedmetadata", () => {
+    seek.max = video.duration;
+    tell();
+  });
 }
 
 // The first film starts alone once it is seen, silent as they all are, and stops when it is not.
@@ -231,7 +236,7 @@ if (box) {
       .catch(() => {
         // Asked again at the next letter.
         entries = null;
-        return [];
+        return null;
       });
     return entries;
   };
@@ -241,6 +246,10 @@ if (box) {
     const words = plain(asked).split(/\s+/).filter(Boolean);
     const all = await load();
     if (input.value !== asked) return;
+    if (!all) {
+      status.textContent = "";
+      return list.replaceChildren();
+    }
     const found = all
       .map((entry) => {
         let score = 0;

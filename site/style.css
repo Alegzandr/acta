@@ -873,6 +873,14 @@ mark {
   }
 }
 @media (max-width: 460px) {
+  /* Under the command, which it would cover */
+  .code button {
+    position: static;
+    margin-top: 8px;
+  }
+  .code:has(button:not([hidden])) pre {
+    padding-right: 16px;
+  }
   .top nav a {
     padding: 8px 6px;
   }
