@@ -25,6 +25,12 @@ Use File › New vault entry and choose its kind: login, API key, server, databa
 
 Go › Go to vault lists all entries. A project that has entries also has its own Vault row in the tree.
 
+### From another password manager
+
+Use Tools › Import passwords… and choose the file your password manager exported. Acta reads the CSV files of Bitwarden, 1Password, KeePassXC, Chrome and Firefox, and Bitwarden's unencrypted JSON.
+
+The exported file still holds every password in plain text: move it to the trash when Acta offers it, then empty that trash.
+
 ## Use a value
 
 Choose "Copy" next to the value. Acta clears the clipboard after 30 seconds. "Reveal" shows the value for a short time.

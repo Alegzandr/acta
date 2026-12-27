@@ -10,8 +10,9 @@ Local-first desktop app that complements Claude Code, and Codex or Gemini for wh
 - `src/shared/` - what the processes share: routes, preferences, and the strings (`i18n/en.json`, `fr.json`).
 - `tests/` - Vitest. `fixtures/acta-0.7.0` is a made-up database of the Rust app.
 - `scripts/` - `build.mjs` (app), `cli.mjs` (`acta` as one executable), `package.mjs` (packages), `memory.mjs` (memory of the running app), `perf.mjs` (its speed).
-- `PLAN.md` - milestone status and open work only, one line per item (what is left, never how it was built). Update it when a milestone moves; build notes and items that are done and verified go to `docs/plan-history.md` (read that only to learn how something was built). Checks only the user can make go in its "By hand, with the user" section.
+- `PLAN.md` - open work only, one line per item (what is left, never how it was built). Build notes and items that are done and verified go to `docs/plan-history.md` (read that only to learn how something was built). Checks only the user can make go in its "By hand, with the user" section.
 - `DESIGN.md` - the design system (tokens, type, components, never-list), from the user's own file; the behaviour of each screen, journeys and layouts are in `docs/design/` (`electron.md` wins over the others, `gpui.md` indexes the GPUI-era parts), load only the part a task needs. UI code must conform to them.
+- `docs/guide/` - the user's guide, shown in the app (`F1`), in English and in `fr/`: what people see changes in both and in `CHANGELOG.md`, in the same branch.
 - `docs/decisions/` - ADRs, one file per decision, indexed in its `README.md`. Many are long: read the `Status:` line and the `## Decision` section first. Those before 0021 name Rust crates: what they decide still holds unless 0021 says otherwise, how it was built does not.
 - `.claude/agents/` - the team.
 - The Rust sources, for reference: `git worktree add --detach ../acta-rust 026e1aa`. Read them for behaviour and test cases; do not translate line by line.
@@ -21,7 +22,7 @@ Local-first desktop app that complements Claude Code, and Codex or Gemini for wh
 - Commits: imperative subject, no co-author trailers, no generated-by lines.
 - Sample and test data uses the name "Alexandre".
 - Before any commit: `npm run check` (types, Biome, tests). `npm run fix` formats. `npm run test:web` checks the chat's and the agent browser's views in a real Electron (Linux: under `xvfb-run`). `npm start` runs the app, `npm run dev` rebuilds on change.
-- Run the app with `ACTA_DEV_KEY_FILE=1` and an `XDG_DATA_HOME` (Windows: `LOCALAPPDATA`) of its own, never on real data. Look at screens with Playwright's `_electron` under Xvfb.
+- Run the app with `ACTA_DEV_KEY_FILE=1` and an `XDG_DATA_HOME` (Windows: `LOCALAPPDATA`, macOS: `HOME`) of its own, never on real data. Look at screens with Playwright's `_electron` under Xvfb.
 - Native modules are loaded through `src/core/native.ts` only, and laid out for packaging by `scripts/native.mjs`. A new dependency needs a reason: what it saves, what it adds in memory and in package size.
 - Memory is a feature: 250 MB private for the whole app on an 8 GB machine (`npm run memory`). Long lists are virtualised, heavy parts load with `import()` when first shown, nothing polls or animates at rest.
 - Speed is a feature (ADR 0022): `npm run perf` drives the real app on years of made-up data, `-- --check` fails over a budget, as CI does. Nothing slow in the main process; a query is one JSON-able value (`core/answer.ts`), read in a thread; no sub-select for each row of a list, join a grouped count. In the page, `useQuery` shares one answer: never change it in place, and an effect that must run again at each change reads `useRevision()`.

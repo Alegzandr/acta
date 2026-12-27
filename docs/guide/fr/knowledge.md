@@ -9,13 +9,11 @@ Les connaissances sont ce que vous et Claude Code ne devriez pas avoir à appren
 
 Pour faire retenir quelque chose, dites-le à Claude Code : « retiens que le serveur de test redémarre à minuit ». Ou écrivez-le dans une note, et classez la note avec Claude Code.
 
-Pour ajouter un document que vous avez déjà, demandez-le à Claude Code, ou utilisez un terminal dans le dossier du projet :
+Pour ajouter un document que vous avez déjà, utilisez Fichier › Nouveau document depuis un fichier…. Le fichier est un `.md` ou un `.txt` : vérifiez le texte, dites en une ligne ce que c’est, et enregistrez. Vous pouvez aussi le demander à Claude Code, ou utiliser un terminal dans le dossier du projet :
 
 ```sh
 acta kb import architecture.md
 ```
-
-La commande accepte les fichiers `.md` et `.txt`.
 
 ## Niveaux
 

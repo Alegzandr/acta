@@ -1,64 +1,40 @@
 # Plan
 
-Each milestone ends with a working, tested, released build. Status: `todo`, `doing`, `done`.
-
-**Electron rewrite (ADR 0021).** `main` is the Electron app since 2026-12-25, with the features of the Rust one and those that were left unfinished in it. Items below that name Rust files describe what is left of the behaviour, not where to build it.
-
-Only what is open lives here, one line per item: what is left, never how it was built. Build notes, measurements and done items go to [docs/plan-history.md](docs/plan-history.md) (its "Snapshot of PLAN.md, 2026-12-12" holds the detail of every item below under the same heading). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user", not under each item.
-
-| # | Milestone | Release | Status |
-|---|-----------|---------|--------|
-| M0 | Research, spikes, ADRs, DESIGN.md | - | done |
-| M1 | Pipeline: window that installs silently and updates itself; design foundations; app icon | v0.1.x | done |
-| M2 | Data model and core UI | v0.3.0 | done |
-| M3 | MCP server, CLI, Claude Code setup; Acta tracks itself | v0.3.0 | done (P-1 linked to this repository; `acta setup` still to run on the lead's machine, see M3) |
-| M4 | Integrated terminal running Claude Code | v0.3.0 | doing (docked; live Claude Code session to verify) |
-| M5 | Claude chat panel beside the work (Windows and macOS; link on Linux; ADR 0009) | v0.3.x | done on Windows (user checks pending: keyboard in the page, a real sign-in) |
-| M6 | Notes inbox and notes-to-topics flow | v0.3.x | done |
-| M8 | VS Code-style docking layout; agent browser for Claude Code (ADR 0010) | v0.4.0 | done |
-| M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
-
-## Electron rewrite
-- [ ] The snapshot before an import by Claude Code is undone still runs in the main process
+What is open, one line per item: what is left, never how it was built. What is done, its build notes and what the user settled on the way are in [docs/plan-history.md](docs/plan-history.md), what each version brings in [CHANGELOG.md](CHANGELOG.md). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user".
 
 ## Release
-- [ ] 0.8.0, the first Electron release: tag the green commit of `main`, then `update-e2e.yml`
+- [ ] After the next release, `update-e2e.yml` from 0.8.0: the first real self-update of the Electron app (the workflow takes 0.8.0 or later only)
+- [ ] Check the macOS version before an update: 0.8.0 needs macOS 13 (its `acta` command 13.5), and 0.7.0 would take it on an older one
 
-## M3 - MCP, CLI, Claude Code setup
-- [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)
-- [ ] Dogfooding: `acta setup` was never run on the lead's machine (marketplace, plugin, allow rule and status line absent on 2026-12-12), so sessions outside Acta's terminal have no Acta tools; the user runs it, then this repository's sessions log to P-1
-
-## M6 - Notes
-- [ ] Headless `claude -p` triage run: a temporary `CLAUDE_CONFIG_DIR` has no login and copying credentials was refused; needs the lead's call
-
-## M7 - Polish
+## To build or measure
+- [ ] The snapshot before an import by Claude Code is undone still runs in the main process
 - [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), where the 400 ms launch target of interaction.md 6.3 is to be judged (about 520 ms in a container, ADR 0022 says why)
-- [ ] The Guide (`docs/guide/`, `docs/guide/fr/`): its chapters updated as the queue lands
+- [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
+- [ ] The design parts written for the GPUI app (`docs/design/`, all but `electron.md`): what the app no longer does taken out, the catalogue of strings first, since `src/shared/i18n/` is what the app reads
 
-## Memory quality (ADR 0015)
-- [ ] `acta kb quality` on P-1 before and after, numbers into ADR 0015 Evidence, then the ADR to accepted (lead)
-- Later, only on evidence: a sentence-embedding model; the `PostToolUse` "changed in another session" push
-
-## Zoom and section folds
-- [ ] Agent browser at 150%: one headless Haiku run that screenshots and clicks a link (integration-engineer; needs Windows and a signed-in Claude Code)
-
-## Tools belong to their page
-- [ ] Chats and browsers: the headless Haiku run with two sessions on one page (needs Windows and a signed-in Claude Code)
-
-## Menus and commands
-- [ ] Not verified with real input: `Alt` tap, `AltGr`, `F10`, `Alt+letter`, arrows and type-ahead, a click outside, `Alt`+click and `Alt+Tab` (the logic is unit-tested), pointer hover between titles and into submenus; macOS at runtime (tests only)
-
-## Design system audit (2026-12-16)
-- [ ] Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash), with the vault work
+## With a signed-in Claude Code
+- [ ] Dogfooding: `acta setup` on the user's machine, then this repository's sessions log to P-1
+- [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart`, seen in an interactive session, on macOS and Linux too
+- [ ] A headless `claude -p` run that files the inbox (`/acta:triage`)
+- [ ] Two headless Haiku runs in the agent browser: a screenshot and a click at 150%, and two sessions on one page
+- [ ] `acta kb quality` on P-1 before and after, numbers into ADR 0015, Evidence
+- Later, only on evidence: a sentence-embedding model, and the `PostToolUse` "changed in another session" push
 
 ## By hand, with the user
-- [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
-- [ ] Messages (ADR 0025): `/acta:message` in a signed-in Claude Code, then "Open in" with classic Outlook, new Outlook, Outlook for Mac, Outlook on the web and Teams, signed in and not: people, subject, accents, new lines, a text too long for the address, a chat that exists already, several people
-- [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open
-- [ ] Working folders dragged with a real pointer, and `Ctrl+PageUp/Down` from inside a web page of the chat and the agent browser
-- [ ] Window in Electron, on Windows and macOS: zoom, its minimum size while zoomed, web views zoomed live, captures at 200%, `-` on AZERTY in the web views, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
+What no agent can verify. The short list to run before a release is in the "Acta: hand checks" artifact, this is the whole of it.
+
+### Window, menus and pages
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen, the Windows caption buttons on the canvas colour included
-What no agent can verify (real keyboard and pointer, real sign-ins, real apps, other machines). The minimal list to run before a release lives in the "Acta: hand checks" artifact; this is the full backlog.
+- [ ] Window in Electron, on Windows and macOS: zoom, its minimum size while zoomed, web views zoomed live, captures at 200%, `-` on AZERTY in the web views, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
+- [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open; `Alt` tap, `F10`, `Alt+letter`, arrows and type-ahead, pointer hover between menus and into submenus, a click outside, `Alt`+click and `Alt+Tab`, `AltGr`
+- [ ] Record pages in Electron: accents, dead keys and an IME in the description, a note and a question; the native folder picker; a file dropped from the desktop on a note
+- [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
+- [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
+- [ ] Working folders dragged with a real pointer, and `Ctrl+PageUp/Down` from inside a web page of the chat and the agent browser
+- [ ] A day of use on macOS and on Linux: CI builds, tests, installs and updates the app there, nobody has worked in it
+- [ ] Electron, on Windows and macOS: first run on a clean account, an install that goes on after Acta quits, the question before quitting, macOS's own window for Git; key loss and Reset Acta on a copy of the data
+
+### Claude Code, chat and browser
 - [ ] Embedded terminal, Electron app: a signed-in Claude Code with hooks, presence ("waiting for you", tree and status bar), `/clear` then restart, `--resume` after quitting Acta, `Shift+Enter`, `Ctrl+-`, pasting text and an image, mouse wheel and selection, links with `Ctrl`+click, an IME and dead keys, `AltGr` characters on AZERTY, on Windows (`claude.exe` and the npm `claude.cmd`) and macOS (Option and Cmd keys)
 - [ ] Agent surface, Electron app, with a signed-in Claude Code: `acta setup` then a new session outside Acta (briefing, tools, allow rule, status line); the briefing again after `/clear`, after compaction and in a subagent; `git push` refused in a folder set to commits only, and asked for in manual mode; "Restart in" after the mode changes; the plan's limits in the status bar
 - [ ] First fill in bulk (ADR 0020), with a signed-in Claude Code: "Fill from this folder" on an empty project, `/acta:init` in a folder with no project, a second run over changed records, the notice, Undo import and Restore; the page and the dialog on Windows and macOS
@@ -66,49 +42,29 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - [ ] Agent browser, Electron app, with a signed-in Claude Code: open a local site, a hand-over for a real sign-in then Done, Stop and Resume, DevTools (`F12`), a browser in a page that is not shown; Acta closed, then started by the tools from an installed package
 - [ ] Browser profiles and extensions (ADR 0026), on Windows and macOS: Level up added from the Chrome Web Store, its commands on a real Dynamics 365 form (logical names, god mode, impersonation), its popup and panel on a screen of another scale; two accounts of one tenant in two profiles (Microsoft sign-in, MFA, passkey), still there after a restart; an update from the store
 - [ ] Codex and Gemini (ADR 0023), signed in, on Windows and macOS: install and sign-in from Settings, `acta setup --for codex` and `--for gemini`, Codex's question about the hooks, briefing, presence, a commit allowed and one refused, resume after a restart, Codex's review, the ChatGPT chat's sign-in, Codex's usage in the status bar
-- [ ] Export for the client (ADR 0024), on Windows and macOS: the file opened in Word itself (headings, lists, tables, links), saving over one that Word has open, the PDF in a reader
-- [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
-- [ ] Electron, on Windows and macOS: first run on a clean account, an install that goes on after Acta quits, the question before quitting, macOS's own window for Git; key loss and Reset Acta on a copy of the data
+- [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Settings in Electron: Set up Claude Code and Remove in your own Claude Code; behind a company proxy, "Test connection", an update, and Claude Code in the terminal with a proxy password from the vault
-- [ ] Pointer and keys: tree and layout drag and drop, overflow chevrons, palette and capture modality, fold toggles and bracket keys on AZERTY, due-date picker, Overview clicks, trash multi-selection
-- [ ] Editor: IME, AZERTY dead keys and `Mod+Shift+digit`, pointer selection and bubble, task boxes by click, HTML paste from browsers, Word, Google Docs, Notion
+
+### Files, transcripts, messages and dictation
 - [ ] Attachments: real clipboard paste, drop from the file manager, Open with on a PDF and a `.docx` (save, Done, Keep editing, Word letting go)
 - [ ] Attachments, Electron app: a file opened in Word, Excel or a PDF reader comes back when saved and the status bar item goes when the app lets go (Windows and macOS), quitting Acta while it is open; a file saved from Acta carries the mark of a downloaded file
-- [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
-- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer, "Into" another project), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
-- [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
-- [ ] Dictation in Electron, with a real microphone on Windows and macOS: French and English with Small, push to talk, blocked microphone, the system's permission prompt on macOS, focus loss, Large turbo on the GPU, 5 s phrase timing
-- [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
-- [ ] Transcripts: real Teams, Zoom and Meet exports; "Process with Claude Code" with a signed-in Claude Code, on a transcript of a whole project and on one of a topic
-- [ ] A damaged database on Windows, on a copy: "Go back to the snapshot" puts it in place, and is refused while an agent session is open
 - [ ] Attachments, Electron app: an earlier version opened in Word or a PDF reader is read-only and carries the mark of a downloaded file (Windows and macOS)
-- [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential` (tried on Linux on a made-up site), the approval bar while typing elsewhere, the mark on the taskbar button while an agent waits
-- [ ] Vault for the agents, with a real service: a sign-in, a `vault_http` call to an API you use, one behind a company proxy, a `vault_run` on Windows (`cmd.exe`) and on macOS, and its end when Claude Code is stopped
-- [ ] Vault: an export of your own password manager, then "Move it to the trash"
-- [ ] Vault in Electron, on Windows: a vault enrolled by 0.7.0 unlocks with Windows Hello and no re-enrolment; the prompt comes in front of Acta; a copied password is not in the clipboard history (`Win+V`) nor on another device; the vault locks at `Win+L`, at sleep, and the clipboard is emptied when Acta quits
-- [ ] Vault in Electron, on Windows and macOS: "Print..." of a recovery key shows the system's dialog and prints one page with the 24 words, and leaves no job file behind; a certificate dropped from the desktop on its entry; "Move it to the trash" of a file just taken in
+- [ ] Transcripts: real Teams, Zoom and Meet exports; "Process with Claude Code" with a signed-in Claude Code, on a transcript of a whole project and on one of a topic
+- [ ] Messages (ADR 0025): `/acta:message` in a signed-in Claude Code, then "Open in" with classic Outlook, new Outlook, Outlook for Mac, Outlook on the web and Teams, signed in and not: people, subject, accents, new lines, a text too long for the address, a chat that exists already, several people
+- [ ] Export for the client (ADR 0024), on Windows and macOS: the file opened in Word itself (headings, lists, tables, links), saving over one that Word has open, the PDF in a reader
+- [ ] Dictation in Electron, with a real microphone on Windows and macOS: French and English with Small, push to talk, blocked microphone, the system's permission prompt on macOS, focus loss, Large turbo on the GPU, 5 s phrase timing
+
+### Data, updates and network
+- [ ] Data dialogs in the running app: Back up and Import with a passphrase, Hand over topics (pointer, Space and arrows, a real save and an import on a second computer, "Into" another project), Reset Acta, key-loss recovery screen, live refresh from a second process, a renamed working folder followed
+- [ ] A damaged database on Windows, on a copy: "Go back to the snapshot" puts it in place, and is refused while an agent session is open
+- [ ] Updater: ready and failed states of the indicator, `Update.exe --silent` on a real update
 - [ ] Corporate network: a real proxy with a PAC file and TLS inspection; an NTLM proxy gives the stated message
 - [ ] Windows, an ordinary home network: with "Automatically detect settings" on (the default), an update is still found within the launch's 2 s budget; if not, cap the detection at launch
-- [ ] Other systems: macOS and Linux runs of the app (only CI builds them)
 
-## Settled with the user
-- 2026-11-21: working in Acta must mean the fewest logins possible and Claude Code having, as directly as possible, everything it needs: Acta embeds what Claude Code uses (terminal, browser, chat) in the most practical way; it targets Claude Code on a subscription, not the API. Sessions persist so each login happens once.
-- 2026-11-20: design direction is inspired by Obsidian, Notion and JetBrains IDEs: a workbench (tree, document-like pages, tool windows for the terminal and the chat panel, search everywhere). A "Project Ledger" direction (parchment, serif, engravings) was briefed and withdrawn by the user the same day; do not revive it. Kept from that brief as functional requirements: Light / Dark / System setting, UI in English (default) and French from a central string table. DESIGN.md is being revised on `product-designer/workbench`.
-- 2026-11-20: no spending at all. No code-signing certificate, no Apple Developer membership, no paid runners or services. Builds are unsigned; only free tooling.
-
-- 2026-11-21: v0.3.0 released (M2 store + UI, M3 MCP/CLI/setup, docked terminal). Self-update through the API-free source proven on Windows, macOS and Linux (update-e2e run 44870763799, 0.1.4 -> 0.3.0). Items the M2 UI simplified (memory editing in place, pane resize handles, folder drag reorder, persistent palette recents, revision line counts) move to M7.
-- 2026-11-21: v0.4.0 released (workbench layout, agent browser, visual polish, QA fixes). Self-update 0.3.0 -> 0.4.0 proven on Windows, macOS and Linux (update-e2e run 44919159521).
-- 2026-11-21: v0.4.1 released (agent browser crash fix, Claude Code integration both ways with plan usage meters, QA2 fixes, M7 leftovers). Self-update 0.4.0 -> 0.4.1 proven on the three OSes (update-e2e run 44944996674).
-- 2026-11-22: v0.5.0 released (folder sets with git actions and commit modes, pre-git guard, due dates and Overview, sidebar clarity, polish pass, questions/contacts store and agent, Ready for Claude Code detection). Self-update 0.4.1 -> 0.5.0 run 45001783823.
-- 2026-12-16: Claude Code never prepares a handover file; at most, later, a command that opens the Hand over dialog with topics ticked, the human typing the passphrase (components-app.md 5).
-- 2026-12-16: v0.7.0 released (official GPUI 0.3.0, fitted page grid, vault groundwork, hand topics over to a colleague, polish pass); tagged by the user's call without the hand check of the dry-run build. Self-update 0.6.0 -> 0.7.0 proven on Windows, macOS and Linux (update-e2e run 49783027901).
-- 2026-11-21: topics, epics and projects can carry an optional due date (one calendar day, no time, no recurrence); specified in the design docs, data model request 16.
-- 2026-11-21: project metrics are an Overview of exceptions, not a dashboard: at most five attention lines (the fifth, late answers, added with questions) shown only when non-zero, everything else one click away behind "More" or in the filtered lists, no charts, `warning` the only colour; specified in the design docs, data model request 17.
-- 2026-11-21: questions to people outside the work, answered later, on projects, epics and topics, with an optional person asked and an answer date; and an optional "report to" person on notes, topics and epics (not projects). A person is free text with suggestions, not a contacts system. Specified in the design docs, data model requests 18 and 19.
-- 2026-11-21: files can be pasted, dropped or picked into notes (any kind, 25 MB each), stored encrypted inside the database and carried when the note is filed; ADR 0012, data model request 20.
-- 2026-11-22: text fields that hold long text offer dictation with a button, powered by a local Whisper model downloaded from Hugging Face when the hardware allows, a more classic recogniser otherwise. The on-device-only rule (no cloud fallback) is ADR 0014's proposal, to confirm with the user.
-- 2026-11-22: zoom for the whole window (90% to 200%) and collapsible page sections for screen sharing; no "Presenting" mode.
-- 2026-11-22: the human types prose only in notes; every other field is configuration or a correction of what Claude Code wrote.
-- 2026-11-22: a Claude Code session, a chat and an agent browser belong to the page they were started from and are shown only there, several per page, one shared sign-in per web profile; plus "Claude Code (no project)" in the home folder. Replaces one session per project.
-- 2026-11-22: the trash can delete a selection, or everything, permanently after a confirmation (amends ADR 0006).
-- 2026-11-22: people are contacts: a contact list with optional job title, company and how to address them; a person is always a contact, never free text; a contact lives at one level (all projects, project, epic) and is seen there and below; Claude Code may create a contact (name only) when the user names someone new, and reads the user's name and job title from Settings > Profile. Supersedes the free-text person of 2026-11-21.
+### Vault
+- [ ] Vault on Windows: "Make a recovery key..." with Windows Hello confirmed, cancelled and not set up; the vault locks within a second of `Win+L`, not at a UAC prompt, and stays unlocked over RDP; Back up while locked, "Unlock..." in the dialog; that backup imported on a second computer with its passphrase alone
+- [ ] Vault: Windows Hello creation, unlock and re-enrolment, Copy clearing the real clipboard after 30 s (and not when something else was copied since), Paste .env from the real clipboard, a real sign-in through `fill_credential` (tried on Linux on a made-up site), the approval bar while typing elsewhere, the mark on the taskbar button while an agent waits
+- [ ] Vault in Electron, on Windows: a vault enrolled by 0.7.0 unlocks with Windows Hello and no re-enrolment; the prompt comes in front of Acta; a copied password is not in the clipboard history (`Win+V`) nor on another device; the vault locks at `Win+L`, at sleep, and the clipboard is emptied when Acta quits
+- [ ] Vault in Electron, on Windows and macOS: "Print..." of a recovery key shows the system's dialog and prints one page with the 24 words, and leaves no job file behind; a certificate dropped from the desktop on its entry; "Move it to the trash" of a file just taken in
+- [ ] Vault for the agents, with a real service: a sign-in, a `vault_http` call to an API you use, one behind a company proxy, a `vault_run` on Windows (`cmd.exe`) and on macOS, and its end when Claude Code is stopped
+- [ ] Vault: an export of your own password manager, then "Move it to the trash"

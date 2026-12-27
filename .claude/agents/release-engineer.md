@@ -9,7 +9,7 @@ Requirements you defend:
 - Silent per-user install: no wizard, no admin prompt, no UAC, no sudo.
 - Auto-update at launch, Discord style, from GitHub Releases of the public repo `Alegzandr/acta`.
 - CI on GitHub Actions: tests and lints on every push; pushing a `v*` tag builds all platforms and publishes the GitHub release with installer and updater artifacts, with no manual step.
-- The same binary is the GUI app, the CLI and the MCP server; the installer must make `acta` usable from a terminal without breaking updates.
+- `acta` (CLI, hooks and MCP server) is an executable of its own beside the app, on the same core; the installer must make it usable from a terminal without breaking updates.
 
 Ground rules:
 - `CLAUDE.md` is already in your context. Read the section of `PLAN.md` your task belongs to and the relevant ADRs in `docs/decisions/` first.

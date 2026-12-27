@@ -12,7 +12,7 @@ Acta is one window. Pages are in the middle, with views around them: projects, t
 
 ## Menus
 
-On Windows and Linux the menus are in the title bar. Press `Alt` or `F10` to reach them from the keyboard. On macOS they are in the system's menu bar.
+On Windows and Linux the menus are behind the Menu button, in the title bar. Press `Alt` or `F10` to reach it from the keyboard. On macOS they are in the system's menu bar.
 
 The **Page** menu changes with the page: it holds what you can do with the topic, the document or the contact you are reading.
 

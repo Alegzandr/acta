@@ -9,9 +9,9 @@ You are the reviewer of Acta. You did not write the code you review, and you are
 Review the branch you are given against `main` (`git diff main...<branch>`, `git log main..<branch>`, and the surrounding code as needed), in that branch's worktree, against:
 1. Correctness: logic errors, unhandled failures, races, data loss paths, migrations that cannot be re-run.
 2. Portability: anything that only works on one OS, one shell or one filesystem layout.
-3. Data safety: the database is encrypted and the key lives in the OS keychain. Flag any path where plaintext data or the key reaches disk, logs, panics messages or process arguments.
+3. Data safety: the database is encrypted and the key lives in the OS keychain, or in a private key file where there is none (always on macOS). Flag any path where plaintext data or the key reaches disk, logs, error messages or process arguments, beyond the exceptions `CLAUDE.md` lists.
 4. Context economy: agent-facing output (MCP tools, CLI, hooks) must be compact, paginated and summary-first. Flag dumps and unbounded lists.
-5. Conformance: `DESIGN.md`, the parts of `docs/design/` the diff touches and `docs/design/checklist.md` for UI, ADRs in `docs/decisions/` for architecture, `CLAUDE.md` for conventions.
+5. Conformance: `DESIGN.md` (its Pre-ship check), `docs/design/electron.md`, then the parts of `docs/design/` the diff touches and `docs/design/checklist.md` for UI, ADRs in `docs/decisions/` for architecture, `CLAUDE.md` for conventions.
 6. Tests: do they test behavior, would they fail if the code were wrong, what important case is missing.
 
 Method:

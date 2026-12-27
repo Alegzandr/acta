@@ -1,56 +1,23 @@
 # Acta design: review checklist
 
-Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direction, principles and the never-list. Section numbers are shared across all parts. Load this part to review a screen or before calling UI work done.
+Part of the Acta design system, written for the GPUI app (before 2026-12-24). It says what each part does. How it looks and how pages are laid out is in [DESIGN.md](../../DESIGN.md) and [electron.md](electron.md), which win. The index, with the direction and the principles, is [gpui.md](gpui.md). Section numbers are shared across all parts. Load this part to review a screen or before calling UI work done.
 
 ## 9. Review checklist
 
+Start with the Pre-ship check of [DESIGN.md](../../DESIGN.md): colours, type, spacing and cards are judged there, page layouts against [electron.md](electron.md). The lines below are about behaviour. One that contradicts either file no longer holds.
+
 Run against every screen, in dark and in light, in English and in French. One failed line blocks the change.
-
-**Tokens and type**
-- [ ] Every colour is a token from 2.1; no literal hex, no ad hoc alpha, no opacity on text to fake a text level.
-- [ ] `accent` appears only on: focus, selection marker, the single primary action, links, Active, unread, cursor. Count accent elements at rest: three or fewer (in a list, the Active glyphs count as one element and the unread dots as one, since each is one signal repeated).
-- [ ] Every text style is a role from 3.2; only weights 400 and 600; no uppercase; nothing under 12px.
-- [ ] Digits that align or update use `tnum`; numeric and date columns are right-aligned, text columns left; an empty cell in a shown column of a record table is the muted `–` (5, Empty table cell).
-- [ ] Running prose (current state, description, timeline bodies, notes, answers, question text, transcript words, document bodies, Markdown list items and quotes) wraps at the measure of 3.3, 34 em of its own size (510 `type.reading`, 544 `type.document`, 476 `type.ui` at Default), or its region, whichever is narrower, never wider; it is left-aligned. Rows, tables and lists of records have no measure.
-- [ ] One text edge (3.3): in a column of prose every text starts at the same x; the decision box and a stacked current-state panel hang their padding outside it; a fitted current state has no panel. Text-to-text gaps follow the vertical rhythm of 3.3 (short surfaces: 4 items, 8 header or heading to text, 12 paragraphs, 24 above headings; documents: 6 items, 8 under h3 and 12 under h1 and h2, 16 paragraphs, 24 above h3 and 32 above h1 and h2; 32 between entries and stacked sections; 12 between two decision boxes) and never grow by a box's padding: measure them on a capture.
-- [ ] Text/surface pairs used are in 2.2 and pass; `text.tertiary` is not on a selected overlay row; no coloured text on `accent.subtle`.
-
-**Layout**
-- [ ] Every gap, padding and margin is on the spacing scale of 4.1 (2, 4, 8, 12, 16, 24, 32, 48), except a padding derived to centre a line in a fixed row; control heights are 24, 28, 32 or 44; radii are 4, 6, 8, 10 or 12, except the focus halo's, derived as its field's plus 3 (9, 13).
-- [ ] No shadow on anything that does not float; every floating layer has outline plus shadow.
-- [ ] No box inside a box; no divider where spacing already separates.
-- [ ] Works at 880 x 560 with the terminal open, and at 200% scale; no horizontal scroll outside code blocks.
-- [ ] Titlebar follows 4.3 on the platform under review; window controls are where the platform puts them.
-- [ ] Workbench: a page's location (project, epic) appears only in the titlebar breadcrumb; no tab bar with a single tab in a single group; every side area and the bottom panel has its 28 header per group, with view tabs when it holds two views or more; the status bar holds only project, Claude Code status, the vault status (once the vault exists), plan usage, files being edited (while a copy is open in another app), zoom, update and version, and gives way in the order of layout.md 4.9 at 760 effective.
-- [ ] Layout (4.8): every area respects its size range and every view its minimum, in every area it can be moved to; the page area keeps 420 (400 per group); narrow windows give way in the order of 4.8.10 and nothing of it is saved; a page that is not Inbox or Knowledge never leaves the page area.
-
-- [ ] Hover and focus never move anything: every revealed control (chips, `ellipsis`, `plus`, `x`, chevrons) sits in space reserved or empty at rest; move the pointer slowly over the properties block, the folders row, every row and header, and nothing below shifts.
-- [ ] Menus set their items in `type.menu` (13 / 18) on rows of 28; the palette keeps `type.ui` on rows of 32.
-
-**Page grid** (layout.md 4.2.2; the user's decisions of 2026-12-15)
-- [ ] Capture the page at 1440 x 900 and 1920 x 1080 with the sidebar shown, at 1440 with the terminal docked, and at 150%: it is fitted or stacked as the table of 4.2.2 says for its group's size, each region is in the column and row its arrangement gives it, and column widths match the formulas within 1 px.
-- [ ] Fitted: the page itself never scrolls; every region scrolls on its own, its header row staying at its top; the main content (the topic table, the timeline, the list of a list page) has the largest region; no empty margin anywhere, and nothing below the fold that the page could have shown.
-- [ ] Settings, fitted: one scroll area per column and none inside; every section whole, at its content height, under its heading, a 1px line edge to edge between two; the scrollbar shown under the pointer or with the focus while a column overflows and absent when it fits; opening Settings at a section puts its heading 16 under the head's line (or the column at its end) and leaves the other columns; checked at 1440 x 900, 1920 x 1080 and 1920 x 1080 at 150%.
-- [ ] Regions are places, not cards: no surface step, outline, radius, shadow or background on a region; regions meet edge to edge, separated only by 1px `border.subtle`; no region inside a region; no region drawn for a section that has nothing to show, and no filler, figure or tile made for the grid.
-- [ ] Running prose wraps at the measure inside its region; tables and lists use the region's full width (the topic table shows Current state once its region is 1000 wide).
-- [ ] Keyboard: `F6` / `Shift+F6` stop at each region in reading order (columns left to right, each top to bottom); `Tab` follows the same order; focus returns to a region's last focused element; each region's scroll and focus come back with the tab and after a restart.
-- [ ] Nothing moves the reader: a remote write in any region (a timeline entry, a new question, a memory) adds content without resizing a region or moving another, and anchors the region being read; a revealed value, a countdown line, a lock or an unlock, an unfolded row resize nothing; a bar shown or hidden at the bottom of the group takes height from the bottom only.
-- [ ] The head of a fitted page is one line in every state (hover, focus, rename overlay); a remote page notice (deleted, edit conflict, newer version) arrives as a bar at the bottom, never in the head; a section created remotely shows only the head's "New: <section>" mark until it is activated.
-- [ ] Region heights come from the measure pass of 4.2.2 (caps bind only on overflow, flexible region at least 160, else stacked) and change only at a layout act; Collapse all folds every region and each folded region's height goes to its column's flexible region.
-- [ ] Little content: a record with only a title and properties is its head and one or two large regions; an empty list is one region with its empty state; notices and help lines sit inside a region, never in one of their own.
-- [ ] Stacked (under 960 of width or 600 of height: a docked terminal at 1440, a split at 1920, a short window): one scrolling column in the order of 4.2, prose at the measure, nothing cut, nothing scrolling sideways.
 
 **States**
 - [ ] Each interactive element has default, hover, pressed, keyboard focus and disabled, as specified in 5; table and list rows show `fill.pressed` under the pointer; a set filter has the chip look with its own `x`.
-- [ ] The four states of 5 (Page states), each seen on screen: **loading** (old content kept; "Opening..." or the view's loading line after 400 ms, never before; no spinner, no skeleton), **empty** (heading, one sentence, the one action, top-left of its region, or the list's one muted line where its spec says so; never drawn before the load answers or after a failure), **error** (what failed, the next step, "Try again" when the failure can pass; never silent, never shown as "empty" or "deleted"), **success** (the change on the next frame; a toast only to undo a removal or report a failure). Run the error state by making the load fail.
+- [ ] The four states of 5 (Page states), each seen on screen: **loading** (old content kept; the shape of the page after 200 ms, never before; no spinner), **empty** (heading, one sentence, the one action, top-left of its region, or the list's one muted line where its spec says so; never drawn before the load answers or after a failure), **error** (what failed, the next step, "Try again" when the failure can pass; never silent, never shown as "empty" or "deleted"), **success** (the change on the next frame; a toast only to undo a removal or report a failure). Run the error state by making the load fail.
 - [ ] Long content: a 200-character title, a 500-entry timeline, 0 and 1,000 topics.
-- [ ] A status or due-date word is never coloured: the colour sits on its glyph, the words are `text.primary`, `text.secondary` or `text.tertiary`.
 - [ ] Both themes: every colour comes from a token with a dark and a light value; the screen was looked at in both; switching theme moves nothing.
 - [ ] Status is identifiable with the screen in greyscale.
 - [ ] Human and Claude Code entries are distinguishable in greyscale and without reading the name.
 
 **Keyboard and focus**
-- [ ] Every new command has a registry entry (`commands.rs`) with a home menu, or is row-only; no hand-written hint (hints are read from the keymap, `command_keys.rs`); no new titlebar icon without the three conditions of menus.md 4.10.4.
+- [ ] Every new command has a registry entry (`src/renderer/commands/registry.ts`) with a home menu, or is row-only; no hand-written hint (hints are read from the keymap, `src/renderer/commands/keys.ts`); no new titlebar icon without the three conditions of menus.md 4.10.4.
 - [ ] Every action on the screen is reachable without a pointer and is in the palette with its shortcut shown.
 - [ ] Focus is visible at every step, moves in reading order, and returns to its origin when an overlay closes.
 - [ ] `Esc` goes one level out and never navigates; no shortcut steals a shell key while the terminal is focused.
