@@ -22,7 +22,8 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process
 
 ## Release
-- [ ] 0.8.0, the first Electron release: tag the green commit of `main`, then `update-e2e.yml`
+- [ ] After the next release, `update-e2e.yml` from 0.8.0: the first real self-update of the Electron app
+- [ ] Check the macOS version before an update: 0.8.0 needs macOS 13 (its `acta` command 13.5), and 0.7.0 would take it on an older one
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)
@@ -102,6 +103,7 @@ What no agent can verify (real keyboard and pointer, real sign-ins, real apps, o
 - 2026-11-22: v0.5.0 released (folder sets with git actions and commit modes, pre-git guard, due dates and Overview, sidebar clarity, polish pass, questions/contacts store and agent, Ready for Claude Code detection). Self-update 0.4.1 -> 0.5.0 run 45001783823.
 - 2026-12-16: Claude Code never prepares a handover file; at most, later, a command that opens the Hand over dialog with topics ticked, the human typing the passphrase (components-app.md 5).
 - 2026-12-16: v0.7.0 released (official GPUI 0.3.0, fitted page grid, vault groundwork, hand topics over to a colleague, polish pass); tagged by the user's call without the hand check of the dry-run build. Self-update 0.6.0 -> 0.7.0 proven on Windows, macOS and Linux (update-e2e run 49783027901).
+- 2026-12-27: v0.8.0 released, the first Electron version, tagged by the user. Update from 0.7.0 with its data proven on Windows, macOS (Apple silicon) and Linux by the release run 52127650289; the published Linux build also took over a large 0.7 database.
 - 2026-11-21: topics, epics and projects can carry an optional due date (one calendar day, no time, no recurrence); specified in the design docs, data model request 16.
 - 2026-11-21: project metrics are an Overview of exceptions, not a dashboard: at most five attention lines (the fifth, late answers, added with questions) shown only when non-zero, everything else one click away behind "More" or in the filtered lists, no charts, `warning` the only colour; specified in the design docs, data model request 17.
 - 2026-11-21: questions to people outside the work, answered later, on projects, epics and topics, with an optional person asked and an answer date; and an optional "report to" person on notes, topics and epics (not projects). A person is free text with suggestions, not a contacts system. Specified in the design docs, data model requests 18 and 19.
