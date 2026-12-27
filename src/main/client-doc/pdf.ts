@@ -11,8 +11,8 @@ import { docPage, PAGE_MARGIN_MM } from "../../shared/client-doc-html.ts";
 const ORIGIN = "acta://doc";
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'";
 const FACES = [
-  { file: /^SourceSans3-(?!Italic).*\.woff2$/, family: "Source Sans 3", weight: "200 900", style: "normal" },
-  { file: /^SourceSans3-Italic-.*\.woff2$/, family: "Source Sans 3", weight: "200 900", style: "italic" },
+  { file: /^SchibstedGrotesk-(?!Italic).*\.woff2$/, family: "Schibsted Grotesk", weight: "400 900", style: "normal" },
+  { file: /^SchibstedGrotesk-Italic-.*\.woff2$/, family: "Schibsted Grotesk", weight: "400 900", style: "italic" },
   { file: /^JetBrainsMonoNL-Regular-.*\.ttf$/, family: "JetBrains Mono NL", weight: 400, style: "normal" },
 ];
 

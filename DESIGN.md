@@ -7,7 +7,7 @@ The user's own design system, given on 2026-12-24 as the base of the Electron ap
 ## Core rules
 1. Neutrals everywhere, ONE accent. Accent only on: primary action, active item, key figure.
 2. 1px borders or whitespace to separate. No shadows except popovers/modals.
-3. Small text, sharp hierarchy: 17px body, 15px muted labels, large bold figures.
+3. Small text, sharp hierarchy: 15px body, 13px muted labels, large bold figures.
 
 ## Tokens
 No hardcoded color, size, radius or spacing in components.
@@ -42,37 +42,37 @@ Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, 
 Accent: one saturated color. Never two. Dark theme: lighten if on-accent contrast < 4.5:1.
 
 ## Type
-Source Sans 3, single family (`fonts.css` says why it has no hints). Numbers: `tabular-nums`.
+Schibsted Grotesk, single family (`fonts.css` says why it has no hints). Numbers: `tabular-nums`.
 
-- Page title: 25/30, 600
-- Section/card title: 19/24, 600
-- Body, table cells: 17/22, 400
-- What people and Claude Code write (state, timeline, notes, documents): 17/24, never wider than 46em. The Text size setting moves it, 16 to 19px, and nothing else.
+- Page title: 23/30, 600
+- Section/card title: 17/24, 600
+- Body, table cells: 15/22, 400
+- What people and Claude Code write (state, timeline, notes, documents): 15/24, never wider than 46em. The Text size setting moves it, 14 to 17px, and nothing else.
 - Code: JetBrains Mono, 13.5/22. Hashes: 12.5/18. The terminal: 13, its own setting moves it
-- Label (KPI, field, column head): 15/18, 500, `--text-muted`
-- KPI figure: 29/34, 700, `--text` or `--accent`
-- Badge: 14/16, 500
-- Meta, help: 15/18, 400, `--text-subtle`
+- Label (KPI, field, column head): 13/18, 500, `--text-muted`
+- KPI figure: 27/34, 700, `--text` or `--accent`
+- Badge: 12/16, 500
+- Meta, help: 13/18, 400, `--text-subtle`
 
-Max size 25px outside KPI figures. No italics but the ones a person or Claude Code wrote. No uppercase (optional exception: KPI labels, 11px, tracking .04em).
+Max size 23px outside KPI figures. No italics but the ones a person or Claude Code wrote. No uppercase (optional exception: KPI labels, 11px, tracking .04em).
 
 ## Layout
 - Shell: sidebar 264px from top to bottom + content. Page bg `--canvas`, title bar and status line included; content in `--surface` cards with `--border`. The status line is there only while it has something to say.
 - Content: padding 32px, max-width 1280px and centred, 20px between cards, 24px between sections ([electron.md](docs/design/electron.md)).
 - Page order, fixed: title, facts, KPIs (max 4), then the table, whose card header is its toolbar. What is around it is one card at the right, 320px, its sections separated by a line.
 - One primary action per screen, top right or toolbar end.
-- Sidebar: `--surface`, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 17px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
+- Sidebar: `--surface`, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 15px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
 - The app's menus are behind one button of the title bar; macOS draws its own.
 - Tool windows (terminal, chat, files, commits) are cards too, 8px apart, and the gap is the resize handle.
 
 ## Components
 - KPI card: muted label, bold figure below, 20px padding. Optional delta badge right of figure. No icon, no colored bg.
-- Table: head 15px/500 muted, 36px high. Rows 48px (40px for a group's head), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, filters right. A column no row fills is not drawn.
-- Button: 36px high, `--radius`, 17px/500, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal. An icon alone in a bar, a card header or a row: 28px.
-- Input: 36px high, `--border-strong`, `--radius`, 15px label above. Focus: accent border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
+- Table: head 13px/500 muted, 36px high. Rows 48px (40px for a group's head), horizontal `--border` separators only, no zebra. Hover `--surface-muted`, whole row clickable. Text left, numbers right, empty value = muted dash. Status = badge, never raw colored text. Card header: title + count badge left, filters right. A column no row fills is not drawn.
+- Button: 36px high, `--radius`, 15px/500, optional 16px icon left. Primary: accent bg. Secondary: surface bg + `--border-strong`. Ghost: no bg/border, muted bg on hover. Destructive: danger text; solid danger only in confirm modal. An icon alone in a bar, a card header or a row: 28px.
+- Input: 36px high, `--border-strong`, `--radius`, 13px label above. Focus: accent border + `0 0 0 3px var(--accent-soft)`. Search: leading icon, specific placeholder.
 - Filters: row of quiet selects (label + chevron) under search. A few fixed views: segmented control. Active filter: removable tag.
-- Badge: 20px high, `--radius-sm`, 14px/500, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.
-- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: icon in a 24px muted square, 17px/500 title, 15px muted description when the title is not enough, its shortcut at the right. A menu of values has a check and no icons.
+- Badge: 20px high, `--radius-sm`, 12px/500, soft bg + same-hue text. Neutral: `--surface-muted` + `--text-muted`.
+- Popover/menu: surface, `--radius-lg`, `--shadow-pop`, border. Menu item: icon in a 24px muted square, 15px/500 title, 13px muted description when the title is not enough, its shortcut at the right. A menu of values has a check and no icons.
 - Charts: accent + two grays (#4B4F58, #B4B8C0). No rainbow, faint or no grid, direct value labels, square-dot legend on top.
 - Unread: a dot in `--text`, never the accent.
 - Statuses: Draft, Planned, Dropped neutral, Active accent, Blocked warning, Done success. In the tree, where a word does not fit, the shape of the glyph says it, uncoloured.
@@ -122,8 +122,8 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 | `--warning` amber | Orange | The user finds gold ugly, and amber is close to it. |
 | `--text-subtle` `#9299A5`, `#6B717C` in dark | `#646b77` and `#8f9098` | The original pair measures under 4.5:1, which its own check asks for. |
 | State colours, one set | Slightly darker in light, lighter in dark | Same reason: they are text on a soft background of their hue. |
-| 13px body, 12px labels | 17px and 15px, the other sizes with them, smoothed in shades of grey | The user found the text squeezed on 2026-12-27 and gave Discord as the example of what reads well: large, open, no coloured edges. |
-| Inter alone | Source Sans 3, and one mono for code and the terminal | The user found Inter too round, and chose this one among four seen in the app (2026-12-27). Code needs aligned columns. |
+| 13px body, 12px labels | 15px and 13px, the other sizes with them, smoothed in shades of grey | The user found the text squeezed on 2026-12-27 and gave Discord as the example of what reads well: large, open, no coloured edges. |
+| Inter alone | Schibsted Grotesk, and one mono for code and the terminal | The user found Inter too round, and chose this one among ten tried live on their own screen (2026-12-27). Code needs aligned columns. |
 | Dark greys tinted blue | Neutral greys, those of Discord | The user found the dark theme too blue (2026-12-27). |
 | Profile and logout at the bottom of the sidebar | Contacts, vault, trash and settings | Acta has no account. |
 | Table scrolls horizontally below 1280 | Its least useful columns go first | The page stands beside a terminal: the title and the due date stay in sight without scrolling sideways. |
