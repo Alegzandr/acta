@@ -116,10 +116,13 @@ export const SCENES = {
   "getting-started": {
     empty: true,
     async play(film) {
-      const { page, L, t, say, read, snap, click, type, key, zoom, poster } = film;
+      const { page, L, t, say, read, snap, click, point, type, key, zoom, poster } = film;
       await snap();
-      await say("First start: Acta checks what Claude Code needs", "Premier lancement : Acta vérifie l’essentiel");
+      await say("First start: say which agent you use", "Premier lancement : dites quel agent vous utilisez");
+      await zoom({ x: 360, y: 310, width: 560, height: 160 }, 1.35);
+      await point(page.getByRole("radio", { name: "Claude Code" }));
       await read(500);
+      await zoom(null);
       await say("Choose the folder of a project, or only a name", "Choisissez le dossier d’un projet, ou juste un nom");
       await click(page.getByRole("button", { name: t("firstrun.name") }));
       await type(L("Orders platform", "Plateforme commandes"));
@@ -169,9 +172,9 @@ export const SCENES = {
         "Ma semaine : tous les projets, le plus pressé d’abord",
       );
       await click(page.getByText(t("week.title")).first());
-      poster();
       await zoom({ x: 240, y: 40, width: 900, height: 560 }, 1.25);
       await read(1_400);
+      poster();
     },
   },
 

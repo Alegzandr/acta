@@ -184,9 +184,9 @@ function director({ page, app, reel, t, language, steps, folder }) {
         await sleep(60);
       }
     },
-    /** The picture shown before the film is played. */
+    /** The picture shown before the film is played: before the camera leaves for what comes next. */
     poster: () => {
-      reel.poster = reel.now;
+      reel.poster = Math.max(0, reel.now - reel.pace.lead);
     },
     end: () => reel.hold(Math.max(1_200, (reel.until ?? 0) - reel.now + 400)),
   };

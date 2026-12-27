@@ -112,7 +112,7 @@ export const TEXT = {
           ["Does it replace Jira or Linear?", "No. Those are for the team, Acta is for the detail of your own work."],
           [
             "Which agents does it work with?",
-            "Claude Code, Codex and Gemini (Antigravity CLI). They share the same memory. Codex and Gemini are off until you turn them on in the settings.",
+            "Claude Code, Codex and Gemini (Antigravity CLI). One is enough: the first screen asks which one you use. You can add the others later, and they share the same memory.",
           ],
           [
             "Does the agent have to run inside Acta?",
@@ -193,9 +193,9 @@ export const TEXT = {
       after: {
         title: "Then, three steps",
         steps: [
-          "Choose the folder you work in, or only type the name of a project.",
-          "Choose **Set up Claude Code**. Acta shows what will change and asks you first. You can undo it in the settings.",
-          "Write a first note, or start Claude Code and work as usual.",
+          "Say which agent you use, then choose the folder you work in, or only type the name of a project.",
+          "Choose **Set up**, with the name of your agent. Acta shows what will change and asks you first. You can undo it in the settings.",
+          "Write a first note, or start your agent and work as usual.",
         ],
         more: "Read Getting started",
       },
@@ -308,7 +308,7 @@ export const TEXT = {
           ],
           [
             "Avec quels agents fonctionne-t-il ?",
-            "Claude Code, Codex et Gemini (Antigravity CLI). Ils partagent la même mémoire. Codex et Gemini s’activent dans les paramètres.",
+            "Claude Code, Codex et Gemini (Antigravity CLI). Un seul suffit : le premier écran demande lequel vous utilisez. Vous pouvez ajouter les autres plus tard, ils partagent la même mémoire.",
           ],
           [
             "L’agent doit-il tourner dans Acta ?",
@@ -389,9 +389,9 @@ export const TEXT = {
       after: {
         title: "Ensuite, trois étapes",
         steps: [
-          "Choisissez le dossier où vous travaillez, ou tapez seulement le nom d’un projet.",
-          "Choisissez **Configurer Claude Code**. Acta montre ce qui va changer et demande votre accord. Vous pourrez tout annuler dans les paramètres.",
-          "Écrivez une première note, ou lancez Claude Code et travaillez comme d’habitude.",
+          "Dites quel agent vous utilisez, puis choisissez le dossier où vous travaillez, ou tapez seulement le nom d’un projet.",
+          "Choisissez **Configurer**, suivi du nom de votre agent. Acta montre ce qui va changer et demande votre accord. Vous pourrez tout annuler dans les paramètres.",
+          "Écrivez une première note, ou lancez votre agent et travaillez comme d’habitude.",
         ],
         more: "Lire Premiers pas",
       },
