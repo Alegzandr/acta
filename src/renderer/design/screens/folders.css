@@ -37,14 +37,14 @@
 }
 .a-folder-row > svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-muted);
 }
 .a-folder-mark {
   flex: none;
   width: 16px;
   height: 16px;
-  margin-top: 2px;
+  margin-top: 3px;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
 }

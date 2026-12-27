@@ -62,24 +62,24 @@
   color: var(--text-muted);
 }
 .a-commit-author {
-  width: 104px;
+  width: 120px;
   flex: none;
 }
 .a-commit-date {
-  width: 80px;
+  width: 92px;
   flex: none;
 }
 .a-commit-hash {
-  width: 56px;
+  width: 64px;
   flex: none;
   font: var(--type-code-small);
 }
-@container commits (width < 640px) {
+@container commits (width < 700px) {
   .a-commit-hash {
     display: none;
   }
 }
-@container commits (width < 520px) {
+@container commits (width < 580px) {
   .a-commit-author {
     display: none;
   }

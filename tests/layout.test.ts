@@ -337,13 +337,25 @@ describe("the stored form", () => {
   });
 });
 
+test("a sidebar left at the width of 0.8.0 takes today's, one resized keeps its own", () => {
+  const read = (width: number, version: number) => {
+    const layout = base();
+    layout.left.size = width;
+    const stored = { ...toStored(layout, (tab) => tab), v: version };
+    return fromStored(JSON.parse(JSON.stringify(stored)), all).layout.left.size;
+  };
+  expect(read(220, 1)).toBe(264);
+  expect(read(240, 1)).toBe(240);
+  expect(read(220, 2)).toBe(220);
+});
+
 describe("what fits", () => {
   const body = { width: 1440, height: 834 };
   const shown = (...views: ViewId[]) => views.reduce((layout, view) => done(showView(layout, view)), base());
 
   test("each area has the size chosen while there is room", () => {
     expect(fitLayout(shown("terminal", "sessions"), body)).toEqual({
-      left: { width: 220, over: false },
+      left: { width: 264, over: false },
       right: { width: 592, over: false },
       bottom: 320,
       folded: false,
@@ -354,9 +366,9 @@ describe("what fits", () => {
   test("the right sidebar narrows, then the left one leaves the page its place", () => {
     const layout = shown("terminal");
     layout.right.size = 640;
-    expect(fitLayout(layout, { ...body, width: 1200 }).right).toEqual({ width: 1200 - 24 - 220 - 428, over: false });
+    expect(fitLayout(layout, { ...body, width: 1200 }).right).toEqual({ width: 1200 - 24 - 264 - 428, over: false });
     const narrow = fitLayout(layout, { ...body, width: 880 });
-    expect(narrow.left).toEqual({ width: 220, over: true });
+    expect(narrow.left).toEqual({ width: 264, over: true });
     expect(narrow.right).toEqual({ width: 428, over: false });
     expect(fitLayout(layout, { ...body, width: 760 }).right).toEqual({ width: 640, over: true });
   });

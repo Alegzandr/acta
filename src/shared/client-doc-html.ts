@@ -9,7 +9,7 @@ const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;"
 export const escaped = (text: string) => text.replace(/[&<>"]/g, (char) => ESCAPES[char] as string);
 
 export const DOC_CSS = `
-.doc { color: #14161a; font: 10pt/1.5 "Inter", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.doc { color: #14161a; font: 10pt/1.5 "Schibsted Grotesk", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .doc * { box-sizing: border-box; margin: 0; padding: 0; }
 .doc h1 { margin-bottom: 1mm; font-size: 20pt; font-weight: 600; line-height: 1.25; }
 .doc h2 { margin: 8mm 0 2.5mm; font-size: 13pt; font-weight: 600; line-height: 1.3; }

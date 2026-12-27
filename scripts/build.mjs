@@ -92,7 +92,7 @@ const fontsFirst = {
     order: "post",
     handler: (_html, { bundle }) =>
       Object.keys(bundle ?? {})
-        .filter((file) => /\/Inter-(Regular|Medium|SemiBold)-/.test(file))
+        .filter((file) => /\/SchibstedGrotesk-(?!Italic)/.test(file))
         .map((file) => ({
           ...{ tag: "link", injectTo: "head" },
           attrs: { rel: "preload", as: "font", crossorigin: true, href: `/${file}` },
