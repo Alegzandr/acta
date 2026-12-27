@@ -42,7 +42,7 @@ Radii: `--radius-sm` 6 (badges, rows, compact controls), `--radius` 8 (buttons, 
 Accent: one saturated color. Never two. Dark theme: lighten if on-accent contrast < 4.5:1.
 
 ## Type
-Inter, single family. Numbers: `tabular-nums`.
+Inter, single family, from its unhinted files (`fonts.css` says why). Numbers: `tabular-nums`.
 
 - Page title: 20/28, 600
 - Section/card title: 15/22, 600

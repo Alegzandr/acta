@@ -3,6 +3,11 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
+## Unreleased
+
+- The text no longer looks squeezed on Windows: its letters were drawn too tall for their
+  width on a screen at 100 %.
+
 ## 0.8.0 (2026-12-27)
 
 - Acta is a new program: rewritten in Electron, with the look redone. The update arrives

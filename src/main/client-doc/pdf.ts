@@ -11,11 +11,11 @@ import { docPage, PAGE_MARGIN_MM } from "../../shared/client-doc-html.ts";
 const ORIGIN = "acta://doc";
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'";
 const FACES = [
-  { file: /^Inter-Regular-.*\.ttf$/, family: "Inter", weight: 400, style: "normal" },
+  { file: /^Inter-Regular-.*\.woff2$/, family: "Inter", weight: 400, style: "normal" },
   { file: /^Inter-Medium-.*\.woff2$/, family: "Inter", weight: 500, style: "normal" },
-  { file: /^Inter-SemiBold-.*\.ttf$/, family: "Inter", weight: 600, style: "normal" },
-  { file: /^Inter-Italic-.*\.ttf$/, family: "Inter", weight: 400, style: "italic" },
-  { file: /^Inter-SemiBoldItalic-.*\.ttf$/, family: "Inter", weight: 600, style: "italic" },
+  { file: /^Inter-SemiBold-.*\.woff2$/, family: "Inter", weight: 600, style: "normal" },
+  { file: /^Inter-Italic-.*\.woff2$/, family: "Inter", weight: 400, style: "italic" },
+  { file: /^Inter-SemiBoldItalic-.*\.woff2$/, family: "Inter", weight: 600, style: "italic" },
   { file: /^JetBrainsMonoNL-Regular-.*\.ttf$/, family: "JetBrains Mono NL", weight: 400, style: "normal" },
 ];
 
