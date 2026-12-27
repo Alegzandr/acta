@@ -1,6 +1,6 @@
 # The site
 
-<https://alegzandr.github.io/acta/>: what Acta is, films of it, the whole Guide and how to install it, in English
+<https://acta.alegzandr.com>: what Acta is, films of it, the whole Guide and how to install it, in English
 and in French. Static pages, without a framework.
 
 ```sh
@@ -9,6 +9,10 @@ npx serve site/out         # or any other static server
 ```
 
 `.github/workflows/site.yml` builds it on each push that touches it, and puts it online from `main`.
+
+The address is `BASE` in `build.mjs`, and must be the same in three other places: **Settings > Pages** of the repository
+(Source: GitHub Actions, then Custom domain), the DNS (`acta`, a CNAME to `alegzandr.github.io`, without a proxy at least
+until GitHub has made the certificate) and the README. With this source, GitHub reads no `CNAME` file.
 
 | What | Where |
 |---|---|

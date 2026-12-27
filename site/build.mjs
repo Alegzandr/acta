@@ -14,7 +14,7 @@ import { chapterPage, guidePage, homePage, installPage, missingPage } from "./pa
 import { REPO, TEXT } from "./text.mjs";
 
 /** Where it is online: search engines and shared links want whole addresses. */
-export const BASE = "https://alegzandr.github.io/acta/";
+export const BASE = "https://acta.alegzandr.com/";
 export const LANGUAGES = ["en", "fr"];
 const root = path.join(import.meta.dirname, "..");
 const site = path.join(root, "site");
@@ -186,6 +186,7 @@ export function build({ out = path.join(site, "out"), docs = path.join(root, "do
   write("style.css", styles());
   write("home.css", appStyles());
   write("sitemap.xml", sitemap(all));
+  write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${BASE}sitemap.xml\n`);
   for (const language of LANGUAGES) write(`search-${language}.json`, JSON.stringify(searchIndex(docs, language)));
   // Pages would otherwise hide what starts with an underscore, and run Jekyll for nothing.
   write(".nojekyll", "");
