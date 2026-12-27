@@ -45,6 +45,7 @@ export const TEXT = {
       theme: "Change theme",
     },
     copy: "Copy",
+    copied: "Copied",
     film: {
       steps: "What the film shows",
       honest: "The app is the real one. The projects are made up, and the agent’s answers are played back.",
@@ -236,6 +237,7 @@ export const TEXT = {
       theme: "Changer de thème",
     },
     copy: "Copier",
+    copied: "Copié",
     film: {
       steps: "Ce que montre la vidéo",
       honest: "L’application est la vraie. Les projets sont inventés, et les réponses de l’agent sont rejouées.",

@@ -121,8 +121,9 @@ function words(node) {
   return (node.children ?? []).map(words).join(" ");
 }
 
-export const codeBlock = (text, copy) =>
-  `<div class="code"><pre tabindex="0"><code>${escaped(text)}</code></pre>${copy ? `<button type="button" data-copy hidden>${escaped(copy)}</button>` : ""}</div>\n`;
+/** `copy`: the button that does it, as HTML. */
+export const codeBlock = (text, copy = "") =>
+  `<div class="code"><pre><code>${escaped(text)}</code></pre>${copy}</div>\n`;
 
 /** The first paragraph, cut at a sentence: what a search engine shows under the title. */
 export function summary(text, max = 158) {

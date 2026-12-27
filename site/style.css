@@ -506,40 +506,52 @@ code {
   color: var(--code-fg);
   font: 0.875em / 1.4 var(--font-mono);
 }
+/* The command and its button side by side. A long one goes to the next line: nothing is hidden, nothing scrolls. */
 .code {
-  position: relative;
-}
-.code pre {
-  margin: 0;
-  padding: 15px var(--s4);
-  overflow-x: auto;
+  display: flex;
+  align-items: start;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--code-bg);
 }
+.code pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 15px var(--s4);
+  font: var(--site-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .code pre code {
   padding: 0;
   background: none;
-  font: var(--site-code);
+  font: inherit;
 }
 .code button {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: var(--s1) var(--s3);
-  border: 1px solid var(--border-strong);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 8px 8px 8px 0;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font: var(--site-label);
-  line-height: 20px;
+  background: none;
+  color: var(--text-muted);
   cursor: pointer;
 }
 .code button:hover {
-  background: var(--surface-muted);
+  background: var(--fill-hover);
+  color: var(--text);
 }
-.code:has(button:not([hidden])) pre {
-  padding-right: 92px;
+.code button[data-done] {
+  color: var(--success);
+}
+.code button[data-done] > :first-child,
+.code button:not([data-done]) > :last-child {
+  display: none;
 }
 .keys {
   display: inline-flex;
@@ -958,14 +970,6 @@ mark {
   }
 }
 @media (max-width: 460px) {
-  /* Under the command, which it would cover */
-  .code button {
-    position: static;
-    margin-top: 8px;
-  }
-  .code:has(button:not([hidden])) pre {
-    padding-right: 16px;
-  }
   .top nav a {
     padding: 8px 6px;
   }
