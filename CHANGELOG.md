@@ -3,7 +3,7 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
-## Unreleased
+## 0.8.1 (2026-12-27)
 
 - Acta updates Claude Code when it starts, in the background, so that a new session has the
   newest version and its models. Open sessions are left alone. To turn it off: Settings ›

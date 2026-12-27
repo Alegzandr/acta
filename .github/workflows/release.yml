@@ -204,7 +204,7 @@ jobs:
           VPK_TOKEN: ${{ github.token }}
         run: npm run package -- --channel "$CHANNEL" --fetch-previous
       # Installs the packages for this user, as a person's machine would, and lets Acta
-      # replace itself: first the Rust app by this one, then this one by a newer one.
+      # replace itself: the Rust app and the latest release by this one, then this one by a newer one.
       # Not in a tag build: what is tried there must be what the dry run tried here.
       - name: A newer version, for the update
         if: needs.check.outputs.publish != 'true' && matrix.channel != 'osx-x64'
@@ -215,6 +215,12 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; else run=; fi
           $run node scripts/ci/update.mjs rust
+      - name: The latest release becomes this version, with its data
+        if: needs.check.outputs.publish != 'true' && matrix.channel != 'osx-x64'
+        timeout-minutes: 8
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a'; else run=; fi
+          $run node scripts/ci/update.mjs latest
       - name: This version updates itself
         if: needs.check.outputs.publish != 'true' && matrix.channel != 'osx-x64'
         timeout-minutes: 8
