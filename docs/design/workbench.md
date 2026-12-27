@@ -24,7 +24,7 @@ User-facing words, in both languages, are exactly the catalogue's: "left sidebar
 | Area | Key | Position | Default size | Size range | Default content | Default visibility |
 |---|---|---|---|---|---|---|
 | Left sidebar | `left` | Full body height, left | 260 wide | active view's min width to 60% of the window | Projects | shown |
-| Right sidebar | `right` | Full body height, right | 648 wide (80 terminal columns) | active view's min width to 60% of the window | Terminal, Chat (tabs, Terminal active) | hidden |
+| Right sidebar | `right` | Full body height, right | 648 wide (80 terminal columns), less until it is resized where the page would have under 620 | active view's min width to 60% of the window | Terminal, Chat (tabs, Terminal active) | hidden |
 | Bottom panel | `bottom` | Under the page area only, between the sidebars | 320 high | active view's min height to 70% of the body height | nothing | hidden |
 | Page area | `page` | The rest | flexible | min 420 wide with one group, 400 per group when split; min 200 high | one group, the start page | always shown |
 

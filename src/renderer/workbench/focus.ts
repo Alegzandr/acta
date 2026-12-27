@@ -4,7 +4,7 @@
  */
 import type { Place, ViewId } from "../../shared/layout.ts";
 import { store } from "../store.ts";
-import { bench, bring, isShown, putAway } from "./bench.ts";
+import { bench, bring, currentRoute, isShown, putAway } from "./bench.ts";
 
 const CONTROLS = "a[href], button, input, textarea, select, [contenteditable=true], [tabindex]";
 const usable = (element: HTMLElement) => element.tabIndex >= 0 && element.checkVisibility();
@@ -65,6 +65,21 @@ const pageGroup = () => document.querySelector<HTMLElement>(`[data-group="page-$
 export function focusPage(): void {
   const stop = pageGroup();
   if (stop) focusStop(stop);
+}
+/**
+ * Runs what may open a page by its name, or a new one. The page then has the
+ * keyboard: the row or the terminal it was asked from is about something else.
+ * The page as a whole, as what it holds may still load; it goes from there to
+ * where it was (kept-place.ts).
+ */
+export function thenFocusPage(open: () => void): void {
+  const before = currentRoute();
+  open();
+  const stop = pageGroup();
+  const at = document.activeElement;
+  if (!stop || currentRoute() === before || at === document.body || stop.contains(at)) return;
+  stop.tabIndex = -1;
+  stop.focus({ preventScroll: true });
 }
 export function focusGroupAt(place: Place, index: number): void {
   const stop = document.querySelector<HTMLElement>(`[data-group="${place}-${index}"]`);

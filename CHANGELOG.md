@@ -56,6 +56,8 @@ GitHub release.
 - "Add a transcript" keeps the title, the date and the people you typed if Acta closes before
   you add it.
 - A file changed in another app keeps what it was: its menu has "Open an earlier version".
+- A page opened from the search, or a topic just made, has the keyboard at once: `S`, `P` and
+  `D` act on it. The place a new topic goes to is said where you type its title.
 - The status bar gives way in order when the window is narrow, and always keeps the files
   open in another app.
 - The Questions page and the trash fill the window, with who was asked, the answer date

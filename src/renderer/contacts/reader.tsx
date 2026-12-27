@@ -297,7 +297,7 @@ const openQuestions = (questions: { status: string }[]) => questions.filter(({ s
 function WorkLine({ contact: { id } }: { contact: Contact }) {
   const { t } = useApp();
   const work = useQuery("people.work", { id }).data;
-  if (!work) return null;
+  if (!work || openQuestions(work.questions) + work.report.length === 0) return null;
   const parts = {
     asked: t("count.person_asked", { n: openQuestions(work.questions) }),
     report: t("count.person_report", { n: work.report.length }),

@@ -305,6 +305,7 @@
   "deleted.timeline": "Restore it to see its timeline again.",
   "deleted.topics": "Restore it to see its topics again.",
   "topic.new": "New topic",
+  "topic.new.placeholder": "Title, in {place}",
   "topic.needs_title": "A topic needs a title.",
   "epic.needs_title": "An epic needs a title.",
   "project.needs_title": "A project needs a title.",
@@ -687,8 +688,8 @@
   "question.counter": "{n} / 300",
   "person.none": "None",
   "count.person_asked": {
-    "one": "{n} question to ask",
-    "other": "{n} questions to ask"
+    "one": "{n} open question",
+    "other": "{n} open questions"
   },
   "count.person_report": {
     "one": "{n} thing to report",

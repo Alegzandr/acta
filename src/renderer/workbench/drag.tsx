@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Tab } from "../../shared/layout.ts";
 import { activeTab, isPageTab, type Place } from "../../shared/layout.ts";
 import { bench, pageViewOf } from "./bench.ts";
+import { roomRect } from "./room.ts";
 import { type Rect, type Scene, type Zone, zoneAt } from "./zones.ts";
 
 const THRESHOLD = 4;
@@ -41,7 +42,7 @@ function placeOf(group: HTMLElement): { place: Place; index: number } {
 }
 
 function sceneOf(tab: Tab): Scene | null {
-  const body = document.querySelector(".a-body");
+  const body = roomRect();
   const page = document.querySelector("[data-page-area]");
   if (!body || !page) return null;
   const groups = [...document.querySelectorAll<HTMLElement>("[data-group]")].map((element) => {
@@ -51,7 +52,7 @@ function sceneOf(tab: Tab): Scene | null {
     return { place, group: index, rect: rectOf(element), strip: strip && rectOf(strip), tabs };
   });
   const as = isPageTab(tab) ? pageViewOf(tab) : null;
-  return { layout: bench.get().layout, tab, as, body: rectOf(body), page: rectOf(page), groups };
+  return { layout: bench.get().layout, tab, as, body, page: rectOf(page), groups };
 }
 
 interface Drag {

@@ -296,6 +296,13 @@ const TIP_DELAY_MS = 500;
 
 type Tip = { text: string; keys?: string; left: number; top?: number; bottom?: number };
 
+/** Its text is there, and whole: a tip would only repeat it over what is below. */
+function saysItself(target: Element): boolean {
+  if (target.hasAttribute("data-tip-keys") || !(target instanceof HTMLElement)) return false;
+  if (target.innerText?.trim() !== target.dataset.tip) return false;
+  return [target, ...target.querySelectorAll(".a-truncate")].every((box) => box.scrollWidth <= box.clientWidth);
+}
+
 /** Mounted once, at the root of the window. */
 export function TooltipLayer(): ReactNode {
   const [shown, setShown] = useState<Tip | null>(null);
@@ -315,6 +322,7 @@ export function TooltipLayer(): ReactNode {
       hide();
       if (!target) return;
       if (event.type === "focusin" && !target.matches(":focus-visible")) return;
+      if (saysItself(target)) return;
       current = target;
       timer = window.setTimeout(() => {
         const box = target.getBoundingClientRect();

@@ -6,12 +6,8 @@ import { useActiveProject } from "../places.ts";
 import { undoThis } from "../undo.ts";
 import { bench, change, hide, lastLayoutChange, move, moveViewTo, pageViewOf, resetLayout, targetOf } from "./bench.ts";
 import { focusPage, focusView } from "./focus.ts";
+import { roomRect } from "./room.ts";
 import { hasRoom, moved } from "./zones.ts";
-
-const bodySize = () => {
-  const { clientWidth = 0, clientHeight = 0 } = document.querySelector(".a-body") ?? {};
-  return { width: clientWidth, height: clientHeight };
-};
 
 export function useMoves() {
   const { t, toast } = useApp();
@@ -40,7 +36,8 @@ export function useMoves() {
     const target = targetOf(place);
     const { layout } = bench.get();
     const next = moved(layout, `view:${view}`, null, target);
-    if (next && !hasRoom(next, target, bodySize())) {
+    const room = roomRect();
+    if (next && room && !hasRoom(next, target, room)) {
       return toast(t("layout.no_room", { reason: t("layout.no_room.left") }), {
         label: t("layout.no_room.hide_right"),
         run() {

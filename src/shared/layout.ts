@@ -609,7 +609,8 @@ export const withoutPages = (value: StoredLayout): StoredLayout =>
 
 // ---- what fits in the window ----
 
-const PAGE = { width: 420, group: 400, height: 200 };
+/** `fair`: what a page takes from a terminal nobody resized, for its facts and figures to stay on a line. */
+const PAGE = { width: 420, fair: 620, group: 400, height: 200 };
 /** Between two cards: `--gutter`. */
 export const GUTTER = 8;
 const OVERLAY_EDGE = 48;
@@ -656,6 +657,9 @@ export function fitLayout(layout: Layout, body: { width: number; height: number 
   const beside = body.width - (left !== null && !leftOver ? left : 0);
   if (right !== null) {
     const room = beside - PAGE.width - GUTTER;
+    if (layout.right.size === SIZES.right) {
+      right = Math.min(right, Math.max(minimumOf(layout.right, "right"), beside - PAGE.fair - GUTTER));
+    }
     if (room >= minimumOf(layout.right, "right")) right = Math.min(right, room);
     else {
       rightOver = true;

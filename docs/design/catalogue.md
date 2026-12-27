@@ -495,7 +495,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `question.restored` | Question restored. | Question restaurée. |
 | `question.counter` | {n} / 300 | {n} / 300 |
 | `person.none` | None | Personne |
-| `count.person_asked` | {n} question to ask · {n} questions to ask | {n} question à poser · {n} questions à poser |
+| `count.person_asked` | {n} open question · {n} open questions | {n} question en suspens · {n} questions en suspens |
 | `count.person_report` | {n} thing to report · {n} things to report | {n} élément à rapporter · {n} éléments à rapporter |
 | `person.section.asked` | Questions asked | Questions posées |
 | `person.section.report` | To report | À rapporter |
