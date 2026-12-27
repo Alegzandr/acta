@@ -9,8 +9,8 @@ import { followZoom, type WindowZoom } from "./zoom.ts";
 
 /** `--canvas` and `--text-muted` of design/tokens.css: the first frame and the system's caption buttons. */
 const CHROME = {
-  dark: { color: "#121214", symbolColor: "#a5a6ad" },
-  light: { color: "#f7f8fa", symbolColor: "#5e6470" },
+  dark: { color: "#18181b", symbolColor: "#abacb3" },
+  light: { color: "#f1f1f3", symbolColor: "#56575f" },
 };
 const TITLEBAR_HEIGHT = 40;
 /** A page that crashes sooner than this after a reload stays as it is, or it would loop. */

@@ -3,7 +3,8 @@
  * file that holds a colour, a size or a duration.
  *
  * Themes: `data-theme="dark" | "light"` on <html>, always set by the app
- * (System is resolved before the first paint). Text size: `data-text-size`
+ * (System is resolved before the first paint). The left sidebar takes the dark
+ * values in both. Text size: `data-text-size`
  * = "small" | "large" on <html>, absent for the default.
  *
  * `node src/renderer/design/check-contrast.ts` measures the pairs that must
@@ -51,15 +52,15 @@
   --font-mono: "JetBrains Mono NL", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
 
   /* Type: size / line. */
-  --type-title: 600 23px / 30px var(--font-sans);
-  --type-heading: 600 17px / 24px var(--font-sans);
-  --type-ui: 400 15px / 22px var(--font-sans);
-  --type-ui-medium: 500 15px / 22px var(--font-sans);
-  --type-ui-strong: 600 15px / 22px var(--font-sans);
-  --type-small: 400 13px / 18px var(--font-sans);
-  --type-label: 500 13px / 18px var(--font-sans);
+  --type-title: 600 24px / 30px var(--font-sans);
+  --type-heading: 600 16px / 24px var(--font-sans);
+  --type-ui: 400 14px / 20px var(--font-sans);
+  --type-ui-medium: 500 14px / 20px var(--font-sans);
+  --type-ui-strong: 600 14px / 20px var(--font-sans);
+  --type-small: 400 12.5px / 18px var(--font-sans);
+  --type-label: 500 12.5px / 18px var(--font-sans);
   --type-badge: 500 12px / 16px var(--font-sans);
-  --type-figure: 700 27px / 34px var(--font-sans);
+  --type-figure: 600 28px / 34px var(--font-sans);
   --type-code: 400 13.5px / 22px var(--font-mono);
   --type-code-small: 400 12.5px / 18px var(--font-mono);
 
@@ -78,7 +79,6 @@
   /* What will be printed is shown on paper, in both themes. */
   --paper: #ffffff;
 
-  --focus-ring: var(--accent-text);
   --caption-close-hover: #c42b1c;
 }
 
@@ -92,32 +92,33 @@
   --reading-line: 26px;
 }
 
-:root[data-theme="light"] {
+:root[data-theme="light"],
+:root[data-theme="light"] :is(dialog, .a-menu, .md-popover, .a-shell-side-body > .a-gutter) {
   color-scheme: light;
 
-  /* The one accent: the two large colours of the app's icon, the ink of its plate
-     in light and the ivory of its planet in dark. */
-  --accent: #1f2224;
-  --accent-text: #1f2224;
-  --accent-hover: #3a3f43;
-  --accent-soft: #eeebe2;
+  /* The one accent: ink in light, the ivory of the planet of the app's icon in dark. */
+  --accent: #1a1a1e;
+  --accent-text: #1a1a1e;
+  --accent-hover: #38383e;
+  --accent-soft: #e9e9ec;
   --on-accent: #ffffff;
+  --focus-ring: var(--accent-text);
 
-  --canvas: #f7f8fa;
+  --canvas: #f1f1f3;
   --surface: #ffffff;
-  --surface-muted: #f3f4f6;
-  --border: #e6e8ec;
-  --border-strong: #d3d7de;
+  --surface-muted: #f5f5f7;
+  --border: #e2e2e6;
+  --border-strong: #cdcdd3;
 
-  --text: #14161a;
-  --text-muted: #5e6470;
-  --text-subtle: #646b77;
-  --text-disabled: #a4aab5;
+  --text: #1a1a1e;
+  --text-muted: #56575f;
+  --text-subtle: #62636b;
+  --text-disabled: #a3a4ab;
 
   /* States of a row or a control, over any surface. */
-  --fill-hover: rgb(20 22 26 / 5%);
-  --fill-selected: rgb(20 22 26 / 8%);
-  --fill-pressed: rgb(20 22 26 / 11%);
+  --fill-hover: rgb(26 26 30 / 5%);
+  --fill-selected: rgb(26 26 30 / 8%);
+  --fill-pressed: rgb(26 26 30 / 11%);
 
   --success: #147543;
   --success-soft: #e7f6ee;
@@ -127,11 +128,11 @@
   --warning: #b04510;
   --warning-soft: #fdeee6;
 
-  --selection: rgb(200 188 158 / 45%);
-  --scrim: rgb(20 22 26 / 28%);
-  --shadow-pop: 0 8px 24px rgb(20 22 26 / 10%);
+  --selection: rgb(26 26 30 / 16%);
+  --scrim: rgb(26 26 30 / 28%);
+  --shadow-pop: 0 8px 24px rgb(26 26 30 / 10%);
 
-  --code-bg: #f3f4f6;
+  --code-bg: #f5f5f7;
   --code-fg: #242825;
   --code-keyword: #d00a50;
   --code-string: #6f6614;
@@ -146,26 +147,29 @@
   --diff-removed: rgb(200 50 43 / 8%);
 
   --terminal-bg: var(--surface);
-  --terminal-fg: #14161a;
-  --terminal-black: #14161a;
+  --terminal-fg: #1a1a1e;
+  --terminal-black: #1a1a1e;
   --terminal-red: var(--danger);
   --terminal-green: var(--success);
   --terminal-yellow: #7a5a00;
   --terminal-blue: #2b5d90;
   --terminal-magenta: #824a85;
   --terminal-cyan: #1f6f5c;
-  --terminal-white: #5e6470;
-  --terminal-bright-black: #5e6470;
+  --terminal-white: #56575f;
+  --terminal-bright-black: #56575f;
   --terminal-bright-red: #963127;
   --terminal-bright-green: #3d5a19;
   --terminal-bright-yellow: #714a04;
   --terminal-bright-blue: #234c77;
   --terminal-bright-magenta: #6d3c70;
   --terminal-bright-cyan: #185c4c;
-  --terminal-bright-white: #3f444e;
+  --terminal-bright-white: #3f4046;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-theme="dark"] :is(dialog, .a-menu, .md-popover, .a-shell-side-body > .a-gutter),
+.a-shell-side,
+.w-over[data-side="left"] {
   color-scheme: dark;
 
   --accent: #eee7d6;
@@ -173,21 +177,22 @@
   --accent-hover: #fbf6ea;
   --accent-soft: rgb(238 231 214 / 13%);
   --on-accent: #1a1a1e;
+  --focus-ring: var(--accent-text);
 
-  --canvas: #121214;
-  --surface: #1a1a1e;
-  --surface-muted: #222226;
-  --border: #2a2a2e;
-  --border-strong: #3a3a40;
+  --canvas: #18181b;
+  --surface: #212125;
+  --surface-muted: #2a2a2f;
+  --border: #2e2e33;
+  --border-strong: #424249;
 
-  --text: #efeff1;
-  --text-muted: #a5a6ad;
-  --text-subtle: #8f9098;
-  --text-disabled: #606168;
+  --text: #f1f1f3;
+  --text-muted: #abacb3;
+  --text-subtle: #96979f;
+  --text-disabled: #66676e;
 
   --fill-hover: rgb(239 239 241 / 5%);
   --fill-selected: rgb(239 239 241 / 9%);
-  --fill-pressed: rgb(239 239 241 / 12%);
+  --fill-pressed: rgb(239 239 241 / 13%);
 
   --success: #56b985;
   --success-soft: rgb(23 128 74 / 18%);
@@ -201,7 +206,7 @@
   --scrim: rgb(0 0 0 / 50%);
   --shadow-pop: 0 8px 24px rgb(0 0 0 / 50%);
 
-  --code-bg: #222226;
+  --code-bg: #2a2a2f;
   --code-fg: #f8f8f2;
   --code-keyword: #f92672;
   --code-string: #e6db74;
@@ -217,15 +222,15 @@
 
   --terminal-bg: var(--surface);
   --terminal-fg: #dfdfe2;
-  --terminal-black: #3a3a40;
+  --terminal-black: #424249;
   --terminal-red: var(--danger);
   --terminal-green: var(--success);
   --terminal-yellow: #dcc060;
   --terminal-blue: #82abd3;
   --terminal-magenta: #c19bc1;
   --terminal-cyan: #6cc3aa;
-  --terminal-white: #a5a6ad;
-  --terminal-bright-black: #8f9098;
+  --terminal-white: #abacb3;
+  --terminal-bright-black: #96979f;
   --terminal-bright-red: #f0a197;
   --terminal-bright-green: #b8cf8b;
   --terminal-bright-yellow: #e9c177;
@@ -233,4 +238,16 @@
   --terminal-bright-magenta: #d4b5d6;
   --terminal-bright-cyan: #97d6c3;
   --terminal-bright-white: #f6f6f7;
+}
+
+/* The left sidebar is dark in both themes, and darker than the page beside it. What opens
+   from it, and the gutter at its side, have the colours of the theme again. */
+.a-shell-side,
+.w-over[data-side="left"] {
+  --surface: #0f0f11;
+  color: var(--text);
+}
+:root[data-theme="light"] :is(.a-shell-side, .w-over[data-side="left"]) {
+  --surface: #1a1a1e;
+  --surface-muted: #222226;
 }

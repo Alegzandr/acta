@@ -7,7 +7,8 @@ GitHub release.
 
 - The text is easier to read: another font, larger, with more room between the lines. On
   Windows its letters are no longer squeezed, nor edged with colour.
-- The dark theme is a neutral grey, no longer bluish.
+- New colours: neutral greys in both themes, no longer bluish, and a dark left sidebar that
+  stands out from the page, in the light theme too.
 - The tab of a view, such as Terminal, Chat or the agent browser, has a cross that hides it,
   and even space around its name. The browser's own tabs show from the first one, each with
   its cross.

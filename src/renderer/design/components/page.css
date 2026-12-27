@@ -229,6 +229,7 @@ button.a-fact:active {
 /* The chevron hangs in the padding: at rest, a page has none. */
 .a-region-fold {
   position: relative;
+  letter-spacing: inherit;
   border-radius: var(--radius-sm);
 }
 .a-region-chevron {
@@ -309,7 +310,7 @@ button.a-fact:active {
 .a-item-lead {
   display: grid;
   place-items: center;
-  height: 22px;
+  height: 20px;
   color: var(--text-muted);
 }
 .a-item-body {
@@ -337,7 +338,7 @@ button.a-fact:active {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  height: 22px;
+  height: 20px;
   color: var(--text-subtle);
   font: var(--type-small);
 }
