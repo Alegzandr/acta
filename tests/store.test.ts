@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { connect, DB_FILE, userVersion } from "../src/core/db.ts";
 import { Key, KeyFile, LEGACY_KEYCHAIN_ACCOUNT, MemoryKeyStore, osKeyStores } from "../src/core/keys.ts";
 import { baseDirsFromEnv, dataDir, legacyDataDir } from "../src/core/paths.ts";
@@ -206,6 +206,19 @@ describe("the data of Acta 0.7", () => {
     const dir = tempDir();
     expect(code(() => openStore(dir, new MemoryKeyStore(), legacy))).toBe("key_missing");
     expect(fs.existsSync(path.join(dir, DB_FILE))).toBe(false);
+  });
+
+  it("leaves nothing of an import that fails at its end, and the next one goes through", () => {
+    const legacy = legacyFixture();
+    const dir = tempDir();
+    const keys = new MemoryKeyStore();
+    const rename = vi.spyOn(fs, "renameSync").mockImplementationOnce(() => {
+      throw new Error("held by another program");
+    });
+    expect(() => openStore(dir, keys, legacy)).toThrow("held by another program");
+    rename.mockRestore();
+    expect(fs.readdirSync(dir).filter((n) => n.startsWith("import") || n.startsWith(DB_FILE))).toEqual([]);
+    expect(openStore(dir, keys, legacy).outcome).toBe("imported");
   });
 
   it("has the schema this app creates", () => {
