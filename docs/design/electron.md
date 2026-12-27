@@ -95,6 +95,7 @@ Under 960 the reader takes the place of the list, with a button back to it. A co
 - **Nothing to show.** A page with nothing in it is a card with one sentence as its title, without a full stop, what to do under it, and at most one button. A search or a filter that finds nothing says so in the list, with "Clear search" beside it. A folder that is gone says so in Files and in Commits, with Try again.
 - **In the trash.** A record deleted while it is read stays readable. The notice has Restore, the head loses its buttons and its facts cannot be changed. What went with it (topics, timeline) says to restore it, and Knowledge is not drawn, rather than a count of zero.
 - **An entry on its own page** (knowledge, vault, contact) has the way back over its card.
+- **No folder yet.** Nothing is asked: the first start of an agent makes the project's base folder (ADR 0008, amendment 2026-12-27). The empty Sessions view and the working folders dialog say where beforehand. "Where should Claude Code start?" is left for a home folder that cannot be written.
 - **Working folders.** One dialog, opened from the folder under the title or by "Set working folder...", lists what the page sees by level, with git's state, the branch menu and Pull. A folder that is gone shows "Locate..."; the others that the same move explains are then offered at once. A page chooses how Claude Code commits in a folder it inherits from the folder's menu.
 
 ## The vault's entries

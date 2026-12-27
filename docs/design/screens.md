@@ -308,7 +308,7 @@ The folder row at rest. It is the value of the Folders property, so the label "F
 
         > [g] embed-terminal v  [b] topic/embed  +2  [x] 1 not found         28  additional missing: launch not blocked
 
-          [f] No working folder. The terminal will ask where to start.   [Set working folder...]
+          [f] No working folder yet. Made at the first start.            [Set working folder...]
         |chev|<- switcher: icon, name, v ->|12|<- git ->|12|count|12|<- origin ->|12|<- state ->|
 ```
 

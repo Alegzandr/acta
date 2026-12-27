@@ -12,6 +12,7 @@ import { TERMINAL_TEXT_SIZES } from "../../shared/preferences.ts";
 import { ABOUT, onlyAgent } from "../../shared/providers.ts";
 import {
   afterClosing,
+  BASE_FOLDERS,
   type Instance,
   instancesOf,
   isRunning,
@@ -341,12 +342,17 @@ function NoSession({ page }: { page: PageId }) {
 
 function NoPageSession({ page, action }: { page: string; action: React.ReactNode }) {
   const { t } = useApp();
-  const active = useFolders(page)?.find((seen) => seen.active)?.folder;
+  const folders = useFolders(page);
+  const active = folders?.find((seen) => seen.active)?.folder;
   const level_lower = levelWord(t, page);
   return (
     <PageState
       title={t("tool.claude_none", { level_lower })}
-      text={active && t("tool.claude_none_body", { level_lower, folder: folderName(active) })}
+      text={
+        active
+          ? t("tool.claude_none_body", { level_lower, folder: folderName(active) })
+          : folders && t("tool.claude_none_base", { folder: BASE_FOLDERS })
+      }
       action={action}
     />
   );

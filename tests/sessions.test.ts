@@ -1,18 +1,21 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import * as programs from "../src/core/claude/program.ts";
 import type { CommitMode } from "../src/core/model.ts";
 import { currentOs } from "../src/core/paths.ts";
 import { Presence } from "../src/core/presence.ts";
-import { addFolder, setCommitSettings } from "../src/core/store/folders.ts";
+import { addFolder, folders, setCommitSettings } from "../src/core/store/folders.ts";
+import { createTopic } from "../src/core/store/records.ts";
 import { moveToTrash } from "../src/core/store/trash.ts";
 import { SettingsKeeper } from "../src/main/folders.ts";
 import { handleSessions, type Register } from "../src/main/ipc.ts";
 import { PreferencesFile } from "../src/main/preferences.ts";
 import { Pty } from "../src/main/pty.ts";
 import { SessionManager } from "../src/main/sessions.ts";
-import type { Instance } from "../src/shared/sessions.ts";
+import { BASE_FOLDERS, type Instance } from "../src/shared/sessions.ts";
 import { levels, openStore, tempDir } from "./helpers.ts";
 
 vi.mock("electron", () => ({ app: { getVersion: () => "0.0.0", getPath: () => "", isPackaged: false } }));
@@ -181,9 +184,70 @@ test("a database that is busy at the start does not keep the sessions from being
   a.sessions.dispose();
 });
 
+/** A file is where the projects' folders go: the user is asked. */
+const noBaseFolder = () => fs.writeFileSync(path.join(os.homedir(), BASE_FOLDERS), "");
+
+test("a project without a folder gets one of its own, which its topics share", { timeout: 30_000 }, async () => {
+  const a = app();
+  const { onProject, onTopic } = levels(a.store);
+  const first = await a.running(a.sessions.start("T-1", null) as string);
+  const [made, ...others] = folders(a.store, onProject);
+  expect(others).toEqual([]);
+  expect(path.basename(path.dirname(made?.path ?? ""))).toBe(BASE_FOLDERS);
+  expect(fs.realpathSync.native(first.cwd)).toBe(made?.path);
+  // Its commit rules are those of any folder of the project.
+  expect(first.settings).toBeDefined();
+
+  const second = createTopic(a.store, { projectId: onProject.id, title: "Second" }, "human");
+  expect((await a.running(a.sessions.start(`T-${second}`, null) as string)).cwd).toBe(first.cwd);
+  expect(folders(a.store, onProject)).toHaveLength(1);
+
+  // A topic given another one starts there, and the rest stay where they were.
+  const own = fs.realpathSync.native(tempDir());
+  addFolder(a.store, { owner: onTopic, path: own }, "human");
+  a.sessions.restart("T-1#1", null);
+  expect(fs.realpathSync.native((await a.running("T-1#1")).cwd)).toBe(own);
+  a.sessions.dispose();
+});
+
+test("sessions of one project that start together share its folder", async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const keys = ["T-1", "T-1", "P-1"].map((page) => a.sessions.start(page, null) as string);
+  await until(() => keys.every((key) => a.phase(key) === "ready"));
+  const [made, ...others] = folders(a.store, onProject);
+  expect(others).toEqual([]);
+  expect(keys.map((key) => a.at(key).cwd)).toEqual(keys.map(() => made?.path));
+  a.sessions.dispose();
+});
+
+test("a start that comes to nothing leaves no folder behind", async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const root = path.join(os.homedir(), BASE_FOLDERS);
+  const program = vi.spyOn(programs, "resolveAgent");
+  let found = (_: programs.AgentProgram) => {};
+  program.mockReturnValueOnce(new Promise((resolve) => (found = resolve)));
+  const closed = a.sessions.start("T-1", null) as string;
+  await until(() => program.mock.calls.length === 1);
+  a.sessions.close(closed);
+  found({} as programs.AgentProgram);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(folders(a.store, onProject)).toEqual([]);
+
+  program.mockResolvedValue(null);
+  const key = a.sessions.start("T-1", null) as string;
+  await until(() => a.phase(key) === "not_found");
+  program.mockRestore();
+  expect(folders(a.store, onProject)).toEqual([]);
+  expect(fs.existsSync(root)).toBe(false);
+  a.sessions.dispose();
+});
+
 test("a session of a page, from the folder question to its end", { timeout: 30_000 }, async () => {
   const a = app();
   const { onProject } = levels(a.store);
+  noBaseFolder();
   const key = a.sessions.start("T-1", "/acta:triage") as string;
   expect(key).toBe("T-1#1");
   await until(() => a.phase(key) === "ask");
@@ -285,6 +349,7 @@ test("agents side by side on a page, what a closed terminal ran, and one that is
 test("a folder used without saving it has its rules once it is saved", { timeout: 30_000 }, async () => {
   const a = app();
   const { onProject } = levels(a.store);
+  noBaseFolder();
   a.chosen.dir = fs.realpathSync.native(tempDir());
   const key = a.sessions.start("P-1", null) as string;
   await until(() => a.phase(key) === "ask");

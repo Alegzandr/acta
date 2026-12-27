@@ -13,7 +13,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0005](0005-claude-code-integration.md) | Claude Code integration | accepted (parts to be proven in M3) |
 | [0006](0006-import-export-and-backups.md) | Import, export and backups | accepted, amended by 0024 |
 | [0007](0007-knowledge-base.md) | Knowledge base: documents and agent memory | accepted |
-| [0008](0008-working-folders.md) | Working folders | accepted, amended by 0011 |
+| [0008](0008-working-folders.md) | Working folders | accepted, amended by 0011 and on 2026-12-27 |
 | [0009](0009-claude-chat-panel.md) | Claude chat panel (embedded claude.ai) | accepted with conditions; hosted by Electron since 2026-12-24 |
 | [0010](0010-agent-browser.md) | Agent browser (browser tools for Claude Code inside Acta) | accepted; hosted by Electron since 2026-12-24 |
 | [0011](0011-folder-sets-and-commit-modes.md) | Folder sets, the active folder and commit modes | accepted (design) |

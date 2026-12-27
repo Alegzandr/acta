@@ -29,6 +29,7 @@ In no case does this protect your data from a program that runs under your own a
 - The cookies and site data of the chat and of the agent browser, in the data folder, as any browser keeps them. What an extension keeps is there too.
 - An attached file, while you have it open in another app. See [when the copy is deleted](notes.md#work-with-attached-files).
 - Files you save yourself, with "Save as file…" for example.
+- The folders Acta makes in `acta-projects`, in your home folder, for projects that have none. Each has the name of its project, and holds what Claude Code writes there. To keep a name off the disk, choose a folder yourself first.
 - The log. It holds technical messages, not your text.
 - Claude Code's own conversations. Claude Code, not Acta, stores them in plain text in `~/.claude/projects/`, for 30 days by default. They include what it read from Acta. See [its documentation](https://code.claude.com/docs/en/data-usage).
 
@@ -57,6 +58,6 @@ Acta does not load images from the web in your texts, so opening a note contacts
 3. Uninstall Acta. On Windows, use the system's list of installed apps. For macOS and Linux, see the [install page](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall).
 4. Delete the data folder, listed at the top of this page. On macOS, also delete the log folder `~/Library/Logs/Acta`; on Linux, `~/.local/state/acta`. On Windows, the log is in the data folder.
 
-Your backups, the files you saved yourself and Claude Code's conversations are not in these folders. Delete them yourself if you want to.
+Your backups, the files you saved yourself, the folders in `acta-projects` and Claude Code's conversations are not in these folders. Delete them yourself if you want to.
 
 Uninstalling alone keeps your data, so that you can install Acta again and find it.

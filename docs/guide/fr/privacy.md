@@ -29,6 +29,7 @@ Dans tous les cas, cela ne protège pas vos données d’un programme lancé sou
 - Les cookies et les données de site du chat et du navigateur de l’agent, dans le dossier des données, comme dans tout navigateur. Ce que garde une extension s’y trouve aussi.
 - Un fichier joint, tant que vous l’avez ouvert dans une autre application. Voir [quand la copie est supprimée](notes.md#travailler-avec-les-fichiers-joints).
 - Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
+- Les dossiers qu’Acta crée dans `acta-projects`, dans votre dossier personnel, pour les projets qui n’en ont pas. Chacun porte le nom de son projet et contient ce que Claude Code y écrit. Pour qu’un nom n’apparaisse pas sur le disque, choisissez d’abord un dossier vous-même.
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.
 - Les conversations de Claude Code. C’est Claude Code, et non Acta, qui les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut. Elles comprennent ce qu’il a lu dans Acta. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
 
@@ -57,6 +58,6 @@ Acta ne charge pas les images du web présentes dans vos textes : ouvrir une no
 3. Désinstallez Acta. Sous Windows, utilisez la liste des applications installées du système. Pour macOS et Linux, voir la [page d’installation](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall) (en anglais).
 4. Supprimez le dossier des données, indiqué en haut de cette page. Sous macOS, supprimez aussi le dossier du journal technique, `~/Library/Logs/Acta` ; sous Linux, `~/.local/state/acta`. Sous Windows, ce journal est dans le dossier des données.
 
-Vos sauvegardes, les fichiers que vous avez enregistrés vous-même et les conversations de Claude Code ne sont pas dans ces dossiers. Supprimez-les vous-même si vous le souhaitez.
+Vos sauvegardes, les fichiers que vous avez enregistrés vous-même, les dossiers de `acta-projects` et les conversations de Claude Code ne sont pas dans ces dossiers. Supprimez-les vous-même si vous le souhaitez.
 
 Désinstaller seulement garde vos données : vous les retrouverez si vous réinstallez Acta.
