@@ -272,10 +272,13 @@
 }
 /* Shorter still, the names say enough without their icons, in small text. */
 @container strip (280px <= width < 540px) {
+  .a-tab,
+  .a-strip-end .a-button {
+    font: var(--type-label);
+  }
   .a-tab[data-view][aria-selected] {
     gap: var(--s1);
     padding-inline: 6px;
-    font: var(--type-label);
   }
   .a-tab[data-view] > svg {
     display: none;
