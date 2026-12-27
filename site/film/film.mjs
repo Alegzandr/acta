@@ -77,13 +77,13 @@ async function film(name, language, theme, browser) {
 function director({ page, app, reel, t, language, steps, folder }) {
   const L = (en, fr) => (language === "fr" ? fr : en);
   const cdp = page.context().newCDPSession(page);
-  const snap = async () => {
+  const snap = async (cut) => {
     const { data } = await (await cdp).send("Page.captureScreenshot", {
       format: "jpeg",
       quality: 92,
       optimizeForSpeed: true,
     });
-    reel.shot(Buffer.from(data, "base64"));
+    reel.shot(Buffer.from(data, "base64"), cut);
   };
   /** What is drawn after an action: at once, then once it has settled. */
   const settle = async (ms = 260) => {
@@ -140,12 +140,12 @@ function director({ page, app, reel, t, language, steps, folder }) {
       reel.hold(hold);
     },
     type: async (text, { each = 45 } = {}) => {
-      const letters = [...text];
-      for (let n = 0; n < letters.length; n += 2) {
-        await page.keyboard.type(letters.slice(n, n + 2).join(""));
-        await sleep(30);
-        await snap();
-        reel.hold(each * 2);
+      for (const [n, letter] of [...text].entries()) {
+        await page.keyboard.type(letter);
+        await sleep(20);
+        await snap(true);
+        // Not as a machine: some letters come faster, a word starts later.
+        reel.hold(each * (letter === " " ? 1.5 : 0.75 + 0.2 * (n % 3)));
       }
       await settle(200);
     },
@@ -169,7 +169,7 @@ function director({ page, app, reel, t, language, steps, folder }) {
           quality: 92,
           optimizeForSpeed: true,
         });
-        if (data !== before) reel.shot(Buffer.from(data, "base64"));
+        if (data !== before) reel.shot(Buffer.from(data, "base64"), true);
         before = data;
         if (over) return;
         if (Date.now() - from > atMost) throw new Error("it did not happen");

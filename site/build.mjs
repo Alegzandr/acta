@@ -41,17 +41,18 @@ const small = (css, options) => esbuild.transformSync(css, { loader: "css", mini
 /** The two themes of the app: the system's, or the one chosen with the button (site.js). */
 function styles() {
   const tokens = fs.readFileSync(TOKENS, "utf8");
-  const dark = tokens.indexOf(':root[data-theme="dark"]');
-  if (dark < 0 || !tokens.includes(':root[data-theme="light"]')) throw new Error("the themes of tokens.css moved");
-  const end = tokens.indexOf("\n}", dark) + 2;
+  // The first rule of each theme: the page's own. What follows is for the sidebar, which the site does not show.
+  const theme = (name) => new RegExp(`^:root\\[data-theme="${name}"\\],?[^{}]*{([^}]*)}`, "m").exec(tokens);
+  const [day, dark] = [theme("light"), theme("dark")];
+  if (!day || !dark) throw new Error("the themes of tokens.css moved");
   let own = fs.readFileSync(path.join(site, "style.css"), "utf8");
   const [, light, night] = /\/\* light \*\/\s*:root {([^}]*)}\s*\/\* dark \*\/\s*:root {([^}]*)}/.exec(own) ?? [];
   if (!night) throw new Error("the themes of style.css moved");
   own = own.slice(own.indexOf("}", own.indexOf("/* dark */")) + 1);
-  const nightly = `${tokens.slice(tokens.indexOf("{", dark) + 1, end - 1)}${night}`;
+  const nightly = `${dark[1]}${night}`;
   return small(
-    `${tokens.slice(0, dark).replace(':root[data-theme="light"]', ":root")}${tokens.slice(end)}
-:root {${light}}
+    `${tokens.slice(0, day.index)}
+:root {${day[1]}${light}}
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {${nightly}} }
 :root[data-theme="dark"] {${nightly}}
 ${own}`,

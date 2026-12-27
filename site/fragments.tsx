@@ -4,8 +4,28 @@
  * `home.css`, by the `data-step` of each piece.
  */
 import {
+  BookOpen,
+  Bot,
+  Check,
   CircleHelp,
+  Download,
+  FolderPlus,
+  Folder,
+  FolderGit2,
+  GitCommitHorizontal,
+  Globe,
+  HardDrive,
+  Inbox,
+  KeyRound,
+  Library,
+  LockKeyhole,
+  type LucideIcon,
+  Mic,
+  Monitor,
   Moon,
+  NotebookPen,
+  Plug,
+  SquareTerminal,
   Sun,
   UserRound,
 } from "lucide-react";
@@ -255,7 +275,216 @@ function Report({ L, t }: { L: Say; t: Text }) {
   );
 }
 
-const ALL = { week: Week, session: Session, report: Report };
+const Glyph = ({ of: Shape }: { of: LucideIcon }) => <Shape size={16} strokeWidth={1.75} />;
+
+/** Each picture shows one thing, and none is laid out as another: this is how they are told apart at a glance. */
+function Folders({ L, t }: { L: Say; t: Text }) {
+  const row = (glyph: ReactNode, name: string, deep = false, end?: ReactNode) => (
+    <p data-deep={deep || undefined}>
+      {glyph}
+      <span>{name}</span>
+      {end}
+    </p>
+  );
+  return (
+    <>
+      <p className="path">
+        <Glyph of={Folder} /> ~/missions/<b>orders-platform</b>
+      </p>
+      <div className="pane tree">
+        <p>
+          <strong>{L("Orders platform", "Plateforme commandes")}</strong>
+        </p>
+        {row(<Glyph of={Inbox} />, t("tree.inbox"), true, <i>2</i>)}
+        {row(<StatusGlyph status="active" />, L("502 errors at each deploy", "Erreurs 502 à chaque déploiement"), true)}
+        {row(<StatusGlyph status="blocked" />, L("Fewer alerts at night", "Moins d’alertes la nuit"), true)}
+        {row(<StatusGlyph status="done" />, L("CI without AWS keys", "CI sans clé AWS"), true)}
+      </div>
+    </>
+  );
+}
+
+const Agents = () => (
+  <>
+    <span className="logo" />
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {[14, 50, 86].map((y) => (
+        <path key={y} d={`M0 50 C50 50 50 ${y} 100 ${y}`} vectorEffect="non-scaling-stroke" />
+      ))}
+    </svg>
+    <div className="names">
+      {["Claude Code", "Codex", "Gemini"].map((name) => (
+        <p key={name} className="pane">
+          {name}
+        </p>
+      ))}
+    </div>
+  </>
+);
+
+const Written = ({ L }: { L: Say }) => (
+  <>
+    <div className="pane shell">
+      <p>{L("> Go on with the next step", "> Continue avec la prochaine étape")}</p>
+      <p>{L("Editing src/ready.ts", "Modification de src/ready.ts")}</p>
+      <p>{L("20 deploys, no request lost", "20 déploiements, aucune perte")}</p>
+    </div>
+    <div className="pane noted">
+      <p>
+        <Glyph of={Check} /> {L("Written down in Acta", "Noté dans Acta")}
+      </p>
+      <p>{L("Ready for production.", "Prêt pour la production.")}</p>
+    </div>
+  </>
+);
+
+function Meeting({ L, t }: { L: Say; t: Text }) {
+  const said = (time: string, who: string, words: ReactNode) => (
+    <p>
+      <time>{time}</time>
+      <span>
+        <b>{who}</b> {words}
+      </span>
+    </p>
+  );
+  return (
+    <>
+      <div className="said">
+        {said("10:02", "Karim", L("Two partners still use the old key.", "Deux partenaires utilisent encore l’ancienne clé."))}
+        {said("10:04", "Marie", <mark>{L("We stop it on January 15.", "On l’arrête le 15 janvier.")}</mark>)}
+        {said("10:05", "Karim", <mark>{L("Who warns them?", "Qui les prévient ?")}</mark>)}
+      </div>
+      <div className="made">
+        <div className="pane">
+          <Badge tone="accent">{t("entry.decision")}</Badge>
+          <p>{L("The old key stops on January 15", "L’ancienne clé s’arrête le 15 janvier")}</p>
+        </div>
+        <div className="pane">
+          <Badge tone="warning">{L("Question", "Question")}</Badge>
+          <p>{L("Who warns the partners?", "Qui prévient les partenaires ?")}</p>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Changes({ L }: { L: Say }) {
+  const line = (n: number, code: string, kind?: "less" | "more") => (
+    <p data-line={kind}>
+      <i>{n}</i>
+      {kind === "less" ? "- " : kind === "more" ? "+ " : "  "}
+      {code}
+    </p>
+  );
+  return (
+    <div className="pane diff">
+      <header>
+        <Glyph of={GitCommitHorizontal} />
+        <strong>{L("Let the old pods finish", "Laisser finir les anciens pods")}</strong>
+        <code>8c41f0e</code>
+      </header>
+      {line(12, 'process.on("SIGTERM", () => {')}
+      {line(13, "  process.exit(0);", "less")}
+      {line(13, "  ready = false;", "more")}
+      {line(14, "  server.close(() => process.exit(0));", "more")}
+      {line(15, "});")}
+      {line(16, "")}
+      {line(17, "server.listen(PORT);")}
+    </div>
+  );
+}
+
+const Capture = ({ L }: { L: Say }) => (
+  <div className="pane note">
+    <p className="typed">
+      {L("Call Marie back", "Relancer Marie")}
+      <i className="caret" />
+    </p>
+    <footer>
+      <kbd>Ctrl</kbd>
+      <kbd>N</kbd>
+    </footer>
+  </div>
+);
+
+const Rules = ({ L }: { L: Say }) => (
+  <div className="pane sheet">
+    <strong>{L("Deploying", "Déployer")}</strong>
+    <ul>
+      <li>{L("Never on a Friday", "Jamais le vendredi")}</li>
+      <li>
+        {L("Always through ", "Toujours par ")}
+        <code>terraform</code>
+      </li>
+      <li>{L("Two regions at least", "Deux régions minimum")}</li>
+    </ul>
+  </div>
+);
+
+const Asked = ({ L, t }: { L: Say; t: Text }) => (
+  <>
+    <div className="pane ask">
+      <p>{L("Which evening may we deploy?", "Quel soir peut-on déployer ?")}</p>
+    </div>
+    <p className="who">
+      <span>ML</span>
+      <b>Marie Laurent</b>
+      <DueText due={{ text: t("due.tomorrow"), state: "later" }} />
+    </p>
+  </>
+);
+
+const Secrets = ({ L }: { L: Say }) => (
+  <div className="pane secret">
+    <p>
+      <Glyph of={KeyRound} />
+      <strong>PostgreSQL</strong>
+    </p>
+    <dl>
+      <dt>{L("User", "Utilisateur")}</dt>
+      <dd>orders_app</dd>
+      <dt>{L("Password", "Mot de passe")}</dt>
+      <dd>••••••••••</dd>
+    </dl>
+  </div>
+);
+
+/** Where everything is, and the one thing that leaves. */
+function Where({ L }: { L: Say }) {
+  const place = (icon: LucideIcon, name: string, about: string) => (
+    <div className="place">
+      <Glyph of={icon} />
+      <strong>{name}</strong>
+      <span>{about}</span>
+    </div>
+  );
+  return (
+    <>
+      <div className="inside">
+        <p>
+          <Glyph of={Monitor} /> {L("Your computer", "Votre ordinateur")}
+        </p>
+        {place(LockKeyhole, "Acta", L("Encrypted database", "Base de données chiffrée"))}
+        <span className="link" />
+        {place(Bot, L("Your agent", "Votre agent"), "Claude Code, Codex, Gemini")}
+      </div>
+      <span className="link" data-out>
+        <span>{L("what it reads", "ce qu’il lit")}</span>
+      </span>
+      {place(Globe, L("Its maker", "Son éditeur"), "Anthropic, OpenAI, Google")}
+    </>
+  );
+}
+
+const ALL = {
+  ...{ week: Week, session: Session, report: Report },
+  // How it works
+  ...{ folder: Folders, plug: Agents, agent: Written },
+  // Also in Acta, by chapter
+  ...{ "transcripts-and-voice": Meeting, "files-and-commits": Changes },
+  ...{ notes: Capture, knowledge: Rules, people: Asked, vault: Secrets },
+  where: Where,
+};
 
 /** Each piece as HTML. It is a picture: out of the way of the keyboard and of screen readers, the text beside it says it. */
 export function fragments(language: Language): Record<string, string> {
@@ -273,10 +502,19 @@ export function fragments(language: Language): Record<string, string> {
   );
 }
 
-const GLYPHS = { moon: Moon, sun: Sun };
+const GLYPHS = {
+  ...{ moon: Moon, sun: Sun, install: Download, guide: BookOpen, terminal: SquareTerminal },
+  // How it works
+  ...{ folder: FolderPlus, plug: Plug, agent: Bot },
+  // Also in Acta, by chapter
+  ...{ notes: NotebookPen, knowledge: Library, people: CircleHelp, vault: KeyRound },
+  ...{ "transcripts-and-voice": Mic, "files-and-commits": FolderGit2 },
+  // Security
+  ...{ computer: HardDrive, lock: LockKeyhole, out: Globe },
+} satisfies Record<string, LucideIcon>;
 
 /** An icon of the app, for the pages around. */
-export const icon = (name: keyof typeof GLYPHS): string => {
-  const Glyph = GLYPHS[name];
-  return renderToStaticMarkup(<Glyph size={16} strokeWidth={1.75} aria-hidden />);
+export const icon = (name: keyof typeof GLYPHS, size = 16): string => {
+  const Shape = GLYPHS[name];
+  return renderToStaticMarkup(<Shape size={size} strokeWidth={1.75} aria-hidden />);
 };

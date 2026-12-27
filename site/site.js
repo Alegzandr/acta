@@ -60,6 +60,15 @@ for (const button of document.querySelectorAll(".theme")) {
 }
 night.addEventListener("change", themed);
 themed();
+// Chosen in another tab, or on a page this one comes back from: it is the same choice.
+const again = () => {
+  try {
+    root.dataset.theme = localStorage.theme ?? "";
+  } catch {}
+  themed();
+};
+addEventListener("storage", again);
+addEventListener("pageshow", (event) => event.persisted && again());
 
 const icon = (paths) => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -156,14 +165,14 @@ if (tour && !calm) {
   });
 }
 
-// The pieces of the app move while they are seen.
+// The pieces of the app that move do so while they are seen.
 const seen = new IntersectionObserver(
   (all) => {
     for (const { target, isIntersecting } of all) target.toggleAttribute("data-seen", isIntersecting);
   },
   { threshold: 0.3 },
 );
-for (const piece of document.querySelectorAll("[data-clock]")) seen.observe(piece);
+for (const piece of document.querySelectorAll('[data-clock], [data-piece="where"]')) seen.observe(piece);
 
 // Where one is in the chapter.
 const marks = new Map(

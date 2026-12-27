@@ -23,6 +23,12 @@ npx serve site/out         # or any other static server
 
 `tests/site.test.ts` checks every link, the titles and descriptions, and that both languages say the same things.
 
+## The first page
+
+What it follows, from the user's own reviews: few words, room, one picture for each idea and no two alike. One colour
+for each section, on its icons, and behind its pictures in light only. Only what explains something moves, and only
+links inside a text are underlined under the pointer. The agents are named together, none before the others.
+
 ## The films and the captures
 
 Made again by one command each, when a screen they show has changed.
@@ -45,7 +51,10 @@ film before you commit it.
 - The page shows a film in its own theme: the light one ends in `-light`. `--theme light` makes only that one.
 - `scenes.mjs` says what happens. Names of buttons come from the app's strings: a scene stops when a button goes.
 - `captures.mjs` has one line for each capture.
-- `camera.mjs` draws the pointer, the camera and the captions over still pictures of the app. The first film is
-  `lively` (60 pictures a second, a camera that never quite rests), those of the chapters are `gentle`.
+- `camera.mjs` draws the pointer, the camera and the captions over still pictures of the app. When the camera comes
+  close, the window leans away in true perspective (`lean`, in degrees). The first film is `lively` (60 pictures a
+  second, quick moves), those of the chapters are `gentle`. `crf` is the quality: over 23 the thin lines of the dark
+  theme go away and blocks show in the moves.
+- What is typed or printed comes without a fade, or the letters look doubled.
 - A film stays in the history of git for good: commit it once, when it is right, and only make again the ones that
   no longer look like the app.

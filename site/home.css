@@ -3,66 +3,547 @@
 
 /* One idea at a time, and room around each. */
 main:has(> .hero) {
-  --between: clamp(104px, 14vw, 208px);
+  --between: clamp(88px, 10vw, 152px);
+  /* From a title to what it names, and inside a card */
+  --under: clamp(28px, 3vw, 40px);
+  --inside: clamp(20px, 2.2vw, 28px);
+  --ground: #131316;
+  --site-small: 400 16px / 25px var(--font-sans);
+  --site-h3: 650 18px / 26px var(--font-sans);
+}
+main:has(> .hero) :is(h1, h2) {
+  letter-spacing: -0.026em;
+}
+main:has(> .hero) h1 {
+  font-size: clamp(34px, 4.4vw, 60px);
+  line-height: 1.06;
+}
+main:has(> .hero) h2 {
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.14;
 }
 
 /* --- What it is, then the app itself --- */
 main > .hero {
+  padding-top: clamp(48px, 6vw, 88px);
+}
+.hero .say {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  align-items: start;
-  gap: 20px clamp(32px, 5vw, 72px);
-  padding-top: clamp(56px, 7vw, 104px);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px clamp(32px, 6vw, 96px);
+  margin-top: clamp(18px, 2vw, 28px);
 }
 .hero .lead {
+  max-width: 54ch;
   margin-top: 0;
 }
 .hero .actions {
-  margin-top: 22px;
-}
-.hero .actions + .quiet {
-  margin-top: 14px;
-}
-.stage,
-.hero > .honest {
-  grid-column: 1 / -1;
+  grid-row: span 2;
 }
 .stage {
   margin-top: clamp(32px, 4vw, 56px);
 }
 .honest {
   margin-top: 12px;
-  max-width: 66ch;
+  max-width: 90ch;
   font-size: 14px;
 }
 
-/* The three steps, numbered */
-ol.points {
+/* --- One colour for each section: where one is when scrolling. In light it is behind the pictures as well. In dark a
+   tinted ground turns muddy, so the ground stays neutral and the colour is in the icons and the details. --- */
+#how {
+  --hue: light-dark(#3b5bdb, #8da2fb);
+}
+#features {
+  --hue: var(--warning);
+}
+#more {
+  --hue: var(--code-constant);
+}
+#privacy {
+  --hue: var(--success);
+}
+
+/* --- An icon of the app on the line of a name --- */
+.what h3,
+.safe h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.what h3 svg,
+.safe h3 svg {
+  flex: none;
+  color: var(--hue);
+}
+.commands h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --- Cards: a piece of the app, then its name and a sentence --- */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: var(--under);
+  list-style: none;
+}
+.cards > li,
+.safe {
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  overflow: hidden;
+}
+.cards > li {
+  grid-column: span 4;
+}
+.others > li {
+  grid-column: span 3;
+}
+.others > li:nth-child(-n + 2) {
+  grid-column: span 6;
+}
+.others a {
+  display: block;
+  height: 100%;
+  text-decoration: none;
+}
+/* Those that lead to a chapter answer with their colour, and nothing moves away from the pointer */
+.others > li {
+  transition: border-color 160ms;
+}
+.others > li:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--hue) 60%, transparent);
+}
+.art,
+.safe > .app {
+  display: grid;
+  align-items: center;
+  border-bottom: 1px solid var(--hair);
+  background-color: light-dark(color-mix(in srgb, var(--hue) 13%, var(--raised)), var(--ground));
+}
+.art {
+  height: 232px;
+  padding: var(--inside);
+  overflow: hidden;
+}
+.others > li:nth-child(-n + 2) .art {
+  height: 296px;
+  padding-inline: clamp(24px, 4vw, 56px);
+}
+.art > .app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.what {
+  padding: var(--inside);
+}
+.what p,
+.safe li p {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font: var(--site-small);
+}
+.cards:not(.others) {
   counter-reset: step;
 }
-ol.points h3::before {
+.cards:not(.others) h3 span::before {
   counter-increment: step;
   content: counter(step) ". ";
 }
 
-/* --- Three facts side by side, a hairline between them --- */
-.points {
+/* What is in the pictures: panes of the app, each on its own plan */
+.pane {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.art svg {
+  flex: none;
+}
+/* A folder, and the project it becomes */
+[data-piece="folder"] .path {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font: var(--type-code);
+}
+[data-piece="folder"] .path svg {
+  color: var(--hue);
+}
+[data-piece="folder"] .path b {
+  margin-left: -8px;
+  color: var(--text);
+}
+.tree {
+  margin-bottom: -80px;
+  padding: 10px 0 80px;
+}
+.tree p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+.tree p > span:not([class]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree [data-deep] {
+  padding-left: 28px;
+}
+.tree svg {
+  color: var(--text-muted);
+}
+.tree i {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+/* One memory, three agents */
+.art > [data-piece="plug"] {
+  grid-template-columns: 72px minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 0;
+}
+.logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  background: url("icon.png") center / cover;
+}
+[data-piece="plug"] svg {
+  width: 100%;
+  height: 168px;
+  fill: none;
+  stroke: var(--hue);
+  stroke-width: 1.5;
+}
+.names {
+  display: grid;
+  gap: 16px;
+}
+.names .pane {
+  padding: 9px 16px;
+  font: var(--type-ui-strong);
+}
+/* The work at the back, what is kept of it in front */
+[data-piece="agent"] .shell {
+  margin-right: 28px;
+  padding: 16px 18px 56px;
+  background: var(--terminal-bg);
+  color: var(--text-muted);
+  font: var(--type-code-small);
+}
+.shell p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell p + p {
+  margin-top: 6px;
+}
+.shell p:first-child {
+  color: var(--text);
+}
+.noted {
+  position: relative;
+  margin: -54px 0 0 72px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow-pop);
+}
+.noted p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--success);
+  font: var(--type-label);
+}
+.noted p + p {
+  margin-top: 4px;
+}
+/* What was said, and what comes out of it */
+.art > [data-piece="transcripts-and-voice"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 32px;
+}
+.said p {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  color: var(--text-muted);
+}
+.said p + p {
+  margin-top: 16px;
+}
+.said time {
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.said b {
+  display: block;
+  color: var(--text);
+  font: var(--type-label);
+}
+.said mark {
+  padding: 1px 4px;
+  margin-left: -4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--hue) 26%, transparent);
+  color: var(--text);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.made {
+  display: grid;
+  gap: 12px;
+}
+.made .pane {
+  padding: 14px 16px;
+}
+.made p {
+  margin-top: 8px;
+}
+/* A commit, as Acta shows it */
+.diff {
+  margin-bottom: -60px;
+  padding-bottom: 20px;
+  font: var(--type-code);
+  overflow: hidden;
+}
+.diff header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font: var(--type-ui);
+}
+.diff header code {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font: var(--type-code-small);
+}
+.app .diff p {
+  min-height: 26px;
+  padding: 2px 16px 2px 0;
+  color: var(--text-muted);
+  text-wrap: nowrap;
+  white-space: pre;
+}
+.diff i {
+  display: inline-block;
+  width: 44px;
+  margin-right: 14px;
+  color: var(--text-subtle);
+  font-style: normal;
+  text-align: right;
+}
+.app .diff [data-line="less"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.app .diff [data-line="more"] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+/* A note, being written */
+.note {
+  padding: 18px 18px 14px;
+}
+.note p {
+  width: fit-content;
+  min-height: 48px;
+  font: var(--type-heading);
+}
+.note footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.note kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  font: var(--type-badge);
+}
+.caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.1em;
+  margin-left: 2px;
+  background: var(--hue);
+  vertical-align: text-bottom;
+}
+/* A page of rules */
+.sheet {
+  margin-bottom: -64px;
+  padding: 20px 20px 64px;
+}
+.sheet strong {
+  font: var(--type-heading);
+}
+.sheet ul {
+  list-style: disc;
+  margin-top: 8px;
+  padding-left: 18px;
+}
+.sheet li {
+  margin-top: 6px;
+}
+.sheet li::marker {
+  color: var(--hue);
+}
+.sheet code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--code-bg);
+  font: var(--type-code-small);
+}
+/* A question, and who has to answer it */
+.ask {
+  position: relative;
+  padding: 16px 18px;
+  font: var(--type-heading);
+}
+.ask::after {
+  content: "";
+  position: absolute;
+  left: 22px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  border: solid var(--border);
+  border-width: 0 1px 1px 0;
+  background: inherit;
+  rotate: 45deg;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  white-space: nowrap;
+}
+.who > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hue) 30%, var(--surface));
+  font: var(--type-label);
+}
+.who b {
+  font: var(--type-ui-medium);
+}
+.who > :last-child {
+  margin-left: auto;
+}
+/* An entry of the vault */
+.secret {
+  overflow: hidden;
+}
+.secret p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.secret dl {
+  padding: 14px 18px 16px;
+}
+.secret dt {
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
+.secret dd {
+  font: var(--type-code);
+}
+.secret dd + dt {
+  margin-top: 8px;
+}
+
+/* --- What stays on the computer, and what leaves it --- */
+.safe {
+  margin-top: var(--under);
+}
+.safe > .app {
+  grid-template-columns: minmax(0, 1fr) clamp(90px, 12vw, 170px) auto;
+  padding: clamp(28px, 5vw, 64px);
+}
+.inside {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(40px, 1fr) auto;
+  align-items: center;
+  padding: 64px clamp(20px, 4vw, 56px) 44px;
+  border: 1px solid var(--success);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--success) 7%, var(--raised));
+}
+.inside > p {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--success);
+  font: var(--type-ui-strong);
+}
+.place {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.place svg {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 10px;
+}
+.place > span:last-child {
+  color: var(--text-muted);
+  font: var(--type-small);
+}
+.link {
+  --line: var(--success);
+  position: relative;
+  height: 2px;
+  background: linear-gradient(to right, var(--line) 50%, transparent 0) 0 0 / 12px 2px;
+}
+.link[data-out] {
+  --line: var(--warning);
+}
+.link > span {
+  position: absolute;
+  inset: auto 0 10px;
+  color: var(--line);
+  font: var(--type-label);
+  text-align: center;
+}
+.safe ul {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: clamp(44px, 5vw, 72px);
   list-style: none;
 }
-.points li {
-  padding-right: clamp(20px, 3vw, 40px);
+.safe li {
+  padding: var(--inside);
 }
-.points li + li {
-  padding-left: clamp(20px, 3vw, 40px);
+.safe li + li {
   border-left: 1px solid var(--hair);
-}
-.points p {
-  margin-top: 8px;
-  color: var(--text-muted);
-  font: var(--site-small);
 }
 
 /* --- The app, as pieces --- */
@@ -177,27 +658,41 @@ ol.points h3::before {
   overflow: hidden;
 }
 
-/* The three things it does, one under the other: a name, a sentence, a picture */
+/* The three things it does, one under the other: a name, a sentence, a picture on the colour of the section */
 .feature {
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
   align-items: center;
-  gap: 40px clamp(48px, 7vw, 104px);
+  gap: var(--under) clamp(40px, 5vw, 72px);
 }
 .feature + .feature {
-  margin-top: var(--between);
+  margin-top: clamp(64px, 7vw, 104px);
+}
+.feature .say p {
+  max-width: 44ch;
+  margin-top: 14px;
+  color: var(--text-muted);
+}
+.feature .app {
+  padding: clamp(20px, 3.4vw, 48px);
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-lg);
+  background-color: light-dark(color-mix(in srgb, var(--hue) 13%, var(--raised)), var(--ground));
+  overflow: hidden;
 }
 .feature[data-feature="week"] .app {
   display: grid;
   gap: var(--room);
 }
-.feature .say p {
-  margin-top: 18px;
-  color: var(--text-muted);
+/* From side to side, so that the eye goes down the page */
+.feature[data-feature="report"] {
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
 }
-.feature .say a {
-  color: var(--text);
-  font: var(--site-small);
+.feature[data-feature="report"] .say {
+  order: 1;
+}
+.feature[data-feature="report"] .app {
+  padding: clamp(24px, 4vw, 48px) clamp(20px, 7vw, 96px) 0;
 }
 /* The one that needs the width */
 .feature[data-feature="session"] {
@@ -205,39 +700,18 @@ ol.points h3::before {
   grid-template-columns: minmax(0, 1fr);
 }
 .feature[data-feature="session"] .say {
-  max-width: 62ch;
-  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px 48px;
 }
-.feature[data-feature="report"] .app {
-  padding: clamp(24px, 4vw, 48px) clamp(20px, 6vw, 80px) 0;
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-lg);
-  background: var(--surface-muted);
-  overflow: hidden;
+.feature[data-feature="session"] .say p {
+  margin: 0;
 }
 
-/* The rest, in a few words each */
-.others {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 56px clamp(32px, 6vw, 88px);
-  margin-top: clamp(44px, 5vw, 72px);
-  list-style: none;
-}
-.others a {
-  display: block;
-  text-decoration: none;
-}
-.others a:hover h3 {
-  text-decoration: underline;
-}
-.others p {
-  margin-top: 4px;
-  color: var(--text-muted);
-  font: var(--site-small);
-}
 .after {
-  margin-top: 48px;
+  margin-top: 24px;
   font: var(--site-small);
 }
 main > .faq {
@@ -289,17 +763,30 @@ main > .faq {
 .commands {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  width: min(100%, 840px);
-  margin: 40px 0;
+  gap: 20px;
+  margin: var(--under) 0 24px;
 }
 .commands h3 {
   margin-bottom: 8px;
 }
 
+@media (max-width: 1100px) {
+  .others > li {
+    grid-column: span 6;
+  }
+}
 @media (max-width: 1000px) {
-  .feature {
+  .feature:nth-child(n) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .feature:nth-child(n) .say {
+    order: 0;
+  }
+  .hero .say {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero .actions {
+    grid-row: auto;
   }
 }
 @container (width < 760px) {
@@ -308,9 +795,6 @@ main > .faq {
   }
 }
 @media (max-width: 760px) {
-  main > .hero {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .stage {
     width: 100vw;
     margin-inline: calc(-1 * var(--pad));
@@ -322,32 +806,78 @@ main > .faq {
   .stage .film > :not(.frame) {
     margin-inline: var(--pad);
   }
-  .points,
-  .others,
-  main > .faq {
+  main > .faq,
+  .safe ul {
     grid-template-columns: minmax(0, 1fr);
   }
-  .points li,
-  .points li + li {
-    padding: 20px 0;
+  .cards > li:nth-child(n) {
+    grid-column: 1 / -1;
+  }
+  .art > [data-piece="transcripts-and-voice"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .others > li:nth-child(n) .art,
+  .art {
+    height: auto;
+    padding: 24px 20px;
+  }
+  .safe li + li {
+    border-top: 1px solid var(--hair);
     border-left: 0;
   }
-  .points li + li {
-    border-top: 1px solid var(--hair);
+  /* The way out goes down */
+  .safe > .app {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 24px 20px;
+  }
+  .inside {
+    justify-self: stretch;
+    padding-inline: 12px;
+  }
+  .link[data-out] {
+    width: 2px;
+    height: 56px;
+    margin-block: 12px;
+    background: linear-gradient(var(--line) 50%, transparent 0) 0 0 / 2px 12px;
+  }
+  .link > span {
+    inset: 18px auto auto 14px;
+    white-space: nowrap;
   }
   .paper {
     padding: 24px 20px 0;
   }
+  .hero h1 br {
+    display: none;
+  }
+  .feature[data-feature="report"] .app {
+    padding: 16px 16px 0;
+  }
+  .app .paper th:first-child {
+    width: 44%;
+  }
   .app .paper :is(th, td) {
     padding-right: 6px;
+    letter-spacing: -0.01em;
     font-size: 12px;
   }
 }
 
-/* --- What moves. Each scene plays on one clock, only while it is seen (site.js), and rests on its last picture. --- */
+/* --- What moves. Only what explains something: nothing comes in, rises or loops for show. The session plays on one
+   clock, while it is seen (site.js). --- */
 @media (prefers-reduced-motion: no-preference) {
-  .js .app:not([data-seen]) * {
+  .js :is([data-clock], [data-piece="where"]):not([data-seen]) * {
     animation-play-state: paused !important;
+  }
+  /* What an agent reads goes out, and nothing else does */
+  .js .link[data-out] {
+    animation: along 1.6s linear infinite;
+  }
+  /* Under the pointer, the note is written */
+  .others > li:hover .typed {
+    animation: type 1.1s steps(24);
   }
   .js [data-piece="session"] {
     --clock: 16s;
@@ -381,6 +911,11 @@ main > .faq {
   }
   .js [data-clock] [data-grows][data-step="2"] {
     animation-name: grow-soon;
+  }
+}
+@keyframes along {
+  to {
+    background-position: 12px 0;
   }
 }
 @keyframes step-1 {
@@ -514,14 +1049,12 @@ main > .faq {
     opacity: 0;
   }
 }
-/* From the left, as it is written: the mask is a line wide, so it is for a note of one or two lines. */
+/* From the left, as it is written */
 @keyframes type {
-  0%,
-  2% {
+  from {
     clip-path: inset(0 100% 0 0);
   }
-  14%,
-  100% {
+  to {
     clip-path: inset(0 -4px 0 0);
   }
 }

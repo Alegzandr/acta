@@ -11,7 +11,7 @@
 /* dark */
 :root {
   --bg: #0b0b0d;
-  --raised: #121214;
+  --raised: var(--canvas);
   --hair: rgb(255 255 255 / 8%);
   --hair-strong: rgb(255 255 255 / 14%);
 }
@@ -44,7 +44,7 @@
   --site-code: 400 13.5px / 22px var(--font-mono);
   --between: clamp(72px, 8vw, 112px);
   --pad: clamp(20px, 4vw, 48px);
-  --column: 1152px;
+  --column: 1200px;
   --side: max(var(--pad), calc((100% - var(--column)) / 2));
   --site-top: 64px;
   --out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -499,6 +499,7 @@ main > .contents {
   letter-spacing: -0.02em;
 }
 .group ul {
+  isolation: isolate;
   list-style: none;
 }
 .group li {
@@ -530,8 +531,16 @@ main > .contents {
   color: var(--text-muted);
   font: var(--site-small);
 }
-.group li:hover p {
-  color: var(--text);
+/* The row under the pointer is tinted. Its words keep their colours, so the title still leads. */
+.group li::before {
+  content: "";
+  position: absolute;
+  inset: 0 -16px;
+  z-index: -1;
+  border-radius: var(--radius);
+}
+.group li:hover::before {
+  background: var(--fill-hover);
 }
 .reader {
   display: grid;
@@ -656,8 +665,7 @@ main > .contents {
   text-decoration: none;
 }
 .anchor:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--hair-strong);
+  color: var(--text-muted);
 }
 .table {
   overflow-x: auto;
@@ -695,7 +703,8 @@ th {
   text-decoration: none;
 }
 .around a:hover {
-  text-decoration: underline;
+  border-color: var(--border-strong);
+  background: var(--fill-hover);
 }
 .around a[rel="next"] {
   margin-left: auto;

@@ -21,6 +21,11 @@ const launch = async (film) => {
   await film.click(start(film), { wait: 700 });
   await film.point(film.page.locator(".xterm-screen").first(), { x: 330, y: 330 });
 };
+/** Opens the topic, then leaves the tree, whose tooltip would hide a row. */
+const visit = async (film) => {
+  await film.click(errors(film));
+  await film.point(film.page.locator("main").first(), { x: 420, y: 560 });
+};
 /** Whether the stand-in printed this. */
 const printed = (film, text) => async () =>
   (await film.page.locator(".xterm-rows").allInnerTexts()).join("\n").replaceAll("\u00a0", " ").includes(text);
@@ -85,7 +90,7 @@ export const SCENES = {
       await click(errors(film));
       await zoom({ x: 240, y: 130, width: 660, height: 420 }, 1.55);
       await read(700);
-      await say("Claude Code starts with all of it in mind", "Claude Code démarre en sachant tout cela");
+      await say("Your agent starts with all of it in mind", "Votre agent démarre en sachant tout cela");
       script(session(L));
       await zoom({ x: 700, y: 0, width: 560, height: 340 }, 1.3);
       await launch(film);
@@ -168,9 +173,8 @@ export const SCENES = {
 
   notes: {
     async play(film) {
-      const { page, L, t, say, read, snap, click, type, key, live, script, settle, poster } = film;
-      await click(errors(film));
-      await snap();
+      const { page, L, t, say, read, click, type, key, live, script, settle, poster } = film;
+      await visit(film);
       await say("In the middle of a bug, another idea: Ctrl+N", "En plein bug, une autre idée : Ctrl+N");
       await key("Control+n");
       await type(
@@ -412,9 +416,8 @@ export const SCENES = {
 
   workbench: {
     async play(film) {
-      const { say, read, snap, click, key, type, poster } = film;
-      await click(errors(film));
-      await snap();
+      const { say, read, key, type, poster } = film;
+      await visit(film);
       await say("Ctrl+K finds a topic, a decision, a command", "Ctrl+K trouve un sujet, une décision, une commande");
       await key("Control+k");
       await type("nat");

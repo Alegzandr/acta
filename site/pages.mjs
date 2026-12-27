@@ -48,7 +48,7 @@ function frame(at, { title, description, body, data = [], image, kind = "website
 <meta property="og:locale" content="${language === "fr" ? "fr_FR" : "en_US"}">
 <meta property="og:locale:alternate" content="${language === "fr" ? "en_US" : "fr_FR"}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f1f1f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="${root}icon.png">
 <link rel="apple-touch-icon" href="${root}icon.png">
@@ -139,33 +139,33 @@ const trail = ({ base, language }, steps) => ({
   })),
 });
 
-const points = (items, tag = "ul") =>
-  `<${tag} class="points">${items.map(([name, about]) => `<li><h3>${escaped(name)}</h3><p>${escaped(about)}</p></li>`).join("")}</${tag}>`;
+/** A subject: an icon of the app on the line of its name, then a sentence. */
+const named = ({ icon }, id, name, about) =>
+  `<h3>${icon(id, 20)}<span>${escaped(name)}</span></h3><p>${escaped(about)}</p>`;
 
-/** One thing Acta does: its name, a sentence, where it is explained, and a piece of the app. */
-function feature(at, name, id, piece) {
-  const { features } = at.text.home;
-  const [title, about] = features[name];
-  const film = at.films[id];
-  const more = film ? features.watch.replace("{n}", film.seconds) : features.read;
-  const chapter = at.chapters.find((one) => one.id === id).title;
+/** A card: a piece of the app, then what it is. */
+const card = (at, icon, [name, about]) =>
+  `<div class="art">${at.pieces[icon]}</div><div class="what">${named(at, icon, name, about)}</div>`;
+
+/** One thing Acta does: its name, a sentence, and a piece of the app. */
+const feature = (at, name, piece) => {
+  const [title, about] = at.text.home.features[name];
   return `<article class="feature" data-feature="${piece}">
-<div class="say"><h2>${escaped(title)}</h2><p>${escaped(about)}</p>
-<p><a href="guide/${id}/">${more}<span class="unseen">, ${escaped(chapter)}</span></a></p></div>
+<div class="say"><h2>${escaped(title)}</h2><p>${escaped(about)}</p></div>
 ${at.pieces[piece]}
 </article>`;
-}
+};
 
 export function homePage(at) {
   const { text, language, base } = at;
   const { home } = text;
-  const command = (label, value) => `<div><h3>${label}</h3>${codeBlock(value, text.copy)}</div>`;
-  const install = `<a class="button primary big" href="install/">${home.install}</a>`;
+  const command = (label, value) => `<div><h3>${at.icon("terminal")}${label}</h3>${codeBlock(value, text.copy)}</div>`;
+  const install = `<a class="button primary big" href="install/">${at.icon("install", 18)}${home.install}</a>`;
   const body = `<section class="hero">
 <h1>${home.h1}</h1>
 <div class="say">
 <p class="lead">${home.lead}</p>
-<p class="actions">${install} <a class="button big" href="guide/">${home.see}</a></p>
+<p class="actions">${install} <a class="button big" href="guide/">${at.icon("guide", 18)}${home.see}</a></p>
 <p class="quiet">${home.facts}</p>
 </div>
 <div class="stage">${film(at, "tour", { label: home.tour, tour: true })}</div>
@@ -174,27 +174,34 @@ export function homePage(at) {
 
 <section id="how">
 <h2>${home.how.title}</h2>
-${points(home.how.steps, "ol")}
+<ol class="cards">
+${["folder", "plug", "agent"].map((icon, n) => `<li>${card(at, icon, home.how.steps[n])}</li>`).join("\n")}
+</ol>
 </section>
 
 <section id="features">
-${feature(at, "list", "records", "week")}
-${feature(at, "session", "claude-code", "session")}
-${feature(at, "report", "data", "report")}
+${feature(at, "list", "week")}
+${feature(at, "session", "session")}
+${feature(at, "report", "report")}
 </section>
 
-<section>
+<section id="more">
 <h2>${home.others.title}</h2>
-<ul class="others">
+<ul class="cards others">
 ${Object.entries(home.others.items)
-  .map(([id, [name, about]]) => `<li><a href="guide/${id}/"><h3>${escaped(name)}</h3><p>${escaped(about)}</p></a></li>`)
+  .map(([id, item]) => `<li><a href="guide/${id}/">${card(at, id, item)}</a></li>`)
   .join("\n")}
 </ul>
 </section>
 
 <section id="privacy">
 <h2>${home.privacy.title}</h2>
-${points(home.privacy.items)}
+<div class="safe">
+${at.pieces.where}
+<ul>
+${["computer", "lock", "out"].map((icon, n) => `<li>${named(at, icon, ...home.privacy.items[n])}</li>`).join("\n")}
+</ul>
+</div>
 <p class="after"><a href="guide/privacy/">${home.privacy.more}</a></p>
 </section>
 

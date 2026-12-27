@@ -46,8 +46,7 @@ export const TEXT = {
     copied: "Copied",
     film: {
       steps: "What the film shows",
-      honest:
-        "The app is the real one. The projects are made up, and what Claude Code answers is played back, so that the film stays short.",
+      honest: "The app is the real one. The projects are made up, and the agent’s answers are played back.",
       of: "Film",
       play: "Play",
       pause: "Pause",
@@ -55,70 +54,50 @@ export const TEXT = {
       whole: "Full screen",
     },
     home: {
-      title: "Acta, project tracker and memory for Claude Code",
+      title: "Acta, project tracker and memory for Claude Code, Codex and Gemini",
       description:
-        "A free desktop app that knows where each of your projects stands, and gives Claude Code the memory of it. For Windows, macOS and Linux. Your data stays with you.",
-      h1: "A project tracker for you,<br>a memory for Claude Code",
-      lead: "Acta keeps the state of each of your projects: topics, decisions, open questions, rules. You read it when you arrive, Claude Code reads it when it starts.",
+        "A free desktop app that knows where each of your projects stands, and gives Claude Code, Codex or Gemini the memory of it. For Windows, macOS and Linux.",
+      h1: "A project tracker for you, <br>a memory for your coding agent",
+      lead: "Acta keeps the state, the decisions and the questions of each project. You find them again, and so does Claude Code, Codex or Gemini.",
       install: "Install Acta",
       see: "Read the documentation",
       facts: "Free and open source. Windows, macOS and Linux. No account.",
       tour: "Acta in half a minute",
       tourAbout:
-        "A Monday morning in Acta: what waits for you, the state of a bug, a Claude Code session that starts knowing it, and the week of all your projects.",
+        "A Monday morning in Acta: what waits for you, the state of a bug, an agent that starts knowing it, and the week of all your projects.",
       how: {
         title: "How it works",
         steps: [
-          ["Add a project", "Choose the folder you work in. Acta does not change your files."],
-          [
-            "Connect Claude Code",
-            "Acta shows what it will add to Claude Code’s settings and asks you first. One click undoes it.",
-          ],
-          [
-            "Work as usual",
-            "Claude Code reads the topic when it starts and writes down what it did. You read and correct it in Acta.",
-          ],
+          ["Add a project", "Choose the folder you work in."],
+          ["Connect your agent", "You agree to each change, and one click undoes it."],
+          ["Work as usual", "Your agent writes down what it did. You read it again."],
         ],
       },
       features: {
-        read: "Read the chapter",
-        watch: "Watch the film, {n} s",
-        list: [
-          "Track your projects",
-          "The topics and questions of all your projects in one list, the most urgent first.",
-        ],
+        list: ["Track your projects", "All your projects in one list, the most urgent first."],
         session: [
-          "Start Claude Code with the context",
-          "A session starts with the state of the topic, its decisions and your rules. It then writes down what it did.",
+          "Start your agent with the context",
+          "It starts with the state of the topic, its decisions and your rules.",
         ],
-        report: [
-          "Prepare the client’s report",
-          "Acta makes it from your topics. You choose what goes in, then save it in Word or PDF.",
-        ],
+        report: ["Prepare the client’s report", "Made from your topics, saved in Word or PDF."],
       },
       others: {
         title: "Also in Acta",
         items: {
-          notes: ["Notes", "Write now, sort later with Claude Code."],
+          "transcripts-and-voice": ["Meetings", "From a transcript to decisions and topics."],
+          "files-and-commits": ["Files and commits", "Beside the work they belong to."],
+          notes: ["Notes", "Write now, sort later."],
           knowledge: ["Project rules", "Written once, read in every session."],
           people: ["Questions", "Who has to answer, and by when."],
-          "transcripts-and-voice": ["Meetings", "A transcript becomes decisions and topics."],
-          "files-and-commits": ["Files and commits", "Beside the work they belong to."],
-          vault: ["Passwords and keys", "Encrypted, and never shown to an agent."],
+          vault: ["Passwords", "Never shown to an agent."],
         },
       },
       privacy: {
         title: "Security",
         items: [
-          ["On your computer", "No account, no tracking, and no server that holds your notes."],
-          [
-            "Encrypted",
-            "One encrypted database on your disk. On macOS the key is a file beside it: turn on disk encryption as well.",
-          ],
-          [
-            "What leaves",
-            "What the agent reads goes to Anthropic, or to OpenAI or Google if you turn on Codex or Gemini.",
-          ],
+          ["On your computer", "No account, no tracking, no server."],
+          ["Encrypted", "One encrypted database. On macOS, turn on FileVault as well."],
+          ["What leaves", "Only what your agent reads, to its maker."],
         ],
         more: "Read what is stored, and where",
       },
@@ -127,42 +106,39 @@ export const TEXT = {
         items: [
           [
             "Is Acta free?",
-            "Yes. It is open source, under the MIT licence. Claude Code itself needs a Claude subscription.",
+            "Yes. It is open source, under the MIT licence. Your agent runs on your own subscription: Claude, ChatGPT or Google.",
           ],
           [
-            "How is this different from a CLAUDE.md file?",
-            "CLAUDE.md holds the rules of a repository, and Claude Code keeps reading it. Acta adds what changes every day: where each piece of work stands, what was decided, who must answer. It gives a session only the part it needs, and shows you the same thing on a page.",
+            "How is this different from CLAUDE.md or AGENTS.md?",
+            "Those files hold the rules of a repository. Acta adds what changes every day: where the work stands, what was decided, who must answer.",
+          ],
+          ["Does it replace Jira or Linear?", "No. Those are for the team, Acta is for the detail of your own work."],
+          [
+            "Which agents does it work with?",
+            "Claude Code, Codex and Gemini (Antigravity CLI). They share the same memory. You choose which ones are on in the settings.",
           ],
           [
-            "Does it replace Jira or Linear?",
-            "No. Those are for the team. Acta is for you: it keeps the detail of your own work, which nobody writes in a ticket.",
-          ],
-          [
-            "Can I use it without Claude Code?",
-            "You can read and change everything by hand, but Acta is made to work with it. Codex and Gemini work too, once you turn them on in the settings.",
-          ],
-          [
-            "Does Claude Code have to run inside Acta?",
-            "No. Acta has a terminal, but a session started in your own terminal, in a folder linked to a project, gets the same briefing and the same tools.",
+            "Does the agent have to run inside Acta?",
+            "No. It gets the same memory in your own terminal, in the folder of a project.",
           ],
           [
             "Why does Windows or macOS show a warning?",
-            "Acta is not signed: a certificate costs money, and the project has no budget. The install commands avoid most warnings, and the install page explains the others.",
+            "Acta is free and does not pay for a signing certificate. The install commands avoid most warnings.",
           ],
         ],
       },
       last: {
         title: "Install Acta",
-        lead: "One command, no administrator rights. If you stop, your data stays yours: export it, or delete it.",
+        lead: "One command, no administrator rights.",
         more: "Other ways to install, and system warnings",
       },
     },
     guide: {
       title: "Guide",
-      groups: { start: "Start", agent: "With Claude Code", daily: "Every day", data: "Your data" },
-      heading: "Acta guide: how to use it with Claude Code",
+      groups: { start: "Start", agent: "With your agent", daily: "Every day", data: "Your data" },
+      heading: "Acta documentation",
       description:
-        "The full documentation of Acta: projects and topics, notes, working with Claude Code, knowledge, questions, meetings, files, vault, backups and privacy.",
+        "The full documentation of Acta: projects and topics, notes, working with Claude Code, Codex and Gemini, knowledge, questions, meetings, files, vault, backups and privacy.",
       lead: "Everything Acta does, chapter by chapter, with a short film where it helps. The same text is in the app: press",
       chapters: "Chapters",
       sections: "On this page",
@@ -238,7 +214,7 @@ export const TEXT = {
       licence: "MIT licence",
       issues: "Report a problem",
       changes: "What is new",
-      not: "Acta is an independent project. It is not made or endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic.",
+      not: "Acta is an independent project. It is not made or endorsed by Anthropic, OpenAI or Google. Claude is a trademark of Anthropic, Codex and ChatGPT of OpenAI, Gemini of Google.",
     },
   },
 
@@ -261,8 +237,7 @@ export const TEXT = {
     copied: "Copié",
     film: {
       steps: "Ce que montre la vidéo",
-      honest:
-        "L’application est la vraie. Les projets sont inventés, et les réponses de Claude Code sont rejouées, pour que la vidéo reste courte.",
+      honest: "L’application est la vraie. Les projets sont inventés, et les réponses de l’agent sont rejouées.",
       of: "Vidéo",
       play: "Lire",
       pause: "Pause",
@@ -270,70 +245,50 @@ export const TEXT = {
       whole: "Plein écran",
     },
     home: {
-      title: "Acta, suivi de projets et mémoire pour Claude Code",
+      title: "Acta, suivi de projets et mémoire pour Claude Code, Codex et Gemini",
       description:
-        "Une application de bureau gratuite qui sait où en est chacun de vos projets et en donne la mémoire à Claude Code. Windows, macOS et Linux. Vos données restent chez vous.",
-      h1: "Le suivi de vos projets,<br>la mémoire de Claude Code",
-      lead: "Acta garde l’état de chacun de vos projets : sujets, décisions, questions en attente, règles. Vous le lisez en arrivant, Claude Code le lit en démarrant.",
+        "Une application gratuite qui sait où en est chacun de vos projets et en donne la mémoire à Claude Code, Codex ou Gemini. Windows, macOS et Linux.",
+      h1: "Le suivi de vos projets, <br>la mémoire de votre agent",
+      lead: "Acta garde l’état, les décisions et les questions de chaque projet. Vous les retrouvez, et Claude Code, Codex ou Gemini aussi.",
       install: "Installer Acta",
       see: "Lire la documentation",
       facts: "Gratuit et open source. Windows, macOS et Linux. Aucun compte.",
       tour: "Acta en une demi-minute",
       tourAbout:
-        "Un lundi matin dans Acta : ce qui vous attend, l’état d’un bug, une session Claude Code qui démarre en le connaissant, et la semaine de tous vos projets.",
+        "Un lundi matin dans Acta : ce qui vous attend, l’état d’un bug, un agent qui démarre en le connaissant, et la semaine de tous vos projets.",
       how: {
         title: "Fonctionnement",
         steps: [
-          ["Ajouter un projet", "Choisissez le dossier où vous travaillez. Acta ne modifie pas vos fichiers."],
-          [
-            "Relier Claude Code",
-            "Acta montre ce qu’il va ajouter aux réglages de Claude Code et demande votre accord. Un clic annule tout.",
-          ],
-          [
-            "Travailler comme d’habitude",
-            "Claude Code lit le sujet en démarrant et note ce qu’il a fait. Vous relisez et corrigez dans Acta.",
-          ],
+          ["Ajouter un projet", "Choisissez le dossier où vous travaillez."],
+          ["Relier votre agent", "Avec votre accord, et un clic pour tout annuler."],
+          ["Travailler comme d’habitude", "Votre agent note ce qu’il a fait. Vous relisez."],
         ],
       },
       features: {
-        read: "Lire le chapitre",
-        watch: "Voir la vidéo, {n} s",
-        list: [
-          "Suivre ses projets",
-          "Les sujets et les questions de tous vos projets dans une seule liste, le plus urgent en premier.",
-        ],
+        list: ["Suivre ses projets", "Tous vos projets dans une seule liste, le plus urgent en premier."],
         session: [
-          "Lancer Claude Code avec le contexte",
-          "Une session démarre avec l’état du sujet, ses décisions et vos règles. Elle note ensuite ce qu’elle a fait.",
+          "Lancer votre agent avec le contexte",
+          "Il démarre avec l’état du sujet, ses décisions et vos règles.",
         ],
-        report: [
-          "Préparer le compte rendu du client",
-          "Acta le compose à partir de vos sujets. Vous choisissez ce qu’il contient, puis l’enregistrez en Word ou en PDF.",
-        ],
+        report: ["Préparer le compte rendu du client", "Composé à partir de vos sujets, enregistré en Word ou en PDF."],
       },
       others: {
         title: "Aussi dans Acta",
         items: {
-          notes: ["Notes", "Écrire maintenant, classer plus tard avec Claude Code."],
+          "transcripts-and-voice": ["Réunions", "D’une transcription à des décisions et des sujets."],
+          "files-and-commits": ["Fichiers et commits", "À côté du travail auquel ils appartiennent."],
+          notes: ["Notes", "Écrire maintenant, classer plus tard."],
           knowledge: ["Règles du projet", "Écrites une fois, lues à chaque session."],
           people: ["Questions", "Qui doit répondre, et pour quand."],
-          "transcripts-and-voice": ["Réunions", "Une transcription devient des décisions et des sujets."],
-          "files-and-commits": ["Fichiers et commits", "À côté du travail auquel ils appartiennent."],
-          vault: ["Mots de passe et clés", "Chiffrés, et jamais montrés à un agent."],
+          vault: ["Mots de passe", "Jamais montrés à un agent."],
         },
       },
       privacy: {
         title: "Sécurité",
         items: [
-          ["Sur votre ordinateur", "Aucun compte, aucun suivi, aucun serveur qui garde vos notes."],
-          [
-            "Chiffré",
-            "Une base de données chiffrée sur votre disque. Sous macOS, la clé est un fichier à côté : activez aussi le chiffrement du disque.",
-          ],
-          [
-            "Ce qui sort",
-            "Ce que lit l’agent va chez Anthropic, ou chez OpenAI ou Google si vous activez Codex ou Gemini.",
-          ],
+          ["Sur votre ordinateur", "Aucun compte, aucun suivi, aucun serveur."],
+          ["Chiffré", "Une base de données chiffrée. Sous macOS, activez aussi FileVault."],
+          ["Ce qui sort", "Ce que lit votre agent, chez son éditeur."],
         ],
         more: "Lire ce qui est gardé, et où",
       },
@@ -342,42 +297,42 @@ export const TEXT = {
         items: [
           [
             "Acta est-il gratuit ?",
-            "Oui. Il est open source, sous licence MIT. Claude Code, lui, demande un abonnement Claude.",
+            "Oui. Il est open source, sous licence MIT. Votre agent fonctionne avec votre propre abonnement : Claude, ChatGPT ou Google.",
           ],
           [
-            "Quelle différence avec un fichier CLAUDE.md ?",
-            "CLAUDE.md contient les règles d’un dépôt, et Claude Code continue de le lire. Acta ajoute ce qui change tous les jours : où en est chaque travail, ce qui a été décidé, qui doit répondre. Il ne donne à une session que la partie utile, et vous montre la même chose sur une page.",
+            "Quelle différence avec CLAUDE.md ou AGENTS.md ?",
+            "Ces fichiers contiennent les règles d’un dépôt. Acta ajoute ce qui change tous les jours : où en est le travail, ce qui a été décidé, qui doit répondre.",
           ],
           [
             "Est-ce que ça remplace Jira ou Linear ?",
-            "Non. Ces outils servent à l’équipe. Acta est pour vous : il garde le détail de votre propre travail, que personne n’écrit dans un ticket.",
+            "Non. Ces outils servent à l’équipe, Acta au détail de votre propre travail.",
           ],
           [
-            "Peut-on s’en servir sans Claude Code ?",
-            "Tout peut se lire et se modifier à la main, mais Acta est fait pour travailler avec lui. Codex et Gemini fonctionnent aussi, une fois activés dans les paramètres.",
+            "Avec quels agents fonctionne-t-il ?",
+            "Claude Code, Codex et Gemini (Antigravity CLI). Ils partagent la même mémoire. Vous choisissez dans les paramètres ceux que vous activez.",
           ],
           [
-            "Claude Code doit-il tourner dans Acta ?",
-            "Non. Acta a un terminal, mais une session lancée dans le vôtre, dans un dossier rattaché à un projet, reçoit le même résumé et les mêmes outils.",
+            "L’agent doit-il tourner dans Acta ?",
+            "Non. Il a la même mémoire dans votre propre terminal, dans le dossier d’un projet.",
           ],
           [
             "Pourquoi Windows ou macOS affiche-t-il un avertissement ?",
-            "Acta n’est pas signé : un certificat est payant, et le projet n’a pas de budget. Les commandes d’installation évitent la plupart des avertissements, et la page d’installation explique les autres.",
+            "Acta est gratuit et ne paie pas de certificat de signature. Les commandes d’installation évitent la plupart des avertissements.",
           ],
         ],
       },
       last: {
         title: "Installer Acta",
-        lead: "Une commande, sans droits d’administrateur. Si vous arrêtez, vos données restent à vous : exportez-les, ou supprimez-les.",
+        lead: "Une commande, sans droits d’administrateur.",
         more: "Autres façons d’installer, et avertissements du système",
       },
     },
     guide: {
       title: "Guide",
-      groups: { start: "Prise en main", agent: "Avec Claude Code", daily: "Au quotidien", data: "Vos données" },
-      heading: "Guide d’Acta : travailler avec Claude Code",
+      groups: { start: "Prise en main", agent: "Avec votre agent", daily: "Au quotidien", data: "Vos données" },
+      heading: "Documentation d’Acta",
       description:
-        "La documentation complète d’Acta : projets et sujets, notes, travail avec Claude Code, connaissances, questions, réunions, fichiers, accès, sauvegardes et confidentialité.",
+        "La documentation complète d’Acta : projets et sujets, notes, travail avec Claude Code, Codex ou Gemini, questions, réunions, fichiers, sauvegardes et confidentialité.",
       lead: "Tout ce que fait Acta, chapitre par chapitre, avec une courte vidéo quand elle aide. Le même texte est dans l’application : appuyez sur",
       chapters: "Chapitres",
       sections: "Sur cette page",
@@ -453,7 +408,7 @@ export const TEXT = {
       licence: "Licence MIT",
       issues: "Signaler un problème",
       changes: "Nouveautés",
-      not: "Acta est un projet indépendant. Il n’est ni édité ni approuvé par Anthropic. Claude et Claude Code sont des marques d’Anthropic.",
+      not: "Acta est un projet indépendant. Il n’est ni édité ni approuvé par Anthropic, OpenAI ou Google. Claude est une marque d’Anthropic, Codex et ChatGPT d’OpenAI, Gemini de Google.",
     },
   },
 };
