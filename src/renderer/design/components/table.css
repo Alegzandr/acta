@@ -48,12 +48,12 @@
 .a-table-cell[data-column="questions"] {
   flex-basis: 88px;
 }
-/* "Overdue by 12 days", whole. */
 /* A date is as small here as everywhere else. */
-.a-table-cell[data-column="due"],
-.a-table-cell[data-column="updated"] {
+.a-table-row:not([data-head]) .a-table-cell:is([data-column="due"], [data-column="updated"]) {
   font: var(--type-small);
+  font-variant-numeric: tabular-nums;
 }
+/* "Overdue by 12 days", whole. */
 .a-table-cell[data-column="due"] {
   flex-basis: 148px;
 }

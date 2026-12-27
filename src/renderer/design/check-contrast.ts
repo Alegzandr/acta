@@ -24,7 +24,7 @@ function tokens(selector: string): Map<string, string> {
 
 const dark = tokens(':root[data-theme="dark"],');
 const side = tokens("/* The left sidebar is dark in both themes");
-const sideInLight = tokens(':root[data-theme="light"] :is(');
+const sideInLight = tokens(':root[data-theme="light"] :is(.a-shell-side');
 const THEMES: Record<string, Map<string, string>> = {
   dark,
   light: tokens(':root[data-theme="light"],'),
@@ -70,6 +70,7 @@ const CODE_ROWS = ["surface", "diff-added/surface", "diff-removed/surface"];
 const PAIRS: [string[], string[], number][] = [
   [["text", "text-muted", "text-subtle"], ["canvas", "surface", "surface-muted"], 4.5],
   [["accent-text", "danger", "warning", "success"], ["canvas", "surface"], 4.5],
+  [["focus-ring"], ["canvas", "surface"], 3],
   [["on-accent"], ["accent", "accent-hover"], 4.5],
   [["on-danger"], ["danger"], 4.5],
   [["text", "text-muted"], ["fill-selected/canvas", "fill-selected/surface"], 4.5],
@@ -92,7 +93,8 @@ let failed = 0;
 for (const [theme, t] of Object.entries(THEMES)) {
   const color = (name: string): Rgba => {
     const [top = "", under] = name.split("/");
-    const value = t.get(top);
+    const own = t.get(top);
+    const value = t.get(/^var\(--([\w-]+)\)$/.exec(own ?? "")?.[1] ?? "") ?? own;
     if (!value) throw new Error(`${theme}: no token ${top}`);
     return under ? over(parse(value), color(under)) : parse(value);
   };

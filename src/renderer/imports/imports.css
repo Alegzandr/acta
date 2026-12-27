@@ -3,5 +3,5 @@
   display: grid;
   align-content: start;
   gap: var(--s1);
-  min-height: 22px;
+  min-height: 20px;
 }

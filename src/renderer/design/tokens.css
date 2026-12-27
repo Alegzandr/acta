@@ -79,7 +79,6 @@
   /* What will be printed is shown on paper, in both themes. */
   --paper: #ffffff;
 
-  --focus-ring: var(--accent-text);
   --caption-close-hover: #c42b1c;
 }
 
@@ -94,7 +93,7 @@
 }
 
 :root[data-theme="light"],
-:root[data-theme="light"] :is(dialog, .a-menu) {
+:root[data-theme="light"] :is(dialog, .a-menu, .md-popover, .a-shell-side-body > .a-gutter) {
   color-scheme: light;
 
   /* The one accent: ink in light, the ivory of the planet of the app's icon in dark. */
@@ -103,6 +102,7 @@
   --accent-hover: #38383e;
   --accent-soft: #e9e9ec;
   --on-accent: #ffffff;
+  --focus-ring: var(--accent-text);
 
   --canvas: #f1f1f3;
   --surface: #ffffff;
@@ -167,7 +167,7 @@
 }
 
 :root[data-theme="dark"],
-:root[data-theme="dark"] :is(dialog, .a-menu),
+:root[data-theme="dark"] :is(dialog, .a-menu, .md-popover, .a-shell-side-body > .a-gutter),
 .a-shell-side,
 .w-over[data-side="left"] {
   color-scheme: dark;
@@ -177,6 +177,7 @@
   --accent-hover: #fbf6ea;
   --accent-soft: rgb(238 231 214 / 13%);
   --on-accent: #1a1a1e;
+  --focus-ring: var(--accent-text);
 
   --canvas: #18181b;
   --surface: #212125;
@@ -240,7 +241,7 @@
 }
 
 /* The left sidebar is dark in both themes, and darker than the page beside it. What opens
-   from it, a menu or a dialog, has the colours of the theme again. */
+   from it, and the gutter at its side, have the colours of the theme again. */
 .a-shell-side,
 .w-over[data-side="left"] {
   --surface: #0f0f11;
@@ -249,7 +250,4 @@
 :root[data-theme="light"] :is(.a-shell-side, .w-over[data-side="left"]) {
   --surface: #1a1a1e;
   --surface-muted: #222226;
-}
-.a-shell-side :is(dialog, .a-menu) {
-  color: var(--text);
 }

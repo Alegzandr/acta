@@ -120,11 +120,11 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 
 | In the original | Here | Why |
 |---|---|---|
-| Accent `#2F54D9` | Ink in light, ivory in dark, the two large colours of the icon | "The only value that changes per app". The user asked on 2026-12-25 for the logo's colour. The verdigris of its moon and the gold of its ring were tried first, and the user did not want them. A link in running text is underlined, as colour alone no longer tells it. |
+| Accent `#2F54D9` | Ink in light, the ivory of the icon's planet in dark | "The only value that changes per app". The user asked on 2026-12-25 for the logo's colour. The verdigris of its moon and the gold of its ring were tried first, and the user did not want them. A link in running text is underlined, as colour alone no longer tells it. |
 | `--warning` amber | Orange | The user finds gold ugly, and amber is close to it. |
 | `--text-subtle` `#9299A5`, `#6B717C` in dark | `#62636b` and `#96979f` | The original pair measures under 4.5:1, which its own check asks for. |
 | State colours, one set | Slightly darker in light, lighter in dark | Same reason: they are text on a soft background of their hue. |
-| 13px body, 12px labels, 24px page title | 14px and 12.5px, 15px for what is read, smoothed in shades of grey | The user found the text squeezed on 2026-12-27 and gave Discord as the example of what reads well: large, open, no coloured edges. At 15px for everything nothing led the eye, so they chose this scale among three. |
+| 13px body, 12px labels, 20px page title | 14px, 12.5px and 24px, 15px for what is read, smoothed in shades of grey | The user found the text squeezed on 2026-12-27 and gave Discord as the example of what reads well: large, open, no coloured edges. At 15px for everything nothing led the eye, so they chose this scale among three. |
 | Inter alone | Schibsted Grotesk, and one mono for code and the terminal | The user found Inter too round, and chose this one among ten tried live on their own screen (2026-12-27). Code needs aligned columns. |
 | Greys tinted blue | Neutral greys in both themes | The user found the dark theme too blue (2026-12-27). |
 | Sidebar on `--surface` | Dark in both themes, darker than the page | Chosen by the user among four palettes of each theme (2026-12-27). |
