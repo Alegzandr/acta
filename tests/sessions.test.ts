@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { claudeConfigDir, projectDirName } from "../src/core/claude/launch.ts";
 import * as programs from "../src/core/claude/program.ts";
 import type { CommitMode } from "../src/core/model.ts";
 import { currentOs } from "../src/core/paths.ts";
@@ -101,6 +102,8 @@ process.stdin.on("data", (d) => { if (String(d).includes("q")) process.exit(0) }
 let env: NodeJS.ProcessEnv;
 beforeEach(() => {
   env = { ...process.env };
+  // The machine's own choice of a model or a gateway.
+  for (const name of Object.keys(env)) if (/^(ANTHROPIC_|CLAUDE_CODE_USE_)/.test(name)) delete process.env[name];
   const home = tempDir();
   const bin = path.join(home, ".local", "bin");
   fs.mkdirSync(bin, { recursive: true });
@@ -127,7 +130,7 @@ function app(dir = tempDir()) {
   const store = openStore(dir);
   const preferences = new PreferencesFile(dir);
   const output = new Map<string, string>();
-  const chosen: { dir: string | null; waited: number } = { dir: null, waited: 0 };
+  const chosen: { dir: string | null; waited: number; replaced?: Promise<void> } = { dir: null, waited: 0 };
   const start = () =>
     new SessionManager({
       store,
@@ -138,6 +141,7 @@ function app(dir = tempDir()) {
       chooseFolder: async () => chosen.dir,
       visible: () => true,
       environment: async () => ({}),
+      programReady: async () => chosen.replaced,
       version: "0",
       waiting: () => chosen.waited++,
     });
@@ -283,6 +287,32 @@ test("a session of a page, from the folder question to its end", { timeout: 30_0
   a.sessions.resize(key, { cols: 100, rows: 20 });
   a.sessions.close(key);
   expect(a.sessions.state.instances).toEqual([]);
+  a.sessions.dispose();
+});
+
+test("a conversation goes on with the current version of its model", { timeout: 30_000 }, async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const folder = fs.realpathSync.native(tempDir());
+  addFolder(a.store, { owner: onProject, path: folder }, "human");
+  let done = () => {};
+  a.chosen.replaced = new Promise((resolve) => {
+    done = resolve;
+  });
+  const key = a.sessions.start("T-1", null) as string;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  // Its program is being replaced.
+  expect(a.phase(key)).toBe("starting");
+  done();
+  const { args, cwd } = await a.running(key);
+  const id = args.at(-1) as string;
+  expect(args).toEqual(["--session-id", id]);
+  const dir = path.join(claudeConfigDir(), "projects", projectDirName(cwd) as string);
+  fs.mkdirSync(dir, { recursive: true });
+  const answer = { type: "assistant", message: { role: "assistant", model: "claude-opus-5-5", content: [] } };
+  fs.writeFileSync(path.join(dir, `${id}.jsonl`), `${JSON.stringify(answer)}\n`);
+  a.sessions.restart(key, null);
+  expect((await a.running(key)).args).toEqual(["--resume", id, "--model", "opus"]);
   a.sessions.dispose();
 });
 
@@ -484,6 +514,7 @@ test("sessions that may have brought Acta down are not started again", () => {
       chooseFolder: async () => null,
       visible: () => true,
       environment: async () => ({}),
+      programReady: async () => {},
       waiting: () => {},
       version: "0",
     },

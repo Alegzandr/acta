@@ -32,7 +32,7 @@ const linux = (distro: Platform["distro"], distroManager = true): Platform => ({
   ...{ ...NOTHING, os: "linux", distro, distroManager },
 });
 
-const KINDS: Kind[] = ["native", "winget", "homebrew", "npm", "system", "unknown"];
+const KINDS: Kind[] = ["native", "winget", "homebrew", "homebrew_latest", "npm", "system", "unknown"];
 const PLATFORMS: Platform[] = [
   ...[WINDOWS, { ...WINDOWS, winget: false }, MACOS, { ...MACOS, brew: false }, linux(null)],
   ...DISTROS.flatMap((distro) => [linux(distro), linux(distro, false)]),
@@ -72,7 +72,7 @@ test("every command is made of these words only", () => {
   const words = new Set([
     ...["winget", "install", "upgrade", "--id", ...WINGET_FLAGS, ...Object.values(WINGET_IDS)],
     ...["-NoProfile", "-NonInteractive", "-Command", CLAUDE_INSTALL_PS1, "bash", "-c", CLAUDE_INSTALL_SH],
-    ...["xcode-select", "--install", "brew", "gh", "git", "claude-code", "claude", "update"],
+    ...["xcode-select", "--install", "brew", "gh", "git", "claude-code", "claude-code@latest", "claude", "update"],
     ...["codex", "agy", ...Object.values(INSTALLERS).flatMap(({ sh, ps1 }) => [sh, ps1]), "@openai/codex@latest"],
     ...["npm", "-g", "@anthropic-ai/claude-code@latest", "sudo", "apt-get", "--only-upgrade", "dnf"],
     ...["pacman", "-S", "github-cli", "zypper", "apk", "add"],
@@ -148,6 +148,7 @@ test("an update follows how the tool was installed", () => {
   expect(said("claude", "native", WINDOWS)).toBe("child: claude update");
   expect(said("claude", "winget", WINDOWS)).toMatch(/^child: winget upgrade --id Anthropic\.ClaudeCode -e /);
   expect(said("claude", "homebrew", MACOS)).toBe("child: brew upgrade claude-code");
+  expect(said("claude", "homebrew_latest", MACOS)).toBe("child: brew upgrade claude-code@latest");
   expect(said("gh", "homebrew", MACOS)).toBe("child: brew upgrade gh");
   expect(said("claude", "npm", WINDOWS)).toBe("copy: npm install -g @anthropic-ai/claude-code@latest");
   expect(said("git", "system", linux("fedora"))).toBe("terminal: sudo dnf upgrade git");

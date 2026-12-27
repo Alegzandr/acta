@@ -7,7 +7,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-ui-stack.md) | UI stack | accepted; points 1, 3 and 7 superseded by 0017 |
-| [0002](0002-terminal.md) | Terminal embedding | accepted, except point 4 (bundled ConPTY deferred) |
+| [0002](0002-terminal.md) | Terminal embedding | accepted, amended 2026-12-24 (node-pty, bundled ConPTY) and 2026-12-27 (a resumed conversation takes the current model) |
 | [0003](0003-storage.md) | Encrypted storage and key management | accepted on all three systems |
 | [0004](0004-packaging-and-updates.md) | Packaging, silent install and auto-update | accepted (macOS and Linux paths to be proven) |
 | [0005](0005-claude-code-integration.md) | Claude Code integration | accepted (parts to be proven in M3) |
@@ -18,7 +18,7 @@ can change it. The full status is the `Status:` line of each file; this index sh
 | [0010](0010-agent-browser.md) | Agent browser (browser tools for Claude Code inside Acta) | accepted; hosted by Electron since 2026-12-24 |
 | [0011](0011-folder-sets-and-commit-modes.md) | Folder sets, the active folder and commit modes | accepted (design) |
 | [0012](0012-attachments.md) | Attachments on notes, entries and descriptions | accepted ("open in another app" as edit and save back, amendment 2026-11-25) |
-| [0013](0013-claude-code-prerequisites.md) | Ready for Claude Code: detecting and installing what it needs | accepted (hand checks pending) |
+| [0013](0013-claude-code-prerequisites.md) | Ready for Claude Code: detecting and installing what it needs | accepted, amended 2026-12-27: Claude Code is updated when Acta starts (hand checks pending) |
 | [0014](0014-voice-dictation.md) | Dictation: local Whisper, on-device only | accepted (hand checks pending) |
 | [0015](0015-memory-quality.md) | Memory quality | accepted |
 | [0016](0016-meeting-transcripts.md) | Meeting transcripts | accepted |

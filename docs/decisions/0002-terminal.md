@@ -129,3 +129,20 @@ Point 3 (how Claude Code is found and started) and the ownership of sessions by 
 Measured on Linux without the GPU, private memory of the whole app without Claude Code: 152 MB with the terminal closed, 166 MB with a session open, 212 MB with its 10,000 lines of scrollback full. The terminal's code loads when it is first shown.
 
 Verified on Linux with Claude Code 2.1.358 up to its sign-in screen, and with a stand-in for the rest (keys, paste, links, resize, restart, presence, 200,000 lines at once). Windows and macOS: the pseudo terminal's tests in CI only.
+
+## Amendment 2026-12-27: a resumed conversation takes the current model
+Claude Code resumes a conversation on the exact model it was saved on (code.claude.com/docs/en/model-config, "Which model a resumed session uses"). Acta resumes the page's last conversation at each start, so a page stayed on Opus 5.5 once 5.6 was out. The user asked that it works with nothing to type.
+
+When Acta resumes a conversation, it reads in its transcript the model of the last answer, and passes `--model` with the family alone (`opus`, `sonnet`, `haiku`, `fable`). Claude Code resolves it to the version it uses now: the same one, most often, and nothing changes. A new conversation gets no `--model`.
+
+What the user chose stays:
+- The family of the conversation, even when their default is another. A model picked "for this session only" counts for its family: the picker lists no versions.
+- A version given to that conversation by its name (`/model claude-opus-5-5`), until another choice.
+- Their `model` setting when it is of that family: `opus[1m]` is passed as it is, and with a version nothing is passed, so that each conversation keeps its own.
+- Nothing is passed when the environment names the models (`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`), a gateway or another provider, or when the setting is `opusplan` or `haiku` and Claude Code follows it by itself.
+
+Limits: the transcript's format is Claude Code's own and not documented, so a line that is not understood chooses nothing. After a safety fallback the conversation goes back to the current version of the family, which may fall back again. An `ANTHROPIC_MODEL` that only a login shell's profile sets is not seen, and `--model` wins over it. On an Enterprise plan, `opus` can be newer than the default of the organization when it allows both; one it does not allow is replaced by Claude Code, which says so. The first answer after a change of model reads the whole conversation again, without the cache.
+
+A transcript of 100 MB is read in about 50 ms, in parts of 1 MB.
+
+Seen with Claude Code 2.1.358, signed out: a transcript saved on Opus 5.5 resumes on 5.5 without `--model`, on 5.6 with `--model opus`.

@@ -76,6 +76,10 @@ Au fil du travail, Claude Code écrit sur le sujet son avancement et ses décisi
 
 Acta cherche une nouvelle version à chaque lancement, l’installe et redémarre tout seul. Si le téléchargement est lent, Acta s’ouvre tout de suite et la mise à jour s’installe à un lancement suivant. Aide › Notes de version dit ce qui a changé.
 
+Acta met aussi Claude Code à jour à chaque lancement, en arrière-plan. Une session déjà ouverte garde sa version jusqu’à ce que vous la redémarriez. Si vous avez installé Claude Code avec winget ou Homebrew, Acta attend qu’aucune session ne soit ouverte. Pour choisir vous-même le moment, désactivez « Mettre à jour Claude Code au lancement d’Acta » dans Paramètres › Claude Code. Acta n’y touche pas non plus quand `DISABLE_AUTOUPDATER` est défini dans les réglages de Claude Code.
+
+Une conversation qui se poursuit passe à la version actuelle de son modèle : celle qui tournait sur un ancien Opus continue avec le dernier. Pour rester sur une version, nommez-la dans la session avec `/model`, par exemple `/model claude-opus-5-5`. Claude Code l’utilise alors aussi pour les nouvelles conversations, jusqu’à ce que vous en choisissiez une autre.
+
 ## Ensuite
 
 - [Projets, epics et sujets](records.md)

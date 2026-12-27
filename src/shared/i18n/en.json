@@ -2185,6 +2185,11 @@
     "one": "{n} agent session here",
     "other": "{n} agent sessions here"
   },
+  "settings.claude_update": "Update Claude Code when Acta starts",
+  "settings.claude_update.hint": "In the background. A session that is open keeps its version until you restart it.",
+  "cmd.claude_update_on": "Update Claude Code when Acta starts",
+  "cmd.claude_update_off": "Leave Claude Code’s version alone when Acta starts",
+  "ready.claude_updated": "Claude Code is updated to {version}. Restart an open session to use it.",
   "settings.resume": "Continue the last conversation of each page",
   "settings.flash_waiting": "Flash Acta in the taskbar when a session waits for you",
   "settings.flash_waiting.hint": "Only while Acta is in the background.",

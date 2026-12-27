@@ -3,6 +3,14 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
+## Unreleased
+
+- Acta updates Claude Code when it starts, in the background, so that a new session has the
+  newest version and its models. Open sessions are left alone. To turn it off: Settings ›
+  Claude Code, "Update Claude Code when Acta starts".
+- A conversation that continues moves to the current version of its model, such as from
+  Opus 5.5 to 5.6, with nothing to type. A version you chose yourself stays.
+
 ## 0.8.0 (2026-12-27)
 
 - Acta is a new program: rewritten in Electron, with the look redone. The update arrives

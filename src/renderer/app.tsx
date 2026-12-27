@@ -19,7 +19,7 @@ import { MessagesLayer } from "./messages/layer.tsx";
 import { OpenError } from "./pages/open-error.tsx";
 import { PaletteLayer } from "./palette/palette.tsx";
 import { PickLayer } from "./pick.tsx";
-import { ReadyDialog } from "./settings/ready.tsx";
+import { ReadyDialog, UpdatedNotice } from "./settings/ready.tsx";
 import { SetupDialog } from "./settings/setup-dialog.tsx";
 import { share } from "./share.ts";
 import { Shell } from "./shell.tsx";
@@ -134,6 +134,7 @@ export function App({ info }: { info: AppInfo }) {
             <SetupDialog />
             <ExtensionAsk />
             <ReadyDialog />
+            <UpdatedNotice />
             <ExchangeLayer />
             <ImportsLayer />
           </VaultProvider>

@@ -235,8 +235,10 @@ export function kindOf(os: Os, tool: Tool, file: string, target: string | null):
     if (tool === "claude" && has("/.local/bin/", "/.local/share/claude/")) return "native";
     if ((tool === "codex" || tool === "gemini") && has("/.local/bin/")) return "native";
     if (has("/winget/links/", "/winget/packages/")) return "winget";
-    if (has("/opt/homebrew/", "/Caskroom/", "/Cellar/", "/home/linuxbrew/")) return "homebrew";
+    // Before Homebrew's folders: npm puts it there when Node.js comes from Homebrew.
     if (has("/node_modules/", "/appdata/roaming/npm/", "/.npm-global/")) return "npm";
+    if (tool === "claude" && has("/Caskroom/claude-code@latest/")) return "homebrew_latest";
+    if (has("/opt/homebrew/", "/Caskroom/", "/Cellar/", "/home/linuxbrew/")) return "homebrew";
     return os !== "windows" && one.startsWith("/usr/bin/") ? "system" : "unknown";
   };
   return files.map(of).find((kind) => kind !== "unknown") ?? "unknown";

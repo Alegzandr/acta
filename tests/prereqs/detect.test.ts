@@ -117,10 +117,18 @@ test("how a tool was installed is read from its path", () => {
     ["macos", "claude", "/opt/homebrew/bin/claude", null, "homebrew"],
     ["macos", "gh", "/usr/local/bin/gh", "/usr/local/Cellar/gh/2.105.0/bin/gh", "homebrew"],
     ["macos", "claude", "/usr/local/bin/claude", "/usr/local/Caskroom/claude-code/2.1.330/claude", "homebrew"],
+    [
+      ...(["macos", "claude", "/opt/homebrew/bin/claude"] as const),
+      ...(["/opt/homebrew/Caskroom/claude-code@latest/2.1.358/claude", "homebrew_latest"] as const),
+    ],
     ["windows", "claude", "C:\\Users\\Alexandre\\AppData\\Roaming\\npm\\claude.cmd", null, "npm"],
     [
       ...(["linux", "claude", `${home}/.npm-global/bin/claude`] as const),
       ...([`${home}/.npm-global/lib/node_modules/@anthropic-ai/claude-code/bin/claude`, "npm"] as const),
+    ],
+    [
+      ...(["macos", "claude", "/opt/homebrew/bin/claude"] as const),
+      ...(["/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude", "npm"] as const),
     ],
     ["linux", "git", "/usr/bin/git", null, "system"],
     ["macos", "git", "/usr/bin/git", null, "system"],

@@ -1,5 +1,5 @@
 /** Ready for the agents: the rows, in Settings and on the first run, and what asks before an install. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commandText } from "../../core/prereqs/commands.ts";
 import type { Tool } from "../../core/prereqs/tools.ts";
 import { busyTool, NOTHING_CHECKED, type ReadyState } from "../../shared/ready.ts";
@@ -31,6 +31,19 @@ export function useReadyRows(firstRun: boolean): ReadyView[] {
   return readyRows(t, state, {
     ...{ agents: preferences.providers, windows: info.platform === "win32", firstRun, now },
   });
+}
+
+/** Says once that Acta updated Claude Code under a session that is open. */
+export function UpdatedNotice() {
+  const { t, toast } = useApp();
+  const { updated } = ready.use();
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    if (!updated || said.current === updated) return;
+    said.current = updated;
+    toast(t("ready.claude_updated", { version: updated }));
+  }, [updated, t, toast]);
+  return null;
 }
 
 /** Looks again when the block is shown, and when the window has the focus back. */

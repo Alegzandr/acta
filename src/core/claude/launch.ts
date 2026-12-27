@@ -39,6 +39,8 @@ export interface ClaudeOptions {
   /** The page's commit rules (ADR 0011, addendum 2026-11-23). */
   settings?: string | null;
   conversation?: Conversation;
+  /** For one that is resumed (`resume-model.ts`). A new one takes the user's own. */
+  model?: string | null;
   /** Names this terminal, so its presence row is found again. */
   token?: string;
   /** Its number on the page, "Claude 2". */
@@ -95,12 +97,13 @@ export const canPass = (program: AgentProgram, word: string) => program.kind !==
 
 export function claudeLaunch(program: AgentProgram, cwd: string, options: ClaudeOptions): AgentLaunch | null {
   const usable = (word: string) => canPass(program, word);
-  const { focus, addDirs = [], pluginDir, settings, conversation, token, instance, prompt } = options;
+  const { focus, addDirs = [], pluginDir, settings, conversation, model, token, instance, prompt } = options;
   const args = addDirs.filter(usable).flatMap((dir) => ["--add-dir", dir]);
   if (pluginDir && usable(pluginDir)) args.push("--plugin-dir", pluginDir);
   if (settings && usable(settings)) args.push("--settings", settings);
   if (conversation && isUuid(conversation.id)) {
     args.push(conversation.resume ? "--resume" : "--session-id", conversation.id);
+    if (conversation.resume && model && usable(model)) args.push("--model", model);
   }
   // A word that starts with a dash would be an option.
   if (prompt && usable(prompt) && !prompt.startsWith("-")) args.push(prompt);

@@ -7,6 +7,7 @@ Acta fonctionne hors ligne. Il n’utilise Internet que pour quelques tâches. C
 | Quand | Où |
 |---|---|
 | À chaque lancement, pour chercher une mise à jour et la télécharger | `github.com`, puis `release-assets.githubusercontent.com` |
+| À chaque lancement, pour mettre à jour Claude Code | Les adresses que Claude Code utilise pour se mettre à jour, ou celles de winget ou de Homebrew si vous l’avez installé ainsi |
 | Quand vous téléchargez un modèle de dictée | `huggingface.co`, puis un hôte de `hf.co`, comme `us.aws.cdn.hf.co` |
 | Quand vous faites un pull, un fetch ou un push | Votre dépôt distant, par git |
 | Quand vous installez un outil depuis « Prêt pour Claude Code » | L’adresse de la commande qu’Acta affiche |

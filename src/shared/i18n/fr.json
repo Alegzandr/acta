@@ -2264,6 +2264,11 @@
     "one": "{n} session d’agent ici",
     "other": "{n} sessions d’agents ici"
   },
+  "settings.claude_update": "Mettre à jour Claude Code au lancement d’Acta",
+  "settings.claude_update.hint": "En arrière-plan. Une session ouverte garde sa version jusqu’à ce que vous la redémarriez.",
+  "cmd.claude_update_on": "Mettre à jour Claude Code au lancement d’Acta",
+  "cmd.claude_update_off": "Ne pas mettre à jour Claude Code au lancement d’Acta",
+  "ready.claude_updated": "Claude Code a été mis à jour vers la version {version}. Redémarrez une session ouverte pour l’utiliser.",
   "settings.resume": "Reprendre la dernière conversation de chaque page",
   "settings.flash_waiting": "Faire clignoter Acta dans la barre des tâches quand une session vous attend",
   "settings.flash_waiting.hint": "Seulement quand Acta est en arrière-plan.",
