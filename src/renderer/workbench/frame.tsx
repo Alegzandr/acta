@@ -85,7 +85,7 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
   const { histories, layout } = bench.use();
   const [menu, open] = useMenu();
   const viewEntries = useViewEntries();
-  const { moveTabTo } = useMoves();
+  const { moveTabTo, hideView } = useMoves();
   const routes = group.tabs.map((tab) => {
     const history = isPageTab(tab) ? histories[tab] : undefined;
     return history?.routes[history.at] ?? null;
@@ -97,7 +97,7 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
   const tabs = group.tabs.map((tab, i): TabItem => {
     const unread = i !== group.active && viewOf(tab) === "agent_browser" && mark;
     const view = viewOf(tab);
-    if (view) return { id: tab, title: t(VIEW_NAMES[view]), icon: VIEW_ICONS[view], unread };
+    if (view) return { id: tab, title: t(VIEW_NAMES[view]), icon: VIEW_ICONS[view], unread, view: true };
     const ask = waiting.find((one) => isShownOn(one, routes[i] ?? null));
     const asked = ask && { icon: KeyRound, label: t("vault.status.asking", named(ask.agent)) };
     return { id: tab, ...titleOf(routes[i] ?? null), closable: !lastPage, asks: asked };
@@ -158,7 +158,11 @@ export function GroupStrip({ children }: { children?: ReactNode }) {
         tabs={tabs}
         active={group.tabs[group.active] ?? ""}
         onSelect={(tab) => show(tab as Tab)}
-        onClose={place === "page" ? (tab) => closeTab(tab as Tab) : undefined}
+        onClose={(tab) => {
+          const view = viewOf(tab as Tab);
+          if (view) hideView(view);
+          else closeTab(tab as Tab);
+        }}
       >
         {children}
       </TabStrip>
