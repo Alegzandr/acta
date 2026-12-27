@@ -24,16 +24,18 @@ See [docs/building.md](docs/building.md). In short: install Node.js 24 or later,
 
 ## Before you open a pull request
 
-It checks the types, the format and the tests, and must pass. CI runs the tests on
-Windows, macOS and Linux:
-
 ```sh
 npm run check
 ```
 
+It checks the types, the format and the tests, and must pass. CI runs them again on
+Windows, macOS and Linux.
+
 - Keep a pull request to one change. Small is easier to review and to revert.
 - Never write user data, key material or secrets in plain text to disk, logs or process
   arguments.
+- A change that people see is said in [CHANGELOG.md](CHANGELOG.md) and in the
+  [guide](docs/guide/README.md), in English and in French.
 - Sample and test data uses the name "Alexandre".
 
 ## Commits

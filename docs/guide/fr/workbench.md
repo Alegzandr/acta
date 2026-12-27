@@ -12,7 +12,7 @@ Acta tient dans une fenêtre. Les pages sont au milieu, avec des vues autour : 
 
 ## Menus
 
-Sous Windows et Linux, les menus sont dans la barre de titre. Appuyez sur `Alt` ou `F10` pour y aller au clavier. Sous macOS, ils sont dans la barre des menus du système.
+Sous Windows et Linux, les menus sont derrière le bouton Menu, dans la barre de titre. Appuyez sur `Alt` ou `F10` pour y aller au clavier. Sous macOS, ils sont dans la barre des menus du système.
 
 Le menu **Page** change avec la page : il contient ce que vous pouvez faire du sujet, du document ou du contact que vous lisez.
 

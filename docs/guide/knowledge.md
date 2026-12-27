@@ -9,13 +9,11 @@ The knowledge base is what you and Claude Code should not have to learn twice. C
 
 To have something remembered, tell Claude Code: "remember that the staging server restarts at midnight". Or write it in a note, and file the note with Claude Code.
 
-To add a document you already have, ask Claude Code, or use a terminal in the project's folder:
+To add a document you already have, use File › New document from file…. It takes a `.md` or `.txt` file: check the text, say in one line what it is, and save. You can also ask Claude Code, or use a terminal in the project's folder:
 
 ```sh
 acta kb import architecture.md
 ```
-
-It takes `.md` and `.txt` files.
 
 ## Levels
 
