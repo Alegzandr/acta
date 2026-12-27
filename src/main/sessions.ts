@@ -6,6 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   type AgentLaunch,
@@ -46,6 +47,7 @@ import {
   type Sessions,
   type Size,
 } from "../shared/sessions.ts";
+import { makeBaseFolder } from "./base-folder.ts";
 import { errorKind, log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { Pty } from "./pty.ts";
@@ -421,7 +423,9 @@ export class SessionManager {
     }));
     // Once the page has folders, the one used without saving it no longer counts.
     const unsaved = seen.length === 0 ? this.#unsaved.get(projectId) : undefined;
-    if (unsaved) seen.push({ path: unsaved, own: true, active: true });
+    const base = seen.length === 0 && !unsaved ? this.#makeBaseFolder(projectId) : null;
+    const only = unsaved ?? base;
+    if (only) seen.push({ path: only, own: true, active: true });
     const active = seen.find((folder) => folder.active);
     if (!active) return { phase: "ask" };
     const plan = await planFolders(seen);
@@ -466,6 +470,20 @@ export class SessionManager {
     if (launch.settingsLeftOut) this.#endRules(entry);
     if (!entry.ruled) log("sessions: the page's commit rules were not passed");
     return { spec: launch.spec, leftOut, rules: entry.ruled ? "applied" : "off", token };
+  }
+
+  /** Null when none can be made, such as in a home that cannot be written: the user is asked then. */
+  #makeBaseFolder(projectId: number): string | null {
+    const { store } = this.#host;
+    if (!store.writable) return null;
+    try {
+      const made = makeBaseFolder(store, projectId, os.homedir());
+      this.#host.dataChanged();
+      return made;
+    } catch (error) {
+      log(`sessions: base folder not made (${errorKind(error)})`);
+      return null;
+    }
   }
 
   /** The settings file to pass. Without one the session still starts, and the guard asks for every commit. */

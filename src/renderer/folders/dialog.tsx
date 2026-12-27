@@ -5,6 +5,7 @@ import type { FileState } from "../../core/claude/settings.ts";
 import type { FolderDisk } from "../../core/folder-disk.ts";
 import { type Folder, folderName, type Owner, ownerId, type VisibleFolder } from "../../core/model.ts";
 import { samePlace } from "../../shared/path-text.ts";
+import { BASE_FOLDERS } from "../../shared/sessions.ts";
 import { useKeyNames } from "../commands/hints.ts";
 import { iconOf } from "../commands/icons.ts";
 import { useApp } from "../context.ts";
@@ -486,7 +487,7 @@ export function FoldersDialog({ owner, projectId, start, onClose }: Props) {
     <Dialog size="wide" label={t("folders.title")} light onClose={close}>
       <DialogForm
         title={t("folders.title")}
-        text={folders.length > 0 ? t("folders.hint") : t("folders.none")}
+        text={folders.length > 0 ? t("folders.hint") : t("folders.none", { folder: BASE_FOLDERS })}
         aside={
           <Button icon={Plus} onClick={() => void add()}>
             {t(folders.length > 0 ? "folders.add" : "folders.set")}

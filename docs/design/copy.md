@@ -33,7 +33,7 @@ Plain, specific, short. Acta talks like a careful colleague's notes: it names th
 | Key loss | Fatal error: decryption failed | Acta cannot open its database. The file is intact, but its key is missing from the system keychain. |
 | Import result | Import completed with 9 conflicts | Imported: 12 created, 3 updated. 9 skipped because Acta already has the same or a newer version. |
 | Missing folder | Error: invalid path | Not found on this computer. Locate... |
-| No folder | No directory configured! | No working folder. The terminal will ask where to start. |
+| No folder | No directory configured! | No working folder yet. Acta makes one at the first start, or choose one now. |
 | Attribution | Updated by AI 2 hours ago | Updated 2 h ago by Claude Code |
 | Empty current state | Enter description here... | Claude Code writes where this stands as it works. |
 

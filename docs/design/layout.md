@@ -423,7 +423,6 @@ Decided by the user on 2026-11-22, replacing "one session per project" (4.5 abov
 |---|---|---|---|
 | Setup incomplete | `circle-dashed` in `text.tertiary` | "Claude Code: not set up" | Opens Settings at Claude Code |
 | The `claude` command was not found | `circle-slash` in `text.tertiary` | "Claude Code: not found" | Opens Settings at Claude Code |
-| Set up, but the active project has no working folder, so sessions started outside Acta cannot find it | `circle` in `text.secondary` | "Claude Code: no folder for this project" | "Set working folder..." |
 | Set up and the project has a folder | `circle-check` in `text.secondary` | "Claude Code: ready" | Opens Settings at Claude Code |
 
 The tooltip of the ready state gives the last write: "Last wrote 2 min ago in Embed the terminal". While Claude Code sessions run, the item names only the most urgent state ("Claude Code: 1 waiting for you"; with none waiting "Claude Code: 2 working"; else "Claude Code: 1 idle"), `bot` in that state's colour; the tooltip lists every state with its count, one per line. Activating it shows the Sessions view (components-app.md 5, Claude Code sessions). Clarity review 2026-11-22: the full list made the status bar a sentence; the bar answers "does something need me", the view answers the rest.

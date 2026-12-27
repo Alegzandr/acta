@@ -598,7 +598,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `folders.from_project` | from project {name} | du projet {name} |
 | `folders.add` | Add folder... | Ajouter un dossier... |
 | `folders.hint` | Claude Code starts in the active folder and can also use the others. | Claude Code démarre dans le dossier actif et peut aussi utiliser les autres. |
-| `folders.none` | No working folder. The terminal will ask where to start. | Aucun dossier de travail. Le terminal demandera où démarrer. |
+| `folders.none` | No working folder yet. At the first start of {agent}, Acta makes one for the project in {folder}, in your home folder. Or choose one now. | Pas encore de dossier de travail. Au premier démarrage de {agent}, Acta en crée un pour le projet dans {folder}, dans votre dossier personnel. Vous pouvez aussi en choisir un. |
 | `folders.set` | Set working folder... | Définir le dossier de travail... |
 | `folders.not_found` | Not found on this computer | Introuvable sur cet ordinateur |
 | `folders.locate` | Locate... | Localiser... |
@@ -1141,7 +1141,6 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.licences.hint_linux` | Inter and JetBrains Mono under the SIL Open Font License, Lucide under ISC. | Inter et JetBrains Mono sous licence SIL Open Font License, Lucide sous licence ISC. |
 | `statusbar.not_set_up` | Claude Code: not set up | Claude Code : non configuré |
 | `statusbar.not_found` | Claude Code: not found | Claude Code : introuvable |
-| `statusbar.no_folder` | Claude Code: no folder | Claude Code : aucun dossier |
 | `statusbar.ready` | Claude Code: ready | Claude Code : prêt |
 | `statusbar.last_wrote` | Last wrote {when} in {topic} | Dernière écriture {when} dans {topic} |
 | `statusbar.version` | Acta {version} | Acta {version} |
@@ -2053,7 +2052,6 @@ From the clarity review of 2026-11-22 ([reviews/2026-11-22-clarity.md](reviews/2
 | `overview.idle` | {n} active topic idle for 7 days or more · {n} active topics idle for 7 days or more | {n} sujet en cours inactif depuis 7 jours ou plus · {n} sujets en cours inactifs depuis 7 jours ou plus |
 | `overview.inbox` | {n} note in the inbox for {days} days · {n} notes in the inbox, oldest {days} days | {n} note dans la boîte de réception depuis {days} jours · {n} notes dans la boîte de réception, la plus ancienne depuis {days} jours |
 | `overview.week.none` | Nothing done, decided or opened this week. Last activity {when}. | Rien de terminé, décidé ni ouvert cette semaine. Dernière activité {when}. |
-| `statusbar.no_folder` | Claude Code: no folder | Claude Code : aucun dossier |
 | `update.ready` | Restart to update | Redémarrer pour mettre à jour |
 | `settings.text_size.hint` | Timelines, notes and documents. | Journaux, notes et documents. |
 | `settings.language.hint` | What you and Claude Code write is never translated. | Ce que vous et Claude Code écrivez n'est jamais traduit. |

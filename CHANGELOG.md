@@ -23,6 +23,9 @@ GitHub release.
   entries, questions, contacts, documents, the trash and the tabs. Each command keeps the
   same words and the same key everywhere.
 - The Guide is in the app: press `F1`, or Help › Documentation.
+- Claude Code no longer asks where to start in a project without a folder: Acta makes one,
+  in `acta-projects` in your home folder, and every topic of the project uses it. You can
+  still give a project, an epic or a topic a folder of your choice.
 - Working folders are reordered by dragging them, and the file you were viewing comes
   back when Acta starts again.
 - When an update is ready, "Restart to update" in the Help menu applies it at once.
