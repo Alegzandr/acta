@@ -301,7 +301,7 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  margin: 3px 0;
+  margin: 2px 0;
   border-radius: var(--radius-xs);
   box-shadow: inset 0 0 0 1px var(--text-disabled);
   background: var(--surface);

@@ -259,8 +259,11 @@ async function main(): Promise<void> {
 
   assert.equal(await inPopup(one.view, `chrome.runtime.sendMessage("who")`), "no tab");
   assert.equal(await inPopup(one.view, `chrome.runtime.sendMessage("as")`), "done");
-  await run(one.view.contents, `fetch("/api/data").then((r) => r.text())`);
-  assert.equal(asked.find(({ url }) => url === "/api/data")?.as, "Alexandre");
+  // The rule reaches the network a moment after the extension is told so.
+  await until(async () => {
+    await run(one.view.contents, `fetch("/api/data").then((r) => r.text())`);
+    return asked.some(({ url, as }) => url === "/api/data" && as === "Alexandre");
+  }, "the header");
   ok("a header is added to the requests of the tab");
 
   // Without the listener that sees each request, which would keep that header from it.
