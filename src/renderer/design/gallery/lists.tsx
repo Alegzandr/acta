@@ -524,9 +524,10 @@ export function SampleTerminal() {
           label="Terminal"
           active="claude"
           onSelect={nothing}
+          onClose={nothing}
           tabs={[
-            { id: "claude", title: "Claude 1", icon: Bot },
-            { id: "chat", title: "Chat", icon: MessageSquare },
+            { id: "claude", title: "Claude 1", icon: Bot, view: true },
+            { id: "chat", title: "Chat", icon: MessageSquare, view: true },
           ]}
         >
           <IconButton icon={CirclePlus} compact label="New Claude Code session here" />

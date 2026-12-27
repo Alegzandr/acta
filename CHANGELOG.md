@@ -3,6 +3,12 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
+## Unreleased
+
+- The tab of a view, such as Terminal, Chat or the agent browser, has a cross that hides it,
+  and even space around its name. The browser's own tabs show from the first one, each with
+  its cross.
+
 ## 0.8.0 (2026-12-27)
 
 - Acta is a new program: rewritten in Electron, with the look redone. The update arrives
