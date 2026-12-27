@@ -8,7 +8,9 @@ on:
     paths:
       - 'site/**'
       - 'docs/guide/**'
-      - 'src/renderer/design/tokens.css'
+      - 'src/renderer/design/**'
+      - 'src/shared/i18n/**'
+      - 'assets/fonts/schibsted-grotesk/**'
       - 'src/renderer/guide/model.ts'
       - 'src/renderer/markdown/document.ts'
       - 'src/shared/guide.ts'

@@ -1,5 +1,6 @@
 /**
- * Films the real app on made-up work, once in each language: `node site/film/film.mjs [scene,...] [--only fr] [--stills dir]`.
+ * Films the real app on made-up work, once in each language: `node site/film/film.mjs [scene,...] [--only fr] [--theme light] [--stills dir]`.
+ * The site shows a film in the theme of the page: `-light` ends the name of those in the light one.
  *
  * Needs `npm run build`, ffmpeg, and Playwright with its Chromium, which are not dependencies of Acta: nothing but
  * this script uses them. It runs on Linux only. Without a screen, use `xvfb-run -a -s "-screen 0 2700x1700x24"`.
@@ -17,37 +18,41 @@ import { cache, chromium, onStage, strings } from "./stage.mjs";
 
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
-  options: { only: { type: "string" }, stills: { type: "string" } },
+  options: { only: { type: "string" }, stills: { type: "string" }, theme: { type: "string" } },
 });
 const media = path.join(root, "site", "media");
 fs.mkdirSync(media, { recursive: true });
-async function film(name, language, browser) {
+async function film(name, language, theme, browser) {
+  const called = `${name}-${language}${theme === "light" ? "-light" : ""}`;
   const scene = SCENES[name];
   const t = strings(language);
   const reel = new Reel(scene.pace);
-  await onStage({ ...APP, language, empty: scene.empty, env: scene.env }, async ({ app, page, steps, folder }) => {
-    const set = director({ page, app, reel, t, language, steps, folder });
-    try {
-      await scene.play(set);
-    } catch (error) {
-      await page.screenshot({ path: path.join(cache, `${name}-${language}-failed.png`) });
-      throw error;
-    }
-    set.end();
-  });
+  await onStage(
+    { ...APP, theme, language, empty: scene.empty, env: scene.env },
+    async ({ app, page, steps, folder }) => {
+      const set = director({ page, app, reel, t, language, steps, folder });
+      try {
+        await scene.play(set);
+      } catch (error) {
+        await page.screenshot({ path: path.join(cache, `${called}-failed.png`) });
+        throw error;
+      }
+      set.end();
+    },
+  );
   if (options.stills) {
     fs.mkdirSync(options.stills, { recursive: true });
     const wanted = reel.captions.map((_, n) => (reel.captions[n + 1]?.at ?? reel.now) - 60);
     for (const [n, at] of wanted.entries()) {
       const { jpeg } = reel.shots.findLast((one) => one.at <= at);
-      fs.writeFileSync(path.join(options.stills, `${name}-${language}-${String(n + 1).padStart(2, "0")}.jpg`), jpeg);
+      fs.writeFileSync(path.join(options.stills, `${called}-${String(n + 1).padStart(2, "0")}.jpg`), jpeg);
     }
-    console.log(`${name} ${language}: ${Math.round(reel.now / 1000)} s, ${wanted.length} stills`);
+    console.log(`${called}: ${Math.round(reel.now / 1000)} s, ${wanted.length} stills`);
     return;
   }
-  const file = path.join(media, `${name}-${language}.mp4`);
-  const font = path.join(root, "site", "fonts", "Inter-SemiBold.woff2");
-  const { seconds, bytes } = await develop(browser, reel, file, { font, poster: reel.poster });
+  const file = path.join(media, `${called}.mp4`);
+  const font = path.join(root, "assets", "fonts", "schibsted-grotesk", "SchibstedGrotesk.woff2");
+  const { seconds, bytes } = await develop(browser, reel, file, { font, poster: reel.poster, theme });
   execFileSync("ffmpeg", [
     "-y",
     "-loglevel",
@@ -59,11 +64,13 @@ async function film(name, language, browser) {
     file.replace(/mp4$/, "webp"),
   ]);
   fs.rmSync(`${file}.jpg`);
-  fs.writeFileSync(
-    file.replace(/mp4$/, "json"),
-    `${JSON.stringify({ seconds, filmed: new Date().toISOString().slice(0, 10), captions: reel.captions.map(({ text }) => text).filter(Boolean) }, null, 2)}\n`,
-  );
-  console.log(`${name} ${language}: ${seconds} s, ${Math.round(bytes / 1024)} KB`);
+  // The words are the same in both themes: the dark film keeps them.
+  if (theme === "dark")
+    fs.writeFileSync(
+      file.replace(/mp4$/, "json"),
+      `${JSON.stringify({ seconds, filmed: new Date().toISOString().slice(0, 10), captions: reel.captions.map(({ text }) => text).filter(Boolean) }, null, 2)}\n`,
+    );
+  console.log(`${called}: ${seconds} s, ${Math.round(bytes / 1024)} KB`);
 }
 
 /** What a scene is told with. Each thing it does is photographed. */
@@ -184,11 +191,13 @@ let failed = false;
 for (const name of names) {
   for (const language of ["en", "fr"]) {
     if (options.only && options.only !== language) continue;
-    try {
-      await film(name, language, browser);
-    } catch (error) {
-      failed = true;
-      console.error(`${name} ${language}: ${error.stack}`);
+    for (const theme of options.theme ? [options.theme] : ["dark", "light"]) {
+      try {
+        await film(name, language, theme, browser);
+      } catch (error) {
+        failed = true;
+        console.error(`${name} ${language} ${theme}: ${error.stack}`);
+      }
     }
   }
 }

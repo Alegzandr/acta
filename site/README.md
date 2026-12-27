@@ -16,9 +16,10 @@ npx serve site/out         # or any other static server
 | The rest of the text | `text.mjs`, the same shape in both languages |
 | The pages, their descriptions and data for search engines | `pages.mjs` |
 | Markdown to HTML | `markdown.mjs`. It stops the build at anything it cannot draw. |
-| The look | `style.css`, on the app's own `tokens.css` ([DESIGN.md](../DESIGN.md)) |
+| The look | `style.css` for every page and `home.css` for the first one, on the app's own `tokens.css` ([DESIGN.md](../DESIGN.md)). Two themes: the system's, or the one chosen with the button. |
+| The pieces of the app on the first page | `fragments.tsx`: the app's own components and strings, drawn when the site is built, so they follow the app without a capture |
 | The films, their pictures and captions | `media` |
-| The fonts | `fonts`: the Latin letters of the app's own Inter and JetBrains Mono, under the same licences (`assets/fonts`) |
+| The fonts | the app's own Schibsted Grotesk, copied from `assets/fonts` with its licence, and in `fonts` the Latin letters of its JetBrains Mono |
 
 `tests/site.test.ts` checks every link, the titles and descriptions, and that both languages say the same things.
 
@@ -33,7 +34,7 @@ nothing and is the same each time. The site says so.
 ```sh
 npm run build                                          # the app as it is now
 npm run film -- tour,notes --only fr --stills /tmp/s   # one picture for each caption, no film: look at them first
-npm run film -- tour,notes                             # these films, in both languages; without a name, all of them
+npm run film -- tour,notes                             # in both languages and both themes; without a name, all of them
 node site/film/card.mjs                                # the picture of shared links, after the first film
 npm run captures                                       # the pictures of the README, docs/images
 ```
@@ -41,6 +42,7 @@ npm run captures                                       # the pictures of the REA
 It runs on Linux (a cloud session does), with ffmpeg, Xvfb and Playwright, which Acta does not depend on. Watch each
 film before you commit it.
 
+- The page shows a film in its own theme: the light one ends in `-light`. `--theme light` makes only that one.
 - `scenes.mjs` says what happens. Names of buttons come from the app's strings: a scene stops when a button goes.
 - `captures.mjs` has one line for each capture.
 - `camera.mjs` draws the pointer, the camera and the captions over still pictures of the app. The first film is

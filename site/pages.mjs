@@ -1,6 +1,6 @@
 /** The pages, as functions from texts to HTML. Every address in them is relative: they work under any folder. */
 import { codeBlock, escaped, keys, render } from "./markdown.mjs";
-import { BRIEFING, COMMANDS, FILES, REPO, TEXT } from "./text.mjs";
+import { BRIEFING, COMMANDS, FILES, GROUPS, REPO, TEXT } from "./text.mjs";
 
 const other = (language) => (language === "en" ? "fr" : "en");
 const folder = (language) => (language === "en" ? "" : `${language}/`);
@@ -19,8 +19,11 @@ function links({ language, path, base }) {
 
 const json = (data) => `<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`;
 
-function frame(at, { title, description, body, data = [], image, kind = "website", wide = false }) {
-  const { language, text, path, base } = at;
+/** Before the first paint: the theme chosen with the button, else the system's. */
+const THEME = `<script>try{document.documentElement.className="js",document.documentElement.dataset.theme=localStorage.theme||""}catch{}</script>`;
+
+function frame(at, { title, description, body, data = [], image, kind = "website", home: first = false }) {
+  const { language, text, path, base, icon } = at;
   const { home, root, whole } = links(at);
   const there = other(language);
   const picture = `${base}media/${image ?? `card-${language}.jpg`}`;
@@ -46,38 +49,41 @@ function frame(at, { title, description, body, data = [], image, kind = "website
 <meta property="og:locale:alternate" content="${language === "fr" ? "en_US" : "fr_FR"}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e0f12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" href="${root}icon.png">
 <link rel="apple-touch-icon" href="${root}icon.png">
-<link rel="preload" href="${root}fonts/Inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${root}style.css">
+<link rel="preload" href="${root}fonts/SchibstedGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${root}style.css">${first ? `\n<link rel="stylesheet" href="${root}home.css">` : ""}
+${THEME}
 <script type="module" src="${root}site.js"></script>
 ${data.map(json).join("\n")}
 </head>
-<body${wide ? ' class="wide"' : ""}>
+<body>
 <a class="skip" href="#content">${text.skip}</a>
 <header class="top">
-<div class="in">
 <a class="brand" href="${home}"><img src="${root}icon.png" width="28" height="28" alt="">Acta</a>
 <nav aria-label="${text.nav.label}">
+${["features", "claude", "films", "privacy", "faq"].map((id) => `<a class="part" href="${first ? "" : home}#${id}">${text.nav[id]}</a>`).join("\n")}
 <a href="${home}guide/"${here("guide/")}>${text.nav.guide}</a>
-<a href="${home}install/"${here("install/")}>${text.nav.install}</a>
-<a href="${REPO}" rel="noopener">GitHub</a>
-<a href="${root}${folder(there)}${path}" hreflang="${there}" lang="${there}">${text.nav.language}</a>
 </nav>
+<div class="end">
+<a class="quiet-link" href="${root}${folder(there)}${path}" hreflang="${there}" lang="${there}" aria-label="${text.nav.language}">${there.toUpperCase()}</a>
+<button type="button" class="theme" aria-label="${text.nav.theme}" hidden>${icon("sun")}${icon("moon")}</button>
+<a class="button primary" href="${home}install/"${here("install/")}>${text.nav.install}</a>
 </div>
 </header>
 <main id="content">
 ${body}
 </main>
 <footer class="bottom">
-<div class="in">
-<p><a href="${REPO}/blob/main/CHANGELOG.md" rel="noopener">${text.footer.changes}</a>
-<a href="${REPO}/issues" rel="noopener">${text.footer.issues}</a>
-<a href="${REPO}" rel="noopener">${text.nav.source}</a>
-<a href="${REPO}/blob/main/LICENSE" rel="noopener">${text.footer.licence}</a></p>
 <p class="quiet">${text.footer.not}</p>
-</div>
+<p><a href="${home}guide/">${text.nav.guide}</a>
+<a href="${home}install/">${text.nav.install}</a>
+<a href="${REPO}/blob/main/CHANGELOG.md" rel="noopener">${text.footer.changes}</a>
+<a href="${REPO}/issues" rel="noopener">${text.footer.issues}</a>
+<a href="${REPO}" rel="noopener">GitHub</a>
+<a href="${REPO}/blob/main/LICENSE" rel="noopener">${text.footer.licence}</a>
+<a href="${root}${folder(there)}${path}" hreflang="${there}" lang="${there}">${text.nav.language}</a></p>
 </footer>
 </body>
 </html>
@@ -97,8 +103,9 @@ function film(at, name, { label, tour = false }) {
   // Its captions are at the bottom, where a browser puts its own controls: site.js puts these under it instead.
   const { play, pause, seek, whole } = text.film;
   const words = Object.entries({ play, pause, seek, whole }).map(([key, value]) => `data-${key}="${escaped(value)}"`);
+  words.push(`data-film="${file}"`, ...(shown.light ? ["data-light"] : []));
   return `<figure class="film" ${words.join(" ")}${tour ? " data-tour" : ""}>
-<video controls muted playsinline preload="none" width="1440" height="1004" poster="${file}.webp" aria-label="${escaped(`${text.film.of} : ${label}`.replace(" :", at.language === "fr" ? " :" : ":"))}">
+<video controls${tour ? " loop" : ""} muted playsinline preload="none" width="1440" height="1004" poster="${file}.webp" aria-label="${escaped(`${text.film.of} : ${label}`.replace(" :", at.language === "fr" ? " :" : ":"))}">
 <source src="${file}.mp4" type="video/mp4">
 </video>
 <details><summary>${text.film.steps}</summary>
@@ -132,70 +139,126 @@ const trail = ({ base, language }, steps) => ({
   })),
 });
 
+const points = (items) =>
+  `<ul class="points">${items.map(([name, about]) => `<li><h3>${escaped(name)}</h3><p>${escaped(about)}</p></li>`).join("")}</ul>`;
+
+/** The films of the chapters: one player, and a list that says what each one shows. */
+function shelf(at) {
+  const { text, chapters, films } = at;
+  const { root } = links(at);
+  const filmed = Object.values(GROUPS)
+    .flat()
+    .map((id) => chapters.find((one) => one.id === id))
+    .filter(({ id }) => films[id]);
+  const [first] = filmed.filter(({ id }) => id === "claude-code");
+  if (!first) return "";
+  const line = ({ id, title }) => {
+    const { name, seconds, light, captions } = films[id];
+    const more = `data-film="${root}media/${name}"${light ? " data-light" : ""} data-steps="${escaped(JSON.stringify(captions))}"`;
+    return `<li><a href="guide/${id}/" ${more}${id === first.id ? ' aria-current="true"' : ""}><span>${escaped(title)}</span><span class="time">${seconds} s</span></a></li>`;
+  };
+  return `<div class="shelf">
+<div>${film(at, first.id, { label: first.title })}
+<p class="chapter"><a href="guide/${first.id}/">${text.home.films.more}</a></p></div>
+<ol>${filmed.map(line).join("\n")}</ol>
+</div>`;
+}
+
 export function homePage(at) {
-  const { text, language, base, chapters } = at;
+  const { text, language, base, pieces, icon } = at;
   const { home } = text;
+  const { depth } = home;
   const command = (label, value) => `<div><h3>${label}</h3>${codeBlock(value, text.copy)}</div>`;
-  const title = (id) => chapters.find((one) => one.id === id).title;
-  const body = `<section class="first">
+  const install = `<a class="button primary big" href="install/">${home.install}${icon("arrow")}</a>`;
+  const part = (name, id, piece) => `<article class="part-${name}">
+<div class="say"><h3>${escaped(depth[name][0])}</h3><p>${escaped(depth[name][1])}</p>
+<p><a href="guide/${id}/">${depth.more}<span class="unseen"> ${escaped(at.chapters.find((one) => one.id === id).title)}</span></a></p></div>
+${pieces[piece]}
+</article>`;
+  const body = `<section class="hero">
+<svg class="orbit" viewBox="0 0 1320 420" aria-hidden="true"><g transform="rotate(-7 660 210)"><ellipse cx="660" cy="210" rx="620" ry="150"/><circle r="7"/></g></svg>
 <h1>${home.h1}</h1>
 <p class="lead">${home.lead}</p>
-<p class="actions"><a class="button primary" href="install/">${home.install}</a> <a class="button" href="guide/">${home.guide}</a></p>
+<p class="actions">${install} <a class="button big" href="#features">${home.see}</a></p>
 <p class="quiet">${home.facts}</p>
-${film(at, "tour", { label: home.tour, tour: true })}
-<p class="quiet note">${text.film.honest}</p>
+<div class="stage">${film(at, "tour", { label: home.tour, tour: true })}</div>
+<p class="quiet honest">${text.film.honest}</p>
 </section>
 
-<section>
-<h2>${home.week.title}</h2>
-<p class="lead">${home.week.lead}</p>
-<dl class="moments">
-${home.week.items.map(([when, then]) => `<div><dt>${escaped(when)}</dt><dd>${escaped(then)}</dd></div>`).join("\n")}
-</dl>
-</section>
-
-<section>
-<h2>${home.features.title}</h2>
-${home.features.items
-  .map(
-    ([id, name, about]) => `<article class="feature">
-<div><h3>${name}</h3><p>${escaped(about)}</p>
-<p><a href="guide/${id}/">${home.features.more}<span class="unseen"> ${escaped(title(id))}</span></a></p></div>
-${film(at, id, { label: name })}
-</article>`,
-  )
-  .join("\n")}
-</section>
-
-<section>
-<h2>${home.briefing.title}</h2>
-<p class="lead">${home.briefing.lead}</p>
-<div class="wrapped" lang="en">${codeBlock(BRIEFING)}</div>
-</section>
-
-<section>
-<h2>${home.privacy.title}</h2>
-<div class="three">
-${home.privacy.items.map(([name, about]) => `<div class="card"><h3>${name}</h3><p>${escaped(about)}</p></div>`).join("\n")}
+<section id="features" class="list">
+<div class="say">
+<h2>${home.list.title}</h2>
+<p class="lead">${home.list.lead}</p>
+${points(home.list.points)}
 </div>
-<p><a href="guide/privacy/">${home.privacy.more}</a></p>
+${pieces.week}
+</section>
+
+<section id="claude">
+<h2>${home.claude.title}</h2>
+<p class="lead">${home.claude.lead}</p>
+<div class="scene">${pieces.session}</div>
+${points(home.claude.points)}
+<details class="briefing"><summary>${home.claude.briefing}</summary>
+<p>${home.claude.briefingAbout}</p>
+<div class="wrapped" lang="en">${codeBlock(BRIEFING)}</div>
+</details>
+</section>
+
+<section class="note">
+<div class="say"><h2>${home.note.title}</h2>
+<p class="lead">${home.note.lead}</p></div>
+${pieces.note}
 </section>
 
 <section>
-<h2>${home.faq.title}</h2>
-<dl class="faq">
-${home.faq.items.map(([ask, answer]) => `<div><dt>${escaped(ask)}</dt><dd>${escaped(answer)}</dd></div>`).join("\n")}
+<h2>${depth.title}</h2>
+<p class="lead">${depth.lead}</p>
+<div class="depth">
+${part("people", "people", "people")}
+${part("knowledge", "knowledge", "knowledge")}
+${part("meeting", "transcripts-and-voice", "meeting")}
+${part("report", "data", "report")}
+</div>
+</section>
+
+<section id="films">
+<h2>${home.films.title}</h2>
+<p class="lead">${home.films.lead}</p>
+${shelf(at)}
+</section>
+
+<section id="privacy" class="privacy">
+<span class="lock">${icon("lock")}</span>
+<h2>${home.privacy.title}</h2>
+<p class="lead">${home.privacy.lead}</p>
+${points(home.privacy.items)}
+<p class="after"><a href="guide/privacy/">${home.privacy.more}</a></p>
+</section>
+
+<section>
+<h2>${home.spec.title}</h2>
+<dl class="spec">
+${home.spec.items.map(([name, about]) => `<div><dt>${escaped(name)}</dt><dd>${escaped(about)}</dd></div>`).join("\n")}
 </dl>
+</section>
+
+<section id="faq" class="faq">
+<h2>${home.faq.title}</h2>
+<div>
+${home.faq.items.map(([ask, answer]) => `<details><summary><h3>${escaped(ask)}</h3></summary><p>${escaped(answer)}</p></details>`).join("\n")}
+</div>
 </section>
 
 <section class="last">
+<img src="${links(at).root}icon.png" width="64" height="64" alt="" loading="lazy">
 <h2>${home.last.title}</h2>
 <p class="lead">${home.last.lead}</p>
-<div class="two">
+<div class="commands">
 ${command("Windows, PowerShell", COMMANDS.windows)}
 ${command("macOS, Linux", COMMANDS.unix)}
 </div>
-<p class="actions"><a class="button primary" href="install/">${home.install}</a></p>
+<p class="actions">${install}</p>
 </section>`;
   const data = [
     {
@@ -224,7 +287,7 @@ ${command("macOS, Linux", COMMANDS.unix)}
     },
     ...(filmData(at, "tour", home.tour, home.tourAbout) ?? []),
   ];
-  return frame(at, { title: home.title, description: home.description, body, data });
+  return frame(at, { title: home.title, description: home.description, body, data, home: true });
 }
 
 const search = ({ text, language }, root) =>
@@ -234,25 +297,25 @@ const search = ({ text, language }, root) =>
 <ol></ol>
 </search>`;
 
+const grouped = (at, line) =>
+  Object.entries(GROUPS).map(([group, ids]) => [
+    at.text.guide.groups[group],
+    ids.map((id) => line(at.chapters.find((one) => one.id === id))).join("\n"),
+  ]);
+
 export function guidePage(at) {
-  const { text, chapters, films, language } = at;
+  const { text, language } = at;
   const { root } = links(at);
-  const cards = chapters.map(
-    ({ id, title, summary }) =>
-      `<li class="card"><h2><a href="${id}/">${escaped(title)}</a></h2><p>${escaped(summary)}</p>${
-        films[id]
-          ? `<img src="${root}media/${films[id].name}.webp" width="1440" height="1004" alt="" loading="lazy">`
-          : ""
-      }</li>`,
+  const groups = grouped(
+    at,
+    ({ id, title, summary }) => `<li><a href="${id}/">${escaped(title)}</a><p>${escaped(summary)}</p></li>`,
   );
-  const body = `<section class="first">
+  const body = `<section class="contents">
 <h1>${text.guide.heading}</h1>
 <p class="lead">${text.guide.lead} ${keys("F1", language)}.</p>
 <div data-guide="./">${search(at, root)}</div>
-</section>
-<ol class="chapters">
-${cards.join("\n")}
-</ol>`;
+${groups.map(([name, list]) => `<div class="group"><h2>${name}</h2><ul>${list}</ul></div>`).join("\n")}
+</section>`;
   const data = [
     trail(at, [
       ["Acta", ""],
@@ -264,34 +327,40 @@ ${cards.join("\n")}
 
 export function chapterPage(at) {
   const { text, chapters, chapter } = at;
-  const { root } = links(at);
-  const n = chapters.indexOf(chapter);
-  const step = (to, name, rel) =>
-    to
-      ? `<a class="button" rel="${rel}" href="../${to.id}/"><span class="quiet">${name}</span> ${escaped(to.title)}</a>`
+  const { root, home } = links(at);
+  const order = Object.values(GROUPS).flat();
+  const n = order.indexOf(chapter.id);
+  const [group] = Object.entries(GROUPS).find(([, ids]) => ids.includes(chapter.id));
+  const step = (id, name, rel) =>
+    id
+      ? `<a rel="${rel}" href="../${id}/"><span>${name}</span>${escaped(chapters.find((one) => one.id === id).title)}</a>`
       : "<span></span>";
   const sections = chapter.headings.filter(({ depth }) => depth === 2);
-  const list = chapters.map(
+  const groups = grouped(
+    at,
     ({ id, title }) =>
       `<li><a href="../${id}/"${id === chapter.id ? ' aria-current="page"' : ""}>${escaped(title)}</a></li>`,
   );
   const body = `<div class="reader" data-guide="../">
 <aside>
 ${search(at, root)}
-<nav aria-label="${text.guide.chapters}"><details open><summary>${text.guide.chapters}</summary><ol>${list.join("\n")}</ol></details></nav>
+<nav aria-label="${text.guide.chapters}"><details open><summary>${text.guide.chapters}</summary>
+${groups.map(([name, list]) => `<p>${name}</p><ul>${list}</ul>`).join("\n")}
+</details></nav>
 </aside>
 <article class="prose">
+<p class="crumbs"><a href="${home}guide/">${text.guide.title}</a><span>${text.guide.groups[group]}</span></p>
 <h1>${escaped(chapter.title)}</h1>
 ${film(at, chapter.id, { label: chapter.title })}
-${
-  sections.length > 2
-    ? `<nav class="sections" aria-label="${text.guide.sections}"><h2>${text.guide.sections}</h2><ul>${sections.map(({ id, title }) => `<li><a href="#${escaped(id)}">${escaped(title)}</a></li>`).join("")}</ul></nav>`
-    : ""
-}
 ${chapter.html}
-<nav class="around" aria-label="${text.guide.chapters}">${step(chapters[n - 1], text.guide.previous, "prev")}${step(chapters[n + 1], text.guide.next, "next")}</nav>
+<nav class="around" aria-label="${text.guide.chapters}">${step(order[n - 1], text.guide.previous, "prev")}${step(order[n + 1], text.guide.next, "next")}</nav>
 <p class="quiet"><a href="${chapter.source}" rel="noopener">${text.guide.edit}</a></p>
 </article>
+${
+  sections.length > 1
+    ? `<nav class="sections" aria-label="${text.guide.sections}"><p>${text.guide.sections}</p><ul>${sections.map(({ id, title }) => `<li><a href="#${escaped(id)}">${escaped(title)}</a></li>`).join("")}</ul></nav>`
+    : ""
+}
 </div>`;
   const data = [
     trail(at, [
@@ -303,7 +372,7 @@ ${chapter.html}
   ];
   return frame(at, {
     ...{ title: `${chapter.title} | ${text.guide.suffix}`, description: chapter.summary },
-    ...{ body, data, kind: "article", wide: true },
+    ...{ body, data, kind: "article" },
   });
 }
 
@@ -325,7 +394,7 @@ ${codeBlock(id === "windows" ? COMMANDS.windows : COMMANDS.unix, text.copy)}
 <ul>${one.warnings.map((line) => `<li>${inline(line, language)}</li>`).join("")}</ul>
 </section>`;
   };
-  const body = `<section class="first">
+  const body = `<section class="contents">
 <h1>${install.h1}</h1>
 <p class="lead">${install.lead}</p>
 </section>

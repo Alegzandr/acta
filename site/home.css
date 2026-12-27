@@ -1,0 +1,842 @@
+/* The first page. The pieces in `.app` are the app's own components with the app's own style (fragments.tsx): only
+   where they stand and what moves is said here. */
+
+/* --- What opens it: a planet's light from above, its ring, and the app that lies down as one comes to it --- */
+main > .hero {
+  isolation: isolate;
+  overflow-x: clip;
+  padding-top: clamp(44px, 6vw, 76px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -2;
+  height: 900px;
+  background: radial-gradient(58% 52% at 50% 0%, var(--glow), transparent 72%);
+  pointer-events: none;
+}
+.orbit {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  z-index: -1;
+  width: 1320px;
+  max-width: none;
+  translate: -50% 0;
+  overflow: visible;
+  pointer-events: none;
+  /* It goes behind the words, not through them. */
+  mask-image: radial-gradient(30% 62% at 50% 62%, transparent 78%, #000);
+}
+.orbit ellipse {
+  fill: none;
+  stroke: var(--hair-strong);
+}
+.orbit circle {
+  fill: #6fae9c;
+  offset-path: path("M 40 210 A 620 150 0 0 1 1280 210 A 620 150 0 0 1 40 210");
+  offset-distance: 61%;
+}
+.hero h1 {
+  font-size: clamp(38px, 5.9vw, 76px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.hero h1 em {
+  display: block;
+}
+.hero .lead {
+  max-width: 40em;
+  text-wrap: balance;
+}
+.hero .actions {
+  justify-content: center;
+  margin-top: 28px;
+}
+.hero .actions + .quiet {
+  margin-top: 16px;
+}
+.stage {
+  width: 100%;
+  margin-top: clamp(32px, 4vw, 48px);
+  perspective: 2400px;
+}
+.stage .frame {
+  transform-origin: 50% 0;
+}
+.stage .film video {
+  box-shadow:
+    var(--deep),
+    inset 0 1px 0 var(--edge);
+}
+.stage .film {
+  text-align: left;
+}
+.honest {
+  margin-top: 12px;
+  max-width: 66ch;
+  font-size: 14px;
+}
+
+/* --- Three facts side by side, a hairline between them --- */
+.points {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(36px, 4vw, 52px);
+  list-style: none;
+}
+.points li {
+  padding-right: clamp(20px, 3vw, 40px);
+}
+.points li + li {
+  padding-left: clamp(20px, 3vw, 40px);
+  border-left: 1px solid var(--hair);
+}
+.points p {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font: var(--site-small);
+}
+
+/* --- The app, as pieces --- */
+.app {
+  min-width: 0;
+  color: var(--text);
+  font: var(--type-ui);
+  letter-spacing: 0;
+  text-align: left;
+  cursor: default;
+  user-select: none;
+}
+.app p {
+  text-wrap: wrap;
+}
+.app .a-entry,
+.app .a-region {
+  content-visibility: visible;
+}
+/* In the app a title stays in view above its list. Here it is the page that scrolls. */
+.app .a-region-header {
+  position: static;
+}
+.term {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+  font: var(--type-code);
+}
+.term p + p,
+.term div + div {
+  margin-top: 4px;
+}
+.term [data-kind="quiet"] {
+  color: var(--text-subtle);
+}
+.term [data-kind="typed"] {
+  margin: 14px 0;
+  font-weight: 700;
+}
+.term > p:first-child {
+  margin-top: 0;
+}
+.term:has(.prompt) {
+  display: flex;
+  flex-direction: column;
+}
+.term .prompt {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.prompt i {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.15em;
+  background: currentColor;
+  vertical-align: text-bottom;
+}
+
+/* My week, beside what it changes */
+main > .list {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: clamp(36px, 5vw, 72px);
+}
+.list .points {
+  grid-template-columns: minmax(0, 1fr);
+}
+.list .points li {
+  padding: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--hair);
+}
+.list .points p {
+  margin-top: 4px;
+}
+[data-piece="week"] {
+  display: grid;
+  gap: var(--room);
+}
+
+/* A session and the page of its topic */
+.scene {
+  margin-top: clamp(36px, 5vw, 60px);
+  padding: clamp(14px, 2.6vw, 34px);
+  border: 1px solid var(--hair);
+  border-radius: 18px;
+  background: var(--raised);
+  container-type: inline-size;
+}
+[data-piece="session"] {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: stretch;
+  gap: clamp(16px, 3vw, 36px);
+  min-height: 500px;
+}
+[data-piece="session"] .facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 6px 0 18px;
+  color: var(--text-muted);
+}
+[data-piece="session"] .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+[data-piece="session"] .a-region + .a-region {
+  margin-top: var(--room);
+}
+.swap {
+  display: grid;
+}
+.app .swap > p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.swap > [data-leaves] {
+  opacity: 0;
+}
+[data-grows] {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+[data-grows] > * {
+  min-height: 0;
+  overflow: hidden;
+}
+.briefing {
+  margin-top: 36px;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+}
+.briefing summary {
+  padding: 16px 0;
+  font: var(--site-h3);
+}
+.briefing p {
+  margin-bottom: 14px;
+  color: var(--text-muted);
+  font: var(--site-small);
+}
+.briefing .code {
+  margin-bottom: 24px;
+}
+
+/* A note, and where it went */
+main > .note {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: clamp(36px, 5vw, 72px);
+}
+[data-piece="note"] {
+  display: grid;
+  gap: var(--room);
+}
+[data-piece="note"] .typed {
+  min-height: 84px;
+  padding: 14px 18px;
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+}
+.typed > span {
+  border-right: 2px solid var(--accent);
+}
+
+/* What a longer mission brings: one panel, cut by hairlines */
+.depth {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: clamp(36px, 5vw, 60px);
+  border: 1px solid var(--hair);
+  border-radius: 18px;
+  background: var(--raised);
+  overflow: clip;
+}
+.depth article {
+  padding: clamp(20px, 3vw, 38px);
+}
+.depth article > .app {
+  display: grid;
+  gap: 14px;
+}
+.depth .say p {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font: var(--site-small);
+}
+.depth .say a {
+  color: var(--text);
+}
+.depth :is(.part-people, .part-report) {
+  grid-column: 1 / -1;
+  display: grid;
+  align-items: center;
+  gap: clamp(24px, 4vw, 56px);
+}
+.depth .part-people {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.depth .part-people .say {
+  order: 1;
+}
+.depth .part-report {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  border-top: 1px solid var(--hair);
+}
+.depth :is(.part-knowledge, .part-meeting) {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  border-top: 1px solid var(--hair);
+}
+.depth .part-meeting {
+  border-left: 1px solid var(--hair);
+}
+.depth :is(.part-knowledge, .part-meeting) .say {
+  order: 1;
+}
+.depth article > [data-piece="people"] {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  align-items: start;
+}
+.mail {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    var(--shadow-pop);
+}
+.app .mail .end {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+[data-piece="meeting"] > * {
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.app[data-piece="meeting"] .a-items {
+  margin: 0;
+  padding: 8px 10px;
+}
+.app .said .a-line {
+  grid-template-columns: 108px minmax(0, 1fr);
+}
+.app .said .a-line + .a-line {
+  padding-top: 8px;
+}
+.depth article > [data-piece="report"] {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  align-items: center;
+  gap: 24px;
+}
+.picks {
+  display: grid;
+  gap: 12px;
+}
+.app .paper th:first-child {
+  width: 52%;
+}
+.paper {
+  height: 330px;
+  margin-bottom: calc(-1 * clamp(20px, 3vw, 38px));
+  padding: 34px 36px 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--paper);
+  box-shadow:
+    var(--deep),
+    0 0 0 1px var(--hair);
+  overflow: hidden;
+}
+
+/* The films, one player for all */
+.shelf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: clamp(24px, 3vw, 44px);
+  margin-top: clamp(36px, 5vw, 60px);
+}
+.shelf .chapter {
+  margin-top: 10px;
+  font: var(--site-small);
+}
+.shelf ol {
+  list-style: none;
+}
+.shelf > ol a {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--hair);
+  color: var(--text-muted);
+  font: var(--site-label);
+  text-decoration: none;
+}
+.shelf > ol li:first-child a {
+  border-top: 1px solid var(--hair);
+}
+.shelf > ol a:is(:hover, [aria-current]) {
+  color: var(--text);
+}
+.shelf > ol a[aria-current] {
+  border-bottom-color: var(--text);
+}
+.time {
+  flex: none;
+  color: var(--text-subtle);
+  font-weight: 400;
+}
+
+/* The quiet passage */
+main > .privacy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.lock {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 26px;
+  border: 1px solid var(--hair-strong);
+  border-radius: 12px;
+  background: var(--raised);
+}
+.privacy .points {
+  margin-top: clamp(44px, 6vw, 72px);
+  border-top: 1px solid var(--hair);
+  text-align: left;
+}
+.privacy .points li {
+  padding-top: 26px;
+}
+.privacy .after {
+  margin-top: 36px;
+  font: var(--site-small);
+}
+
+/* One line for each fact */
+.spec {
+  margin-top: clamp(32px, 4vw, 48px);
+  border-bottom: 1px solid var(--hair);
+}
+.spec > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 4px clamp(24px, 4vw, 48px);
+  align-items: baseline;
+  padding: 19px 0;
+  border-top: 1px solid var(--hair);
+}
+.spec dt {
+  font: var(--site-h3);
+}
+.spec dd {
+  max-width: 62ch;
+  color: var(--text-muted);
+  font: var(--site-small);
+}
+main > .faq {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  gap: 32px clamp(24px, 4vw, 48px);
+}
+.faq h2 {
+  max-width: 9ch;
+  font-size: clamp(31px, 3.8vw, 46px);
+}
+.faq details {
+  border-top: 1px solid var(--hair);
+}
+.faq details:last-child {
+  border-bottom: 1px solid var(--hair);
+}
+.faq summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 17px 0;
+  list-style: none;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary::after {
+  content: "";
+  flex: none;
+  width: 11px;
+  height: 11px;
+  background:
+    linear-gradient(currentcolor, currentcolor) center / 100% 1.5px no-repeat,
+    linear-gradient(currentcolor, currentcolor) center / 1.5px 100% no-repeat;
+  color: var(--text-subtle);
+  transition: rotate 250ms var(--out);
+}
+.faq [open] summary::after {
+  rotate: 45deg;
+}
+.faq details p {
+  max-width: 62ch;
+  padding-bottom: 20px;
+  color: var(--text-muted);
+  font: var(--site-small);
+}
+
+/* It ends lit from below, as it began from above. */
+main > .last {
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: calc(-1 * clamp(64px, 8vw, 112px));
+  padding-bottom: clamp(80px, 9vw, 128px);
+  text-align: center;
+}
+.last::before {
+  content: "";
+  position: absolute;
+  inset: 12% 0 0;
+  z-index: -1;
+  background: radial-gradient(52% 58% at 50% 100%, var(--glow), transparent 72%);
+  pointer-events: none;
+}
+.last img {
+  margin-bottom: 28px;
+}
+.last h2 {
+  max-width: 15ch;
+  font-size: clamp(36px, 5.4vw, 64px);
+}
+.commands {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  width: min(100%, 840px);
+  margin: 36px 0 28px;
+  text-align: left;
+}
+.commands h3 {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 1000px) {
+  .shelf {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  main > :is(.list, .note) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .depth :is(.part-people, .part-report) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (width < 760px) {
+  [data-piece="session"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .stage {
+    width: 100vw;
+  }
+  .stage .film video {
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+  .stage .film > :not(.frame) {
+    margin-inline: var(--pad);
+  }
+  .points,
+  .depth,
+  .spec > div,
+  main > .faq,
+  .depth article > :is([data-piece="people"], [data-piece="report"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .points li,
+  .points li + li,
+  .privacy .points li {
+    padding: 20px 0;
+    border-left: 0;
+  }
+  .points li + li {
+    border-top: 1px solid var(--hair);
+  }
+  .depth .part-meeting {
+    border-left: 0;
+  }
+  .depth article > .app {
+    order: 1;
+  }
+  .depth article > .say {
+    order: 0 !important;
+  }
+  main > .privacy {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .paper {
+    padding: 24px 20px 0;
+  }
+  .app .paper :is(th, td) {
+    padding-right: 6px;
+    font-size: 12px;
+  }
+  .app .said .a-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* --- What moves. Each scene plays on one clock, only while it is seen (site.js), and rests on its last picture. --- */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .stage .frame {
+      animation: lie-down linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 62vh;
+    }
+    .orbit circle {
+      animation: go-round linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 110vh;
+    }
+  }
+  .js .app:not([data-seen]) * {
+    animation-play-state: paused !important;
+  }
+  .js [data-piece="session"] {
+    --clock: 16s;
+  }
+  .js [data-piece="note"] {
+    --clock: 12s;
+  }
+  .js [data-clock] [data-step] {
+    animation: step-1 var(--clock) var(--out) -1.4s infinite;
+  }
+  .js [data-clock] [data-step="2"] {
+    animation-name: step-2;
+  }
+  .js [data-clock] [data-step="3"] {
+    animation-name: step-3;
+  }
+  .js [data-clock] [data-step="4"] {
+    animation-name: step-4;
+  }
+  .js [data-clock] [data-step="5"] {
+    animation-name: step-5;
+  }
+  .js [data-clock] [data-step="6"] {
+    animation-name: step-6;
+  }
+  .js [data-clock] [data-step="0"] {
+    animation: none;
+  }
+  .js [data-clock] [data-leaves] {
+    animation: leave var(--clock) var(--out) -1.4s infinite;
+  }
+  .js [data-clock] [data-grows] {
+    animation-name: grow;
+  }
+  .js [data-clock] [data-grows][data-step="2"] {
+    animation-name: grow-soon;
+  }
+  .js [data-clock] .typed > span {
+    animation: type var(--clock) linear infinite;
+  }
+}
+@keyframes lie-down {
+  from {
+    transform: rotateX(15deg) scale(0.95);
+  }
+}
+@keyframes go-round {
+  from {
+    offset-distance: 61%;
+  }
+  to {
+    offset-distance: 96%;
+  }
+}
+@keyframes step-1 {
+  0%,
+  8% {
+    opacity: 0;
+  }
+  10%,
+  96% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes step-2 {
+  0%,
+  17% {
+    opacity: 0;
+  }
+  19%,
+  96% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes step-3 {
+  0%,
+  25% {
+    opacity: 0;
+  }
+  27%,
+  96% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes step-4 {
+  0%,
+  33% {
+    opacity: 0;
+  }
+  35%,
+  96% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes step-5 {
+  0%,
+  41% {
+    opacity: 0;
+  }
+  43%,
+  96% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes step-6 {
+  0%,
+  46% {
+    opacity: 0;
+  }
+  50%,
+  96% {
+    opacity: 1;
+  }
+  98%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes leave {
+  0%,
+  43% {
+    opacity: 1;
+  }
+  46%,
+  98% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes grow {
+  0%,
+  45% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  51%,
+  96% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  99%,
+  100% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+@keyframes grow-soon {
+  0%,
+  26% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  32%,
+  96% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  99%,
+  100% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+/* From the left, as it is written: the mask is a line wide, so it is for a note of one or two lines. */
+@keyframes type {
+  0%,
+  2% {
+    clip-path: inset(0 100% 0 0);
+  }
+  14%,
+  100% {
+    clip-path: inset(0 -4px 0 0);
+  }
+}

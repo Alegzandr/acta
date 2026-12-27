@@ -18,6 +18,12 @@ const PACES = {
   gentle: { fps: 30, camera: 1_500, drift: 0, crf: 27, pointer: 1.25 },
 };
 
+/** Where the captions are, under the window. */
+const STRIPS = {
+  dark: { back: "#121214", line: "#2a2a2e", text: "#efeff1" },
+  light: { back: "#ffffff", line: "#e3e5e8", text: "#14161a" },
+};
+
 /** Time, in ms of the film, and all that happens on it. */
 export class Reel {
   now = 0;
@@ -61,7 +67,7 @@ export class Reel {
 }
 
 /** Runs in the page that draws. Each call gives a frame as a JPEG, or null for the same as before. */
-function painter({ app, out, reel, fonts }) {
+function painter({ app, out, reel, fonts, strip }) {
   const canvas = Object.assign(document.createElement("canvas"), { width: out.width, height: out.height });
   const g = canvas.getContext("2d", { alpha: false });
   g.imageSmoothingQuality = "high";
@@ -177,12 +183,12 @@ function painter({ app, out, reel, fonts }) {
     g.fillStyle = "#14161a";
     g.fill();
     g.restore();
-    // The caption, under the window.
-    g.fillStyle = "#ffffff";
+    // The caption, under the window, in the colours of the app's theme.
+    g.fillStyle = strip.back;
     g.fillRect(0, out.app, out.width, out.height - out.app);
-    g.fillStyle = "#e6e8ec";
+    g.fillStyle = strip.line;
     g.fillRect(0, out.app, out.width, 2);
-    g.fillStyle = "#14161a";
+    g.fillStyle = strip.text;
     g.font = `600 38px ${fonts}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
@@ -206,7 +212,7 @@ const SCALE =
   "scale=in_color_matrix=bt601:in_range=full:out_color_matrix=bt709:out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int";
 
 /** Draws the reel into `file` (H.264, which every browser plays), and its first picture beside it. */
-export async function develop(browser, reel, file, { font, poster }) {
+export async function develop(browser, reel, file, { font, poster, theme }) {
   const page = await browser.newPage();
   await page.route("http://film.test/**", (route) => {
     const name = new URL(route.request().url()).pathname;
@@ -234,7 +240,7 @@ export async function develop(browser, reel, file, { font, poster }) {
   await page.evaluate(() => {
     window.shot = async (n) => (await fetch(`/shot/${n}`)).blob();
   });
-  await page.evaluate(painter, { app: APP, out: OUT, reel: plain, fonts: "Film" });
+  await page.evaluate(painter, { app: APP, out: OUT, reel: plain, fonts: "Film", strip: STRIPS[theme] });
 
   const args = ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-"];
   // Few key frames would make a jump in the film slow: one every five seconds.

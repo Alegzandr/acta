@@ -16,6 +16,11 @@ const start = (film) =>
     .locator("main")
     .getByRole("button", { name: film.t("tool.start_with") })
     .first();
+/** Starts Claude Code from the page, then leaves the pointer where it covers nothing. */
+const launch = async (film) => {
+  await film.click(start(film), { wait: 700 });
+  await film.point(film.page.locator(".xterm-screen").first(), { x: 330, y: 330 });
+};
 /** Whether the stand-in printed this. */
 const printed = (film, text) => async () =>
   (await film.page.locator(".xterm-rows").allInnerTexts()).join("\n").replaceAll("\u00a0", " ").includes(text);
@@ -64,7 +69,7 @@ export const SCENES = {
     async play(film) {
       const { page, L, t, say, read, snap, click, point, live, script, zoom, hold, settle, poster } = film;
       // It opens on a move: from the figures of the project to all of it.
-      await zoom({ x: 230, y: 30, width: 640, height: 260 }, 1.75);
+      await zoom({ x: 290, y: 30, width: 640, height: 260 }, 1.75);
       await snap();
       await say("Monday, 9 am. Where were you on this project?", "Lundi, 9 h. Où en étiez-vous sur ce projet ?");
       await hold(500);
@@ -83,11 +88,11 @@ export const SCENES = {
       await say("Claude Code starts with all of it in mind", "Claude Code démarre en sachant tout cela");
       script(session(L));
       await zoom({ x: 700, y: 0, width: 560, height: 340 }, 1.3);
-      await click(start(film), { wait: 700 });
+      await launch(film);
       await zoom({ x: 680, y: 40, width: 590, height: 340 }, 1.7);
       await live(shows(film, L(...DONE)));
       await say("It writes what it did. You explain nothing twice", "Il note ce qu’il a fait. Rien à répéter");
-      await zoom({ x: 235, y: 200, width: 440, height: 400 }, 1.7);
+      await zoom({ x: 270, y: 200, width: 440, height: 400 }, 1.7);
       await settle(200);
       await read(900);
       await say("And your whole mission is in one list", "Et toute votre mission tient dans une liste");
@@ -213,7 +218,7 @@ export const SCENES = {
         "Lancez Claude Code sur le sujet, pas sur un dossier",
       );
       script(session(L));
-      await click(start(film), { wait: 700 });
+      await launch(film);
       await say("It has read where you were: just say “go on”", "Il a lu où vous en étiez : dites juste « continue »");
       await zoom({ x: 680, y: 50, width: 590, height: 340 }, 1.6);
       await live(shows(film, L(...DONE)));
@@ -221,7 +226,7 @@ export const SCENES = {
         "The progress and the new state arrive on the page",
         "L’avancement et le nouvel état arrivent sur la page",
       );
-      await zoom({ x: 240, y: 200, width: 420, height: 380 }, 1.5);
+      await zoom({ x: 280, y: 200, width: 420, height: 380 }, 1.5);
       await read(1_300);
       await zoom(null);
       poster();
@@ -242,7 +247,7 @@ export const SCENES = {
           wait: 60_000,
         },
       ]);
-      await click(start(film), { wait: 700 });
+      await launch(film);
       await say("Each session knows its topic, and your rules", "Chaque session connaît son sujet, et vos règles");
       await live(printed(film, "terraform apply"));
       await settle(300);

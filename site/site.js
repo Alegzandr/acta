@@ -25,6 +25,42 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   });
 }
 
+// The theme: the system's, until the button chooses the other one.
+const root = document.documentElement;
+const night = matchMedia("(prefers-color-scheme: dark)");
+const theme = () => root.dataset.theme || (night.matches ? "dark" : "light");
+const themed = () => {
+  for (const button of document.querySelectorAll(".theme")) button.dataset.now = theme();
+  for (const video of document.querySelectorAll("video")) dress(video);
+};
+/** A film in the theme of the page, where there is one. */
+function dress(video) {
+  const { film, light } = video.closest(".film").dataset;
+  const name = light !== undefined && theme() === "light" ? `${film}-light` : film;
+  if (video.dataset.name === name) return;
+  const first = !video.dataset.name && name === film;
+  video.dataset.name = name;
+  if (first) return;
+  const { currentTime, paused } = video;
+  video.poster = `${name}.webp`;
+  video.src = `${name}.mp4`;
+  if (currentTime) video.currentTime = currentTime;
+  if (!paused) video.play().catch(() => {});
+}
+for (const button of document.querySelectorAll(".theme")) {
+  button.hidden = false;
+  button.addEventListener("click", () => {
+    const next = theme() === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    try {
+      localStorage.theme = next;
+    } catch {}
+    themed();
+  });
+}
+night.addEventListener("change", themed);
+themed();
+
 const icon = (paths) => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -118,6 +154,62 @@ if (tour && !calm) {
     const { top, bottom } = tour.getBoundingClientRect();
     if (top < innerHeight / 2 && bottom > innerHeight / 2) mine = false;
   });
+}
+
+// The films of the chapters share one player.
+const shelf = document.querySelector(".shelf");
+if (shelf) {
+  const figure = shelf.querySelector(".film");
+  const video = figure.querySelector("video");
+  const list = shelf.querySelector(":scope > ol");
+  list.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    list.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    link.setAttribute("aria-current", "true");
+    const { film, light, steps } = link.dataset;
+    figure.dataset.film = film;
+    if (light === undefined) delete figure.dataset.light;
+    else figure.dataset.light = "";
+    video.pause();
+    video.currentTime = 0;
+    dress(video);
+    video.setAttribute("aria-label", link.firstElementChild.textContent);
+    figure
+      .querySelector("details ol")
+      .replaceChildren(
+        ...JSON.parse(steps).map((textContent) => Object.assign(document.createElement("li"), { textContent })),
+      );
+    shelf.querySelector(".chapter a").href = link.href;
+    video.play().catch(() => {});
+    const { top } = figure.getBoundingClientRect();
+    if (top < 0) figure.scrollIntoView({ block: "center" });
+  });
+}
+
+// The pieces of the app move while they are seen.
+const seen = new IntersectionObserver(
+  (all) => {
+    for (const { target, isIntersecting } of all) target.toggleAttribute("data-seen", isIntersecting);
+  },
+  { threshold: 0.3 },
+);
+for (const piece of document.querySelectorAll("[data-clock]")) seen.observe(piece);
+
+// Where one is in the chapter.
+const marks = new Map(
+  [...document.querySelectorAll(".sections a")].map((link) => [decodeURIComponent(link.hash.slice(1)), link]),
+);
+if (marks.size) {
+  const titles = [...marks.keys()].map((id) => document.getElementById(id));
+  const mark = () => {
+    const now = titles.findLast((title) => title.getBoundingClientRect().top < innerHeight / 3);
+    for (const [id, link] of marks) link.toggleAttribute("aria-current", id === now?.id);
+  };
+  new IntersectionObserver(mark, { rootMargin: "0px 0px -66% 0px" }).observe(titles[0]);
+  addEventListener("scroll", mark, { passive: true });
+  mark();
 }
 
 if (innerWidth <= 860) document.querySelector(".reader aside details")?.removeAttribute("open");
