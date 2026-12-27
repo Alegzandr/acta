@@ -210,12 +210,32 @@ test("a project without a folder gets one of its own, which its topics share", {
   a.sessions.dispose();
 });
 
+test("sessions of one project that start together share its folder", async () => {
+  const a = app();
+  const { onProject } = levels(a.store);
+  const keys = ["T-1", "T-1", "P-1"].map((page) => a.sessions.start(page, null) as string);
+  await until(() => keys.every((key) => a.phase(key) === "ready"));
+  const [made, ...others] = folders(a.store, onProject);
+  expect(others).toEqual([]);
+  expect(keys.map((key) => a.at(key).cwd)).toEqual(keys.map(() => made?.path));
+  a.sessions.dispose();
+});
+
 test("a start that comes to nothing leaves no folder behind", async () => {
   const a = app();
   const { onProject } = levels(a.store);
   const root = path.join(os.homedir(), BASE_FOLDERS);
-  a.sessions.close(a.sessions.start("T-1", null) as string);
-  const program = vi.spyOn(programs, "resolveAgent").mockResolvedValue(null);
+  const program = vi.spyOn(programs, "resolveAgent");
+  let found = (_: programs.AgentProgram) => {};
+  program.mockReturnValueOnce(new Promise((resolve) => (found = resolve)));
+  const closed = a.sessions.start("T-1", null) as string;
+  await until(() => program.mock.calls.length === 1);
+  a.sessions.close(closed);
+  found({} as programs.AgentProgram);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(folders(a.store, onProject)).toEqual([]);
+
+  program.mockResolvedValue(null);
   const key = a.sessions.start("T-1", null) as string;
   await until(() => a.phase(key) === "not_found");
   program.mockRestore();
