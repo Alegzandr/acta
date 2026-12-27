@@ -22,7 +22,7 @@ Only what is open lives here, one line per item: what is left, never how it was 
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process
 
 ## Release
-- [ ] 0.8.0 is the first Electron release: after parity and the user's review of the pull request, CI green on macOS too
+- [ ] 0.8.0, the first Electron release: tag the green commit of `main`, then `update-e2e.yml`
 
 ## M3 - MCP, CLI, Claude Code setup
 - [ ] `mcp_tool` hooks after `/clear`, after compaction and on `SubagentStart` seen in an interactive session; macOS and Linux runs (not possible from a cloud session: Claude Code is not signed in there)

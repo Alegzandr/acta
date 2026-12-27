@@ -9,7 +9,7 @@ type FirstRunProps = {
   then: { title: string; keys?: string }[];
   keys: string;
   onChoose: () => void;
-  /** Import, for someone who already has an Acta. */
+  /** A project without a folder, and import for someone who already has an Acta. */
   other?: ReactNode;
   /** Under it: what Claude Code still needs on this computer. A project can start without it. */
   missing?: ReactNode;

@@ -76,6 +76,8 @@ export function useNewRecords() {
       onPick: () => void projectFromFolder(app).then((id) => id !== null && go({ page: "project", id })),
       create: { label: asTyped, run: (title) => void createProject(title) },
     });
+  /** Its folder is made when an agent first starts there. */
+  const newNamedProject = () => ask(t("cmd.new_project"), (title) => void createProject(title));
   return {
     hasProject: projectId !== null,
     createTopicHere,
@@ -83,5 +85,6 @@ export function useNewRecords() {
     newTopicIn,
     newEpic: () => ask(t("cmd.new_epic"), (title) => void createEpic(title)),
     newProject,
+    newNamedProject,
   };
 }

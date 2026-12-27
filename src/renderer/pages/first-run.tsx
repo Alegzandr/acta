@@ -8,6 +8,7 @@ import { type Places, usePlaces } from "../places.ts";
 import { ReadyRows, ready, useReadyChecks, useReadyRows } from "../settings/ready.tsx";
 import { firstRunShows } from "../settings/ready-model.ts";
 import { startFromFolder } from "../start-folder.ts";
+import { useNewRecords } from "../workbench/new-records.ts";
 
 export const isFirstRun = (route: Route | null, places: Places) =>
   route === null && places.known && places.trees.length === 0;
@@ -22,6 +23,7 @@ function FirstRunPage() {
   const app = useApp();
   const { t } = app;
   const keys = useKeys();
+  const { newNamedProject } = useNewRecords();
   const rows = useReadyRows(true);
   useReadyChecks();
   const missing = firstRunShows(ready.use());
@@ -39,9 +41,14 @@ function FirstRunPage() {
       }
       onChoose={() => void startFromFolder(app)}
       other={
-        <Button variant="ghost" onClick={() => void startImport()}>
-          {t("keyloss.import")}
-        </Button>
+        <>
+          <Button variant="ghost" onClick={newNamedProject}>
+            {t("firstrun.name")}
+          </Button>
+          <Button variant="ghost" onClick={() => void startImport()}>
+            {t("keyloss.import")}
+          </Button>
+        </>
       }
       then={[
         { title: t("firstrun.step1") },

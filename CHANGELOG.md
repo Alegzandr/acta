@@ -3,7 +3,7 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
-## Unreleased
+## 0.8.0 (2026-12-27)
 
 - Acta is a new program: rewritten in Electron, with the look redone. The update arrives
   as usual. At its first start it copies your data into a new encrypted database with a
@@ -25,7 +25,8 @@ GitHub release.
 - The Guide is in the app: press `F1`, or Help › Documentation.
 - Claude Code no longer asks where to start in a project without a folder: Acta makes one,
   in `acta-projects` in your home folder, and every topic of the project uses it. You can
-  still give a project, an epic or a topic a folder of your choice.
+  still give a project, an epic or a topic a folder of your choice. The first window also
+  starts a project from a name alone.
 - Working folders are reordered by dragging them, and the file you were viewing comes
   back when Acta starts again.
 - When an update is ready, "Restart to update" in the Help menu applies it at once.

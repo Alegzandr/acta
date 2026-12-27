@@ -146,3 +146,23 @@ test("a late question counts as overdue, and leads to the questions", async () =
   figure("overdue")?.onOpen?.();
   expect([go.mock.calls.length, onFilter.mock.calls.length]).toEqual([1, 1]);
 });
+
+test("the first window makes a project from a name alone", async () => {
+  const { store, draw, settle } = await world();
+  const { NoPage } = await import("../src/renderer/pages/first-run.tsx");
+  const { PickLayer } = await import("../src/renderer/pick.tsx");
+  await draw(
+    <>
+      <NoPage />
+      <PickLayer />
+    </>,
+  );
+  await settle();
+  const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "Without a folder…");
+  await act(async () => button?.click());
+  await settle();
+  await type(document.querySelector("input") as HTMLInputElement, "Audit");
+  await press(document.querySelector("input"), "Enter");
+  await settle();
+  expect(records.projects(store).map(({ title }) => title)).toEqual(["Audit"]);
+});
