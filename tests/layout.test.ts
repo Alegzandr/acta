@@ -338,13 +338,15 @@ describe("the stored form", () => {
 });
 
 test("a sidebar left at the width of 0.8.0 takes today's, one resized keeps its own", () => {
-  const read = (width: number) => {
+  const read = (width: number, version: number) => {
     const layout = base();
     layout.left.size = width;
-    return fromStored(JSON.parse(JSON.stringify(toStored(layout, (tab) => tab))), all).layout.left.size;
+    const stored = { ...toStored(layout, (tab) => tab), v: version };
+    return fromStored(JSON.parse(JSON.stringify(stored)), all).layout.left.size;
   };
-  expect(read(220)).toBe(264);
-  expect(read(240)).toBe(240);
+  expect(read(220, 1)).toBe(264);
+  expect(read(240, 1)).toBe(240);
+  expect(read(220, 2)).toBe(220);
 });
 
 describe("what fits", () => {

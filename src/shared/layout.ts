@@ -474,8 +474,6 @@ export function repair(broken: Layout, pages: PageTab[], has: Has): Layout {
     at.shares = normalize(at.shares);
     if (place !== "page") {
       at.direction = DIRECTION[place];
-      // Never resized since 0.8.0, whose text was smaller.
-      if (place === "left" && at.size === 220) at.size = SIZES.left;
       at.size = at.size > 0 ? Math.min(SIZE.max, Math.max(SIZE.min, at.size)) : SIZES[place];
       if (at.groups.length === 0) at.shown = false;
     }
@@ -506,7 +504,7 @@ interface StoredArea {
   groups: StoredGroup[];
 }
 export interface StoredLayout {
-  v: 1;
+  v: 2;
   areas: Record<Side, StoredArea>;
   page: { direction: Direction; shares: number[]; focused: number; groups: StoredGroup[] };
   last: Partial<Record<ViewId, Spot>>;
@@ -525,7 +523,7 @@ export function toStored(layout: Layout, keyOf: (tab: PageTab) => string | null)
     return { shown, size, shares, groups: groups(place) };
   };
   return {
-    v: 1,
+    v: 2,
     areas: { left: side("left"), right: side("right"), bottom: side("bottom") },
     page: {
       direction: layout.page.direction,
@@ -558,7 +556,7 @@ export function fromStored(value: unknown, has: Has, isPage = isPageKey): Loaded
   const stored = object(value);
   const pages = new Map<PageTab, string>();
   const next = defaults([], () => true);
-  if (stored.v !== 1) return { layout: repair(next, [], has), pages };
+  if (stored.v !== 1 && stored.v !== 2) return { layout: repair(next, [], has), pages };
   const tabOf = (key: unknown): Tab | null => {
     if (typeof key !== "string") return null;
     if (key.startsWith("view:")) return isView(key.slice(5)) ? (key as Tab) : null;
@@ -581,6 +579,8 @@ export function fromStored(value: unknown, has: Has, isPage = isPageKey): Loaded
     const at = next[side];
     if (typeof raw.shown === "boolean") at.shown = raw.shown;
     if (Number.isFinite(raw.size)) at.size = raw.size as number;
+    // The width of 0.8.0, whose text was smaller, never changed by hand.
+    if (stored.v === 1 && side === "left" && at.size === 220) at.size = SIZES.left;
     at.groups = groups(raw.groups);
     at.shares = shares(raw.shares);
   }

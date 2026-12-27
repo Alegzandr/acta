@@ -1,31 +1,15 @@
-/* Bundled, so Acta reads the same on the three systems. Inter comes from the web/ files of
-   its release, never the hinted ones of extras/ttf/: at 100 % Windows follows those hints and
-   draws 13px capitals 11 pixels high instead of 9.5, no wider, so the text looks squeezed. */
+/* Bundled, so Acta reads the same on the three systems. Noto Sans a little narrowed, made by
+   scripts/noto-sans.py without the font's hints: at 100 % Windows follows hints and draws the
+   letters taller, no wider, so the text looks squeezed. */
 @font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-Regular.woff2");
-  font-weight: 400;
+  font-family: "Noto Sans Narrow";
+  src: url("../../../assets/fonts/noto-sans/NotoSans-Narrow.woff2");
+  font-weight: 400 700;
 }
 @font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-Medium.woff2");
-  font-weight: 500;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-SemiBold.woff2");
-  font-weight: 600;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-Italic.woff2");
-  font-weight: 400;
-  font-style: italic;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-SemiBoldItalic.woff2");
-  font-weight: 600;
+  font-family: "Noto Sans Narrow";
+  src: url("../../../assets/fonts/noto-sans/NotoSans-NarrowItalic.woff2");
+  font-weight: 400 700;
   font-style: italic;
 }
 @font-face {

@@ -1,7 +1,7 @@
 /** A diff as the rows of one list. */
 import type { Diff, DiffLine } from "../../core/git/repo.ts";
 
-export const LINE = 20;
+export const LINE = 22;
 const HUNK = 28;
 /** Between a line and the hunk after it. */
 export const GAP = 8;

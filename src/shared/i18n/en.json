@@ -1460,7 +1460,7 @@
   "settings.release_notes": "Release notes",
   "settings.licences": "Licences",
   "settings.licences.hint": "JetBrains Mono under the SIL Open Font License, Lucide under ISC.",
-  "settings.licences.hint_linux": "Inter and JetBrains Mono under the SIL Open Font License, Lucide under ISC.",
+  "settings.licences.hint_linux": "Noto Sans and JetBrains Mono under the SIL Open Font License, Lucide under ISC.",
   "statusbar.not_set_up": "{Agent}: not set up",
   "statusbar.not_found": "{Agent}: not found",
   "statusbar.ready": "{Agent}: ready",

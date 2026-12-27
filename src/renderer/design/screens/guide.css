@@ -28,7 +28,7 @@
 }
 .a-guide-nav .a-guide-section[aria-current] {
   background: none;
-  font-weight: 400;
+  font-weight: 430;
 }
 .a-guide-text > article {
   flex: none;

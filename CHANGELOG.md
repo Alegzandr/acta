@@ -5,8 +5,9 @@ GitHub release.
 
 ## Unreleased
 
-- The text is easier to read: larger on every screen, with more room between the lines. On
+- The text is easier to read: another font, larger, with more room between the lines. On
   Windows its letters are no longer squeezed, nor edged with colour.
+- The dark theme is a neutral grey, no longer bluish.
 
 ## 0.8.0 (2026-12-27)
 
