@@ -56,7 +56,11 @@ export function routeKey(route: Route): string | null {
 export function parseRoute(key: string): Route | null {
   const [page, ...rest] = key.split(":");
   if (among(ALONE, page)) return rest.length === 0 ? { page } : null;
-  if (page === "guide") return rest.length === 1 && isChapter(rest[0]) ? { page, chapter: rest[0] } : null;
+  if (page === "guide") {
+    // The name of the chapter up to 0.8.1, in the tabs kept from then.
+    const chapter = rest[0] === "claude-code" ? "agent" : rest[0];
+    return rest.length === 1 && isChapter(chapter) ? { page, chapter } : null;
+  }
   if (key === "vault:all") return { page: "vault", id: null };
   const number = /^[1-9]\d{0,14}$/.test(rest.at(-1) ?? "") ? Number(rest.at(-1)) : null;
   if (number === null) return null;

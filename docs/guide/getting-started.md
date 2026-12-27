@@ -54,8 +54,6 @@ Use Tools › Set up your agent. Acta shows what will change, and asks you to co
 
 To undo all of it, open Settings › Your agent and choose "Remove from your agent". Your projects stay in Acta.
 
-You can do the same from a terminal, with `acta setup` and `acta setup --remove`.
-
 <!-- only with: claude -->
 ### What setup changes in Claude Code
 
@@ -67,10 +65,12 @@ In `~/.claude/settings.json`, setup adds:
 
 If you already have a status line, it still shows first. Setup also turns off Claude Code's own memory in the open project's folders, so that what it learns is kept in Acta, where you can read it.
 
+You can do the same from a terminal, with `acta setup` and `acta setup --remove`.
+
 <!-- only with: codex gemini -->
 ### What setup changes in Codex and Gemini
 
-Setup installs Acta's plugin there, and nothing else. Codex asks once whether you trust its hooks: accept them. From a terminal, name the agent: `acta setup --for codex` or `acta setup --for gemini`.
+Setup installs Acta's plugin there, and nothing else. Codex asks once whether you trust its hooks: accept them. From a terminal, name the agent: `acta setup --for codex`, and `acta setup --remove --for codex` to undo it. For Gemini, write `gemini` instead.
 
 ## First steps
 

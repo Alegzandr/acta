@@ -27,7 +27,7 @@ const THEME = `<script>try{document.documentElement.className="js",document.docu
  * (site.js keeps it) or come from a page of the site. Before the first paint, so that nothing is seen twice.
  */
 const reader = (french) =>
-  `<script>try{const l=localStorage.language||(navigator.languages.find((one)=>/^(en|fr)\\b/.test(one))||"en").slice(0,2);if(l==="fr"&&!document.referrer.startsWith(location.origin+"/"))location.replace(${JSON.stringify(french)}+location.search+location.hash)}catch{}</script>`;
+  `<script>try{const l=localStorage.language||(navigator.languages.find((one)=>/^(en|fr)\\b/.test(one))||"en").slice(0,2);if(l==="fr"&&performance.getEntriesByType("navigation")[0]?.type!=="back_forward"&&!document.referrer.startsWith(location.origin+"/"))location.replace(${JSON.stringify(french)}+location.search+location.hash)}catch{}</script>`;
 
 function frame(at, { title, description, body, data = [], image, kind = "website", home: first = false }) {
   const { language, text, path, base, icon } = at;
@@ -90,7 +90,7 @@ ${body}
 <a href="${REPO}/issues" rel="noopener">${text.footer.issues}</a>
 <a href="${REPO}" rel="noopener">GitHub</a>
 <a href="${REPO}/blob/main/LICENSE" rel="noopener">${text.footer.licence}</a>
-<button type="button" class="world" aria-haspopup="dialog" aria-label="${text.nav.language} : ${NAMES[language]}" hidden>${icon("world")}${NAMES[language]}</button>
+<button type="button" class="world" aria-haspopup="dialog" aria-label="${text.nav.language}${language === "fr" ? " :" : ":"} ${NAMES[language]}" hidden>${icon("world")}${NAMES[language]}</button>
 <noscript><a href="${root}${folder(there)}${path}" hreflang="${there}" lang="${there}">${NAMES[there]}</a></noscript></p>
 </footer>
 <dialog class="languages" aria-labelledby="languages">

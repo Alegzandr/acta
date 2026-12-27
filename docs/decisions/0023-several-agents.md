@@ -42,6 +42,9 @@ What the programs do, tried with the real ones against made-up servers (Codex CL
 ## Amendment 2026-12-27: any one of the three
 The user: at least one of the three is needed, not Claude in particular. A new install still begins with Claude Code, and the first run asks "Your agent" with the three names, one click for one of them. It is the second exception to point 2: whoever has to choose must see the choice. It is asked before there is a project, while one agent is on and Acta is not set up in it. After that, Settings changes it. None at all stays impossible (point 1). `acta setup --remove`, and turning Claude Code off, succeed where its program is not installed, as they did for the two others.
 
+## Amendment 2026-12-27: the guide
+The user: a guide that says Claude Code frightens who uses Codex or Gemini. It now says "your agent", and names Claude Code only for what is its own. Its text is one for everybody and is also the website's, so for who has Codex or Gemini alone it still names Claude Code there: the third exception to point 2. With Claude Code alone it names no other.
+
 ## Alternatives
 - Gemini CLI: it no longer takes a Google subscription.
 - One neutral wording for everyone: whoever has one agent would read "the agent" everywhere, and Claude Code's tuned texts would change.

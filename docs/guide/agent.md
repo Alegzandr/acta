@@ -2,7 +2,7 @@
 
 Acta runs your coding agent in its own terminal and gives it what it needs to know about your work. In return, the agent keeps Acta up to date. For the installation, see [Get your agent ready](getting-started.md#get-your-agent-ready).
 
-Menus and buttons carry the name of the agent you use. This guide says "your agent" in its place.
+Menus and buttons carry the name of the agent you use. This guide says "your agent" in its place. If you use several, they speak of agents in general.
 
 ## Start a session
 
@@ -126,7 +126,7 @@ One is enough. Choose it on the first start, or later in Settings › Your agent
 A few things differ:
 
 - **Commands.** In Codex, type `$acta:triage` instead of `/acta:triage`, and so on for the others. With Gemini, ask in your own words: “use the triage skill of the acta plugin”.
-- **Hooks.** Codex asks once whether you trust Acta's hooks. Without them, Acta cannot brief it at the start or see when it waits for you.
+- **Hooks.** Codex asks once whether you trust Acta's hooks. Without them, Acta cannot brief it at the start or see when it waits for you. Gemini does not tell Acta that it asks for a permission: its session then shows as working.
 - **Plan usage.** Acta shows it for Claude Code and Codex. Gemini does not tell it.
 - **The chat.** The Claude and ChatGPT chats open in the panel. The Gemini chat opens in your browser, because Google does not allow signing in inside another app.
 

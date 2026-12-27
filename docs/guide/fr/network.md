@@ -52,7 +52,7 @@ Un proxy qui n’accepte que la connexion Windows (NTLM ou Kerberos) ne fonction
 
 Certaines entreprises ouvrent le trafic chiffré avec leur propre certificat. Acta accepte les certificats que votre système accepte : les mises à jour et les modèles fonctionnent donc dès que votre service informatique a installé ce certificat sur votre ordinateur.
 
-Votre agent dans le terminal d’Acta les accepte aussi. Pour les sessions que vous lancez dans un autre terminal, Paramètres › Réseau affiche les lignes à ajouter à votre environnement.
+Claude Code dans le terminal d’Acta les accepte aussi. Un autre agent a sa propre façon de connaître un certificat : voir sa documentation. Pour les sessions que vous lancez dans un autre terminal, Paramètres › Réseau affiche les lignes à ajouter à votre environnement.
 
 > [!CAUTION]
 > N’ajoutez pas de mot de passe à ces lignes. Tous les programmes que vous lancez peuvent lire les variables d’environnement.

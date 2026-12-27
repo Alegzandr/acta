@@ -33,7 +33,7 @@ Dans tous les cas, cela ne protège pas vos données d’un programme lancé sou
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.
 - Les conversations de votre agent. C’est l’agent, et non Acta, qui les garde, et elles comprennent ce qu’il a lu dans Acta. Claude Code les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
 
-Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claude/settings.local.json`, pour le réglage de la mémoire et les règles de commit, et dit à git de le laisser de côté.
+Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claude/settings.local.json`, pour le réglage de la mémoire de Claude Code et les règles de commit, et dit à git de le laisser de côté.
 
 ## Ce qui sort de cet ordinateur
 

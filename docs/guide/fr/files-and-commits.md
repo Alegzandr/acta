@@ -35,7 +35,7 @@ Vous décidez, pour chaque dossier, jusqu’où votre agent peut aller. Utilisez
 Le mode manuel est celui de départ. Dans les réglages du dossier, vous pouvez aussi :
 
 - autoriser les commits automatiques sur la branche par défaut, ce qui est désactivé au départ ;
-- commiter en votre nom seulement, sans la ligne « Co-Authored-By ».
+- commiter en votre nom seulement, sans créditer l’agent.
 
 Ces règles sont écrites dans le fichier `.claude/settings.local.json` du dossier, qu’Acta tient à l’écart de git.
 

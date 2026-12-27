@@ -54,8 +54,6 @@ Utilisez Outils › Configurer votre agent. Acta montre ce qui va changer et vou
 
 Pour tout annuler, ouvrez Paramètres › Votre agent et choisissez « Retirer de votre agent ». Vos projets restent dans Acta.
 
-Vous pouvez faire la même chose depuis un terminal, avec `acta setup` et `acta setup --remove`.
-
 <!-- only with: claude -->
 ### Ce qui change dans Claude Code
 
@@ -67,10 +65,12 @@ Dans `~/.claude/settings.json`, la configuration ajoute :
 
 Si vous avez déjà une ligne d’état, elle reste affichée en premier. La configuration désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert : ce qu’il apprend est ainsi gardé dans Acta, où vous pouvez le lire.
 
+Vous pouvez faire la même chose depuis un terminal, avec `acta setup` et `acta setup --remove`.
+
 <!-- only with: codex gemini -->
 ### Ce qui change dans Codex et Gemini
 
-La configuration y installe le plugin d’Acta, et rien d’autre. Codex demande une fois si vous approuvez ses hooks : acceptez-les. Depuis un terminal, nommez l’agent : `acta setup --for codex` ou `acta setup --for gemini`.
+La configuration y installe le plugin d’Acta, et rien d’autre. Codex demande une fois si vous approuvez ses hooks : acceptez-les. Depuis un terminal, nommez l’agent : `acta setup --for codex`, et `acta setup --remove --for codex` pour l’annuler. Pour Gemini, écrivez `gemini` à la place.
 
 ## Pour commencer
 

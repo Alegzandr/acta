@@ -52,7 +52,7 @@ A proxy that takes only a Windows sign-in (NTLM or Kerberos) does not work for u
 
 Some companies open encrypted traffic with their own certificate. Acta accepts the certificates your system accepts, so updates and models work once your IT department has installed that certificate on your computer.
 
-Your agent in Acta's terminal accepts them too. For the sessions you start in another terminal, Settings › Network shows the lines to add to your environment.
+Claude Code in Acta's terminal accepts them too. Any other agent has its own way to be told of a certificate: see its documentation. For the sessions you start in another terminal, Settings › Network shows the lines to add to your environment.
 
 > [!CAUTION]
 > Do not add a password to these lines. Environment variables can be read by every program you run.
