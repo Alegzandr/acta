@@ -127,7 +127,7 @@ test("processes that make the file at the same moment all register", async () =>
       .sort(),
   ).toEqual(ids);
   p.close();
-}, 20_000);
+});
 
 test("an open gives up on a process that holds the lock, instead of freezing the window", () => {
   const dir = tempDir();

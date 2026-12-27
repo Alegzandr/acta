@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { root } from "./build.mjs";
 import { currentChannel, TARGETS } from "./native.mjs";
@@ -69,10 +70,24 @@ const OPENMP = {
 /** What the library needs that a user's computer may not have, beside it in a package. */
 const RUNTIME = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "vcomp140.dll"];
 
+/** A server that is busy, or a connection that drops, is asked again: a release build must not stop at that. */
+export async function download(url, waits = [2_000, 10_000, 30_000]) {
+  let status = 0;
+  try {
+    const response = await fetch(url);
+    if (response.ok) return Buffer.from(await response.arrayBuffer());
+    status = response.status;
+    throw new Error(`${url}: ${status}`);
+  } catch (error) {
+    const [wait, ...left] = waits;
+    if (wait === undefined || (status >= 400 && status < 500 && status !== 429)) throw error;
+    await sleep(wait);
+    return download(url, left);
+  }
+}
+
 async function fetchPinned(url, sha256, to) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const bytes = await download(url);
   const found = createHash("sha256").update(bytes).digest("hex");
   if (found !== sha256) throw new Error(`${url} is not the file that was pinned (${found})`);
   fs.writeFileSync(to, bytes);
