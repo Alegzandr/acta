@@ -156,38 +156,6 @@ if (tour && !calm) {
   });
 }
 
-// The films of the chapters share one player.
-const shelf = document.querySelector(".shelf");
-if (shelf) {
-  const figure = shelf.querySelector(".film");
-  const video = figure.querySelector("video");
-  const list = shelf.querySelector(":scope > ol");
-  list.addEventListener("click", (event) => {
-    const link = event.target.closest("a");
-    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    list.querySelector("[aria-current]")?.removeAttribute("aria-current");
-    link.setAttribute("aria-current", "true");
-    const { film, light, steps } = link.dataset;
-    figure.dataset.film = film;
-    if (light === undefined) delete figure.dataset.light;
-    else figure.dataset.light = "";
-    video.pause();
-    video.currentTime = 0;
-    dress(video);
-    video.setAttribute("aria-label", link.firstElementChild.textContent);
-    figure
-      .querySelector("details ol")
-      .replaceChildren(
-        ...JSON.parse(steps).map((textContent) => Object.assign(document.createElement("li"), { textContent })),
-      );
-    shelf.querySelector(".chapter a").href = link.href;
-    video.play().catch(() => {});
-    const { top } = figure.getBoundingClientRect();
-    if (top < 0) figure.scrollIntoView({ block: "center" });
-  });
-}
-
 // The pieces of the app move while they are seen.
 const seen = new IntersectionObserver(
   (all) => {

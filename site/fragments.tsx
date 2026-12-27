@@ -5,22 +5,14 @@
  */
 import {
   CircleHelp,
-  FileText,
-  Inbox,
   Moon,
-  Paperclip,
-  Pin,
-  Signpost,
   Sun,
-  TriangleAlert,
   UserRound,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   Badge,
-  Button,
-  Checkbox,
   type Due,
   DueText,
   Item,
@@ -30,7 +22,6 @@ import {
   type Status,
   StatusGlyph,
   Timeline,
-  TranscriptRow,
 } from "../src/renderer/design/index.ts";
 import { StringsProvider } from "../src/renderer/design/strings.tsx";
 import { DOC_CSS } from "../src/shared/client-doc-html.ts";
@@ -86,10 +77,9 @@ function Week({ L, t }: { L: Say; t: Text }) {
     text: n === 1 ? t("due.tomorrow") : t("due.in_days", { n }),
     state: "later",
   });
-  const [platform, partners, move] = [
+  const [platform, partners] = [
     L("Orders platform", "Plateforme commandes"),
     L("Partner API", "API partenaires"),
-    L("Move to AWS", "Migration vers AWS"),
   ];
   return (
     <>
@@ -101,7 +91,7 @@ function Week({ L, t }: { L: Say; t: Text }) {
           })}
         </div>
       </Region>
-      <Region title={t("week.soon")} count={5}>
+      <Region title={t("week.soon")} count={3}>
         <div className="a-items">
           {row(
             "question",
@@ -113,11 +103,9 @@ function Week({ L, t }: { L: Say; t: Text }) {
           {row("active", L("Rotate the signing keys", "Renouveler les clés de signature"), partners, inDays(2), {
             priority: "critical",
           })}
-          {row("planned", L("Copy the invoices to S3", "Copier les factures vers S3"), move, inDays(3))}
           {row("active", L("502 errors at each deploy", "Erreurs 502 à chaque déploiement"), platform, inDays(4), {
             priority: "high",
           })}
-          {row("planned", L("A rate limit for each partner", "Une limite d’appels par partenaire"), partners, inDays(5))}
         </div>
       </Region>
     </>
@@ -227,184 +215,14 @@ function Session({ L, t }: { L: Say; t: Text }) {
   );
 }
 
-function Note({ L, t }: { L: Say; t: Text }) {
-  const went = (to: string) => `${t("inbox.filed_as")} ${to}`;
-  return (
-    <>
-      <div className="a-composer">
-        <p className="typed">
-          <span>{L("Delete the preview environments after 7 days", "Supprimer les environnements de test après 7 jours")}</span>
-        </p>
-        <div className="a-composer-foot">
-          <span className="a-button" data-variant="ghost" data-compact>
-            <Paperclip size={16} strokeWidth={1.5} />
-          </span>
-          <Button variant="primary" compact>
-            {t("inbox.add")}
-          </Button>
-        </div>
-      </div>
-      <Region title={t("tree.inbox")}>
-        <div className="a-items">
-          <div data-step={2} data-grows>
-            <Item
-              icon={Inbox}
-              text={L("Delete the preview environments after 7 days", "Supprimer les environnements de test après 7 jours")}
-              wrap
-              detail={went(L("Short-lived preview environments", "Environnements de test éphémères"))}
-              onOpen={nothing}
-            />
-          </div>
-            <Item
-              icon={Inbox}
-              text={L("Marie: production is fine on Tuesday after 8 pm", "Marie : la production, c’est bon mardi après 20 h")}
-              wrap
-              detail={went(L("502 errors at each deploy", "Erreurs 502 à chaque déploiement"))}
-              onOpen={nothing}
-            />
-            <Item
-              icon={Inbox}
-              text={L("The cost dashboard forgets the second region", "Le tableau des coûts oublie la deuxième région")}
-              wrap
-              detail={went(L("Costs and alerts", "Coûts et alertes"))}
-              onOpen={nothing}
-            />
-        </div>
-      </Region>
-    </>
-  );
-}
-
-function People({ L, t }: { L: Say; t: Text }) {
-  return (
-    <>
-      <Region title={t("section.questions")} count={1}>
-        <div className="a-items">
-          <Item
-            icon={CircleHelp}
-            text={L("Which evening can we deploy to production?", "Quel soir peut-on déployer en production ?")}
-            wrap
-            detailWraps
-            detail={
-              <>
-                {t("question.asked", { name: "Marie Laurent" })}{" "}
-                <DueText due={{ text: t("due.overdue", { n: 1 }), state: "late" }} />
-              </>
-            }
-            onOpen={nothing}
-          />
-        </div>
-      </Region>
-      <div className="mail a-prose">
-        <p>{L("Hi Marie,", "Salut Marie,")}</p>
-        <p>
-          {L(
-            "The 502 errors are fixed on staging: 20 deploys, no request lost. Which evening can I go to production? It takes ten minutes.",
-            "Les erreurs 502 sont corrigées en préproduction : 20 déploiements, aucune requête perdue. Quel soir puis‑je passer en production ? Il faut dix minutes.",
-          )}
-        </p>
-        <p>Alexandre</p>
-        <div className="end">
-          <Button variant="primary" compact>
-            {L("Open in Outlook on the web", "Ouvrir dans Outlook sur le web")}
-          </Button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function Knowledge({ L, t }: { L: Say; t: Text }) {
-  return (
-    <>
-      <Region title={t("section.knowledge")} count={3}>
-        <div className="a-items">
-          <Item
-            icon={Pin}
-            text={L("Never run terraform apply by hand", "Jamais de terraform apply à la main")}
-            selected
-            detail={L("Everything goes through the pipeline.", "Tout passe par la CI.")}
-            onOpen={nothing}
-          />
-          <Item
-            icon={Pin}
-            text={L("Staging sleeps at night", "La préproduction dort la nuit")}
-            detail={L("The first request takes 40 seconds.", "La première requête prend 40 secondes.")}
-            end={<TriangleAlert size={14} strokeWidth={1.5} />}
-            onOpen={nothing}
-          />
-          <Item
-            icon={FileText}
-            text={L("The path of a request", "Le trajet d’une requête")}
-            detail={L("Read before touching the network.", "À lire avant de toucher au réseau.")}
-            onOpen={nothing}
-          />
-        </div>
-      </Region>
-      <div className="term">
-        <p data-kind="typed">{L("> Do the second region", "> Fais la deuxième région")}</p>
-        <p>{L("No terraform apply by hand: opening a plan", "Pas de terraform apply à la main : j’ouvre un plan")}</p>
-      </div>
-    </>
-  );
-}
-
-function Meeting({ L, t }: { L: Say; t: Text }) {
-  const said: [string, string][] = [
-    ["Marie Laurent", L("From now on, no deploy without two people online.", "Désormais, pas de déploiement sans deux personnes en ligne.")],
-    ["Tomas Berg", L("And we need a written rollback.", "Et il nous faut une procédure de retour arrière écrite.")],
-    ["Alexandre", L("I’ll write it. Who warns the partners?", "Je l’écris. Qui prévient les partenaires ?")],
-  ];
-  return (
-    <>
-      <div className="said">
-        {said.map(([speaker, text], id) => (
-          <TranscriptRow key={speaker} line={{ id, speaker, text }} timed={false} />
-        ))}
-      </div>
-      <div className="a-items">
-        <Item
-          icon={Signpost}
-          text={L("No deploy without two people online", "Pas de déploiement sans deux personnes en ligne")}
-          detail={t("entry.decision")}
-          onOpen={nothing}
-        />
-        <Item
-          lead={<StatusGlyph status="planned" />}
-          text={L("Write the rollback procedure", "Écrire la procédure de retour arrière")}
-          detail={L("New topic", "Nouveau sujet")}
-          onOpen={nothing}
-        />
-        <Item
-          icon={CircleHelp}
-          text={L("Who warns the partners?", "Qui prévient les partenaires ?")}
-          detail={L("New question", "Nouvelle question")}
-          onOpen={nothing}
-        />
-      </div>
-    </>
-  );
-}
-
 function Report({ L, t }: { L: Say; t: Text }) {
   const rows: [string, Status, string][] = [
     [L("502 errors at each deploy", "Erreurs 502 à chaque déploiement"), "active", L("Dec 31, 2026", "31 déc. 2026")],
     [L("CI without AWS keys", "CI sans clé AWS"), "done", ""],
     [L("Cut the NAT gateway bill", "Réduire la facture NAT"), "active", L("Dec 26, 2026", "26 déc. 2026")],
   ];
-  const pick = (text: string, on = true) => (
-    <Checkbox checked={on} onChange={nothing}>
-      {text}
-    </Checkbox>
-  );
   return (
     <>
-      <div className="picks">
-        {rows.map(([title]) => (
-          <Fragment key={title}>{pick(title)}</Fragment>
-        ))}
-        {pick(L("Fewer alerts at night", "Moins d’alertes la nuit"), false)}
-      </div>
       <div className="paper">
         <div className="doc">
           <p className="doc-title">{L("Orders platform", "Plateforme commandes")}</p>
@@ -437,9 +255,7 @@ function Report({ L, t }: { L: Say; t: Text }) {
   );
 }
 
-const ALL = { week: Week, session: Session, note: Note, people: People, knowledge: Knowledge, meeting: Meeting, report: Report };
-
-const MOVES = new Set(["session", "note"]);
+const ALL = { week: Week, session: Session, report: Report };
 
 /** Each piece as HTML. It is a picture: out of the way of the keyboard and of screen readers, the text beside it says it. */
 export function fragments(language: Language): Record<string, string> {
@@ -448,7 +264,7 @@ export function fragments(language: Language): Record<string, string> {
   return Object.fromEntries(
     Object.entries(ALL).map(([name, Piece]) => [
       name,
-      `<div class="app" data-piece="${name}"${MOVES.has(name) ? " data-clock" : ""} aria-hidden="true" inert>${renderToStaticMarkup(
+      `<div class="app" data-piece="${name}"${name === "session" ? " data-clock" : ""} aria-hidden="true" inert>${renderToStaticMarkup(
         <StringsProvider value={t}>
           <Piece L={L} t={t} />
         </StringsProvider>,

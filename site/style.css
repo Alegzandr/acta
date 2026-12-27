@@ -519,6 +519,11 @@ main > .contents {
   position: absolute;
   inset: 0;
 }
+.time {
+  margin-left: 8px;
+  color: var(--text-subtle);
+  font: var(--type-small);
+}
 .group li p {
   max-width: 64ch;
   margin-top: 2px;

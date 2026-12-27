@@ -1,6 +1,6 @@
 /** The pages, as functions from texts to HTML. Every address in them is relative: they work under any folder. */
 import { codeBlock, escaped, keys, render } from "./markdown.mjs";
-import { BRIEFING, COMMANDS, FILES, GROUPS, REPO, TEXT } from "./text.mjs";
+import { COMMANDS, FILES, GROUPS, REPO, TEXT } from "./text.mjs";
 
 const other = (language) => (language === "en" ? "fr" : "en");
 const folder = (language) => (language === "en" ? "" : `${language}/`);
@@ -63,7 +63,7 @@ ${data.map(json).join("\n")}
 <header class="top">
 <a class="brand" href="${home}"><img src="${root}icon.png" width="28" height="28" alt="">Acta</a>
 <nav aria-label="${text.nav.label}">
-${["features", "claude", "privacy", "films", "faq"].map((id) => `<a class="part" href="${first ? "" : home}#${id}">${text.nav[id]}</a>`).join("\n")}
+${["how", "features", "privacy", "faq"].map((id) => `<a class="part" href="${first ? "" : home}#${id}">${text.nav[id]}</a>`).join("\n")}
 <a href="${home}guide/"${here("guide/")}>${text.nav.guide}</a>
 </nav>
 <div class="end">
@@ -139,107 +139,63 @@ const trail = ({ base, language }, steps) => ({
   })),
 });
 
-const points = (items) =>
-  `<ul class="points">${items.map(([name, about]) => `<li><h3>${escaped(name)}</h3><p>${escaped(about)}</p></li>`).join("")}</ul>`;
+const points = (items, tag = "ul") =>
+  `<${tag} class="points">${items.map(([name, about]) => `<li><h3>${escaped(name)}</h3><p>${escaped(about)}</p></li>`).join("")}</${tag}>`;
 
-/** The films of the chapters: one player, and a list that says what each one shows. */
-function shelf(at) {
-  const { text, chapters, films } = at;
-  const { root } = links(at);
-  const filmed = Object.values(GROUPS)
-    .flat()
-    .map((id) => chapters.find((one) => one.id === id))
-    .filter(({ id }) => films[id]);
-  const [first] = filmed.filter(({ id }) => id === "claude-code");
-  if (!first) return "";
-  const line = ({ id, title }) => {
-    const { name, seconds, light, captions } = films[id];
-    const more = `data-film="${root}media/${name}"${light ? " data-light" : ""} data-steps="${escaped(JSON.stringify(captions))}"`;
-    return `<li><a href="guide/${id}/" ${more}${id === first.id ? ' aria-current="true"' : ""}><span>${escaped(title)}</span><span class="time">${seconds} s</span></a></li>`;
-  };
-  return `<div class="shelf">
-<div>${film(at, first.id, { label: first.title })}
-<p class="chapter"><a href="guide/${first.id}/">${text.home.films.more}</a></p></div>
-<ol>${filmed.map(line).join("\n")}</ol>
-</div>`;
+/** One thing Acta does: its name, a sentence, where it is explained, and a piece of the app. */
+function feature(at, name, id, piece) {
+  const { features } = at.text.home;
+  const [title, about] = features[name];
+  const film = at.films[id];
+  const more = film ? features.watch.replace("{n}", film.seconds) : features.read;
+  const chapter = at.chapters.find((one) => one.id === id).title;
+  return `<article class="feature" data-feature="${piece}">
+<div class="say"><h2>${escaped(title)}</h2><p>${escaped(about)}</p>
+<p><a href="guide/${id}/">${more}<span class="unseen">, ${escaped(chapter)}</span></a></p></div>
+${at.pieces[piece]}
+</article>`;
 }
 
 export function homePage(at) {
-  const { text, language, base, pieces } = at;
+  const { text, language, base } = at;
   const { home } = text;
-  const { depth } = home;
   const command = (label, value) => `<div><h3>${label}</h3>${codeBlock(value, text.copy)}</div>`;
   const install = `<a class="button primary big" href="install/">${home.install}</a>`;
-  const part = (name, id, piece) => `<article class="part-${name}">
-<div class="say"><h3>${escaped(depth[name][0])}</h3><p>${escaped(depth[name][1])}</p>
-<p><a href="guide/${id}/">${depth.more}<span class="unseen"> ${escaped(at.chapters.find((one) => one.id === id).title)}</span></a></p></div>
-${pieces[piece]}
-</article>`;
   const body = `<section class="hero">
 <h1>${home.h1}</h1>
 <div class="say">
 <p class="lead">${home.lead}</p>
-<p class="actions">${install} <a class="button big" href="#features">${home.see}</a></p>
+<p class="actions">${install} <a class="button big" href="guide/">${home.see}</a></p>
 <p class="quiet">${home.facts}</p>
 </div>
 <div class="stage">${film(at, "tour", { label: home.tour, tour: true })}</div>
 <p class="quiet honest">${text.film.honest}</p>
 </section>
 
-<section id="features" class="list">
-<div class="say">
-<h2>${home.list.title}</h2>
-<p class="lead">${home.list.lead}</p>
-${points(home.list.points)}
-</div>
-${pieces.week}
+<section id="how">
+<h2>${home.how.title}</h2>
+${points(home.how.steps, "ol")}
 </section>
 
-<section id="claude">
-<h2>${home.claude.title}</h2>
-<p class="lead">${home.claude.lead}</p>
-<div class="scene">${pieces.session}</div>
-${points(home.claude.points)}
-<details class="briefing"><summary>${home.claude.briefing}</summary>
-<p>${home.claude.briefingAbout}</p>
-<div class="wrapped" lang="en">${codeBlock(BRIEFING)}</div>
-</details>
-<div class="note">
-<div class="say"><h3>${home.note.title}</h3>
-<p>${home.note.lead}</p></div>
-${pieces.note}
-</div>
+<section id="features">
+${feature(at, "list", "records", "week")}
+${feature(at, "session", "claude-code", "session")}
+${feature(at, "report", "data", "report")}
 </section>
 
 <section>
-<h2>${depth.title}</h2>
-<p class="lead">${depth.lead}</p>
-<div class="depth">
-${part("people", "people", "people")}
-${part("knowledge", "knowledge", "knowledge")}
-${part("meeting", "transcripts-and-voice", "meeting")}
-${part("report", "data", "report")}
-</div>
+<h2>${home.others.title}</h2>
+<ul class="others">
+${Object.entries(home.others.items)
+  .map(([id, [name, about]]) => `<li><a href="guide/${id}/"><h3>${escaped(name)}</h3><p>${escaped(about)}</p></a></li>`)
+  .join("\n")}
+</ul>
 </section>
 
-<section id="privacy" class="privacy">
+<section id="privacy">
 <h2>${home.privacy.title}</h2>
-<p class="lead">${home.privacy.lead}</p>
 ${points(home.privacy.items)}
 <p class="after"><a href="guide/privacy/">${home.privacy.more}</a></p>
-</section>
-
-<section id="films">
-<h2>${home.films.title}</h2>
-<p class="lead">${home.films.lead}</p>
-${shelf(at)}
-</section>
-
-<section>
-<h2>${home.spec.title}</h2>
-<dl class="spec">
-${home.spec.items.map(([name, about]) => `<div><dt>${escaped(name)}</dt><dd>${escaped(about)}</dd></div>`).join("\n")}
-</dl>
 </section>
 
 <section id="faq" class="faq">
@@ -306,7 +262,8 @@ export function guidePage(at) {
   const { root } = links(at);
   const groups = grouped(
     at,
-    ({ id, title, summary }) => `<li><a href="${id}/">${escaped(title)}</a><p>${escaped(summary)}</p></li>`,
+    ({ id, title, summary }) =>
+      `<li><a href="${id}/">${escaped(title)}</a>${at.films[id] ? ` <span class="time">${text.film.of}, ${at.films[id].seconds} s</span>` : ""}<p>${escaped(summary)}</p></li>`,
   );
   const body = `<section class="contents">
 <h1>${text.guide.heading}</h1>

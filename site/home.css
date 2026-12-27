@@ -1,13 +1,18 @@
 /* The first page. The pieces in `.app` are the app's own components with the app's own style (fragments.tsx): only
    where they stand and what moves is said here. */
 
+/* One idea at a time, and room around each. */
+main:has(> .hero) {
+  --between: clamp(104px, 14vw, 208px);
+}
+
 /* --- What it is, then the app itself --- */
 main > .hero {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   align-items: start;
   gap: 20px clamp(32px, 5vw, 72px);
-  padding-top: clamp(40px, 5vw, 72px);
+  padding-top: clamp(56px, 7vw, 104px);
 }
 .hero .lead {
   margin-top: 0;
@@ -23,7 +28,7 @@ main > .hero {
   grid-column: 1 / -1;
 }
 .stage {
-  margin-top: clamp(20px, 2.4vw, 32px);
+  margin-top: clamp(32px, 4vw, 56px);
 }
 .honest {
   margin-top: 12px;
@@ -31,11 +36,20 @@ main > .hero {
   font-size: 14px;
 }
 
+/* The three steps, numbered */
+ol.points {
+  counter-reset: step;
+}
+ol.points h3::before {
+  counter-increment: step;
+  content: counter(step) ". ";
+}
+
 /* --- Three facts side by side, a hairline between them --- */
 .points {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: clamp(36px, 4vw, 52px);
+  margin-top: clamp(44px, 5vw, 72px);
   list-style: none;
 }
 .points li {
@@ -111,44 +125,11 @@ main > .hero {
   vertical-align: text-bottom;
 }
 
-/* My week, beside what it changes */
-main > .list {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  align-items: center;
-  gap: clamp(36px, 5vw, 72px);
-}
-.list .points {
-  grid-template-columns: minmax(0, 1fr);
-}
-.list .points li {
-  padding: 18px 0;
-  border: 0;
-  border-top: 1px solid var(--hair);
-}
-.list .points p {
-  margin-top: 4px;
-}
-[data-piece="week"] {
-  display: grid;
-  gap: var(--room);
-}
-
-/* A session and the page of its topic */
-.scene {
-  margin-top: clamp(36px, 5vw, 60px);
-  padding: clamp(14px, 2.6vw, 34px);
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-lg);
-  background: var(--raised);
-  container-type: inline-size;
-}
 [data-piece="session"] {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   align-items: stretch;
-  gap: clamp(16px, 3vw, 36px);
-  min-height: 500px;
+  gap: clamp(24px, 4vw, 56px);
 }
 [data-piece="session"] .facts {
   display: flex;
@@ -184,154 +165,11 @@ main > .list {
   min-height: 0;
   overflow: hidden;
 }
-.briefing {
-  margin-top: 36px;
-  border-top: 1px solid var(--hair);
-  border-bottom: 1px solid var(--hair);
-}
-.briefing summary {
-  padding: 16px 0;
-  font: var(--site-h3);
-}
-.briefing p {
-  margin-bottom: 14px;
-  color: var(--text-muted);
-  font: var(--site-small);
-}
-.briefing .code {
-  margin-bottom: 24px;
-}
-
-/* A note, and where it went */
-.note {
-  margin-top: clamp(48px, 5vw, 72px);
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  align-items: center;
-  gap: clamp(36px, 5vw, 72px);
-}
-.note .say p {
-  max-width: 52ch;
-  margin-top: 8px;
-  color: var(--text-muted);
-  font: var(--site-small);
-}
-[data-piece="note"] {
-  display: grid;
-  gap: var(--room);
-}
-[data-piece="note"] .typed {
-  min-height: 84px;
-  padding: 14px 18px;
-  font-size: var(--reading-size);
-  line-height: var(--reading-line);
-}
-.typed > span {
-  border-right: 2px solid var(--accent);
-}
-
-/* What a longer mission brings: one panel, cut by hairlines */
-.depth {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: clamp(36px, 5vw, 60px);
-  border: 1px solid var(--hair);
-  border-radius: var(--radius-lg);
-  background: var(--raised);
-  overflow: clip;
-}
-.depth article {
-  padding: clamp(20px, 3vw, 38px);
-}
-.depth article > .app {
-  display: grid;
-  gap: 14px;
-}
-.depth .say p {
-  margin-top: 8px;
-  color: var(--text-muted);
-  font: var(--site-small);
-}
-.depth .say a {
-  color: var(--text);
-}
-.depth :is(.part-people, .part-report) {
-  grid-column: 1 / -1;
-  display: grid;
-  align-items: center;
-  gap: clamp(24px, 4vw, 56px);
-}
-.depth .part-people {
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-}
-.depth .part-people .say {
-  order: 1;
-}
-.depth .part-report {
-  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  border-top: 1px solid var(--hair);
-}
-.depth :is(.part-knowledge, .part-meeting) {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 28px;
-  border-top: 1px solid var(--hair);
-}
-.depth .part-meeting {
-  border-left: 1px solid var(--hair);
-}
-.depth :is(.part-knowledge, .part-meeting) .say {
-  order: 1;
-}
-.depth article > [data-piece="people"] {
-  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
-  align-items: start;
-}
-.mail {
-  padding: 18px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow:
-    0 0 0 1px var(--border-strong),
-    var(--shadow-pop);
-}
-.app .mail .end {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
-}
-[data-piece="meeting"] > * {
-  padding: 14px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.app[data-piece="meeting"] .a-items {
-  margin: 0;
-  padding: 8px 10px;
-}
-.app .said .a-line {
-  grid-template-columns: 108px minmax(0, 1fr);
-}
-.app .said .a-line + .a-line {
-  padding-top: 8px;
-}
-.depth article > [data-piece="report"] {
-  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
-  align-items: center;
-  gap: 24px;
-}
-.picks {
-  display: grid;
-  gap: 12px;
-}
 .app .paper th:first-child {
   width: 52%;
 }
 .paper {
   height: 330px;
-  margin-bottom: calc(-1 * clamp(20px, 3vw, 38px));
   padding: 34px 36px 0;
   border-radius: 6px 6px 0 0;
   background: var(--paper);
@@ -339,76 +177,67 @@ main > .list {
   overflow: hidden;
 }
 
-/* The films, one player for all */
-.shelf {
+/* The three things it does, one under the other: a name, a sentence, a picture */
+.feature {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: clamp(24px, 3vw, 44px);
-  margin-top: clamp(36px, 5vw, 60px);
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  align-items: center;
+  gap: 40px clamp(48px, 7vw, 104px);
 }
-.shelf .chapter {
-  margin-top: 10px;
+.feature + .feature {
+  margin-top: var(--between);
+}
+.feature[data-feature="week"] .app {
+  display: grid;
+  gap: var(--room);
+}
+.feature .say p {
+  margin-top: 18px;
+  color: var(--text-muted);
+}
+.feature .say a {
+  color: var(--text);
   font: var(--site-small);
 }
-.shelf ol {
+/* The one that needs the width */
+.feature[data-feature="session"] {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+.feature[data-feature="session"] .say {
+  max-width: 62ch;
+  margin-bottom: 16px;
+}
+.feature[data-feature="report"] .app {
+  padding: clamp(24px, 4vw, 48px) clamp(20px, 6vw, 80px) 0;
+  border: 1px solid var(--hair);
+  border-radius: var(--radius-lg);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+/* The rest, in a few words each */
+.others {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 56px clamp(32px, 6vw, 88px);
+  margin-top: clamp(44px, 5vw, 72px);
   list-style: none;
 }
-.shelf > ol a {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--hair);
-  color: var(--text-muted);
-  font: var(--site-label);
+.others a {
+  display: block;
   text-decoration: none;
 }
-.shelf > ol li:first-child a {
-  border-top: 1px solid var(--hair);
+.others a:hover h3 {
+  text-decoration: underline;
 }
-.shelf > ol a:is(:hover, [aria-current]) {
-  color: var(--text);
-}
-.shelf > ol a[aria-current] {
-  border-bottom-color: var(--text);
-}
-.time {
-  flex: none;
-  color: var(--text-subtle);
-  font-weight: 400;
-}
-
-/* The quiet passage */
-.privacy .points {
-  border-top: 1px solid var(--hair);
-}
-.privacy .points li {
-  padding-top: 26px;
-}
-.privacy .after {
-  margin-top: 36px;
+.others p {
+  margin-top: 4px;
+  color: var(--text-muted);
   font: var(--site-small);
 }
-
-/* One line for each fact */
-.spec {
-  margin-top: clamp(32px, 4vw, 48px);
-  border-bottom: 1px solid var(--hair);
-}
-.spec > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 4px clamp(24px, 4vw, 48px);
-  align-items: baseline;
-  padding: 19px 0;
-  border-top: 1px solid var(--hair);
-}
-.spec dt {
-  font: var(--site-h3);
-}
-.spec dd {
-  max-width: 62ch;
-  color: var(--text-muted);
+.after {
+  margin-top: 48px;
   font: var(--site-small);
 }
 main > .faq {
@@ -430,7 +259,7 @@ main > .faq {
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  padding: 17px 0;
+  padding: 22px 0;
   list-style: none;
 }
 .faq summary::-webkit-details-marker {
@@ -462,21 +291,14 @@ main > .faq {
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   width: min(100%, 840px);
-  margin: 28px 0;
+  margin: 40px 0;
 }
 .commands h3 {
   margin-bottom: 8px;
 }
 
 @media (max-width: 1000px) {
-  .shelf {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  main > .list,
-  .note {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .depth :is(.part-people, .part-report) {
+  .feature {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -501,29 +323,17 @@ main > .faq {
     margin-inline: var(--pad);
   }
   .points,
-  .depth,
-  .spec > div,
-  main > .faq,
-  .depth article > :is([data-piece="people"], [data-piece="report"]) {
+  .others,
+  main > .faq {
     grid-template-columns: minmax(0, 1fr);
   }
   .points li,
-  .points li + li,
-  .privacy .points li {
+  .points li + li {
     padding: 20px 0;
     border-left: 0;
   }
   .points li + li {
     border-top: 1px solid var(--hair);
-  }
-  .depth .part-meeting {
-    border-left: 0;
-  }
-  .depth article > .app {
-    order: 1;
-  }
-  .depth article > .say {
-    order: 0 !important;
   }
   .paper {
     padding: 24px 20px 0;
@@ -531,9 +341,6 @@ main > .faq {
   .app .paper :is(th, td) {
     padding-right: 6px;
     font-size: 12px;
-  }
-  .app .said .a-line {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -544,9 +351,6 @@ main > .faq {
   }
   .js [data-piece="session"] {
     --clock: 16s;
-  }
-  .js [data-piece="note"] {
-    --clock: 12s;
   }
   .js [data-clock] [data-step] {
     animation: step-1 var(--clock) var(--out) -1.4s infinite;
@@ -577,9 +381,6 @@ main > .faq {
   }
   .js [data-clock] [data-grows][data-step="2"] {
     animation-name: grow-soon;
-  }
-  .js [data-clock] .typed > span {
-    animation: type var(--clock) linear infinite;
   }
 }
 @keyframes step-1 {

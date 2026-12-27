@@ -18,27 +18,6 @@ export const FILES = {
   linux: [["Acta-linux-x64.AppImage", `${DOWNLOAD}/Acta-linux-x64.AppImage`]],
 };
 
-/**
- * What Claude Code receives when it starts on the topic of the films: the real one, for the data of `film/demo.ts`.
- * It is in English for everyone.
- */
-export const BRIEFING = `Acta briefing (project tracker and memory; see the acta:using-acta skill).
-Commits here: only when the user asks.
-[acta data 04a50af9]
-T-1 502 errors at each deploy · active · high priority · due 12-31 (4d) · report to Marie Laurent (Tech lead, Verdier) · E-1 Deployments (1/4 done) · focus
-State (12-26, claude): Fixed on staging. Next: let the old pods finish their requests before they stop.
-Questions 1 open:
-Q-1 Marie Laurent · by tomorrow · Which evening can we deploy to production?
-#4 12-26 progress claude  The probe is in \`src/ready.ts\`. No request lost on 20 deploys in staging.
-#3 12-25 decision human  A readiness probe of its own, \`/ready\`, waits for the database. \`/health\` is for restarts only.
-#2 12-25 discussion human  Marie: the partners see these errors. No deploy in the afternoon until it is fixed.
-4 entries · knowledge in scope: 1 document, 3 memories · inbox 2
-Folders: work in orders-platform (active).
-User: Alexandre, Cloud consultant
-Recent memories: K-1 Staging has one pod, not three · K-3 Never run terraform apply by hand · K-2? Staging sleeps at night
-[end acta data 04a50af9]
-1 memory to check (kb shows why).`;
-
 /** The chapters of the Guide by what one comes for, in the order they are read here. */
 export const GROUPS = {
   start: ["getting-started", "records", "notes"],
@@ -53,12 +32,11 @@ export const TEXT = {
     skip: "Skip to the content",
     nav: {
       label: "Site",
+      how: "How it works",
       features: "Features",
-      claude: "Claude Code",
-      films: "Films",
-      privacy: "Privacy",
+      privacy: "Security",
       faq: "FAQ",
-      guide: "Guide",
+      guide: "Docs",
       install: "Install",
       source: "Source code",
       language: "Français",
@@ -83,119 +61,66 @@ export const TEXT = {
       h1: "A project tracker for you,<br>a memory for Claude Code",
       lead: "Acta keeps the state of each of your projects: topics, decisions, open questions, rules. You read it when you arrive, Claude Code reads it when it starts.",
       install: "Install Acta",
-      see: "See the features",
+      see: "Read the documentation",
       facts: "Free and open source. Windows, macOS and Linux. No account.",
       tour: "Acta in half a minute",
       tourAbout:
         "A Monday morning in Acta: what waits for you, the state of a bug, a Claude Code session that starts knowing it, and the week of all your projects.",
-      list: {
-        title: "When you arrive, all your projects in one list",
-        lead: "A cloud developer on a mission follows an orders platform, a partner API and a move to AWS. My week brings the three together, the most urgent first.",
-        points: [
+      how: {
+        title: "How it works",
+        steps: [
+          ["Add a project", "Choose the folder you work in. Acta does not change your files."],
           [
-            "Go back to a topic",
-            "You left the platform on Thursday. The page says where it stands, what was decided and what comes next.",
+            "Connect Claude Code",
+            "Acta shows what it will add to Claude Code’s settings and asks you first. One click undoes it.",
           ],
           [
-            "Follow a pending answer",
-            "The fix waits for an evening that the tech lead has to choose. Acta has the question, the name and the date, and says when the answer is late.",
-          ],
-          [
-            "Find a decision",
-            "Two months later, the timeline says why the readiness probe is separate, and since when.",
+            "Work as usual",
+            "Claude Code reads the topic when it starts and writes down what it did. You read and correct it in Acta.",
           ],
         ],
       },
-      claude: {
-        title: "At work, Claude Code already has the context",
-        lead: "A session starts on a topic, with its state, its decisions and your rules already read. As it works, it keeps the page of the topic up to date.",
-        points: [
-          [
-            "Nothing to explain again",
-            "A session receives the part of your project that it needs, and asks Acta for the rest.",
-          ],
-          [
-            "A record of the work",
-            "Progress, decisions, state: you read them on the page the next day, not in a terminal that you closed.",
-          ],
-          ["Several sessions", "Each session has its own topic. Go to another one, and the first goes on."],
+      features: {
+        read: "Read the chapter",
+        watch: "Watch the film, {n} s",
+        list: [
+          "Track your projects",
+          "The topics and questions of all your projects in one list, the most urgent first.",
         ],
-        briefing: "What Claude Code reads when it starts, in full",
-        briefingAbout: "The real briefing, for this topic. About fifteen lines, and your context stays free.",
-      },
-      note: {
-        title: "Take a note without leaving your work",
-        lead: "One shortcut opens the note from any page, then you go back to where you were. Later, Claude Code proposes where each note goes. It files nothing without your approval.",
-      },
-      depth: {
-        title: "With the client, answers, rules and reports",
-        lead: "Questions, rules, meetings and reports belong to a project, and Claude Code can use them.",
-        people: [
-          "Pending answers",
-          "A question has a person and a date. When nothing comes, Claude Code writes the reminder, you read it, and it opens as a draft in Outlook or Teams. Acta never sends anything.",
-        ],
-        knowledge: [
-          "The rules of the project",
-          "A rule written once is followed in all the sessions of the project. Acta marks the ones that may no longer be true.",
-        ],
-        meeting: [
-          "Meetings",
-          "Paste the transcript of an incident review. The decisions, the actions and the questions go to the right project.",
+        session: [
+          "Start Claude Code with the context",
+          "A session starts with the state of the topic, its decisions and your rules. It then writes down what it did.",
         ],
         report: [
-          "The client’s report",
-          "Acta makes it from your topics, for the project or for the week. You untick what is not for them, then save it in Word or PDF.",
+          "Prepare the client’s report",
+          "Acta makes it from your topics. You choose what goes in, then save it in Word or PDF.",
         ],
-        more: "Read the chapter",
       },
-      films: {
-        title: "Acta on film",
-        lead: "A film of about twenty seconds for each part of Acta. The guide has the details.",
-        more: "Read the chapter",
+      others: {
+        title: "Also in Acta",
+        items: {
+          notes: ["Notes", "Write now, sort later with Claude Code."],
+          knowledge: ["Project rules", "Written once, read in every session."],
+          people: ["Questions", "Who has to answer, and by when."],
+          "transcripts-and-voice": ["Meetings", "A transcript becomes decisions and topics."],
+          "files-and-commits": ["Files and commits", "Beside the work they belong to."],
+          vault: ["Passwords and keys", "Encrypted, and never shown to an agent."],
+        },
       },
       privacy: {
-        title: "Encrypted data, on your computer",
-        lead: "Acta is an app on your computer. There is no account to create and no server that holds your notes.",
+        title: "Security",
         items: [
-          [
-            "No tracking",
-            "Acta does not follow what you do, and works offline: it uses the Internet for a few tasks only, all listed in the guide.",
-          ],
+          ["On your computer", "No account, no tracking, and no server that holds your notes."],
           [
             "Encrypted",
-            "Projects, notes and files are in one encrypted database on your disk. On macOS the key is a file beside it: turn on disk encryption as well.",
+            "One encrypted database on your disk. On macOS the key is a file beside it: turn on disk encryption as well.",
           ],
           [
             "What leaves",
-            "What Claude Code reads goes to Anthropic, as in any session, and to OpenAI or Google if you turn on Codex or Gemini.",
+            "What the agent reads goes to Anthropic, or to OpenAI or Google if you turn on Codex or Gemini.",
           ],
         ],
         more: "Read what is stored, and where",
-      },
-      spec: {
-        title: "And the rest of it",
-        items: [
-          [
-            "Vault",
-            "Passwords and keys, encrypted a second time. No agent is shown their values, but a command that you approve receives the one it needs.",
-          ],
-          [
-            "Files and commits",
-            "The files, the changes and the git history of the project, beside the work they belong to.",
-          ],
-          ["Dictation", "You speak, Acta writes. The sound never leaves your computer."],
-          ["Workspace", "Tabs, split views, one palette for every command, and all of it from the keyboard."],
-          [
-            "The agent’s browser",
-            "Claude Code can open your local site or a page you are signed in to. You see each action, and can stop it.",
-          ],
-          ["Other agents", "Codex and Gemini too, once you turn them on in the settings."],
-          [
-            "Backups",
-            "One encrypted file, for everything or for one project. It opens with any tool that reads the age format.",
-          ],
-          ["Languages and themes", "English and French, dark and light."],
-        ],
       },
       faq: {
         title: "Common questions",
@@ -322,12 +247,11 @@ export const TEXT = {
     skip: "Aller au contenu",
     nav: {
       label: "Site",
+      how: "Fonctionnement",
       features: "Fonctions",
-      claude: "Claude Code",
-      films: "Vidéos",
-      privacy: "Confidentialité",
+      privacy: "Sécurité",
       faq: "FAQ",
-      guide: "Guide",
+      guide: "Docs",
       install: "Installer",
       source: "Code source",
       language: "English",
@@ -352,120 +276,66 @@ export const TEXT = {
       h1: "Le suivi de vos projets,<br>la mémoire de Claude Code",
       lead: "Acta garde l’état de chacun de vos projets : sujets, décisions, questions en attente, règles. Vous le lisez en arrivant, Claude Code le lit en démarrant.",
       install: "Installer Acta",
-      see: "Voir les fonctions",
+      see: "Lire la documentation",
       facts: "Gratuit et open source. Windows, macOS et Linux. Aucun compte.",
       tour: "Acta en une demi-minute",
       tourAbout:
         "Un lundi matin dans Acta : ce qui vous attend, l’état d’un bug, une session Claude Code qui démarre en le connaissant, et la semaine de tous vos projets.",
-      list: {
-        title: "En arrivant, tous vos projets dans une liste",
-        lead: "Un développeur cloud en mission suit une plateforme de commandes, une API pour les partenaires et une migration vers AWS. Ma semaine réunit les trois, le plus urgent en premier.",
-        points: [
+      how: {
+        title: "Fonctionnement",
+        steps: [
+          ["Ajouter un projet", "Choisissez le dossier où vous travaillez. Acta ne modifie pas vos fichiers."],
           [
-            "Reprendre un sujet",
-            "Vous avez quitté la plateforme jeudi. La page dit où en est le sujet, ce qui a été décidé et la prochaine étape.",
+            "Relier Claude Code",
+            "Acta montre ce qu’il va ajouter aux réglages de Claude Code et demande votre accord. Un clic annule tout.",
           ],
           [
-            "Suivre une réponse attendue",
-            "Le correctif attend un soir que la tech lead doit choisir. Acta garde la question, le nom et la date, et vous dit quand la réponse est en retard.",
-          ],
-          [
-            "Retrouver une décision",
-            "Deux mois plus tard, le journal dit pourquoi la sonde de disponibilité est à part, et depuis quand.",
+            "Travailler comme d’habitude",
+            "Claude Code lit le sujet en démarrant et note ce qu’il a fait. Vous relisez et corrigez dans Acta.",
           ],
         ],
       },
-      claude: {
-        title: "Au travail, Claude Code a déjà le contexte",
-        lead: "Une session démarre sur un sujet, en ayant lu son état, ses décisions et vos règles. Pendant qu’elle travaille, elle tient la page du sujet à jour.",
-        points: [
-          ["Rien à réexpliquer", "Une session reçoit la partie du projet qui lui sert, et demande le reste à Acta."],
-          [
-            "Une trace du travail",
-            "Avancement, décisions, état : vous les relisez le lendemain sur la page, pas dans un terminal que vous avez fermé.",
-          ],
-          ["Plusieurs sessions", "Chaque session a son sujet. Passez à un autre, la première continue."],
+      features: {
+        read: "Lire le chapitre",
+        watch: "Voir la vidéo, {n} s",
+        list: [
+          "Suivre ses projets",
+          "Les sujets et les questions de tous vos projets dans une seule liste, le plus urgent en premier.",
         ],
-        briefing: "Ce que Claude Code lit en démarrant, en entier",
-        briefingAbout:
-          "Le vrai résumé, en anglais, pour ce sujet. Une quinzaine de lignes, et votre contexte reste libre.",
-      },
-      note: {
-        title: "Prendre une note sans quitter son travail",
-        lead: "Un raccourci ouvre la note depuis n’importe quelle page, puis vous revenez où vous étiez. Plus tard, Claude Code propose où classer chaque note. Il ne classe rien sans votre accord.",
-      },
-      depth: {
-        title: "Avec le client, les réponses, les règles et les comptes rendus",
-        lead: "Questions, règles, réunions et comptes rendus sont rattachés à un projet, et Claude Code peut s’en servir.",
-        people: [
-          "Les réponses en attente",
-          "Une question a une personne et une date. Si rien ne vient, Claude Code écrit la relance, vous la lisez, et elle s’ouvre en brouillon dans Outlook ou Teams. Acta n’envoie jamais rien.",
-        ],
-        knowledge: [
-          "Les règles du projet",
-          "Une règle écrite une fois est suivie dans toutes les sessions du projet. Acta signale celles qui ne sont peut-être plus vraies.",
-        ],
-        meeting: [
-          "Les réunions",
-          "Collez la transcription d’une revue d’incident. Les décisions, les actions et les questions vont dans le bon projet.",
+        session: [
+          "Lancer Claude Code avec le contexte",
+          "Une session démarre avec l’état du sujet, ses décisions et vos règles. Elle note ensuite ce qu’elle a fait.",
         ],
         report: [
-          "Le compte rendu du client",
-          "Acta le prépare à partir de vos sujets, pour le projet ou pour la semaine. Vous décochez ce qui n’est pas pour lui, puis vous l’enregistrez en Word ou en PDF.",
+          "Préparer le compte rendu du client",
+          "Acta le compose à partir de vos sujets. Vous choisissez ce qu’il contient, puis l’enregistrez en Word ou en PDF.",
         ],
-        more: "Lire le chapitre",
       },
-      films: {
-        title: "Acta en vidéo",
-        lead: "Une vidéo d’une vingtaine de secondes pour chaque partie d’Acta. Le guide donne les détails.",
-        more: "Lire le chapitre",
+      others: {
+        title: "Aussi dans Acta",
+        items: {
+          notes: ["Notes", "Écrire maintenant, classer plus tard avec Claude Code."],
+          knowledge: ["Règles du projet", "Écrites une fois, lues à chaque session."],
+          people: ["Questions", "Qui doit répondre, et pour quand."],
+          "transcripts-and-voice": ["Réunions", "Une transcription devient des décisions et des sujets."],
+          "files-and-commits": ["Fichiers et commits", "À côté du travail auquel ils appartiennent."],
+          vault: ["Mots de passe et clés", "Chiffrés, et jamais montrés à un agent."],
+        },
       },
       privacy: {
-        title: "Des données chiffrées, sur votre ordinateur",
-        lead: "Acta est une application sur votre ordinateur. Aucun compte à créer, aucun serveur qui garde vos notes.",
+        title: "Sécurité",
         items: [
-          [
-            "Aucun suivi",
-            "Acta ne suit pas ce que vous faites et fonctionne hors ligne : il n’utilise Internet que pour quelques tâches, toutes dites dans le guide.",
-          ],
+          ["Sur votre ordinateur", "Aucun compte, aucun suivi, aucun serveur qui garde vos notes."],
           [
             "Chiffré",
-            "Projets, notes et fichiers sont dans une base de données chiffrée, sur votre disque. Sous macOS, la clé est un fichier à côté : activez aussi le chiffrement du disque.",
+            "Une base de données chiffrée sur votre disque. Sous macOS, la clé est un fichier à côté : activez aussi le chiffrement du disque.",
           ],
           [
             "Ce qui sort",
-            "Ce que Claude Code lit va chez Anthropic, comme dans toute session, et chez OpenAI ou Google si vous activez Codex ou Gemini.",
+            "Ce que lit l’agent va chez Anthropic, ou chez OpenAI ou Google si vous activez Codex ou Gemini.",
           ],
         ],
         more: "Lire ce qui est gardé, et où",
-      },
-      spec: {
-        title: "Aussi dans Acta",
-        items: [
-          [
-            "Accès",
-            "Mots de passe et clés, chiffrés une seconde fois. Aucun agent n’en voit la valeur, mais une commande que vous autorisez reçoit celle dont elle a besoin.",
-          ],
-          [
-            "Fichiers et commits",
-            "Les fichiers, les modifications et l’historique git du projet, à côté du travail auquel ils appartiennent.",
-          ],
-          ["Dictée", "Vous parlez, Acta écrit. Le son ne quitte jamais votre ordinateur."],
-          [
-            "Espace de travail",
-            "Des onglets, des vues divisées, une palette pour toutes les commandes, et tout au clavier.",
-          ],
-          [
-            "Navigateur de l’agent",
-            "Claude Code peut ouvrir votre site local ou une page où vous êtes connecté. Vous voyez chaque action, et vous pouvez l’arrêter.",
-          ],
-          ["Autres agents", "Codex et Gemini aussi, une fois activés dans les paramètres."],
-          [
-            "Sauvegardes",
-            "Un fichier chiffré, pour tout ou pour un seul projet. Tout outil qui lit le format age peut l’ouvrir.",
-          ],
-          ["Langues et thèmes", "Français et anglais, sombre et clair."],
-        ],
       },
       faq: {
         title: "Questions fréquentes",
