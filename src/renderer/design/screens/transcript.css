@@ -4,7 +4,7 @@
 }
 .a-line {
   display: grid;
-  grid-template-columns: 120px minmax(0, var(--measure));
+  grid-template-columns: 136px minmax(0, var(--measure));
   column-gap: var(--s4);
   font-size: var(--reading-size);
   line-height: var(--reading-line);
@@ -20,7 +20,7 @@
   outline-offset: 2px;
 }
 .a-line[data-timed] {
-  grid-template-columns: 48px 120px minmax(0, var(--measure));
+  grid-template-columns: 48px 136px minmax(0, var(--measure));
 }
 .a-line[data-turn]:not(:first-child) {
   padding-top: var(--s2);

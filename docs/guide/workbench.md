@@ -46,6 +46,7 @@ The View menu shows and hides each view.
 Drag the tab of a view to another side of the window. Drag a page's tab to the edge of a page to split the area in two, or press `Mod+\`.
 
 - `Mod+Shift+Enter` gives the whole window to the area in use. Press it again to come back.
+- The cross on the tab of a view hides it. What runs in it goes on.
 - View › Undo layout change takes back the last move.
 - View › Reset layout puts everything back in its place.
 

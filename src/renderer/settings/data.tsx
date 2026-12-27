@@ -100,7 +100,7 @@ export function AboutSettings() {
       <Setting label={t("cmd.shortcuts")}>
         <Button onClick={() => go({ page: "shortcuts" })}>{t("common.open")}</Button>
       </Setting>
-      <Setting label={t("settings.licences")} hint={t("settings.licences.hint_linux")} />
+      <Setting label={t("settings.licences")} hint={t("settings.licences.hint")} />
     </SettingsSection>
   );
 }

@@ -9,7 +9,7 @@ import { followZoom, type WindowZoom } from "./zoom.ts";
 
 /** `--canvas` and `--text-muted` of design/tokens.css: the first frame and the system's caption buttons. */
 const CHROME = {
-  dark: { color: "#0e0f12", symbolColor: "#a0a6b1" },
+  dark: { color: "#121214", symbolColor: "#a5a6ad" },
   light: { color: "#f7f8fa", symbolColor: "#5e6470" },
 };
 const TITLEBAR_HEIGHT = 40;

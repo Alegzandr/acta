@@ -162,6 +162,8 @@ export type TabItem = {
   status?: Status;
   /** False for the page that has to stay. */
   closable?: boolean;
+  /** A tool window: closing it hides it, and in a narrow strip it keeps its icon alone. */
+  view?: boolean;
   /** Claude Code wrote there since it was last seen. */
   unread?: boolean;
   /** Something waits there for the reader. */
@@ -173,7 +175,6 @@ type TabStripProps = {
   tabs: TabItem[];
   active: string;
   onSelect: (id: string) => void;
-  /** Absent for views, which are hidden and not closed. */
   onClose?: (id: string) => void;
   /** Buttons at the right end. */
   children?: ReactNode;
@@ -193,9 +194,9 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
             tabIndex={tab.id === active ? 0 : -1}
             className="a-tab"
             data-tab={tab.id}
-            data-view={onClose ? undefined : ""}
-            aria-label={onClose ? undefined : tab.title}
-            {...(onClose ? {} : tip(tab.title))}
+            data-view={tab.view ? "" : undefined}
+            aria-label={tab.view ? tab.title : undefined}
+            {...(tab.view ? tip(tab.title) : {})}
             onClick={() => onSelect(tab.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") onSelect(tab.id);
@@ -222,7 +223,7 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
                 type="button"
                 className="a-tab-close"
                 tabIndex={-1}
-                aria-label={t("tab.close")}
+                aria-label={t(tab.view ? "view.hide" : "tab.close")}
                 onClick={(e) => {
                   e.stopPropagation();
                   onClose(tab.id);

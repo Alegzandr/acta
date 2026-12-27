@@ -28,6 +28,7 @@ What no agent can verify. The short list to run before a release is in the "Acta
 - [ ] GitHub Pages turned on (Settings > Pages > Source: GitHub Actions), then Actions > Site > Run workflow on `main`, then the site seen online; its address in the repository's description, with topics such as `claude-code`; the sitemap given to Google Search Console
 
 ### Window, menus and pages
+- [ ] Text on Windows at 100%: Schibsted Grotesk is not too soft, nor squeezed
 - [ ] Electron: import on a copy of the real data, then a day of use; Windows and macOS windows seen on a real screen, the Windows caption buttons on the canvas colour included
 - [ ] Window in Electron, on Windows and macOS: zoom, its minimum size while zoomed, web views zoomed live, captures at 200%, `-` on AZERTY in the web views, moving to a screen of another scale, minimize and restore; `Alt` alone on Windows; the macOS menu bar (keys act once, copy and paste in a field and the terminal, check marks)
 - [ ] Menus in Electron, on Windows and macOS: the open dialog of "New document from file..." (its filters), "Restart to update" on a real update that ends while Acta is open; `Alt` tap, `F10`, `Alt+letter`, arrows and type-ahead, pointer hover between menus and into submenus, a click outside, `Alt`+click and `Alt+Tab`, `AltGr`
