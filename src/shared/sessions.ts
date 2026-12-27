@@ -145,6 +145,11 @@ export const afterClosing = (numbers: number[], n: number) =>
 
 export const isRunning = ({ state }: Instance) => state.phase === "running";
 
+/** Claude Code runs or is about to: a session of Acta's, or one it is told of in another terminal. */
+export const claudeRuns = ({ instances, live }: Pick<Sessions, "instances" | "live">) =>
+  live.some(({ provider }) => provider === "claude") ||
+  instances.some(({ provider, state: { phase } }) => provider === "claude" && /^(starting|ready|running)$/.test(phase));
+
 /** `T-12` with Claude Code, as before there was a choice; `T-12:codex`. */
 export function parseKept(text: unknown): { page: string; provider: Provider } | null {
   const [page = "", provider = "claude", ...rest] = typeof text === "string" ? text.split(":") : [];

@@ -1,6 +1,6 @@
 # 0013 - Ready for Claude Code: detecting and installing what it needs
 
-Status: accepted (2026-12-07; ships in 0.6.0, the hand checks of the PLAN are pending)
+Status: accepted, amended 2026-12-27: Claude Code is updated when Acta starts (2026-12-07; ships in 0.6.0, the hand checks of the PLAN are pending)
 Date: 2026-11-22
 
 ## Context
@@ -114,3 +114,15 @@ Not verified, to be proven when built: a real `--scope user` install of Git for 
 `.github/workflows/weekly.yml`, job `prereqs` (Mondays 06:17 UTC and on demand, `windows-latest`), runs `scripts/ci/check-prereqs.ps1`. It reads `WINGET_CLAUDE`, `WINGET_GIT`, `WINGET_GH`, `CLAUDE_INSTALL_SH`, `CLAUDE_INSTALL_PS1` and `PAGE_CLAUDE` from `acta-core::prereqs::commands`, so the check follows the constants Acta runs. For each id: `winget show --id <id> -e --source winget --scope user --accept-source-agreements --disable-interactivity`, which installs nothing; a non-zero exit fails the job. The setup page is fetched and its HTML tags stripped before the two one-liners are searched for as plain text (the page highlights code token by token, so the raw HTML never holds them whole). A table goes to the run's summary.
 
 Run locally on 2026-11-22 (winget 1.29.380): all five checks pass; an unknown id exits non-zero. Not proven until the first run on GitHub: winget on the `windows-latest` image. Windows Server 2025 ships winget, but registers it for a user at their first sign-in; the script registers the App Installer that ships with Windows when `winget` is missing (Microsoft's documented `Add-AppxPackage -RegisterByFamilyName`) and otherwise fails with "winget unavailable on this runner": nothing is downloaded or installed to get winget (review, 2026-11-22). Also unproven: whether `--scope user` makes `winget show` fail when a package loses its user-scope installer (no such package was at hand to try).
+
+## Amendment (2026-12-27): Claude Code is updated when Acta starts
+The user asked for it: a new model needs a recent Claude Code (Opus 5.6 needs 2.1.354), and theirs was behind. This lifts, for the update of Claude Code only, "only on the user's click, never at startup, never in the background" (section 3) and "never a network call" (section 2). An install, and every other tool, still waits for a click.
+
+- **When.** Once after a launch, 5 s after the window, behind the first look at the agents. Nothing waits for it. In development only a made-up computer is updated (`ACTA_DEV_PREREQS_PATH`).
+- **What runs.** The command of section 3 for the way it was installed, a constant as before: `claude update` for its own installer, `winget upgrade` or `brew upgrade` (`claude-code`, or `claude-code@latest` by the folder of its cask). With npm, Claude Code updates itself while it runs, and Acta only shows the command as before. Linux's packages need a password: nothing runs. The release channel and `minimumVersion` are the user's, and `claude update` follows them.
+- **Sessions.** Claude Code's own installer puts each version beside the others: a session goes on with its own. A package manager replaces the program, which Windows refuses while it runs, and a session reads its program from the disk as it works: Acta then waits until no session is left for 30 s, its own or one that its hooks tell of, and a session started during the upgrade waits for its end. All of them stop waiting 60 s after the upgrade began. A session of another terminal without Acta's plugin is not seen; on Windows the upgrade then fails and is tried at the next launch.
+- **Off.** "Update Claude Code when Acta starts", in Settings, on by default. Acta also does nothing when `DISABLE_AUTOUPDATER` or `DISABLE_UPDATES` is set, in the environment, in the user's Claude Code settings or in the company's files (`managed-settings.json` and its `.d` folder; not the Windows registry, a macOS profile or settings sent by the server, which Acta does not read): `claude update` alone ignores the first.
+- **What shows.** Nothing, but a toast when the version changed under an open session. A failure is one line of the log, with its exit code. It is no job of the user's: quitting does not ask, and it goes on after Acta. An update that the user asks for meanwhile shows this one, and starts its own only if it is still needed.
+- **The model.** An update alone does not change the model of a conversation that is resumed: see ADR 0002, amendment 2026-12-27.
+
+Read on 2026-12-27: code.claude.com/docs/en/{setup, model-config}. Nothing that Acta passes to a session or writes in its settings turns off Claude Code's own updates.

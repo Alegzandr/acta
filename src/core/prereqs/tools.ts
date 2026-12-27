@@ -21,8 +21,11 @@ export const MINIMUM: Record<Tool, string> = {
   ...{ git: "2.31.0", gh: "2.47.0" },
 };
 
-/** How it was installed, read from its path: it decides how it is updated. */
-export type Kind = "native" | "winget" | "homebrew" | "npm" | "system" | "unknown";
+/**
+ * How it was installed, read from its path: it decides how it is updated.
+ * `homebrew_latest`: Claude Code from its cask of newest versions, which has another name.
+ */
+export type Kind = "native" | "winget" | "homebrew" | "homebrew_latest" | "npm" | "system" | "unknown";
 
 export interface ToolRow {
   /** `unknown`: found, but it could not be run or did not say its version. */

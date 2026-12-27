@@ -7,6 +7,7 @@ Acta works offline. It uses the internet for a few things only, and this chapter
 | When | Where |
 |---|---|
 | At each start, to look for an update and download it | `github.com`, then `release-assets.githubusercontent.com` |
+| At each start, to update Claude Code | The addresses Claude Code uses to update itself, or those of winget or Homebrew if you installed it that way |
 | When you download a dictation model | `huggingface.co`, then a host of `hf.co`, such as `us.aws.cdn.hf.co` |
 | When you pull, fetch or push | Your git remote, through git |
 | When you install a tool from "Ready for Claude Code" | The address in the command Acta shows |

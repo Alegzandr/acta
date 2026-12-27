@@ -412,6 +412,8 @@ export const COMMANDS: readonly Command[] = [
   ),
   command("settings", "profile.name", "cmd.profile_name"),
   command("settings", "profile.job_title", "cmd.profile_job_title"),
+  command("settings", "claude_update.on", "cmd.claude_update_on"),
+  command("settings", "claude_update.off", "cmd.claude_update_off"),
   command("settings", "resume.on", "cmd.resume_on"),
   command("settings", "resume.off", "cmd.resume_off"),
   command("settings", "flash.on", "cmd.flash_on"),

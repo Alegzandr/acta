@@ -16,13 +16,14 @@ import { type CommandHandler, choice, useCommands } from "./use-commands.ts";
 export function useSettingsCommands(): void {
   const app = useApp();
   const { info, preferences, setPreferences } = app;
-  const { providers, newConversations, flashWaiting, hideUsage, textSize } = preferences;
+  const { providers, keepClaudeVersion, newConversations, flashWaiting, hideUsage, textSize } = preferences;
   const door = useVaultDoor();
   const { unlocked, windowsHello } = useVault();
   const vault = useQuery("vault.info", null).data;
   const proxy = useQuery("network.proxy", null).data;
   const when = (applies: boolean, run: () => void): CommandHandler | undefined => (applies ? { run } : undefined);
   const usage = providers.some(tellsUsage);
+  const claude = providers.includes("claude");
   const windows = info.platform === "win32";
   const recovery = vault != null && vault.recoveryMadeAt !== null;
 
@@ -38,6 +39,8 @@ export function useSettingsCommands(): void {
     ...choice("text_size", TEXT_SIZES, textSize, (size) => setPreferences({ textSize: size })),
     "profile.name": { run: () => openSettings(app, "profile", "settings-profile-name") },
     "profile.job_title": { run: () => openSettings(app, "profile", "settings-profile-job") },
+    "claude_update.on": when(claude && keepClaudeVersion, () => setPreferences({ keepClaudeVersion: false })),
+    "claude_update.off": when(claude && !keepClaudeVersion, () => setPreferences({ keepClaudeVersion: true })),
     "resume.on": when(newConversations, () => setPreferences({ newConversations: false })),
     "resume.off": when(!newConversations, () => setPreferences({ newConversations: true })),
     "flash.on": when(windows && !flashWaiting, () => setPreferences({ flashWaiting: true })),

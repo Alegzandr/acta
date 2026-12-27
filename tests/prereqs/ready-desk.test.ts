@@ -5,9 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { isFile } from "../../src/core/claude/program.ts";
 import { currentOs } from "../../src/core/paths.ts";
-import { commandText } from "../../src/core/prereqs/commands.ts";
+import { commandText, type Plan } from "../../src/core/prereqs/commands.ts";
 import { type Machine, runTool } from "../../src/core/prereqs/detect.ts";
 import { LOG_LINES, plainLine, runInstall } from "../../src/core/prereqs/installer.ts";
+import { nothingNewer, updatesTurnedOff } from "../../src/core/prereqs/launch-update.ts";
 import type { Once } from "../../src/main/sessions.ts";
 import type { Job } from "../../src/shared/ready.ts";
 import { tempDir } from "../helpers.ts";
@@ -19,6 +20,8 @@ const windows = currentOs === "windows";
 let dir: string;
 let desk: InstanceType<typeof ReadyDesk>;
 let sessions: Once[];
+let updates: boolean;
+let runs: boolean;
 
 /** A program of the made-up computer, in JavaScript. */
 function program(name: string, script: string): string {
@@ -32,23 +35,30 @@ function program(name: string, script: string): string {
 }
 // Of the tools, GitHub CLI is the one that both install as a child process.
 const manager = (script: string) => program(windows ? "winget" : "brew", script);
+const env = () => ({ ...process.env, CLAUDE_CONFIG_DIR: dir, DISABLE_AUTOUPDATER: "", DISABLE_UPDATES: "" });
+let target: string | null = null;
 const machine = async (): Promise<Machine> => ({
-  ...{ os: windows ? "windows" : "macos", dirs: [dir], env: process.env, isFile, target: async () => null },
+  ...{ os: windows ? "windows" : "macos", dirs: [dir], env: env(), isFile, target: async () => target },
   run: (file, args, limit) => runTool(file, args, { limit: Math.max(limit, 20_000), env: process.env }),
 });
 
 beforeEach(() => {
   dir = tempDir();
   sessions = [];
+  [updates, runs] = [true, false];
   desk = new ReadyDesk(
     {
       ...{ agents: () => ["claude"], folders: () => [], changed: () => {}, machine },
       session: (once) => `free#${sessions.push(once)}`,
+      ...{ updates: () => updates, claudeRuns: () => runs, environment: async () => ({ ACTA_TEST_PROXY: "here" }) },
     },
     false,
   );
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  target = null;
+});
 
 const command = () => {
   const choice = desk.state.choices.gh;
@@ -162,4 +172,142 @@ test("a line is kept as one reads it", () => {
   expect(plainLine("\u001b]0;title\u0007text\u001b]8;;x\u001b\\ok")).toBe("textok");
   expect(plainLine("a\u0008b\u0007\tc\u001b(B")).toBe("ab c");
   expect(plainLine("\u001b[?25l\u001b[2K")).toBe("");
+});
+
+// ---- Claude Code's update when Acta starts ----
+
+const NATIVE = "/home/alexandre/.local/share/claude/versions/2.1.340";
+/** A Claude Code that updates itself, and notes each time it is asked to. */
+function claude() {
+  const [version, asked] = ["version", "asked"].map((name) => JSON.stringify(path.join(dir, name)));
+  fs.writeFileSync(path.join(dir, "version"), "2.1.340");
+  program(
+    "claude",
+    `const fs = require("node:fs");
+     const [word] = process.argv.slice(2);
+     if (word === "--version") console.log(fs.readFileSync(${version}, "utf8") + " (Claude Code)");
+     if (word === "auth") console.log('{"authMethod":"claude.ai"}');
+     if (word === "update") {
+       fs.appendFileSync(${asked}, process.env.ACTA_TEST_PROXY + ";");
+       fs.writeFileSync(${version}, "2.1.358");
+     }`,
+  );
+}
+const asked = () => {
+  const file = path.join(dir, "asked");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+};
+const found = () => desk.state.agents.claude;
+
+test("Claude Code is updated once when Acta starts, and open sessions are told", { timeout: 60_000 }, async () => {
+  claude();
+  [target, runs] = [NATIVE, true];
+  await desk.atLaunch();
+  // As in the terminal: behind the same proxy.
+  expect(asked()).toBe("here;");
+  expect(found()).toMatchObject({ tool: { version: "2.1.358" }, signIn: { state: "in" } });
+  expect(desk.state.updated).toBe("2.1.358");
+  // Neither a job of the user's, nor a reason to ask before quitting.
+  expect([desk.state.jobs, desk.installing]).toEqual([{}, null]);
+  runs = false;
+  desk.sessionsChanged();
+  await desk.check();
+  expect(asked()).toBe("here;");
+});
+
+test("it is left alone when the user said so, in Acta or in Claude Code", { timeout: 60_000 }, async () => {
+  claude();
+  target = NATIVE;
+  updates = false;
+  await desk.atLaunch();
+  updates = true;
+  fs.writeFileSync(path.join(dir, "settings.json"), '{"env":{"DISABLE_AUTOUPDATER":"1"}}');
+  await desk.atLaunch();
+  expect(asked()).toBe("");
+  expect(found()?.tool.version).toBe("2.1.340");
+  // Installed with npm, it updates itself.
+  fs.rmSync(path.join(dir, "settings.json"));
+  target = "/usr/lib/node_modules/@anthropic-ai/claude-code/bin/claude";
+  await desk.atLaunch();
+  expect(asked()).toBe("");
+});
+
+test("a package manager waits for the last session to end", { timeout: 60_000 }, async () => {
+  claude();
+  const ran = path.join(dir, "ran");
+  manager(`require("node:fs").appendFileSync(${JSON.stringify(ran)}, process.argv[2] + ";");`);
+  target = windows ? "C:\\x\\WinGet\\Packages\\claude.exe" : "/opt/homebrew/Caskroom/claude-code/2.1.340/claude";
+  runs = true;
+  await desk.atLaunch();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  desk.sessionsChanged();
+  vi.advanceTimersByTime(60_000);
+  runs = false;
+  desk.sessionsChanged();
+  vi.advanceTimersByTime(10_000);
+  // It was only starting again.
+  runs = true;
+  desk.sessionsChanged();
+  vi.advanceTimersByTime(60_000);
+  runs = false;
+  desk.sessionsChanged();
+  expect(fs.existsSync(ran)).toBe(false);
+  vi.advanceTimersByTime(30_000);
+  vi.useRealTimers();
+  await vi.waitFor(() => expect(fs.readFileSync(ran, "utf8")).toBe("upgrade;"), { timeout: 30_000 });
+});
+
+test("an update the user asks for waits for the one that runs, and is not run twice", { timeout: 60_000 }, async () => {
+  claude();
+  target = NATIVE;
+  fs.writeFileSync(path.join(dir, "version"), "2.1.100");
+  // Slow enough for the click to come meanwhile.
+  fs.writeFileSync(
+    path.join(dir, "claude.cjs"),
+    fs.readFileSync(path.join(dir, "claude.cjs"), "utf8").replace("fs.writeFileSync(", "await0(); fs.writeFileSync(") +
+      "\nfunction await0() { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000); }",
+  );
+  await desk.check();
+  const launch = desk.atLaunch();
+  await vi.waitFor(() => expect(asked()).toBe("here;"), { timeout: 30_000 });
+  const choice = desk.state.choices.claude;
+  await desk.install("claude", choice && "plan" in choice ? commandText(choice.plan) : "");
+  expect(desk.state.jobs.claude?.phase).toBe("running");
+  await launch;
+  await vi.waitFor(() => expect(desk.state.jobs.claude?.phase).toBe("installed"), { timeout: 30_000 });
+  await desk.check();
+  expect(asked()).toBe("here;");
+  expect(found()?.tool.version).toBe("2.1.358");
+});
+
+test("a session waits while a package manager replaces the program", { timeout: 60_000 }, async () => {
+  claude();
+  const [began, done] = ["began", "done"].map((name) => path.join(dir, name)) as [string, string];
+  manager(`const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(began)}, "");
+    setTimeout(() => fs.writeFileSync(${JSON.stringify(done)}, ""), 1500);`);
+  target = windows ? "C:\\x\\WinGet\\Packages\\claude.exe" : "/opt/homebrew/Caskroom/claude-code/2.1.340/claude";
+  await desk.replaced();
+  const launch = desk.atLaunch();
+  await vi.waitFor(() => expect(fs.existsSync(began)).toBe(true), { timeout: 30_000 });
+  await desk.replaced();
+  expect(fs.existsSync(done)).toBe(true);
+  await launch;
+});
+
+test("the updates are off by the environment, or by the company", async () => {
+  const managed = tempDir();
+  const os = currentOs;
+  expect(await updatesTurnedOff({ os, env: env() }, managed)).toBe(false);
+  expect(await updatesTurnedOff({ os, env: { ...env(), DISABLE_UPDATES: "1" } }, managed)).toBe(true);
+  fs.mkdirSync(path.join(managed, "managed-settings.d"));
+  fs.writeFileSync(path.join(managed, "managed-settings.d", "10.json"), '{"env":{"DISABLE_AUTOUPDATER":"1"}}');
+  expect(await updatesTurnedOff({ os, env: env() }, managed)).toBe(true);
+});
+
+test("winget with nothing newer has not failed", () => {
+  const plan: Plan = { argv: [], runsIn: "child", scope: "user", source: "winget", mayElevate: false };
+  expect(nothingNewer(plan, 0x8a15002b)).toBe(true);
+  expect(nothingNewer(plan, 0x8a15002b | 0)).toBe(true);
+  expect(nothingNewer(plan, 1)).toBe(false);
+  expect(nothingNewer({ ...plan, source: "vendor" }, 0x8a15002b)).toBe(false);
 });

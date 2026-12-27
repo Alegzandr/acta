@@ -31,7 +31,7 @@ import { isEdit } from "../shared/menus.ts";
 import { type Asked, opening } from "../shared/opening.ts";
 import { forgetRecords, type Preferences } from "../shared/preferences.ts";
 import { isProvider, type Provider } from "../shared/providers.ts";
-import { type PageId, parsePage, type Size } from "../shared/sessions.ts";
+import { claudeRuns, type PageId, parsePage, type Size } from "../shared/sessions.ts";
 import type { FileKept, FileProblem } from "../shared/vault.ts";
 import { AgentSetups, type AgentWork } from "./agent-setup.ts";
 import { ExchangeDesk, handleExchange, mayWrite } from "./exchange.ts";
@@ -374,12 +374,16 @@ export function handleIpc(context: Context): Running | null {
   const running = new SessionManager({
     store,
     preferences,
-    changed: (state) => send("sessions", state),
+    changed: (state) => {
+      send("sessions", state);
+      ready?.sessionsChanged();
+    },
     dataChanged,
     data: (key, run, text) => send("sessions.data", key, run, text),
     chooseFolder: pickFolder,
     visible: () => isShown(window),
     environment: () => network.terminalEnv(),
+    programReady: async (agent) => (agent === "claude" ? ready?.replaced() : undefined),
     version: app.getVersion(),
     waiting: flash,
   });
@@ -437,6 +441,9 @@ export function handleIpc(context: Context): Running | null {
       folders: () => allFolders(store).map(({ path }) => path),
       changed: (state) => send("ready", state),
       session: (once) => running.start(null, null, { once }),
+      updates: () => preferences.value.providers.includes("claude") && !preferences.value.keepClaudeVersion,
+      claudeRuns: () => claudeRuns(running.state),
+      environment: () => network.terminalEnv(),
     },
     !app.isPackaged,
   );

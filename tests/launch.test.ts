@@ -54,6 +54,11 @@ test("the other folders, the plugin, the rules, the conversation, then the first
     },
   });
   expect(launch(exe, { conversation: { id, resume: true } })?.spec.args).toEqual(["--resume", id]);
+  expect(launch(exe, { conversation: { id, resume: true }, model: "opus" })?.spec.args).toEqual([
+    ...["--resume", id, "--model", "opus"],
+  ]);
+  // A new one takes the user's own model.
+  expect(launch(exe, { conversation: { id, resume: false }, model: "opus" })?.spec.args).toEqual(["--session-id", id]);
   expect(launch(exe, { conversation: { id: "--help", resume: true } })?.spec.args).toEqual([]);
   expect(launch(exe, { prompt: "--dangerously-skip-permissions" })?.spec.args).toEqual([]);
   expect(launch(exe, { focus: { project: "P-1" } })?.spec.env).toEqual({ ACTA_TERMINAL: "1", ACTA_PROJECT: "P-1" });
