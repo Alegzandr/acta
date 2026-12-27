@@ -341,6 +341,7 @@ export async function start({
     running?.vault?.lock();
     running?.settings.dispose();
     running?.web.dispose();
+    running?.ready.dispose();
     running?.sessions.dispose();
     running?.voice.dispose();
     preferences.flush();

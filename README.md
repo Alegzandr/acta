@@ -62,10 +62,10 @@ Q-1 Marie · by tomorrow · Which file sizes must we support on 32-bit devices?
 
 ## Get started
 
-You need Windows 10 or 11, macOS 13.5 or later, or Linux (x86_64), and a Claude subscription
-for Claude Code. With a ChatGPT or Google account, Codex and Gemini work too: turn them on
-in Settings > Claude Code > Other agents. Acta installs what is missing (Claude Code itself,
-Git), but only after you confirm.
+You need Windows 10 or 11, macOS 13.5 or later, or Linux (x86_64), and one of these
+three: a Claude subscription for Claude Code, a ChatGPT subscription for Codex, or a Google
+account for Gemini. The first screen asks which one you use; you can add the others later in
+Settings. Acta installs what is missing (the agent itself, Git), but only after you confirm.
 
 **1. Install.** Per user, no administrator rights; Acta opens when it is done.
 

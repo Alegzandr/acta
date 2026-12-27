@@ -73,7 +73,7 @@ test("text size and plan usage are kept, and a wrong value takes the default", (
     textSize: "large",
     hideUsage: true,
   });
-  expect(parsePreferences({ textSize: "huge", hideUsage: "yes" })).toMatchObject({
-    ...{ textSize: "default", hideUsage: false },
+  expect(parsePreferences({ textSize: "huge", hideUsage: "yes", keepClaudeVersion: "yes" })).toMatchObject({
+    ...{ textSize: "default", hideUsage: false, keepClaudeVersion: false },
   });
 });

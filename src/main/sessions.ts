@@ -22,6 +22,7 @@ import {
 } from "../core/claude/launch.ts";
 import { pluginDir } from "../core/claude/plugin.ts";
 import { freshPath, resolveAgent, withoutSession } from "../core/claude/program.ts";
+import { resumeModel } from "../core/claude/resume-model.ts";
 import { beginSession, endAllSessions, endSession, rulesState } from "../core/claude/session-rules.ts";
 import { readUsage } from "../core/claude/usage.ts";
 import { type Owner, shortId } from "../core/model.ts";
@@ -74,6 +75,8 @@ export interface SessionsHost {
   visible(): boolean;
   /** What a session needs to reach the internet, where the person's own environment does not say. */
   environment(): Promise<Record<string, string>>;
+  /** Ends once nothing replaces the agent's program: it could not start meanwhile. */
+  programReady(agent: Provider): Promise<void>;
   version: string;
   /** A session of Acta's began to wait for the user. */
   waiting(): void;
@@ -372,6 +375,7 @@ export class SessionManager {
     });
     const current = () => this.#entries.get(key) === entry && entry.shown.run === run;
     try {
+      await this.#host.programReady(provider);
       const [searchPath, environment] = await Promise.all([freshPath(), this.#host.environment()]);
       const resolved =
         page === null
@@ -450,6 +454,12 @@ export class SessionManager {
       const conversation = entry.first
         ? await pageConversation(store, page, plan.cwd, { alwaysNew, configDir: claudeConfigDir() })
         : { id: randomUUID(), resume: false };
+      const model = conversation.resume
+        ? await resumeModel(
+            { configDir: claudeConfigDir(), cwd: plan.cwd, id: conversation.id },
+            withoutSession(process.env),
+          )
+        : null;
       if (!current()) return null;
       entry.conversation = conversation.id;
       const plugin = pluginDir(store.dir);
@@ -457,7 +467,7 @@ export class SessionManager {
         ...common,
         pluginDir: fs.existsSync(path.join(plugin, ".claude-plugin", "plugin.json")) ? plugin : null,
         settings: beginRules(),
-        conversation,
+        ...{ conversation, model },
       });
     } else {
       const at = { agent: provider, page, home: homeOf(provider) };

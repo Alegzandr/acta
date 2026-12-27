@@ -7,10 +7,14 @@
  *   node scripts/ci/update.mjs electron  this build is installed, finds a newer one on a
  *                                        local feed, and becomes it, with no question
  *
+ *   node scripts/ci/update.mjs latest    the latest release is installed, is given data,
+ *                                        and becomes this build, before it is published
+ *
  *   node scripts/ci/update.mjs published <from> <to>
  *                                        the same from GitHub's releases, once published
  *
- * The first two expect `releases/<channel>` (this version) and `next/<channel>` (a higher one).
+ * They expect `releases/<channel>` (this version) and `electron` also `next/<channel>`
+ * (a higher one), but for `published`, which takes both from GitHub.
  */
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -63,7 +67,10 @@ const versionOf = (dir) =>
   JSON.parse(fs.readFileSync(path.join(root, dir, channel, `releases.${channel}.json`), "utf8")).Assets.find(
     ({ Type }) => Type === "Full",
   );
-const logged = () => (fs.existsSync(at.log) ? fs.readFileSync(at.log, "utf8") : "");
+const wholeLog = () => (fs.existsSync(at.log) ? fs.readFileSync(at.log, "utf8") : "");
+/** Several scenarios run on one machine: what an earlier step logged proves nothing. */
+let seen = wholeLog().length;
+const logged = () => wholeLog().slice(seen);
 const ok = (what) => console.log(`ok: ${what}`);
 function check(condition, what) {
   if (condition) return ok(what);
@@ -164,6 +171,7 @@ async function updatesItselfTo(version, env = {}) {
   const started = Date.now();
   const becameNext = () => logged().includes(`[${version} pid`);
   await stopped();
+  seen = wholeLog().length;
   launch(env);
   // Too slow for the launch's budget: the window opens, and the next start applies it.
   await until(() => becameNext() || /: budget spent/.test(logged()), "the update was found", UPDATE_TIMEOUT_MS);
@@ -176,6 +184,49 @@ async function updatesItselfTo(version, env = {}) {
   await until(becameNext, `it became ${version}`, UPDATE_TIMEOUT_MS);
   await verify(version);
   console.log(`updated in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+/** The packages of `dir` as GitHub serves them; an empty one offers no update. */
+async function feed(dir) {
+  const server = http.createServer((request, response) => {
+    const file = path.join(root, dir, channel, path.basename(request.url));
+    if (!fs.existsSync(file)) return response.writeHead(404).end();
+    response.writeHead(200, { "content-length": fs.statSync(file).size });
+    fs.createReadStream(file).pipe(response);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    env: { ACTA_UPDATE_FEED: `http://127.0.0.1:${server.address().port}/` },
+    close: () => server.close(),
+  };
+}
+
+const TITLE = "Alexandre's topic, written before the update";
+
+/** Starts the installed version, which has no update to take, and writes in it. Returns what to check afterwards. */
+async function withData(version) {
+  // The scenario before this one left its own, perhaps of a version that this one cannot read.
+  if (!process.env.CI) throw new Error("this deletes Acta's data: for a CI runner only");
+  fs.rmSync(at.data, { recursive: true, force: true });
+  // On Windows the log was in there.
+  seen = wholeLog().length;
+  const nothing = await feed("no-update");
+  launch(nothing.env);
+  await verify(version);
+  const opened = new RegExp(`\\[${version} pid \\d+\\] database: (created|imported)`);
+  await until(() => opened.test(logged()), `Acta ${version} made its database`, 60_000);
+  await stopped();
+  nothing.close();
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "acta-data-"));
+  const acta = (args, input) => execFileSync(at.cli, args, { cwd, input, encoding: "utf8" });
+  acta(["link", cwd]);
+  acta(["create", "topic"], TITLE);
+  check(acta(["brief", "T-1"]).includes(TITLE), `Acta ${version} has a topic`);
+  return async (updated) => {
+    const opened = new RegExp(`\\[${updated} pid \\d+\\] database: existing`);
+    await until(() => opened.test(logged()), `Acta ${updated} opened the same data`, 60_000);
+    check(quiet(at.cli, ["brief", "T-1"], { cwd }).includes(TITLE), "the topic is still there");
+  };
 }
 
 const downloaded = path.join(os.tmpdir(), installer);
@@ -206,29 +257,39 @@ if (scenario === "rust") {
   }
   if (running().length === 0) launch();
   await verify(current.Version);
-  check(/database: imported/.test(logged()), "the data of the Rust app was imported");
+  // Behind the window, which a slow machine shows well before.
+  await until(() => /database: imported/.test(logged()), "the data of the Rust app was imported", 60_000);
   check(fingerprint(at.oldData) === before, "the old database and key are as they were");
 } else if (scenario === "electron") {
   install(path.join(root, "releases", channel, installer));
-  const server = http.createServer((request, response) => {
-    const name = path.basename(request.url);
-    const file = path.join(root, "next", channel, name);
-    if (!fs.existsSync(file)) return response.writeHead(404).end();
-    response.writeHead(200, { "content-length": fs.statSync(file).size });
-    fs.createReadStream(file).pipe(response);
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  await updatesItselfTo(versionOf("next").Version, {
-    ACTA_UPDATE_FEED: `http://127.0.0.1:${server.address().port}/`,
-  });
-  server.close();
+  const next = await feed("next");
+  await updatesItselfTo(versionOf("next").Version, next.env);
+  next.close();
+} else if (scenario === "latest") {
+  const current = versionOf("releases").Version;
+  const response = await fetch(`${REPO}/releases/latest/download/releases.${channel}.json`);
+  if (!response.ok) throw new Error(`the latest release's feed: HTTP ${response.status}`);
+  const latest = (await response.json()).Assets.find(({ Type }) => Type === "Full").Version;
+  if (latest === current) {
+    console.log(`skipped: ${current} is already published, nothing older than this build is the latest`);
+    process.exit(0);
+  }
+  await download(latest, installer, downloaded);
+  install(downloaded);
+  const kept = await withData(latest);
+  const built = await feed("releases");
+  await updatesItselfTo(current, built.env);
+  built.close();
+  await kept(current);
 } else if (scenario === "published") {
   const [from, to] = process.argv.slice(3);
   await download(from, installer, downloaded);
   install(downloaded);
+  const kept = await withData(from);
   await updatesItselfTo(to);
+  await kept(to);
 } else {
-  throw new Error("rust, electron or published <from> <to>");
+  throw new Error("rust, electron, latest or published <from> <to>");
 }
 await stopped();
 if (windows && scenario !== "rust") {

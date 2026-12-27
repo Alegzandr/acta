@@ -163,6 +163,9 @@ export function updateChoice(tool: Tool, kind: Kind, platform: Platform): Choice
   if (kind === "homebrew" && BREW[tool] && os !== "windows") {
     return plan("child", "machine", "homebrew", ["brew", "upgrade", BREW[tool] ?? ""]);
   }
+  if (kind === "homebrew_latest" && tool === "claude" && os !== "windows") {
+    return plan("child", "machine", "homebrew", ["brew", "upgrade", "claude-code@latest"]);
+  }
   if (kind === "system" && os === "linux") {
     return system((distroManager && distro && UPDATE[tool]?.[distro]) || null, page);
   }

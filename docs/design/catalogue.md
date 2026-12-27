@@ -1467,6 +1467,11 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `usage.resets_on` | resets {day} {time} | réinitialisée {day} à {time} |
 | `usage.stale` | This window has reset since Claude Code last reported it. | Cette fenêtre a été réinitialisée depuis le dernier relevé de Claude Code. |
 | `usage.no_data.tip` | Claude Code reports your plan's limits after the first answer of a session (Pro, Max and Ultra plans), through Acta's status line. | Claude Code signale les limites de votre forfait après la première réponse d'une session (forfaits Pro, Max et Ultra), par la ligne d'état d'Acta. |
+| `settings.claude_update` | Update Claude Code when Acta starts | Mettre à jour Claude Code au lancement d'Acta |
+| `settings.claude_update.hint` | In the background. A session that is open keeps its version until you restart it. | En arrière-plan. Une session ouverte garde sa version jusqu'à ce que vous la redémarriez. |
+| `cmd.claude_update_on` | Update Claude Code when Acta starts | Mettre à jour Claude Code au lancement d'Acta |
+| `cmd.claude_update_off` | Leave Claude Code's version alone when Acta starts | Ne pas mettre à jour Claude Code au lancement d'Acta |
+| `ready.claude_updated` | Claude Code is updated to {version}. Restart an open session to use it. | Claude Code a été mis à jour vers la version {version}. Redémarrez une session ouverte pour l'utiliser. |
 | `settings.usage` | Show plan usage in the status bar | Afficher l'utilisation du forfait dans la barre d'état |
 | `cmd.usage_on` | Show plan usage in the status bar | Afficher l'utilisation du forfait dans la barre d'état |
 | `cmd.usage_off` | Hide plan usage | Masquer l'utilisation du forfait |

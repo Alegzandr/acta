@@ -4,7 +4,7 @@ What is open, one line per item: what is left, never how it was built. What is d
 
 ## Release
 - [ ] After the next release, `update-e2e.yml` from 0.8.0: the first real self-update of the Electron app (the workflow takes 0.8.0 or later only)
-- [ ] Check the macOS version before an update: 0.8.0 needs macOS 13 (its `acta` command 13.5), and 0.7.0 would take it on an older one
+- [ ] Before a version that needs a newer macOS than 13.5: have the updater check the system first. The feed says nothing of it, and `release.yml` refuses a feed with a field it does not know
 
 ## To build or measure
 - [ ] Website: films made again when the screens they show change (`site/README.md`)
@@ -46,6 +46,8 @@ What no agent can verify. The short list to run before a release is in the "Acta
 - [ ] Chat panel, Electron app, on Windows and macOS: a real sign-in by e-mail (then Google and Apple), still there after a restart; typing, IME, copy and paste (`Cmd+C`, `Cmd+V` on macOS); Acta's keys while the page has the focus; a dialog, a menu and the palette over it; Sign out and clear; memory with a real conversation (`npm run memory` measures without it)
 - [ ] Agent browser, Electron app, with a signed-in Claude Code: open a local site, a hand-over for a real sign-in then Done, Stop and Resume, DevTools (`F12`), a browser in a page that is not shown; Acta closed, then started by the tools from an installed package
 - [ ] Browser profiles and extensions (ADR 0026), on Windows and macOS: Level up added from the Chrome Web Store, its commands on a real Dynamics 365 form (logical names, god mode, impersonation), its popup and panel on a screen of another scale; two accounts of one tenant in two profiles (Microsoft sign-in, MFA, passkey), still there after a restart; an update from the store
+- [ ] Claude Code updated when Acta starts (ADR 0013, amendment 2026-12-27), on Windows and macOS: its own installer with a session open, then winget and Homebrew once the last session ended
+- [ ] A resumed conversation takes the current model (ADR 0002, amendment 2026-12-27), signed in: one saved on Opus 5.5 goes on with 5.6, one held with `/model claude-opus-5-5` stays
 - [ ] Codex and Gemini (ADR 0023), signed in, on Windows and macOS: install and sign-in from Settings, `acta setup --for codex` and `--for gemini`, Codex's question about the hooks, briefing, presence, a commit allowed and one refused, resume after a restart, Codex's review, the ChatGPT chat's sign-in, Codex's usage in the status bar
 - [ ] Ready for Claude Code: real installs (Git, GitHub CLI, Claude Code) on a clean account; Linux `sudo`; macOS `xcode-select`
 - [ ] Settings in Electron: Set up Claude Code and Remove in your own Claude Code; behind a company proxy, "Test connection", an update, and Claude Code in the terminal with a proxy password from the vault

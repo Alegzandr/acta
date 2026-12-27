@@ -82,6 +82,15 @@ export function AgentSettings({ asUser }: { asUser: boolean }) {
           onChange={(on) => void act(app, "commits.setAsUserDefault", { on })}
         />
       </Setting>
+      {providers.includes("claude") && (
+        <Setting label={t("settings.claude_update")} hint={t("settings.claude_update.hint")}>
+          <Switch
+            label={t("settings.claude_update")}
+            on={!preferences.keepClaudeVersion}
+            onChange={(on) => setPreferences({ keepClaudeVersion: !on })}
+          />
+        </Setting>
+      )}
       <Setting label={t("settings.resume")}>
         <Switch
           label={t("settings.resume")}

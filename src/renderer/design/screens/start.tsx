@@ -9,20 +9,23 @@ type FirstRunProps = {
   then: { title: string; keys?: string }[];
   keys: string;
   onChoose: () => void;
+  /** Which agent one works with, while that is still to be said. */
+  agent?: ReactNode;
   /** A project without a folder, and import for someone who already has an Acta. */
   other?: ReactNode;
-  /** Under it: what Claude Code still needs on this computer. A project can start without it. */
+  /** Under it: what the agent still needs on this computer. A project can start without it. */
   missing?: ReactNode;
 };
 
 /** The window before there is a project: one thing to do. */
-export function FirstRun({ then, keys, onChoose, other, missing }: FirstRunProps) {
+export function FirstRun({ then, keys, onChoose, agent, other, missing }: FirstRunProps) {
   const t = useStrings();
   return (
     <main className="a-first">
       <div className="a-first-column">
         <h1 className="a-title">{t("firstrun.title")}</h1>
         <p className="a-first-text">{t("firstrun.body")}</p>
+        {agent && <div className="a-first-agent">{agent}</div>}
         <div className="a-first-actions">
           <Button variant="primary" icon={FolderOpen} onClick={onChoose} autoFocus>
             {t("firstrun.choose")}

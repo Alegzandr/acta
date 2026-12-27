@@ -111,7 +111,9 @@ Certaines extensions utilisent des fonctions de Chrome qu’Acta n’a pas. Le d
 <!-- only with: codex gemini -->
 ## Codex et Gemini
 
-Acta fonctionne aussi avec Codex, sur un abonnement ChatGPT, et avec Gemini, sur un compte Google (son programme est Antigravity CLI). Les deux sont désactivés, et Acta ne les montre pas tant que vous ne les activez pas : Paramètres › Claude Code › Autres agents.
+Acta fonctionne aussi avec Codex, sur un abonnement ChatGPT, et avec Gemini, sur un compte Google (son programme est Antigravity CLI). Choisissez celui que vous utilisez au premier lancement, ou ajoutez-en un autre plus tard : Paramètres › Claude Code › Autres agents. Acta ne montre pas ceux que vous n’avez pas choisis.
+
+Il en faut un des trois, pas forcément Claude Code. Pour le remplacer, ajoutez l’autre, puis choisissez « Désactiver » à côté de Claude Code.
 
 Avec plusieurs agents activés :
 

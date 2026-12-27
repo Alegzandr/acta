@@ -59,6 +59,8 @@ export interface Preferences {
   resuming: boolean;
   /** Each start of a page's session is a new conversation. */
   newConversations: boolean;
+  /** Claude Code is left as it is when Acta starts. */
+  keepClaudeVersion: boolean;
   /** Flash the taskbar when a session waits (Windows). */
   flashWaiting: boolean;
   /** The status bar leaves the plan's limits out. */
@@ -98,6 +100,7 @@ export const DEFAULTS: Preferences = {
   sessions: [],
   resuming: false,
   newConversations: false,
+  keepClaudeVersion: false,
   flashWaiting: false,
   hideUsage: false,
   editorSource: false,
@@ -167,6 +170,7 @@ export function parsePreferences(value: unknown): Preferences {
       : [],
     resuming: v.resuming === true,
     newConversations: v.newConversations === true,
+    keepClaudeVersion: v.keepClaudeVersion === true,
     flashWaiting: v.flashWaiting === true,
     hideUsage: v.hideUsage === true,
     editorSource: v.editorSource === true,

@@ -48,11 +48,13 @@ export interface ReadyState {
   manager: string | null;
   jobs: Partial<Record<Tool, Job>>;
   waits: Partial<Record<ReadyRow, Wait>>;
+  /** The version Acta updated Claude Code to since it started, while a session ran an older one. */
+  updated: string | null;
 }
 
 export const NOTHING_CHECKED: ReadyState = {
   ...{ agents: {}, git: null, gh: null, github: false, checking: false },
-  ...{ choices: {}, winget: null, manager: null, jobs: {}, waits: {} },
+  ...{ choices: {}, winget: null, manager: null, jobs: {}, waits: {}, updated: null },
 };
 
 export const busyTool = ({ jobs }: Pick<ReadyState, "jobs">): Tool | null =>

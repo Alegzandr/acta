@@ -5,7 +5,7 @@ Acta keeps track of your projects, and gives Claude Code a memory of them. You w
 ## What you need
 
 - Windows 10 or 11, macOS 13.5 or later, or Linux (x86_64).
-- A Claude subscription, for Claude Code. Acta can be read and edited without it, but it is made to work with it.
+- A coding agent, with your own subscription to it. One is enough, and it need not be Claude Code: the first screen asks which one you use. This guide says Claude Code; the others work the same way.
 
 You need no account for Acta itself.
 
@@ -29,7 +29,7 @@ Acta's builds are not signed. If you download a file with a browser instead, Win
 
 ## Your first project
 
-A project is a folder you work on with Claude Code. On the first start, choose "Choose a folder" and pick it. The project takes the folder's name; you can rename it later. Acta changes nothing in your files.
+A project is a folder you work on with Claude Code. On the first start, say which agent you use beside "Your agent", then choose "Choose a folder" and pick it. The project takes the folder's name; you can rename it later. Acta changes nothing in your files.
 
 To add another project, use File › New project… or the `+` beside "Projects", then "Choose a folder". A project without a folder only needs a name: type it there. `Mod+O` switches between projects.
 
@@ -75,6 +75,10 @@ As it works, Claude Code writes its progress and decisions on the topic. When yo
 ## Updates
 
 Acta looks for a new version each time it starts, installs it and restarts by itself. If the download is slow, Acta opens at once and the update is installed at a later start. Help › Release notes says what changed.
+
+Acta also updates Claude Code each time it starts, in the background. A session that is already open keeps its version until you restart it. If you installed Claude Code with winget or Homebrew, Acta waits until no session is open. To choose the moment yourself, turn off "Update Claude Code when Acta starts" in Settings › Claude Code. Acta also leaves it alone when `DISABLE_AUTOUPDATER` is set in Claude Code's own settings.
+
+When a conversation continues, it moves to the current version of its model: one that ran on an earlier Opus goes on with the latest. To stay on one version, name it in the session with `/model`, such as `/model claude-opus-5-5`. Claude Code then uses it for new conversations too, until you choose another.
 
 ## Next
 

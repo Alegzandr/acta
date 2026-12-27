@@ -3,8 +3,16 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
-## Unreleased
+## 0.8.1 (2026-12-27)
 
+- Claude Code is no longer the only way in: the first screen asks which agent you use, Claude
+  Code, Codex or Gemini, and Acta then only speaks of that one. Turning Claude Code off on a
+  computer that does not have it no longer ends with an error.
+- Acta updates Claude Code when it starts, in the background, so that a new session has the
+  newest version and its models. Open sessions are left alone. To turn it off: Settings ›
+  Claude Code, "Update Claude Code when Acta starts".
+- A conversation that continues moves to the current version of its model, such as from
+  Opus 5.5 to 5.6, with nothing to type. A version you chose yourself stays.
 - The text is easier to read: another font, larger, with more room between the lines. On
   Windows its letters are no longer squeezed, nor edged with colour.
 - New colours: neutral greys in both themes, no longer bluish, and a dark left sidebar that
