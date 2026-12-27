@@ -262,36 +262,34 @@ function Report({ L, t }: { L: Say; t: Text }) {
     [L("Cut the NAT gateway bill", "Réduire la facture NAT"), "active", L("Dec 26, 2026", "26 déc. 2026")],
   ];
   return (
-    <>
-      <div className="paper">
-        <div className="doc">
-          <p className="doc-title">{L("Orders platform", "Plateforme commandes")}</p>
-          <p className="quiet">{L("Week of Dec 21, 2026", "Semaine du 21 déc. 2026")}</p>
-          <p className="quiet">Alexandre, {L("Cloud consultant", "Consultant cloud")}</p>
-          <h2>{L("Topics of the week", "Sujets de la semaine")}</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>{L("Topic", "Sujet")}</th>
-                <th>{t("prop.status")}</th>
-                <th>{t("prop.due")}</th>
+    <div className="paper">
+      <div className="doc">
+        <p className="doc-title">{L("Orders platform", "Plateforme commandes")}</p>
+        <p className="quiet">{L("Week of Dec 21, 2026", "Semaine du 21 déc. 2026")}</p>
+        <p className="quiet">Alexandre, {L("Cloud consultant", "Consultant cloud")}</p>
+        <h2>{L("Topics of the week", "Sujets de la semaine")}</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>{L("Topic", "Sujet")}</th>
+              <th>{t("prop.status")}</th>
+              <th>{t("prop.due")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([title, status, due]) => (
+              <tr key={title}>
+                <td>
+                  <strong>{title}</strong>
+                </td>
+                <td>{t(`status.${status}`)}</td>
+                <td>{due}</td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map(([title, status, due]) => (
-                <tr key={title}>
-                  <td>
-                    <strong>{title}</strong>
-                  </td>
-                  <td>{t(`status.${status}`)}</td>
-                  <td>{due}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </>
+    </div>
   );
 }
 

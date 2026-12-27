@@ -487,7 +487,7 @@ main > .hero {
   display: grid;
   grid-template-columns: auto minmax(40px, 1fr) auto;
   align-items: center;
-  padding: 64px clamp(20px, 4vw, 56px) 44px;
+  padding: 60px clamp(20px, 4vw, 56px);
   border: 1px solid var(--success);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--success) 7%, var(--raised));
@@ -517,14 +517,18 @@ main > .hero {
   color: var(--text-muted);
   font: var(--type-small);
 }
+/* On the middle of the icons, which is above the middle of a place and its two lines of text */
 .link {
   --line: var(--success);
   position: relative;
+  top: -26px;
+  margin-inline: 12px;
   height: 2px;
   background: linear-gradient(to right, var(--line) 50%, transparent 0) 0 0 / 12px 2px;
 }
 .link[data-out] {
   --line: var(--warning);
+  margin-left: 0;
 }
 .link > span {
   position: absolute;
@@ -868,10 +872,15 @@ main > .faq {
     justify-self: stretch;
     padding-inline: 12px;
   }
+  .inside .link {
+    top: -35px;
+    margin-inline: 6px;
+  }
   .link[data-out] {
+    top: 0;
     width: 2px;
     height: 56px;
-    margin-block: 12px;
+    margin: 12px 0;
     background: linear-gradient(var(--line) 50%, transparent 0) 0 0 / 2px 12px;
   }
   .link > span {
