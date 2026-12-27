@@ -166,3 +166,36 @@ test("the first window makes a project from a name alone", async () => {
   await settle();
   expect(records.projects(store).map(({ title }) => title)).toEqual(["Audit"]);
 });
+
+test("the first start asks for one agent of the three, not for Claude Code", async () => {
+  const { draw, app } = await world();
+  const { setups } = await import("../src/renderer/settings/state.ts");
+  const { NoPage } = await import("../src/renderer/pages/first-run.tsx");
+  const setUp = { check: { files: true, plugin: true, rule: true }, checked: true, busy: false, cli: null };
+  const absent = { ...setUp, check: { files: true, plugin: false, rule: false } };
+  let found = setUp;
+  let answer = false;
+  const check = vi.fn(async () => {
+    if (answer) setups.set({ claude: found });
+  });
+  Object.assign(window, {
+    acta: new Proxy(window.acta, {
+      get: (all, name) => (name === "agents" ? { check } : Reflect.get(all, name)),
+    }),
+  });
+  const setPreferences = vi.spyOn(app, "setPreferences");
+  const { host, render } = await draw(<NoPage />);
+  const choices = () => [...host.querySelectorAll<HTMLElement>("[role=radio]")];
+  expect(choices().map((one) => one.textContent)).toEqual(["Claude Code", "Codex", "Gemini"]);
+  expect(check).toHaveBeenCalledTimes(1);
+  // Chosen before the check answered, and Acta is in Claude Code: only Settings, which says what goes, takes it out.
+  answer = true;
+  await act(async () => choices()[1]?.click());
+  expect(setPreferences).not.toHaveBeenCalled();
+  expect(choices()).toEqual([]);
+  found = absent;
+  await act(async () => setups.set({ claude: found }));
+  await render(<NoPage />);
+  await act(async () => choices()[1]?.click());
+  expect(setPreferences).toHaveBeenCalledWith({ providers: ["codex"] });
+});

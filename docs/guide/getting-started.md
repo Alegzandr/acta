@@ -5,7 +5,7 @@ Acta keeps track of your projects, and gives Claude Code a memory of them. You w
 ## What you need
 
 - Windows 10 or 11, macOS 13.5 or later, or Linux (x86_64).
-- A Claude subscription, for Claude Code. Acta can be read and edited without it, but it is made to work with it.
+- A coding agent, with your own subscription to it. One is enough, and it need not be Claude Code: the first screen asks which one you use. This guide says Claude Code; the others work the same way.
 
 You need no account for Acta itself.
 
@@ -29,7 +29,7 @@ Acta's builds are not signed. If you download a file with a browser instead, Win
 
 ## Your first project
 
-A project is a folder you work on with Claude Code. On the first start, choose "Choose a folder" and pick it. The project takes the folder's name; you can rename it later. Acta changes nothing in your files.
+A project is a folder you work on with Claude Code. On the first start, say which agent you use beside "Your agent", then choose "Choose a folder" and pick it. The project takes the folder's name; you can rename it later. Acta changes nothing in your files.
 
 To add another project, use File › New project… or the `+` beside "Projects", then "Choose a folder". A project without a folder only needs a name: type it there. `Mod+O` switches between projects.
 

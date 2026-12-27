@@ -36,6 +36,9 @@
   font-size: var(--reading-size);
   line-height: var(--reading-line);
 }
+.a-first-agent {
+  margin-top: var(--s5);
+}
 .a-first-actions {
   display: flex;
   align-items: center;

@@ -111,7 +111,9 @@ Some extensions use parts of Chrome that Acta does not have. The dialog names th
 <!-- only with: codex gemini -->
 ## Codex and Gemini
 
-Acta also works with Codex, on a ChatGPT subscription, and with Gemini, on a Google account (its program is the Antigravity CLI). Both are off, and Acta does not show them until you turn them on: Settings › Claude Code › Other agents.
+Acta also works with Codex, on a ChatGPT subscription, and with Gemini, on a Google account (its program is the Antigravity CLI). Choose the one you use on the first start, or add another later: Settings › Claude Code › Other agents. Acta does not show those you have not chosen.
+
+You need one of the three, not Claude Code in particular. To replace it, add the other one, then choose “Turn off” beside Claude Code.
 
 With several agents on:
 

@@ -503,7 +503,9 @@ export async function remove(setup: Setup): Promise<Step[]> {
   for (const { name, state, remove, words } of REGISTRATIONS.toReversed()) {
     steps.push(
       await step(name, async () => {
-        if ((await state(setup).catch(() => "here" as const)) === "absent") return words.absent;
+        // Without the program there is nothing to take it out of. A listing that cannot be read does not say so.
+        const now = await state(setup).catch((error) => (error instanceof NotInstalled ? "absent" : "here"));
+        if (now === "absent") return words.absent;
         await setup.claude([...remove]);
         return words.removed;
       }),
