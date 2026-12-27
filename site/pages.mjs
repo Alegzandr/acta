@@ -63,7 +63,7 @@ ${data.map(json).join("\n")}
 <header class="top">
 <a class="brand" href="${home}"><img src="${root}icon.png" width="28" height="28" alt="">Acta</a>
 <nav aria-label="${text.nav.label}">
-${["features", "claude", "films", "privacy", "faq"].map((id) => `<a class="part" href="${first ? "" : home}#${id}">${text.nav[id]}</a>`).join("\n")}
+${["features", "claude", "privacy", "films", "faq"].map((id) => `<a class="part" href="${first ? "" : home}#${id}">${text.nav[id]}</a>`).join("\n")}
 <a href="${home}guide/"${here("guide/")}>${text.nav.guide}</a>
 </nav>
 <div class="end">
@@ -165,22 +165,23 @@ function shelf(at) {
 }
 
 export function homePage(at) {
-  const { text, language, base, pieces, icon } = at;
+  const { text, language, base, pieces } = at;
   const { home } = text;
   const { depth } = home;
   const command = (label, value) => `<div><h3>${label}</h3>${codeBlock(value, text.copy)}</div>`;
-  const install = `<a class="button primary big" href="install/">${home.install}${icon("arrow")}</a>`;
+  const install = `<a class="button primary big" href="install/">${home.install}</a>`;
   const part = (name, id, piece) => `<article class="part-${name}">
 <div class="say"><h3>${escaped(depth[name][0])}</h3><p>${escaped(depth[name][1])}</p>
 <p><a href="guide/${id}/">${depth.more}<span class="unseen"> ${escaped(at.chapters.find((one) => one.id === id).title)}</span></a></p></div>
 ${pieces[piece]}
 </article>`;
   const body = `<section class="hero">
-<svg class="orbit" viewBox="0 0 1320 420" aria-hidden="true"><g transform="rotate(-7 660 210)"><ellipse cx="660" cy="210" rx="620" ry="150"/><circle r="7"/></g></svg>
 <h1>${home.h1}</h1>
+<div class="say">
 <p class="lead">${home.lead}</p>
 <p class="actions">${install} <a class="button big" href="#features">${home.see}</a></p>
 <p class="quiet">${home.facts}</p>
+</div>
 <div class="stage">${film(at, "tour", { label: home.tour, tour: true })}</div>
 <p class="quiet honest">${text.film.honest}</p>
 </section>
@@ -203,12 +204,11 @@ ${points(home.claude.points)}
 <p>${home.claude.briefingAbout}</p>
 <div class="wrapped" lang="en">${codeBlock(BRIEFING)}</div>
 </details>
-</section>
-
-<section class="note">
-<div class="say"><h2>${home.note.title}</h2>
-<p class="lead">${home.note.lead}</p></div>
+<div class="note">
+<div class="say"><h3>${home.note.title}</h3>
+<p>${home.note.lead}</p></div>
 ${pieces.note}
+</div>
 </section>
 
 <section>
@@ -222,18 +222,17 @@ ${part("report", "data", "report")}
 </div>
 </section>
 
-<section id="films">
-<h2>${home.films.title}</h2>
-<p class="lead">${home.films.lead}</p>
-${shelf(at)}
-</section>
-
 <section id="privacy" class="privacy">
-<span class="lock">${icon("lock")}</span>
 <h2>${home.privacy.title}</h2>
 <p class="lead">${home.privacy.lead}</p>
 ${points(home.privacy.items)}
 <p class="after"><a href="guide/privacy/">${home.privacy.more}</a></p>
+</section>
+
+<section id="films">
+<h2>${home.films.title}</h2>
+<p class="lead">${home.films.lead}</p>
+${shelf(at)}
 </section>
 
 <section>
@@ -251,14 +250,13 @@ ${home.faq.items.map(([ask, answer]) => `<details><summary><h3>${escaped(ask)}</
 </section>
 
 <section class="last">
-<img src="${links(at).root}icon.png" width="64" height="64" alt="" loading="lazy">
 <h2>${home.last.title}</h2>
 <p class="lead">${home.last.lead}</p>
 <div class="commands">
 ${command("Windows, PowerShell", COMMANDS.windows)}
 ${command("macOS, Linux", COMMANDS.unix)}
 </div>
-<p class="actions">${install}</p>
+<p><a href="install/">${home.last.more}</a></p>
 </section>`;
   const data = [
     {

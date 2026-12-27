@@ -1,81 +1,29 @@
 /* The first page. The pieces in `.app` are the app's own components with the app's own style (fragments.tsx): only
    where they stand and what moves is said here. */
 
-/* --- What opens it: a planet's light from above, its ring, and the app that lies down as one comes to it --- */
+/* --- What it is, then the app itself --- */
 main > .hero {
-  isolation: isolate;
-  overflow-x: clip;
-  padding-top: clamp(44px, 6vw, 76px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: -2;
-  height: 900px;
-  background: radial-gradient(58% 52% at 50% 0%, var(--glow), transparent 72%);
-  pointer-events: none;
-}
-.orbit {
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  z-index: -1;
-  width: 1320px;
-  max-width: none;
-  translate: -50% 0;
-  overflow: visible;
-  pointer-events: none;
-  /* It goes behind the words, not through them. */
-  mask-image: radial-gradient(30% 62% at 50% 62%, transparent 78%, #000);
-}
-.orbit ellipse {
-  fill: none;
-  stroke: var(--hair-strong);
-}
-.orbit circle {
-  fill: #6fae9c;
-  offset-path: path("M 40 210 A 620 150 0 0 1 1280 210 A 620 150 0 0 1 40 210");
-  offset-distance: 61%;
-}
-.hero h1 {
-  font-size: clamp(38px, 5.9vw, 76px);
-  line-height: 1;
-  letter-spacing: -0.04em;
-}
-.hero h1 em {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: start;
+  gap: 20px clamp(32px, 5vw, 72px);
+  padding-top: clamp(40px, 5vw, 72px);
 }
 .hero .lead {
-  max-width: 40em;
-  text-wrap: balance;
+  margin-top: 0;
 }
 .hero .actions {
-  justify-content: center;
-  margin-top: 28px;
+  margin-top: 22px;
 }
 .hero .actions + .quiet {
-  margin-top: 16px;
+  margin-top: 14px;
+}
+.stage,
+.hero > .honest {
+  grid-column: 1 / -1;
 }
 .stage {
-  width: 100%;
-  margin-top: clamp(32px, 4vw, 48px);
-  perspective: 2400px;
-}
-.stage .frame {
-  transform-origin: 50% 0;
-}
-.stage .film video {
-  box-shadow:
-    var(--deep),
-    inset 0 1px 0 var(--edge);
-}
-.stage .film {
-  text-align: left;
+  margin-top: clamp(20px, 2.4vw, 32px);
 }
 .honest {
   margin-top: 12px;
@@ -191,7 +139,7 @@ main > .list {
   margin-top: clamp(36px, 5vw, 60px);
   padding: clamp(14px, 2.6vw, 34px);
   border: 1px solid var(--hair);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--raised);
   container-type: inline-size;
 }
@@ -255,11 +203,18 @@ main > .list {
 }
 
 /* A note, and where it went */
-main > .note {
+.note {
+  margin-top: clamp(48px, 5vw, 72px);
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
   align-items: center;
   gap: clamp(36px, 5vw, 72px);
+}
+.note .say p {
+  max-width: 52ch;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font: var(--site-small);
 }
 [data-piece="note"] {
   display: grid;
@@ -281,7 +236,7 @@ main > .note {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: clamp(36px, 5vw, 60px);
   border: 1px solid var(--hair);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--raised);
   overflow: clip;
 }
@@ -380,9 +335,7 @@ main > .note {
   padding: 34px 36px 0;
   border-radius: 6px 6px 0 0;
   background: var(--paper);
-  box-shadow:
-    var(--deep),
-    0 0 0 1px var(--hair);
+  box-shadow: 0 0 0 1px var(--hair);
   overflow: hidden;
 }
 
@@ -426,26 +379,8 @@ main > .note {
 }
 
 /* The quiet passage */
-main > .privacy {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-.lock {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 26px;
-  border: 1px solid var(--hair-strong);
-  border-radius: 12px;
-  background: var(--raised);
-}
 .privacy .points {
-  margin-top: clamp(44px, 6vw, 72px);
   border-top: 1px solid var(--hair);
-  text-align: left;
 }
 .privacy .points li {
   padding-top: 26px;
@@ -482,8 +417,7 @@ main > .faq {
   gap: 32px clamp(24px, 4vw, 48px);
 }
 .faq h2 {
-  max-width: 9ch;
-  font-size: clamp(31px, 3.8vw, 46px);
+  max-width: 12ch;
 }
 .faq details {
   border-top: 1px solid var(--hair);
@@ -523,38 +457,12 @@ main > .faq {
   font: var(--site-small);
 }
 
-/* It ends lit from below, as it began from above. */
-main > .last {
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: calc(-1 * clamp(64px, 8vw, 112px));
-  padding-bottom: clamp(80px, 9vw, 128px);
-  text-align: center;
-}
-.last::before {
-  content: "";
-  position: absolute;
-  inset: 12% 0 0;
-  z-index: -1;
-  background: radial-gradient(52% 58% at 50% 100%, var(--glow), transparent 72%);
-  pointer-events: none;
-}
-.last img {
-  margin-bottom: 28px;
-}
-.last h2 {
-  max-width: 15ch;
-  font-size: clamp(36px, 5.4vw, 64px);
-}
 .commands {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   width: min(100%, 840px);
-  margin: 36px 0 28px;
-  text-align: left;
+  margin: 28px 0;
 }
 .commands h3 {
   margin-bottom: 8px;
@@ -564,7 +472,8 @@ main > .last {
   .shelf {
     grid-template-columns: minmax(0, 1fr);
   }
-  main > :is(.list, .note) {
+  main > .list,
+  .note {
     grid-template-columns: minmax(0, 1fr);
   }
   .depth :is(.part-people, .part-report) {
@@ -577,8 +486,12 @@ main > .last {
   }
 }
 @media (max-width: 760px) {
+  main > .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .stage {
     width: 100vw;
+    margin-inline: calc(-1 * var(--pad));
   }
   .stage .film video {
     border-width: 1px 0;
@@ -612,10 +525,6 @@ main > .last {
   .depth article > .say {
     order: 0 !important;
   }
-  main > .privacy {
-    align-items: flex-start;
-    text-align: left;
-  }
   .paper {
     padding: 24px 20px 0;
   }
@@ -630,18 +539,6 @@ main > .last {
 
 /* --- What moves. Each scene plays on one clock, only while it is seen (site.js), and rests on its last picture. --- */
 @media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll()) {
-    .stage .frame {
-      animation: lie-down linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 62vh;
-    }
-    .orbit circle {
-      animation: go-round linear both;
-      animation-timeline: scroll(root);
-      animation-range: 0 110vh;
-    }
-  }
   .js .app:not([data-seen]) * {
     animation-play-state: paused !important;
   }
@@ -683,19 +580,6 @@ main > .last {
   }
   .js [data-clock] .typed > span {
     animation: type var(--clock) linear infinite;
-  }
-}
-@keyframes lie-down {
-  from {
-    transform: rotateX(15deg) scale(0.95);
-  }
-}
-@keyframes go-round {
-  from {
-    offset-distance: 61%;
-  }
-  to {
-    offset-distance: 96%;
   }
 }
 @keyframes step-1 {

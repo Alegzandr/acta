@@ -4,11 +4,9 @@
  * `home.css`, by the `data-step` of each piece.
  */
 import {
-  ArrowRight,
   CircleHelp,
   FileText,
   Inbox,
-  Lock,
   Moon,
   Paperclip,
   Pin,
@@ -459,7 +457,7 @@ export function fragments(language: Language): Record<string, string> {
   );
 }
 
-const GLYPHS = { arrow: ArrowRight, lock: Lock, moon: Moon, sun: Sun };
+const GLYPHS = { moon: Moon, sun: Sun };
 
 /** An icon of the app, for the pages around. */
 export const icon = (name: keyof typeof GLYPHS): string => {

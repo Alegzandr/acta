@@ -80,81 +80,81 @@ export const TEXT = {
       title: "Acta, project tracker and memory for Claude Code",
       description:
         "A free desktop app that knows where each of your projects stands, and gives Claude Code the memory of it. For Windows, macOS and Linux. Your data stays with you.",
-      h1: "Pick up where you left off. <em>So does Claude Code.</em>",
-      lead: "Acta is a project tracker for you, and a memory for Claude Code. One app where each project says where it stands, and one agent that has already read it.",
+      h1: "A project tracker for you,<br>a memory for Claude Code",
+      lead: "Acta keeps the state of each of your projects: topics, decisions, open questions, rules. You read it when you arrive, Claude Code reads it when it starts.",
       install: "Install Acta",
-      see: "See what it does",
+      see: "See the features",
       facts: "Free and open source. Windows, macOS and Linux. No account.",
       tour: "Acta in half a minute",
       tourAbout:
         "A Monday morning in Acta: what waits for you, the state of a bug, a Claude Code session that starts knowing it, and the week of all your projects.",
       list: {
-        title: "One mission, three projects. <em>One list.</em>",
-        lead: "You are a cloud developer on a mission: an orders platform, a partner API, a move to AWS. My week puts what is most pressing first, whatever the project.",
+        title: "When you arrive, all your projects in one list",
+        lead: "A cloud developer on a mission follows an orders platform, a partner API and a move to AWS. My week brings the three together, the most urgent first.",
         points: [
           [
-            "Monday, 9 am",
-            "You left the platform on Thursday. The page of the topic says where it stands, what was decided and what comes next.",
+            "Go back to a topic",
+            "You left the platform on Thursday. The page says where it stands, what was decided and what comes next.",
           ],
           [
-            "In the middle of a bug",
+            "Follow a pending answer",
             "The fix waits for an evening that the tech lead has to choose. Acta has the question, the name and the date, and says when the answer is late.",
           ],
           [
-            "Two months later",
-            "“Why is the readiness probe separate?” The decision is in the timeline, with its date and its reason.",
+            "Find a decision",
+            "Two months later, the timeline says why the readiness probe is separate, and since when.",
           ],
         ],
       },
       claude: {
-        title: "Say “go on”. <em>It already knows the rest.</em>",
-        lead: "Claude Code starts on a topic, with its state, its decisions and your rules already read. As it works, the page of the topic keeps itself up to date.",
+        title: "At work, Claude Code already has the context",
+        lead: "A session starts on a topic, with its state, its decisions and your rules already read. As it works, it keeps the page of the topic up to date.",
         points: [
           [
-            "You explain nothing twice",
+            "Nothing to explain again",
             "A session receives the part of your project that it needs, and asks Acta for the rest.",
           ],
           [
-            "It writes what it did",
+            "A record of the work",
             "Progress, decisions, state: you read them on the page the next day, not in a terminal that you closed.",
           ],
-          ["Several at once", "Each session has its own topic. Go to another one, and the first goes on."],
+          ["Several sessions", "Each session has its own topic. Go to another one, and the first goes on."],
         ],
         briefing: "What Claude Code reads when it starts, in full",
         briefingAbout: "The real briefing, for this topic. About fifteen lines, and your context stays free.",
       },
       note: {
-        title: "Write the idea down. <em>Sort it later.</em>",
-        lead: "One shortcut from any page, one sentence, and you are back on your bug. When you have a moment, Claude Code proposes where each note goes. It writes nothing before your yes.",
+        title: "Take a note without leaving your work",
+        lead: "One shortcut opens the note from any page, then you go back to where you were. Later, Claude Code proposes where each note goes. It files nothing without your approval.",
       },
       depth: {
-        title: "When the mission <em>gets thicker.</em>",
-        lead: "People who do not answer, meetings, rules, reports. Each one has its place, and Claude Code knows it.",
+        title: "With the client, answers, rules and reports",
+        lead: "Questions, rules, meetings and reports belong to a project, and Claude Code can use them.",
         people: [
-          "Who you are waiting for",
+          "Pending answers",
           "A question has a person and a date. When nothing comes, Claude Code writes the reminder, you read it, and it opens as a draft in Outlook or Teams. Acta never sends anything.",
         ],
         knowledge: [
-          "What nobody should find out twice",
+          "The rules of the project",
           "A rule written once is followed in all the sessions of the project. Acta marks the ones that may no longer be true.",
         ],
         meeting: [
-          "A meeting becomes work",
+          "Meetings",
           "Paste the transcript of an incident review. The decisions, the actions and the questions go to the right project.",
         ],
         report: [
-          "The client’s report, already written",
+          "The client’s report",
           "Acta makes it from your topics, for the project or for the week. You untick what is not for them, then save it in Word or PDF.",
         ],
         more: "Read the chapter",
       },
       films: {
-        title: "See it <em>at work.</em>",
+        title: "Acta on film",
         lead: "A film of about twenty seconds for each part of Acta. The guide has the details.",
         more: "Read the chapter",
       },
       privacy: {
-        title: "Your client’s work <em>stays with you.</em>",
+        title: "Encrypted data, on your computer",
         lead: "Acta is an app on your computer. There is no account to create and no server that holds your notes.",
         items: [
           [
@@ -227,8 +227,9 @@ export const TEXT = {
         ],
       },
       last: {
-        title: "Your next Monday starts here",
+        title: "Install Acta",
         lead: "One command, no administrator rights. If you stop, your data stays yours: export it, or delete it.",
+        more: "Other ways to install, and system warnings",
       },
     },
     guide: {
@@ -348,79 +349,79 @@ export const TEXT = {
       title: "Acta, suivi de projets et mémoire pour Claude Code",
       description:
         "Une application de bureau gratuite qui sait où en est chacun de vos projets et en donne la mémoire à Claude Code. Windows, macOS et Linux. Vos données restent chez vous.",
-      h1: "Reprenez où vous en étiez. <em>Claude Code aussi.</em>",
-      lead: "Acta suit vos projets et sert de mémoire à Claude Code. Une application où chaque projet dit où il en est, et un agent qui l’a déjà lu.",
+      h1: "Le suivi de vos projets,<br>la mémoire de Claude Code",
+      lead: "Acta garde l’état de chacun de vos projets : sujets, décisions, questions en attente, règles. Vous le lisez en arrivant, Claude Code le lit en démarrant.",
       install: "Installer Acta",
-      see: "Voir ce que ça fait",
+      see: "Voir les fonctions",
       facts: "Gratuit et open source. Windows, macOS et Linux. Aucun compte.",
       tour: "Acta en une demi-minute",
       tourAbout:
         "Un lundi matin dans Acta : ce qui vous attend, l’état d’un bug, une session Claude Code qui démarre en le connaissant, et la semaine de tous vos projets.",
       list: {
-        title: "Une mission, trois projets. <em>Une seule liste.</em>",
-        lead: "Vous êtes développeur cloud, en mission : une plateforme de commandes, une API pour les partenaires, une migration vers AWS. Ma semaine met le plus pressé en premier, quel que soit le projet.",
+        title: "En arrivant, tous vos projets dans une liste",
+        lead: "Un développeur cloud en mission suit une plateforme de commandes, une API pour les partenaires et une migration vers AWS. Ma semaine réunit les trois, le plus urgent en premier.",
         points: [
           [
-            "Lundi, 9 h",
-            "Vous avez quitté la plateforme jeudi. La page du sujet dit où il en est, ce qui a été décidé et la prochaine étape.",
+            "Reprendre un sujet",
+            "Vous avez quitté la plateforme jeudi. La page dit où en est le sujet, ce qui a été décidé et la prochaine étape.",
           ],
           [
-            "En plein bug",
+            "Suivre une réponse attendue",
             "Le correctif attend un soir que la tech lead doit choisir. Acta garde la question, le nom et la date, et vous dit quand la réponse est en retard.",
           ],
           [
-            "Deux mois plus tard",
-            "« Pourquoi la sonde de disponibilité est-elle à part ? » La décision est dans le journal, avec sa date et sa raison.",
+            "Retrouver une décision",
+            "Deux mois plus tard, le journal dit pourquoi la sonde de disponibilité est à part, et depuis quand.",
           ],
         ],
       },
       claude: {
-        title: "Dites « continue ». <em>Il sait déjà le reste.</em>",
-        lead: "Claude Code démarre sur un sujet, en ayant lu son état, ses décisions et vos règles. Pendant qu’il travaille, la page du sujet se met à jour toute seule.",
+        title: "Au travail, Claude Code a déjà le contexte",
+        lead: "Une session démarre sur un sujet, en ayant lu son état, ses décisions et vos règles. Pendant qu’elle travaille, elle tient la page du sujet à jour.",
         points: [
-          ["Rien à répéter", "Une session reçoit la partie du projet qui lui sert, et demande le reste à Acta."],
+          ["Rien à réexpliquer", "Une session reçoit la partie du projet qui lui sert, et demande le reste à Acta."],
           [
-            "Il note ce qu’il a fait",
+            "Une trace du travail",
             "Avancement, décisions, état : vous les relisez le lendemain sur la page, pas dans un terminal que vous avez fermé.",
           ],
-          ["Plusieurs à la fois", "Chaque session a son sujet. Passez à un autre, la première continue."],
+          ["Plusieurs sessions", "Chaque session a son sujet. Passez à un autre, la première continue."],
         ],
         briefing: "Ce que Claude Code lit en démarrant, en entier",
         briefingAbout:
           "Le vrai résumé, en anglais, pour ce sujet. Une quinzaine de lignes, et votre contexte reste libre.",
       },
       note: {
-        title: "Notez l’idée. <em>Rangez‑la plus tard.</em>",
-        lead: "Un raccourci depuis n’importe quelle page, une phrase, et vous êtes de retour sur votre bug. Quand vous avez un moment, Claude Code propose où ranger chaque note. Il n’écrit rien avant votre accord.",
+        title: "Prendre une note sans quitter son travail",
+        lead: "Un raccourci ouvre la note depuis n’importe quelle page, puis vous revenez où vous étiez. Plus tard, Claude Code propose où classer chaque note. Il ne classe rien sans votre accord.",
       },
       depth: {
-        title: "Quand la mission <em>s’épaissit.</em>",
-        lead: "Des gens qui ne répondent pas, des réunions, des règles, des comptes rendus. Chacun a sa place, et Claude Code la connaît.",
+        title: "Avec le client, les réponses, les règles et les comptes rendus",
+        lead: "Questions, règles, réunions et comptes rendus sont rattachés à un projet, et Claude Code peut s’en servir.",
         people: [
-          "Qui vous attendez",
+          "Les réponses en attente",
           "Une question a une personne et une date. Si rien ne vient, Claude Code écrit la relance, vous la lisez, et elle s’ouvre en brouillon dans Outlook ou Teams. Acta n’envoie jamais rien.",
         ],
         knowledge: [
-          "Ce que personne ne devrait découvrir deux fois",
+          "Les règles du projet",
           "Une règle écrite une fois est suivie dans toutes les sessions du projet. Acta signale celles qui ne sont peut-être plus vraies.",
         ],
         meeting: [
-          "Une réunion devient du travail",
+          "Les réunions",
           "Collez la transcription d’une revue d’incident. Les décisions, les actions et les questions vont dans le bon projet.",
         ],
         report: [
-          "Le compte rendu du client, déjà écrit",
+          "Le compte rendu du client",
           "Acta le prépare à partir de vos sujets, pour le projet ou pour la semaine. Vous décochez ce qui n’est pas pour lui, puis vous l’enregistrez en Word ou en PDF.",
         ],
         more: "Lire le chapitre",
       },
       films: {
-        title: "Voyez‑le <em>travailler.</em>",
+        title: "Acta en vidéo",
         lead: "Une vidéo d’une vingtaine de secondes pour chaque partie d’Acta. Le guide donne les détails.",
         more: "Lire le chapitre",
       },
       privacy: {
-        title: "Le travail de votre client <em>reste chez vous.</em>",
+        title: "Des données chiffrées, sur votre ordinateur",
         lead: "Acta est une application sur votre ordinateur. Aucun compte à créer, aucun serveur qui garde vos notes.",
         items: [
           [
@@ -439,7 +440,7 @@ export const TEXT = {
         more: "Lire ce qui est gardé, et où",
       },
       spec: {
-        title: "Et tout le reste",
+        title: "Aussi dans Acta",
         items: [
           [
             "Accès",
@@ -496,8 +497,9 @@ export const TEXT = {
         ],
       },
       last: {
-        title: "Votre prochain lundi commence ici",
+        title: "Installer Acta",
         lead: "Une commande, sans droits d’administrateur. Si vous arrêtez, vos données restent à vous : exportez-les, ou supprimez-les.",
+        more: "Autres façons d’installer, et avertissements du système",
       },
     },
     guide: {

@@ -7,11 +7,6 @@
   --raised: var(--surface);
   --hair: rgb(20 22 26 / 9%);
   --hair-strong: rgb(20 22 26 / 17%);
-  /* The second half of a heading. Large text only. */
-  --dim: #858b96;
-  --glow: rgb(20 22 26 / 7%);
-  --deep: 0 30px 80px -20px rgb(20 22 26 / 22%);
-  --edge: rgb(255 255 255 / 0%);
 }
 /* dark */
 :root {
@@ -19,10 +14,6 @@
   --raised: #121214;
   --hair: rgb(255 255 255 / 8%);
   --hair-strong: rgb(255 255 255 / 14%);
-  --dim: #777982;
-  --glow: rgb(214 222 235 / 11%);
-  --deep: 0 30px 90px -10px rgb(0 0 0 / 80%);
-  --edge: rgb(255 255 255 / 12%);
 }
 
 @font-face {
@@ -51,7 +42,7 @@
   --site-label: 600 15px / 20px var(--font-sans);
   --site-h3: 650 17px / 24px var(--font-sans);
   --site-code: 400 13.5px / 22px var(--font-mono);
-  --between: clamp(88px, 11vw, 152px);
+  --between: clamp(72px, 8vw, 112px);
   --pad: clamp(20px, 4vw, 48px);
   --column: 1152px;
   --side: max(var(--pad), calc((100% - var(--column)) / 2));
@@ -83,23 +74,18 @@ body {
 }
 h1,
 h2 {
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-weight: 650;
+  letter-spacing: -0.022em;
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(34px, 4.4vw, 52px);
-  line-height: 1.05;
+  font-size: clamp(32px, 3.9vw, 48px);
+  line-height: 1.1;
 }
 h2 {
-  max-width: 20ch;
-  font-size: clamp(33px, 4.4vw, 54px);
-  line-height: 1.06;
-}
-/* One sentence in two tones: what is claimed, then what follows from it. */
-:is(h1, h2) em {
-  font-style: normal;
-  color: var(--dim);
+  max-width: 26ch;
+  font-size: clamp(26px, 2.7vw, 34px);
+  line-height: 1.18;
 }
 h3 {
   font: var(--site-h3);
@@ -142,8 +128,8 @@ summary {
   font: var(--site-small);
 }
 .lead {
-  max-width: 50ch;
-  margin-top: 22px;
+  max-width: 58ch;
+  margin-top: 16px;
   color: var(--text-muted);
   font: var(--site-lead);
 }
@@ -286,7 +272,7 @@ main {
   min-height: 44px;
   padding: 10px 18px;
   border: 1px solid var(--hair-strong);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--text) 3%, transparent);
   color: var(--text);
   font: var(--site-label);
@@ -305,12 +291,6 @@ main {
 .button:active {
   translate: 0 1px;
 }
-.button svg {
-  transition: translate 250ms var(--out);
-}
-.button:hover svg {
-  translate: 3px 0;
-}
 .primary,
 .primary:hover {
   border-color: transparent;
@@ -321,16 +301,16 @@ main {
   background: var(--accent-hover);
 }
 .big {
-  min-height: 48px;
-  padding: 12px 22px;
-  font-size: 17px;
+  min-height: 44px;
+  padding: 10px 20px;
+  font-size: 16px;
 }
 
 /* Films */
 .film video {
   width: 100%;
   border: 1px solid var(--hair-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--raised);
 }
 .film .frame {
