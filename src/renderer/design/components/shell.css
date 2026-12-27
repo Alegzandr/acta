@@ -111,7 +111,7 @@
 .a-sidebar {
   display: flex;
   flex-direction: column;
-  width: 220px;
+  width: 264px;
   flex: none;
   min-width: 0;
   border-right: 1px solid var(--border);

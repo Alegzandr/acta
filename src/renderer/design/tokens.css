@@ -51,22 +51,22 @@
   --font-mono: "JetBrains Mono NL", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
 
   /* Type: size / line. */
-  --type-title: 600 20px / 28px var(--font-sans);
-  --type-heading: 600 15px / 22px var(--font-sans);
-  --type-ui: 400 13px / 20px var(--font-sans);
-  --type-ui-medium: 500 13px / 20px var(--font-sans);
-  --type-ui-strong: 600 13px / 20px var(--font-sans);
-  --type-small: 400 12px / 16px var(--font-sans);
-  --type-label: 500 12px / 16px var(--font-sans);
-  --type-badge: 500 11px / 16px var(--font-sans);
-  --type-figure: 700 24px / 32px var(--font-sans);
-  --type-code: 400 12.5px / 20px var(--font-mono);
-  --type-code-small: 400 11.5px / 16px var(--font-mono);
+  --type-title: 600 22px / 30px var(--font-sans);
+  --type-heading: 600 17px / 24px var(--font-sans);
+  --type-ui: 400 15px / 22px var(--font-sans);
+  --type-ui-medium: 500 15px / 22px var(--font-sans);
+  --type-ui-strong: 600 15px / 22px var(--font-sans);
+  --type-small: 400 13px / 18px var(--font-sans);
+  --type-label: 500 13px / 18px var(--font-sans);
+  --type-badge: 500 12px / 16px var(--font-sans);
+  --type-figure: 700 26px / 34px var(--font-sans);
+  --type-code: 400 13.5px / 22px var(--font-mono);
+  --type-code-small: 400 12.5px / 18px var(--font-mono);
 
   /* What people and Claude Code write: the body of the page, and the only text
      the Text size setting moves. */
-  --reading-size: 13px;
-  --reading-line: 20px;
+  --reading-size: 15px;
+  --reading-line: 24px;
   /* Running prose never runs wider than this, in em of its own size. */
   --measure: 46em;
 
@@ -83,13 +83,13 @@
 }
 
 :root[data-text-size="small"] {
-  --reading-size: 12px;
-  --reading-line: 18px;
+  --reading-size: 14px;
+  --reading-line: 22px;
 }
 
 :root[data-text-size="large"] {
-  --reading-size: 15px;
-  --reading-line: 24px;
+  --reading-size: 17px;
+  --reading-line: 28px;
 }
 
 :root[data-theme="light"] {

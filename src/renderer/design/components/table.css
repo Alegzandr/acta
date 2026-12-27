@@ -31,7 +31,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  flex: 0 0 88px;
+  flex: 0 0 100px;
   min-width: 0;
 }
 .a-table-cell[data-column="title"],
@@ -41,59 +41,59 @@
 }
 .a-table-cell[data-column="status"],
 .a-table-cell[data-column="priority"] {
-  flex-basis: 80px;
+  flex-basis: 92px;
   justify-content: flex-start;
 }
 .a-table-cell[data-column="entries"],
 .a-table-cell[data-column="questions"] {
-  flex-basis: 64px;
+  flex-basis: 80px;
 }
 /* "Overdue by 12 days", whole. */
 .a-table-cell[data-column="due"] {
-  flex-basis: 128px;
+  flex-basis: 148px;
 }
 .a-table-cell[data-column="person"] {
-  flex-basis: 96px;
+  flex-basis: 112px;
   justify-content: flex-start;
   padding-left: var(--s3);
 }
-@container table (width < 1160px) {
+@container table (width < 1280px) {
   .a-table-cell[data-column="entries"] {
     display: none;
   }
 }
-@container table (width < 1000px) {
+@container table (width < 1100px) {
   .a-table-cell[data-column="state"] {
     display: none;
   }
 }
-@container table (width < 720px) {
+@container table (width < 800px) {
   .a-table-cell[data-column="person"] {
     display: none;
   }
 }
-@container table (width < 640px) {
+@container table (width < 700px) {
   .a-table-cell[data-column="questions"] {
     display: none;
   }
 }
-@container table (width < 540px) {
+@container table (width < 600px) {
   .a-table-cell[data-column="updated"] {
     display: none;
   }
 }
 /* One column more: the others go sooner, or the titles would be cut after three words. */
-@container table (width < 840px) {
+@container table (width < 920px) {
   .a-table[data-priority] .a-table-cell[data-column="person"] {
     display: none;
   }
 }
-@container table (width < 740px) {
+@container table (width < 820px) {
   .a-table[data-priority] .a-table-cell[data-column="questions"] {
     display: none;
   }
 }
-@container table (width < 640px) {
+@container table (width < 700px) {
   .a-table-cell[data-column="priority"] {
     display: none;
   }
@@ -130,7 +130,7 @@
 .a-table-row:has(.a-table-more):hover .a-table-cell[data-column="updated"] {
   opacity: 0;
 }
-@container table (width < 540px) {
+@container table (width < 600px) {
   .a-table-row:has(.a-table-more):hover .a-table-cell[data-column="due"] {
     opacity: 0;
   }

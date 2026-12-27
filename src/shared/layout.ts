@@ -77,7 +77,7 @@ export type Target =
   | { area: Side };
 
 const DIRECTION: Record<Side, Direction> = { left: "column", right: "column", bottom: "row" };
-export const SIZES: Record<Side, number> = { left: 220, right: 592, bottom: 320 };
+export const SIZES: Record<Side, number> = { left: 264, right: 592, bottom: 320 };
 const SIZE = { min: 120, max: 4000 };
 export const maxGroups = (place: Place) => (place === "page" ? 3 : 2);
 
@@ -474,6 +474,8 @@ export function repair(broken: Layout, pages: PageTab[], has: Has): Layout {
     at.shares = normalize(at.shares);
     if (place !== "page") {
       at.direction = DIRECTION[place];
+      // Never resized since 0.8.0, whose text was smaller.
+      if (place === "left" && at.size === 220) at.size = SIZES.left;
       at.size = at.size > 0 ? Math.min(SIZE.max, Math.max(SIZE.min, at.size)) : SIZES[place];
       if (at.groups.length === 0) at.shown = false;
     }

@@ -5,8 +5,8 @@ GitHub release.
 
 ## Unreleased
 
-- The text no longer looks squeezed on Windows: its letters were drawn too tall for their
-  width on a screen at 100 %.
+- The text is easier to read: larger on every screen, with more room between the lines. On
+  Windows its letters are no longer squeezed, nor edged with colour.
 
 ## 0.8.0 (2026-12-27)
 
