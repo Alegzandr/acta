@@ -19,12 +19,18 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   let after;
   const say = (words, done) => {
     button.title = words;
-    button.ariaLabel = words;
+    button.setAttribute("aria-label", words);
     button.toggleAttribute("data-done", done);
   };
   button.hidden = !navigator.clipboard;
   button.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(button.parentElement.querySelector("code").textContent);
+    const code = button.parentElement.querySelector("code");
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+    } catch {
+      // Refused by the browser: the command is selected, to copy by hand.
+      return getSelection().selectAllChildren(code);
+    }
     say(button.dataset.copy, true);
     clearTimeout(after);
     after = setTimeout(say, 1_500, label, false);
