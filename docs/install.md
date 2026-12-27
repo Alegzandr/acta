@@ -1,6 +1,6 @@
 # Installing, updating and uninstalling Acta
 
-The short version is in the [README](../README.md#install). This page has the details:
+The short version is in the [README](../README.md#get-started). This page has the details:
 where files go, what an unsigned build means on each system, how to verify a download,
 how updates behave, how to uninstall, and how much of this has been seen working.
 
@@ -8,7 +8,10 @@ how updates behave, how to uninstall, and how much of this has been seen working
 
 Per user, no wizard, no administrator rights. Acta starts when the install finishes.
 
-Windows 10/11, x64 (PowerShell):
+It needs Windows 10 or 11, macOS 13.5 or later, or a Linux desktop with glibc 2.35 or later.
+The download is about 180 MB.
+
+Windows, x64 (PowerShell):
 
 ```powershell
 irm https://github.com/Alegzandr/acta/releases/latest/download/install.ps1 | iex

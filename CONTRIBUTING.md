@@ -1,14 +1,13 @@
 # Contributing to Acta
 
-Thank you for taking the time. Acta is alpha and moves milestone by milestone
-([PLAN.md](PLAN.md)), so the most useful contributions right now are bug reports from
+Thank you for taking the time. Acta is alpha, and what is open is in
+[PLAN.md](PLAN.md), so the most useful contributions right now are bug reports from
 installing and updating on your system, and ideas that fit the plan.
 
 ## Issues
 
-- **Bugs:** use the bug form. Say which system, which Acta version (shown in the status
-  bar) and what you expected. The log is `%LOCALAPPDATA%\ActaStore\logs\acta.log` on
-  Windows, `~/Library/Logs/Acta/acta.log` on macOS and `~/.local/state/acta/acta.log` on
+- **Bugs:** use the bug form. Say which system, which Acta version (in Settings > About)
+  and what you expected. The log is `%LOCALAPPDATA%\ActaStore\logs\acta.log` on Windows, `~/Library/Logs/Acta/acta.log` on macOS and `~/.local/state/acta/acta.log` on
   Linux; it holds no user content, but read it before you paste it.
 - **Ideas:** use the feature form. Say what you are trying to do, not only the feature.
 - **Security problems:** never in a public issue; see [SECURITY.md](SECURITY.md).
@@ -24,16 +23,18 @@ See [docs/building.md](docs/building.md). In short: install Node.js 24 or later,
 
 ## Before you open a pull request
 
-It checks the types, the format and the tests, and must pass. CI runs the tests on
-Windows, macOS and Linux:
-
 ```sh
 npm run check
 ```
 
+It checks the types, the format and the tests, and must pass. CI runs them again on
+Windows, macOS and Linux.
+
 - Keep a pull request to one change. Small is easier to review and to revert.
 - Never write user data, key material or secrets in plain text to disk, logs or process
   arguments.
+- A change that people see is said in [CHANGELOG.md](CHANGELOG.md) and in the
+  [guide](docs/guide/README.md), in English and in French.
 - Sample and test data uses the name "Alexandre".
 
 ## Commits

@@ -431,3 +431,50 @@ Approved by the user on 2026-12-16; built on `gpui-engineer/menus`.
 - [x] The snapshot before an import is taken in the maintenance thread. An Acta started from its own terminal no longer takes the proxy of that terminal for the person's (`ACTA_NETWORK_ENV`)
 - [x] Found done on the way: the first run, "Or start in another folder:", the resize handle of the commit's details, the window minimum while zoomed and its move on growth. Chromium brings a control that takes the focus into view
 - Dropped: a timeline entry written by hand (settled 2026-11-22: the person writes prose in notes only); another text for the chat's sign-out dialog, whose own says it; the head's "New: Transcripts" slot, as adding is in the page's menu; regions by keyboard and geometry by region width of the fitted layout, whose pages now scroll whole (electron.md)
+
+# Snapshot of PLAN.md, 2026-12-27
+
+On 2026-12-27, with 0.8.0, PLAN.md was cut to what is open. The milestones and what the user settled are kept here verbatim. A decision that still binds is in `CLAUDE.md`, `DESIGN.md` or an ADR, which win over this list.
+
+## Milestones
+
+| # | Milestone | Release | Status |
+|---|-----------|---------|--------|
+| M0 | Research, spikes, ADRs, DESIGN.md | - | done |
+| M1 | Pipeline: window that installs silently and updates itself; design foundations; app icon | v0.1.x | done |
+| M2 | Data model and core UI | v0.3.0 | done |
+| M3 | MCP server, CLI, Claude Code setup; Acta tracks itself | v0.3.0 | done (P-1 linked to this repository; `acta setup` still to run on the lead's machine, see M3) |
+| M4 | Integrated terminal running Claude Code | v0.3.0 | doing (docked; live Claude Code session to verify) |
+| M5 | Claude chat panel beside the work (Windows and macOS; link on Linux; ADR 0009) | v0.3.x | done on Windows (user checks pending: keyboard in the page, a real sign-in) |
+| M6 | Notes inbox and notes-to-topics flow | v0.3.x | done |
+| M8 | VS Code-style docking layout; agent browser for Claude Code (ADR 0010) | v0.4.0 | done |
+| M7 | Polish | v0.4.0 | doing (hands-on QA of drag and drop, agent browser Stop/Done, live Claude Code in the terminal) |
+
+## Settled with the user
+
+- 2026-11-21: working in Acta must mean the fewest logins possible and Claude Code having, as directly as possible, everything it needs: Acta embeds what Claude Code uses (terminal, browser, chat) in the most practical way; it targets Claude Code on a subscription, not the API. Sessions persist so each login happens once.
+- 2026-11-20: design direction is inspired by Obsidian, Notion and JetBrains IDEs: a workbench (tree, document-like pages, tool windows for the terminal and the chat panel, search everywhere). A "Project Ledger" direction (parchment, serif, engravings) was briefed and withdrawn by the user the same day; do not revive it. Kept from that brief as functional requirements: Light / Dark / System setting, UI in English (default) and French from a central string table. DESIGN.md is being revised on `product-designer/workbench`.
+- 2026-11-20: no spending at all. No code-signing certificate, no Apple Developer membership, no paid runners or services. Builds are unsigned; only free tooling.
+
+- 2026-11-21: v0.3.0 released (M2 store + UI, M3 MCP/CLI/setup, docked terminal). Self-update through the API-free source proven on Windows, macOS and Linux (update-e2e run 44870763799, 0.1.4 -> 0.3.0). Items the M2 UI simplified (memory editing in place, pane resize handles, folder drag reorder, persistent palette recents, revision line counts) move to M7.
+- 2026-11-21: v0.4.0 released (workbench layout, agent browser, visual polish, QA fixes). Self-update 0.3.0 -> 0.4.0 proven on Windows, macOS and Linux (update-e2e run 44919159521).
+- 2026-11-21: v0.4.1 released (agent browser crash fix, Claude Code integration both ways with plan usage meters, QA2 fixes, M7 leftovers). Self-update 0.4.0 -> 0.4.1 proven on the three OSes (update-e2e run 44944996674).
+- 2026-11-22: v0.5.0 released (folder sets with git actions and commit modes, pre-git guard, due dates and Overview, sidebar clarity, polish pass, questions/contacts store and agent, Ready for Claude Code detection). Self-update 0.4.1 -> 0.5.0 run 45001783823.
+- 2026-12-16: Claude Code never prepares a handover file; at most, later, a command that opens the Hand over dialog with topics ticked, the human typing the passphrase (components-app.md 5).
+- 2026-12-16: v0.7.0 released (official GPUI 0.3.0, fitted page grid, vault groundwork, hand topics over to a colleague, polish pass); tagged by the user's call without the hand check of the dry-run build. Self-update 0.6.0 -> 0.7.0 proven on Windows, macOS and Linux (update-e2e run 49783027901).
+- 2026-11-21: topics, epics and projects can carry an optional due date (one calendar day, no time, no recurrence); specified in the design docs, data model request 16.
+- 2026-11-21: project metrics are an Overview of exceptions, not a dashboard: at most five attention lines (the fifth, late answers, added with questions) shown only when non-zero, everything else one click away behind "More" or in the filtered lists, no charts, `warning` the only colour; specified in the design docs, data model request 17.
+- 2026-11-21: questions to people outside the work, answered later, on projects, epics and topics, with an optional person asked and an answer date; and an optional "report to" person on notes, topics and epics (not projects). A person is free text with suggestions, not a contacts system. Specified in the design docs, data model requests 18 and 19.
+- 2026-11-21: files can be pasted, dropped or picked into notes (any kind, 25 MB each), stored encrypted inside the database and carried when the note is filed; ADR 0012, data model request 20.
+- 2026-11-22: text fields that hold long text offer dictation with a button, powered by a local Whisper model downloaded from Hugging Face when the hardware allows, a more classic recogniser otherwise. The on-device-only rule (no cloud fallback) is ADR 0014's proposal, to confirm with the user.
+- 2026-11-22: zoom for the whole window (90% to 200%) and collapsible page sections for screen sharing; no "Presenting" mode.
+- 2026-11-22: the human types prose only in notes; every other field is configuration or a correction of what Claude Code wrote.
+- 2026-11-22: a Claude Code session, a chat and an agent browser belong to the page they were started from and are shown only there, several per page, one shared sign-in per web profile; plus "Claude Code (no project)" in the home folder. Replaces one session per project.
+- 2026-11-22: the trash can delete a selection, or everything, permanently after a confirmation (amends ADR 0006).
+- 2026-11-22: people are contacts: a contact list with optional job title, company and how to address them; a person is always a contact, never free text; a contact lives at one level (all projects, project, epic) and is seen there and below; Claude Code may create a contact (name only) when the user names someone new, and reads the user's name and job title from Settings > Profile. Supersedes the free-text person of 2026-11-21.
+
+## Released since
+- 2026-12-27: v0.8.0 released, the first Electron version, tagged by the user. Update from 0.7.0 with its data proven on Windows, macOS (Apple silicon) and Linux by the release run 52127650289; the published Linux build also took over a large 0.7 database.
+
+## Dropped from PLAN.md
+- Design system audit, "Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash)": about the GPUI screens, which the Electron design replaced.

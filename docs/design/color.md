@@ -1,6 +1,8 @@
 # Acta design: color
 
-Part of the Acta design system. [DESIGN.md](../../DESIGN.md) is the index: direction, principles and the never-list; the review checklist is [checklist.md](checklist.md). Section numbers are shared across all parts.
+Part of the Acta design system, written for the GPUI app (before 2026-12-24). It says what each part does. How it looks and how pages are laid out is in [DESIGN.md](../../DESIGN.md) and [electron.md](electron.md), which win. The index, with the direction and the principles, is [gpui.md](gpui.md). Section numbers are shared across all parts.
+
+> Superseded for colours: the tokens in use are in DESIGN.md and `src/renderer/design/tokens.css`. Kept for the reasons and the measures.
 
 ## 2. Color
 
