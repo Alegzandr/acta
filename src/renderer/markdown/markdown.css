@@ -13,7 +13,7 @@
   white-space: pre-wrap;
 }
 .md :is(strong, b) {
-  font-weight: 600;
+  font-weight: 640;
 }
 
 /* Code: the bar shows over the block, on hover or while it has the focus. */
@@ -130,7 +130,7 @@
   align-items: center;
   gap: var(--s2);
   color: var(--tone);
-  font-weight: 600;
+  font-weight: 640;
 }
 .md-alert:is([data-alert="tip"], [data-alert="important"]) {
   --tone: var(--accent-text);

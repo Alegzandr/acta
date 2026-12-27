@@ -216,7 +216,7 @@
   --diff-removed: rgb(238 125 117 / 12%);
 
   --terminal-bg: var(--surface);
-  --terminal-fg: #dcdfe4;
+  --terminal-fg: #dfdfe2;
   --terminal-black: #3a3a40;
   --terminal-red: var(--danger);
   --terminal-green: var(--success);
@@ -232,5 +232,5 @@
   --terminal-bright-blue: #a1c2e2;
   --terminal-bright-magenta: #d4b5d6;
   --terminal-bright-cyan: #97d6c3;
-  --terminal-bright-white: #f5f6f8;
+  --terminal-bright-white: #f6f6f7;
 }

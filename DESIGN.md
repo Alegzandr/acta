@@ -20,7 +20,7 @@ Values live in `src/renderer/design/tokens.css` and are measured by `node src/re
 | `--accent-text` | `#1f2224` | `#eee7d6` | The accent as text, a thin line or the focus ring |
 | `--accent-hover` | `#3a3f43` | `#fbf6ea` | Primary button under the pointer |
 | `--accent-soft` | `#eeebe2` | `rgb(238 231 214 / 13%)` | Active item, chosen row, accent badge |
-| `--on-accent` | `#ffffff` | `#1a1c1e` | Text on the accent |
+| `--on-accent` | `#ffffff` | `#1a1a1e` | Text on the accent |
 | `--canvas` | `#f7f8fa` | `#121214` | Behind the cards |
 | `--surface` | `#ffffff` | `#1a1a1e` | Cards, tree, bars, popovers |
 | `--surface-muted` | `#f3f4f6` | `#222226` | Table head, row hover, tracks |
@@ -61,7 +61,7 @@ Max size 24px outside KPI figures. No italics but the ones a person or Claude Co
 - Content: padding 32px, max-width 1280px and centred, 20px between cards, 24px between sections ([electron.md](docs/design/electron.md)).
 - Page order, fixed: title, facts, KPIs (max 4), then the table, whose card header is its toolbar. What is around it is one card at the right, 320px, its sections separated by a line.
 - One primary action per screen, top right or toolbar end.
-- Sidebar: `--surface`, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 16px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
+- Sidebar: `--surface`, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 16px label, 36px high. Active: `--accent-soft` bg, 640 weight, 3px accent bar left.
 - The app's menus are behind one button of the title bar; macOS draws its own.
 - Tool windows (terminal, chat, files, commits) are cards too, 8px apart, and the gap is the resize handle.
 

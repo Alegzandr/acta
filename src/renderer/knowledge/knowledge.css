@@ -100,7 +100,7 @@
 .a-item-detail mark {
   background: none;
   color: var(--text);
-  font-weight: 600;
+  font-weight: 640;
 }
 
 /* A long list whole: only the rows near the view are drawn. */

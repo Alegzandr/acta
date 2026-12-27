@@ -384,7 +384,7 @@
   background: none;
 }
 .a-reader .a-fields {
-  grid-template-columns: 156px minmax(0, 1fr);
+  grid-template-columns: 172px minmax(0, 1fr);
 }
 /* The icon of a button that adds a row stands level with the rows. */
 .a-field-open > span > .a-button,
