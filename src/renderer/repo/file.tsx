@@ -60,7 +60,7 @@ const MARKDOWN = { self: 2 * MB, asked: 32 * MB };
 const BLOCK = 1_000;
 const BLOCKS = 32;
 /** `--height` of a line of code in the design. */
-const LINE = 20;
+const LINE = 22;
 
 export function useFolder(id: number): Folder | null | undefined {
   const { data, error } = useQuery("folders.all", null);

@@ -77,7 +77,7 @@ export type Target =
   | { area: Side };
 
 const DIRECTION: Record<Side, Direction> = { left: "column", right: "column", bottom: "row" };
-export const SIZES: Record<Side, number> = { left: 220, right: 592, bottom: 320 };
+export const SIZES: Record<Side, number> = { left: 264, right: 592, bottom: 320 };
 const SIZE = { min: 120, max: 4000 };
 export const maxGroups = (place: Place) => (place === "page" ? 3 : 2);
 
@@ -504,7 +504,7 @@ interface StoredArea {
   groups: StoredGroup[];
 }
 export interface StoredLayout {
-  v: 1;
+  v: 2;
   areas: Record<Side, StoredArea>;
   page: { direction: Direction; shares: number[]; focused: number; groups: StoredGroup[] };
   last: Partial<Record<ViewId, Spot>>;
@@ -523,7 +523,7 @@ export function toStored(layout: Layout, keyOf: (tab: PageTab) => string | null)
     return { shown, size, shares, groups: groups(place) };
   };
   return {
-    v: 1,
+    v: 2,
     areas: { left: side("left"), right: side("right"), bottom: side("bottom") },
     page: {
       direction: layout.page.direction,
@@ -556,7 +556,7 @@ export function fromStored(value: unknown, has: Has, isPage = isPageKey): Loaded
   const stored = object(value);
   const pages = new Map<PageTab, string>();
   const next = defaults([], () => true);
-  if (stored.v !== 1) return { layout: repair(next, [], has), pages };
+  if (stored.v !== 1 && stored.v !== 2) return { layout: repair(next, [], has), pages };
   const tabOf = (key: unknown): Tab | null => {
     if (typeof key !== "string") return null;
     if (key.startsWith("view:")) return isView(key.slice(5)) ? (key as Tab) : null;
@@ -579,6 +579,8 @@ export function fromStored(value: unknown, has: Has, isPage = isPageKey): Loaded
     const at = next[side];
     if (typeof raw.shown === "boolean") at.shown = raw.shown;
     if (Number.isFinite(raw.size)) at.size = raw.size as number;
+    // The width of 0.8.0, whose text was smaller, never changed by hand.
+    if (stored.v === 1 && side === "left" && at.size === 220) at.size = SIZES.left;
     at.groups = groups(raw.groups);
     at.shares = shares(raw.shares);
   }

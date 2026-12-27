@@ -88,7 +88,7 @@ export function DatePicker({ label, at, current, onPick, onClose }: Props) {
   const days = monthGrid(month);
 
   return (
-    <Popover label={label} at={at} width={250} onClose={onClose}>
+    <Popover label={label} at={at} width={280} onClose={onClose}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the keys are those of the field inside */}
       <div ref={field} onKeyDown={onInputKey}>
         <TextField

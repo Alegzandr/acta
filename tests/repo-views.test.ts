@@ -101,7 +101,7 @@ test("a diff is one list of rows with known places", () => {
     ],
   });
   expect(rows).toHaveLength(5);
-  expect(starts).toEqual([0, 28, 48, 68, 104, 124]);
+  expect(starts).toEqual([0, 28, 50, 72, 108, 130]);
   expect([digits, widest]).toEqual([4, 6]);
 });
 

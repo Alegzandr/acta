@@ -6,7 +6,7 @@
   flex-wrap: wrap;
   align-content: flex-start;
   column-gap: var(--s2);
-  height: 40px;
+  height: 44px;
 }
 .a-date-month {
   display: flex;

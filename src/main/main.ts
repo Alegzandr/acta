@@ -39,6 +39,8 @@ if (isSmall(os.totalmem())) app.commandLine.appendSwitch("js-flags", "--optimize
 for (const name of ["disable-component-update", "disable-background-networking", "disable-domain-reliability"]) {
   app.commandLine.appendSwitch(name);
 }
+// Smoothed in shades of grey: in colour, as Windows does it, small letters have red and blue edges. The pages of the web views too.
+app.commandLine.appendSwitch("disable-lcd-text");
 registerScheme();
 // Started from Acta's own terminal: the proxy set there is not the person's.
 for (const name of addedNames(process.env)) delete process.env[name];

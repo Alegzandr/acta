@@ -1,29 +1,15 @@
-/* Bundled, so Acta reads the same on the three systems. */
+/* Bundled, so Acta reads the same on the three systems. Schibsted Grotesk, made by
+   scripts/schibsted-grotesk.py. It has no hints, and must not: at 100 % Windows follows them and
+   draws the letters taller, no wider, so the text looks squeezed. */
 @font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-Regular.ttf");
-  font-weight: 400;
+  font-family: "Schibsted Grotesk";
+  src: url("../../../assets/fonts/schibsted-grotesk/SchibstedGrotesk.woff2");
+  font-weight: 400 900;
 }
 @font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-Medium.woff2");
-  font-weight: 500;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-SemiBold.ttf");
-  font-weight: 600;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-Italic.ttf");
-  font-weight: 400;
-  font-style: italic;
-}
-@font-face {
-  font-family: "Inter";
-  src: url("../../../assets/fonts/inter/Inter-SemiBoldItalic.ttf");
-  font-weight: 600;
+  font-family: "Schibsted Grotesk";
+  src: url("../../../assets/fonts/schibsted-grotesk/SchibstedGrotesk-Italic.woff2");
+  font-weight: 400 900;
   font-style: italic;
 }
 @font-face {
