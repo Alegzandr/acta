@@ -47,25 +47,25 @@
   /* The gap between two panes, and the handle that resizes them. */
   --gutter: 8px;
 
-  --font-sans: "Noto Sans Narrow", system-ui, sans-serif;
+  --font-sans: "Source Sans 3", system-ui, sans-serif;
   --font-mono: "JetBrains Mono NL", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace;
 
   /* Type: size / line. */
-  --type-title: 640 24px / 30px var(--font-sans);
-  --type-heading: 640 18px / 24px var(--font-sans);
-  --type-ui: 430 16px / 22px var(--font-sans);
-  --type-ui-medium: 530 16px / 22px var(--font-sans);
-  --type-ui-strong: 640 16px / 22px var(--font-sans);
-  --type-small: 430 14px / 18px var(--font-sans);
-  --type-label: 530 14px / 18px var(--font-sans);
-  --type-badge: 530 13px / 16px var(--font-sans);
-  --type-figure: 700 28px / 34px var(--font-sans);
+  --type-title: 600 25px / 30px var(--font-sans);
+  --type-heading: 600 19px / 24px var(--font-sans);
+  --type-ui: 400 17px / 22px var(--font-sans);
+  --type-ui-medium: 500 17px / 22px var(--font-sans);
+  --type-ui-strong: 600 17px / 22px var(--font-sans);
+  --type-small: 400 15px / 18px var(--font-sans);
+  --type-label: 500 15px / 18px var(--font-sans);
+  --type-badge: 500 14px / 16px var(--font-sans);
+  --type-figure: 700 29px / 34px var(--font-sans);
   --type-code: 400 13.5px / 22px var(--font-mono);
   --type-code-small: 400 12.5px / 18px var(--font-mono);
 
   /* What people and Claude Code write: the body of the page, and the only text
      the Text size setting moves. */
-  --reading-size: 16px;
+  --reading-size: 17px;
   --reading-line: 24px;
   /* Running prose never runs wider than this, in em of its own size. */
   --measure: 46em;
@@ -83,12 +83,12 @@
 }
 
 :root[data-text-size="small"] {
-  --reading-size: 15px;
+  --reading-size: 16px;
   --reading-line: 22px;
 }
 
 :root[data-text-size="large"] {
-  --reading-size: 18px;
+  --reading-size: 19px;
   --reading-line: 28px;
 }
 

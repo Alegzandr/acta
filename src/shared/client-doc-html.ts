@@ -9,11 +9,11 @@ const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;"
 export const escaped = (text: string) => text.replace(/[&<>"]/g, (char) => ESCAPES[char] as string);
 
 export const DOC_CSS = `
-.doc { color: #14161a; font: 10pt/1.5 "Noto Sans Narrow", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.doc { color: #14161a; font: 11pt/1.45 "Source Sans 3", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .doc * { box-sizing: border-box; margin: 0; padding: 0; }
 .doc h1 { margin-bottom: 1mm; font-size: 20pt; font-weight: 600; line-height: 1.25; }
 .doc h2 { margin: 8mm 0 2.5mm; font-size: 13pt; font-weight: 600; line-height: 1.3; }
-.doc h3 { margin: 5mm 0 2mm; font-size: 10.5pt; font-weight: 600; }
+.doc h3 { margin: 5mm 0 2mm; font-size: 11.5pt; font-weight: 600; }
 .doc h2 + h3 { margin-top: 0; }
 .doc h1, .doc h2, .doc h3 { break-after: avoid; }
 .doc p { margin-bottom: 1.5mm; }
@@ -29,7 +29,7 @@ export const DOC_CSS = `
 .doc hr { margin: 3mm 0; border: 0; border-top: 1px solid #e6e8ec; }
 .doc table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .doc th, .doc td { padding: 1.7mm 3mm 1.7mm 0; border-bottom: 1px solid #e6e8ec; text-align: left; vertical-align: top; }
-.doc th { border-color: #d3d7de; color: #5e6470; font-size: 9pt; font-weight: 500; }
+.doc th { border-color: #d3d7de; color: #5e6470; font-size: 10pt; font-weight: 500; }
 .doc thead { display: table-header-group; }
 .doc tr { break-inside: avoid; }
 .doc td > :last-child { margin-bottom: 0; }

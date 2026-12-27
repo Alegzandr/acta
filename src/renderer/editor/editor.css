@@ -96,7 +96,7 @@
 }
 .ed .cm-line.ed-heading {
   max-width: calc(var(--measure) / 1.15);
-  font-weight: 640;
+  font-weight: 600;
   font-size: calc(1em + 1px);
   line-height: 1.4;
 }
@@ -155,7 +155,7 @@
   white-space: pre;
 }
 .ed-strong {
-  font-weight: 640;
+  font-weight: 600;
 }
 .ed-emphasis {
   font-style: italic;

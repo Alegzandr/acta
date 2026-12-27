@@ -386,7 +386,7 @@
 .a-tree-row[aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--text);
-  font-weight: 640;
+  font-weight: 600;
 }
 .a-tree-row[aria-selected="true"]::after {
   content: "";

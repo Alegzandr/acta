@@ -165,7 +165,7 @@
 }
 .a-commit-facts strong {
   color: var(--text-muted);
-  font-weight: 430;
+  font-weight: 400;
 }
 .a-commit-facts .a-refs {
   flex-wrap: wrap;

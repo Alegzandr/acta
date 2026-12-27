@@ -1140,7 +1140,7 @@ The authoritative text of every string the design system defines. Sections 4 to 
 | `settings.release_notes` | Release notes | Notes de version |
 | `settings.licences` | Licences | Licences |
 | `settings.licences.hint` | JetBrains Mono under the SIL Open Font License, Lucide under ISC. | JetBrains Mono sous licence SIL Open Font License, Lucide sous licence ISC. |
-| `settings.licences.hint_linux` | Noto Sans and JetBrains Mono under the SIL Open Font License, Lucide under ISC. | Noto Sans et JetBrains Mono sous licence SIL Open Font License, Lucide sous licence ISC. |
+| `settings.licences.hint_linux` | Source Sans and JetBrains Mono under the SIL Open Font License, Lucide under ISC. | Source Sans et JetBrains Mono sous licence SIL Open Font License, Lucide sous licence ISC. |
 | `statusbar.not_set_up` | Claude Code: not set up | Claude Code : non configuré |
 | `statusbar.not_found` | Claude Code: not found | Claude Code : introuvable |
 | `statusbar.ready` | Claude Code: ready | Claude Code : prêt |

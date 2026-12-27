@@ -47,7 +47,7 @@
 .a-file-row mark {
   background: none;
   color: var(--text);
-  font-weight: 640;
+  font-weight: 600;
 }
 .a-file-path {
   flex: 1 1 0;
