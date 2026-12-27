@@ -5,9 +5,9 @@
 <h1 align="center">Acta</h1>
 
 <p align="center">
-  <strong>Your personal workbench for getting things done with Claude Code.</strong><br>
+  <strong>Your personal workbench for getting things done with Claude Code, Codex or Gemini.</strong><br>
   Know where every project stands, pick any of them back up in seconds,<br>
-  and let Claude Code keep the notes for you.
+  and let your agent keep the notes for you.
 </p>
 
 <p align="center">
@@ -29,26 +29,26 @@
 When you run several projects at once, the work is rarely the hard part. What costs
 you is everything around it: "where was I?", "what did we decide, and why?", "what was I
 waiting for?". Coming back after a meeting, a weekend or a month takes half an hour of
-digging. Claude Code makes it worse: each session starts from zero, so you explain it
+digging. Coding agents make it worse: each session starts from zero, so you explain it
 all again.
 
-Acta keeps that context for you, and Claude Code does the bookkeeping.
+Acta keeps that context for you, and your agent does the bookkeeping.
 
 - **See where you are in seconds.** Each piece of work is a topic with its status, a
   short "where we are" and a timeline of what was done and decided. A project's
   Overview shows only what needs you: blocked, overdue, idle, waiting for an answer.
 - **Pick up where you left off.** Open a topic and the last state, the decisions and the
   next step are there, whoever wrote them.
-- **No admin work.** As Claude Code works, it logs its progress and decisions in the
+- **No admin work.** As your agent works, it logs its progress and decisions in the
   right topic and keeps its "where we are" up to date. You read, correct or delete.
 - **Capture without losing focus.** An idea or a request goes into the inbox in one
-  shortcut (`Ctrl+N`), or by voice; Claude Code turns the pile into topics when you
+  shortcut (`Ctrl+N`), or by voice; your agent turns the pile into topics when you
   ask.
-- **Get more out of Claude Code.** Each session starts briefed on the topic it works on,
+- **Get more out of your agent.** Each session starts briefed on the topic it works on,
   only that one, in a few lines. You stop re-explaining, and it stops redoing what
   was already settled.
 
-What Claude Code receives at the start of a session (an example):
+What the agent receives at the start of a session (an example):
 
 ```
 Acta briefing (project tracker and memory; see the acta:using-acta skill).
@@ -82,15 +82,15 @@ curl -fsSL https://github.com/Alegzandr/acta/releases/latest/download/install.sh
 ```
 
 **2. Start a project.** Choose the folder you work in, or only type a name: Acta then makes a
-folder when Claude Code first needs one.
+folder when your agent first needs one.
 
-**3. Set up Claude Code.** Click **Set up Claude Code** (in Settings > Claude Code), or
-run `acta setup` in a terminal. This adds Acta to Claude Code, for you only, and
-`acta setup --remove` undoes it.
+**3. Set up your agent.** Click **Set up** with its name, in Settings under the same name.
+This adds Acta to the agent, for you only, and the button beside it undoes it. In a terminal,
+it is `acta setup` for Claude Code, and `acta setup --for codex` or `--for gemini` for the others.
 
-**4. Work as usual.** Start Claude Code in Acta's terminal (`` Ctrl+` ``) or in your own
+**4. Work as usual.** Start your agent in Acta's terminal (`` Ctrl+` ``) or in your own
 terminal, in that folder. Ask it to work on something, and Acta fills itself in as it goes.
-`/acta:init` fills a project from what is already in its folder.
+“Fill from this folder” makes a project out of what is already there.
 
 The [guide](docs/guide/README.md) explains each part, in English and in
 [French](docs/guide/fr/README.md). It is also in the app (press `F1`) and, with short films
@@ -104,21 +104,21 @@ for certificates); the commands above avoid most warnings, and the
 
 - **My week.** What is late and what is due in the next 7 days, across all your projects,
   the most pressing first.
-- **One window for the work.** The tracker, a terminal running Claude Code in the right
+- **One window for the work.** The tracker, a terminal running your agent in the right
   folder, and your files and commits with coloured code, side by side.
 - **Knowledge base.** Documents and memories worth keeping, on each project, epic or topic,
-  that you and Claude Code both read. Acta marks the ones that may no longer be true.
+  that you and your agent both read. Acta marks the ones that may no longer be true.
 - **Questions and contacts.** What you asked of whom, and who you report to, so nothing
   waits unnoticed.
-- **Meetings.** Add a transcript, and Claude Code files its decisions, questions and actions.
-- **E-mails and Teams messages.** Claude Code writes them, you read them, and they open as
+- **Meetings.** Add a transcript, and your agent files its decisions, questions and actions.
+- **E-mails and Teams messages.** Your agent writes them, you read them, and they open as
   drafts in Outlook or Teams. Acta never sends.
 - **Export for the client.** Where a project stands, in Word or PDF, with what you choose.
-- **A browser for Claude Code.** Several profiles, each with its own sign-ins, and Chrome
+- **A browser for your agent.** Several profiles, each with its own sign-ins, and Chrome
   extensions such as Level up for Dynamics 365.
-- **A vault.** Passwords and keys that Claude Code can use without seeing them, except in a
+- **A vault.** Passwords and keys that your agent can use without seeing them, except in a
   command you approve.
-- **Your rules for commits.** Per folder: Claude Code leaves commits to you, commits,
+- **Your rules for commits.** Per folder: your agent leaves commits to you, commits,
   or commits and pushes.
 - **Dictation.** Speak your notes, with a Whisper model that runs on your computer.
 - **Keyboard first.** One command palette (`Ctrl+K`) reaches everything.
@@ -131,7 +131,7 @@ Your projects, notes and files are in one encrypted database on your computer. T
 Manager or the Linux Secret Service; on macOS it is a private file beside the data,
 because unsigned builds would otherwise ask for your password after every update
 ([why](docs/decisions/0003-storage.md)). No account, no Acta server, no telemetry.
-What Claude Code reads goes to Anthropic, as with any session: the
+What your agent reads goes to its provider, such as Anthropic for Claude Code, as with any session: the
 [privacy chapter](docs/guide/privacy.md) says exactly what is where.
 Back up at any time to one file locked with a passphrase you choose; it opens with
 Acta, or with any [age](https://age-encryption.org) tool.

@@ -7,7 +7,7 @@ How to use Acta, chapter by chapter. The same text is written in [French](fr/REA
 1. [Getting started](getting-started.md)
 2. [Projects, epics and topics](records.md)
 3. [Notes and the inbox](notes.md)
-4. [Working with Claude Code](claude-code.md)
+4. [Working with your agent](agent.md)
 5. [Knowledge](knowledge.md)
 6. [Questions and contacts](people.md)
 7. [Meetings and dictation](transcripts-and-voice.md)

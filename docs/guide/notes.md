@@ -1,6 +1,6 @@
 # Notes and the inbox
 
-A note is anything you want to get out of your head: an idea, a bug, something a client said. You write notes; Claude Code turns them into topics, entries and answers. You never have to decide where a thought belongs before writing it.
+A note is anything you want to get out of your head: an idea, a bug, something a client said. You write notes; your agent turns them into topics, entries and answers. You never have to decide where a thought belongs before writing it.
 
 ## Capture a note
 
@@ -23,9 +23,9 @@ From a terminal, `Mod+N` belongs to the shell on Windows and Linux. Press `Mod+S
 
 `Mod+I` opens the project's inbox. Notes to file are under "Open", and the others under "Filed".
 
-### File with Claude Code
+### File with your agent
 
-Choose "File with Claude Code". Claude Code reads the open notes, groups the ones about the same thing, and shows its plan in the terminal. For each group it proposes one of these:
+Choose "File with your agent". It reads the open notes, groups the ones about the same thing, and shows its plan in the terminal. For each group it proposes one of these:
 
 - a new topic, or a new epic;
 - an entry on a topic that exists;
@@ -55,4 +55,4 @@ Each save from another app keeps what the file was before. To see it again, use 
 
 A copy that could not be saved back is kept, so that you lose nothing. The status bar shows it. Acta does not open files that would run as programs.
 
-Claude Code can read the files of a note or an entry. It cannot add, move or remove them.
+Your agent can read the files of a note or an entry. It cannot add, move or remove them.

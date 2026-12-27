@@ -3,7 +3,7 @@ export const CHAPTERS = [
   "getting-started",
   "records",
   "notes",
-  "claude-code",
+  "agent",
   "knowledge",
   "people",
   "transcripts-and-voice",

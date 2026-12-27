@@ -1,6 +1,6 @@
 # Les notes et la boîte de réception
 
-Une note, c’est tout ce que vous voulez vous sortir de la tête : une idée, un bug, ce qu’un client a dit. Vous écrivez des notes ; Claude Code en fait des sujets, des entrées et des réponses. Vous n’avez jamais à décider où va une idée avant de l’écrire.
+Une note, c’est tout ce que vous voulez vous sortir de la tête : une idée, un bug, ce qu’un client a dit. Vous écrivez des notes ; votre agent en fait des sujets, des entrées et des réponses. Vous n’avez jamais à décider où va une idée avant de l’écrire.
 
 ## Saisir une note
 
@@ -23,9 +23,9 @@ Dans un terminal, sous Windows et Linux, `Mod+N` appartient au shell. Appuyez su
 
 `Mod+I` ouvre la boîte de réception du projet. Les notes à classer sont sous « À traiter », les autres sous « Classées ».
 
-### Classer avec Claude Code
+### Classer avec votre agent
 
-Choisissez « Classer avec Claude Code ». Claude Code lit les notes à traiter, regroupe celles qui parlent de la même chose et montre son plan dans le terminal. Pour chaque groupe, il propose :
+Choisissez « Classer avec votre agent ». Il lit les notes à traiter, regroupe celles qui parlent de la même chose et montre son plan dans le terminal. Pour chaque groupe, il propose :
 
 - un nouveau sujet, ou un nouvel epic ;
 - une entrée sur un sujet qui existe ;
@@ -55,4 +55,4 @@ Chaque enregistrement depuis une autre application garde ce que le fichier étai
 
 Une copie dont les modifications n’ont pas pu être reprises est gardée, pour que vous ne perdiez rien. La barre d’état l’affiche. Acta n’ouvre pas les fichiers qui s’exécuteraient comme des programmes.
 
-Claude Code peut lire les fichiers d’une note ou d’une entrée. Il ne peut pas en ajouter, en déplacer ni en retirer.
+Votre agent peut lire les fichiers d’une note ou d’une entrée. Il ne peut pas en ajouter, en déplacer ni en retirer.

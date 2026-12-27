@@ -22,7 +22,7 @@ Press `Mod+F` on its page to find a word or a name. Select lines to copy them: e
 
 ### Process it
 
-Choose "Process with Claude Code" on its page. Claude Code starts in the terminal beside it, reads the whole text, then files what came out of it:
+Choose "Process with your agent" on its page. The agent starts in the terminal beside it, reads the whole text, then files what came out of it:
 
 - decisions, in the timeline;
 - questions put to someone, with the person and the date;
@@ -33,7 +33,7 @@ While a project has no topic, "Getting started" on its page takes you to the mee
 
 The transcript's page then lists everything that came out of it. If the result is not right, use Page › Mark as not processed and process it again.
 
-Claude Code never changes or deletes a transcript.
+Your agent never changes or deletes a transcript.
 
 ## Dictation
 

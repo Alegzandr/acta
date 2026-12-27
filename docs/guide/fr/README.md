@@ -7,7 +7,7 @@ Dans un raccourci, `Mod` désigne `Ctrl` sous Windows et Linux, et `Cmd` sous ma
 1. [Premiers pas](getting-started.md)
 2. [Projets, epics et sujets](records.md)
 3. [Les notes et la boîte de réception](notes.md)
-4. [Travailler avec Claude Code](claude-code.md)
+4. [Travailler avec votre agent](agent.md)
 5. [Connaissances](knowledge.md)
 6. [Questions et contacts](people.md)
 7. [Réunions et dictée](transcripts-and-voice.md)

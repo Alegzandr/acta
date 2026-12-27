@@ -47,7 +47,7 @@ To tell a client where a project stands, without giving them Acta:
 3. Untick what the client must not read. The sheet beside the list is exactly what the file will say: read it.
 4. Save the file, and send it as you like.
 
-It has the state of the topics, the decisions, the open questions and what is left to do. Unticking a topic also takes away its decisions and its questions. The current state and the tasks of a topic start unticked, because Claude Code writes them for itself. Acta remembers what you left out for the next time. For the last 7 days, the topics that moved come first and the other open ones after them.
+It has the state of the topics, the decisions, the open questions and what is left to do. Unticking a topic also takes away its decisions and its questions. The current state and the tasks of a topic start unticked, because your agent writes them for itself. Acta remembers what you left out for the next time. For the last 7 days, the topics that moved come first and the other open ones after them.
 
 The numbers Acta gives your records, such as `T-12` or `R-1`, are taken out of the texts: a topic that is in the document is named by its title instead.
 
@@ -84,7 +84,7 @@ Acta cannot reach the backups you saved as files, nor what you sent to someone: 
 
 Settings › Data › "Reset Acta…" erases everything: projects, notes, the vault and the snapshots. It cannot be undone.
 
-These stay: your settings and layout, Acta's plugin for Claude Code, and the log. The voice models and the sign-ins of the chat and of the agent browser stay too, unless you tick their boxes. Your own files and your backups are not touched.
+These stay: your settings and layout, Acta's plugin for your agent, and the log. The voice models and the sign-ins of the chat and of the agent browser stay too, unless you tick their boxes. Your own files and your backups are not touched.
 
 Back up first: the dialog offers it.
 

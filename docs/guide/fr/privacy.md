@@ -24,22 +24,22 @@ Dans tous les cas, cela ne protège pas vos données d’un programme lancé sou
 
 ## Ce qui n’est pas chiffré
 
-- Vos réglages, la disposition, la liste des onglets ouverts et les pourcentages d’utilisation de votre forfait Claude. Ils ne contiennent ni titre ni texte.
-- `linked-folders` : des empreintes de vos dossiers de travail, pour qu’une session Claude Code sache aussitôt si Acta connaît son dossier. Les chemins eux-mêmes n’y sont pas.
+- Vos réglages, la disposition, la liste des onglets ouverts et les pourcentages d’utilisation de votre forfait. Ils ne contiennent ni titre ni texte.
+- `linked-folders` : des empreintes de vos dossiers de travail, pour qu’une session de votre agent sache aussitôt si Acta connaît son dossier. Les chemins eux-mêmes n’y sont pas.
 - Les cookies et les données de site du chat et du navigateur de l’agent, dans le dossier des données, comme dans tout navigateur. Ce que garde une extension s’y trouve aussi.
 - Un fichier joint, tant que vous l’avez ouvert dans une autre application. Voir [quand la copie est supprimée](notes.md#travailler-avec-les-fichiers-joints).
 - Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
-- Les dossiers qu’Acta crée dans `acta-projects`, dans votre dossier personnel, pour les projets qui n’en ont pas. Chacun porte le nom de son projet et contient ce que Claude Code y écrit. Pour qu’un nom n’apparaisse pas sur le disque, choisissez d’abord un dossier vous-même.
+- Les dossiers qu’Acta crée dans `acta-projects`, dans votre dossier personnel, pour les projets qui n’en ont pas. Chacun porte le nom de son projet et contient ce que votre agent y écrit. Pour qu’un nom n’apparaisse pas sur le disque, choisissez d’abord un dossier vous-même.
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.
-- Les conversations de Claude Code. C’est Claude Code, et non Acta, qui les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut. Elles comprennent ce qu’il a lu dans Acta. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
+- Les conversations de votre agent. C’est l’agent, et non Acta, qui les garde, et elles comprennent ce qu’il a lu dans Acta. Claude Code les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
 
-Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claude/settings.local.json`, pour le réglage de la mémoire et les règles de commit, et dit à git de le laisser de côté.
+Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claude/settings.local.json`, pour le réglage de la mémoire de Claude Code et les règles de commit, et dit à git de le laisser de côté.
 
 ## Ce qui sort de cet ordinateur
 
-**Ce que Claude Code lit va chez Anthropic.** Quand Claude Code travaille avec Acta, le résumé et les éléments qu’il consulte entrent dans sa conversation, comme les fichiers qu’il lit. Cela comprend votre nom, votre fonction et les contacts cités dans le travail. Les conditions de votre forfait Claude s’appliquent.
+**Ce que votre agent lit va chez son fournisseur**, comme Anthropic pour Claude Code. Quand il travaille avec Acta, le résumé et les éléments qu’il consulte entrent dans sa conversation, comme les fichiers qu’il lit. Cela comprend votre nom, votre fonction et les contacts cités dans le travail. Les conditions de votre forfait chez ce fournisseur s’appliquent.
 
-Pour garder quelque chose hors de portée de Claude Code, ne l’écrivez pas dans un projet sur lequel il travaille. Les valeurs des accès ne lui sont jamais montrées, mais une commande que vous autorisez peut en [recevoir une](vault.md#claude-code-et-les-accès). Il lit le titre, le nom d’utilisateur et les sites des accès que vous lui avez ouverts.
+Pour garder quelque chose hors de portée de votre agent, ne l’écrivez pas dans un projet sur lequel il travaille. Les valeurs des accès ne lui sont jamais montrées, mais une commande que vous autorisez peut en [recevoir une](vault.md#votre-agent-et-les-accès). Il lit le titre, le nom d’utilisateur et les sites des accès que vous lui avez ouverts.
 
 Les autres connexions sont dans [Réseaux et proxys](network.md#à-quoi-acta-se-connecte). Aucune ne transporte vos éléments. La recherche d’une mise à jour n’envoie aucun identifiant de vous ou de votre installation. GitHub voit votre adresse IP, comme tout site que vous visitez.
 
@@ -53,11 +53,11 @@ Acta ne charge pas les images du web présentes dans vos textes : ouvrir une no
 
 ## Tout supprimer
 
-1. Dans Paramètres › Claude Code, choisissez « Retirer de Claude Code ».
+1. Dans Paramètres › Votre agent, choisissez « Retirer de votre agent ».
 2. Dans Paramètres › Données, choisissez « Réinitialiser Acta… ». Cochez les cases pour supprimer aussi les connexions et les modèles vocaux. Vos réglages et le journal technique restent.
 3. Désinstallez Acta. Sous Windows, utilisez la liste des applications installées du système. Pour macOS et Linux, voir la [page d’installation](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall) (en anglais).
 4. Supprimez le dossier des données, indiqué en haut de cette page. Sous macOS, supprimez aussi le dossier du journal technique, `~/Library/Logs/Acta` ; sous Linux, `~/.local/state/acta`. Sous Windows, ce journal est dans le dossier des données.
 
-Vos sauvegardes, les fichiers que vous avez enregistrés vous-même, les dossiers de `acta-projects` et les conversations de Claude Code ne sont pas dans ces dossiers. Supprimez-les vous-même si vous le souhaitez.
+Vos sauvegardes, les fichiers que vous avez enregistrés vous-même, les dossiers de `acta-projects` et les conversations de votre agent ne sont pas dans ces dossiers. Supprimez-les vous-même si vous le souhaitez.
 
 Désinstaller seulement garde vos données : vous les retrouverez si vous réinstallez Acta.

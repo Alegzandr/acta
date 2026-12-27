@@ -56,7 +56,7 @@ test("a section for the agents that are off is left out, to the next heading of 
   expect(both.body).not.toContain("only with");
 });
 
-test("nothing names an agent that is off", async () => {
+test("with Claude Code alone, nothing names another agent", async () => {
   for (const language of languages) {
     for (const { title, body } of Object.values(readTexts(await loadFiles(language)))) {
       expect(title + body).not.toMatch(/codex|gemini|chatgpt|antigravity/i);
@@ -76,5 +76,6 @@ test("codes that are keys, and those that are not", () => {
 test("a chapter is a page the tabs keep", () => {
   expect(routeKey({ page: "guide", chapter: "vault" })).toBe("guide:vault");
   expect(parseRoute("guide:vault")).toEqual({ page: "guide", chapter: "vault" });
+  expect(parseRoute("guide:claude-code")).toEqual({ page: "guide", chapter: "agent" });
   for (const wrong of ["guide", "guide:other", "guide:vault:1"]) expect(parseRoute(wrong)).toBeNull();
 });

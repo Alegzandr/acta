@@ -24,22 +24,22 @@ In no case does this protect your data from a program that runs under your own a
 
 ## What is not encrypted
 
-- Your settings, the layout, the list of open tabs and the usage percentages of your Claude plan. They hold no title and no text.
-- `linked-folders`: fingerprints of your working folders, so that a Claude Code session knows at once whether Acta knows its folder. The paths themselves are not in it.
+- Your settings, the layout, the list of open tabs and the usage percentages of your plan. They hold no title and no text.
+- `linked-folders`: fingerprints of your working folders, so that a session of your agent knows at once whether Acta knows its folder. The paths themselves are not in it.
 - The cookies and site data of the chat and of the agent browser, in the data folder, as any browser keeps them. What an extension keeps is there too.
 - An attached file, while you have it open in another app. See [when the copy is deleted](notes.md#work-with-attached-files).
 - Files you save yourself, with "Save as file…" for example.
-- The folders Acta makes in `acta-projects`, in your home folder, for projects that have none. Each has the name of its project, and holds what Claude Code writes there. To keep a name off the disk, choose a folder yourself first.
+- The folders Acta makes in `acta-projects`, in your home folder, for projects that have none. Each has the name of its project, and holds what your agent writes there. To keep a name off the disk, choose a folder yourself first.
 - The log. It holds technical messages, not your text.
-- Claude Code's own conversations. Claude Code, not Acta, stores them in plain text in `~/.claude/projects/`, for 30 days by default. They include what it read from Acta. See [its documentation](https://code.claude.com/docs/en/data-usage).
+- Your agent's own conversations. The agent, not Acta, stores them, and they include what it read from Acta. Claude Code keeps them in plain text in `~/.claude/projects/`, for 30 days by default. See [its documentation](https://code.claude.com/docs/en/data-usage).
 
-Your working folders are yours. Acta writes only one file there, `.claude/settings.local.json`, for the memory setting and the commit rules, and tells git to leave it out.
+Your working folders are yours. Acta writes only one file there, `.claude/settings.local.json`, for Claude Code's memory setting and the commit rules, and tells git to leave it out.
 
 ## What leaves this computer
 
-**What Claude Code reads goes to Anthropic.** When Claude Code works with Acta, the briefing and the records it looks up become part of its conversation, like the files it reads. This includes your name and job title, and the contacts named in the work. Your Claude plan's terms apply.
+**What your agent reads goes to its provider**, such as Anthropic for Claude Code. When it works with Acta, the briefing and the records it looks up become part of its conversation, like the files it reads. This includes your name and job title, and the contacts named in the work. The terms of your plan with that provider apply.
 
-To keep something away from Claude Code, do not write it in a project it works on. Values in the vault are never shown to it, but a command you allow can [receive one](vault.md#claude-code-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
+To keep something away from your agent, do not write it in a project it works on. Values in the vault are never shown to it, but a command you allow can [receive one](vault.md#your-agent-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
 
 The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
 
@@ -53,11 +53,11 @@ Acta does not load images from the web in your texts, so opening a note contacts
 
 ## Remove everything
 
-1. In Settings › Claude Code, choose "Remove from Claude Code".
+1. In Settings › Your agent, choose "Remove from your agent".
 2. In Settings › Data, choose "Reset Acta…". Tick the boxes to remove the sign-ins and the voice models too. Your settings and the log stay.
 3. Uninstall Acta. On Windows, use the system's list of installed apps. For macOS and Linux, see the [install page](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall).
 4. Delete the data folder, listed at the top of this page. On macOS, also delete the log folder `~/Library/Logs/Acta`; on Linux, `~/.local/state/acta`. On Windows, the log is in the data folder.
 
-Your backups, the files you saved yourself, the folders in `acta-projects` and Claude Code's conversations are not in these folders. Delete them yourself if you want to.
+Your backups, the files you saved yourself, the folders in `acta-projects` and your agent's conversations are not in these folders. Delete them yourself if you want to.
 
 Uninstalling alone keeps your data, so that you can install Acta again and find it.

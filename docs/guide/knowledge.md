@@ -1,15 +1,15 @@
 # Knowledge
 
-The knowledge base is what you and Claude Code should not have to learn twice. Claude Code reads it at work, and writes most of it. You check it and correct it.
+The knowledge base is what you and your agent should not have to learn twice. The agent reads it at work, and writes most of it. You check it and correct it.
 
 ## Documents and memories
 
 - A **document** is a text to read again: a specification, an architecture, the result of a study.
 - A **memory** is one fact, in a few lines: a convention, a pitfall, a preference.
 
-To have something remembered, tell Claude Code: "remember that the staging server restarts at midnight". Or write it in a note, and file the note with Claude Code.
+To have something remembered, tell your agent: "remember that the staging server restarts at midnight". Or write it in a note, and file the note with it.
 
-To add a document you already have, use File › New document from file…. It takes a `.md` or `.txt` file: check the text, say in one line what it is, and save. You can also ask Claude Code, or use a terminal in the project's folder:
+To add a document you already have, use File › New document from file…. It takes a `.md` or `.txt` file: check the text, say in one line what it is, and save. You can also ask your agent, or use a terminal in the project's folder:
 
 ```sh
 acta kb import architecture.md
@@ -32,7 +32,7 @@ If something is filed too narrowly, move it up with "Move to…" in its menu.
 
 Open a document and choose "Edit". `Mod+Enter` saves, and `Esc` leaves the editor. `Mod+Shift+M` switches between formatted text and the Markdown source.
 
-If Claude Code changed another section while you were writing, both changes are kept.
+If your agent changed another section while you were writing, both changes are kept.
 
 ## History
 
@@ -48,15 +48,15 @@ A memory can become false. Acta marks the ones to check, and says why:
 - nobody has checked it for 90 days;
 - it may contradict another memory, or repeat it.
 
-On the knowledge page, Page › Review memories written by Claude Code lists what it wrote. For a memory to check, choose one:
+On the knowledge page, Page › Review memories written by your agent lists what it wrote. For a memory to check, choose one:
 
 | Action | When |
 |---|---|
 | Mark as still true | You checked it, and it holds. Key: `V`. |
 | Edit | It is almost right. |
-| Mark as no longer true | It no longer holds. Claude Code stops using it. |
+| Mark as no longer true | It no longer holds. Your agent stops using it. |
 | Merge into… | Another memory says the same thing. |
 
 A memory that is no longer true is kept, out of the way. "Make live again" brings it back.
 
-Claude Code follows the same marks: it treats a memory to check as a lead, not as a fact.
+Your agent follows the same marks: it treats a memory to check as a lead, not as a fact.

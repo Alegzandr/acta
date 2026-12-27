@@ -1,15 +1,15 @@
 # Connaissances
 
-Les connaissances sont ce que vous et Claude Code ne devriez pas avoir à apprendre deux fois. Claude Code les lit pendant son travail, et en écrit la plus grande partie. Vous les vérifiez et vous les corrigez.
+Les connaissances sont ce que vous et votre agent ne devriez pas avoir à apprendre deux fois. L’agent les lit pendant son travail, et en écrit la plus grande partie. Vous les vérifiez et vous les corrigez.
 
 ## Documents et mémoires
 
 - Un **document** est un texte à relire : une spécification, une architecture, le résultat d’une étude.
 - Une **mémoire** est un seul fait, en quelques lignes : une convention, un piège, une préférence.
 
-Pour faire retenir quelque chose, dites-le à Claude Code : « retiens que le serveur de test redémarre à minuit ». Ou écrivez-le dans une note, et classez la note avec Claude Code.
+Pour faire retenir quelque chose, dites-le à votre agent : « retiens que le serveur de test redémarre à minuit ». Ou écrivez-le dans une note, et classez la note avec lui.
 
-Pour ajouter un document que vous avez déjà, utilisez Fichier › Nouveau document depuis un fichier…. Le fichier est un `.md` ou un `.txt` : vérifiez le texte, dites en une ligne ce que c’est, et enregistrez. Vous pouvez aussi le demander à Claude Code, ou utiliser un terminal dans le dossier du projet :
+Pour ajouter un document que vous avez déjà, utilisez Fichier › Nouveau document depuis un fichier…. Le fichier est un `.md` ou un `.txt` : vérifiez le texte, dites en une ligne ce que c’est, et enregistrez. Vous pouvez aussi le demander à votre agent, ou utiliser un terminal dans le dossier du projet :
 
 ```sh
 acta kb import architecture.md
@@ -32,7 +32,7 @@ Si quelque chose est rangé trop bas, remontez-le avec « Déplacer vers… 
 
 Ouvrez un document et choisissez « Modifier ». `Mod+Enter` enregistre, `Esc` quitte l’éditeur. `Mod+Shift+M` passe du texte mis en forme à la source Markdown, et inversement.
 
-Si Claude Code a changé une autre section pendant que vous écriviez, les deux modifications sont gardées.
+Si votre agent a changé une autre section pendant que vous écriviez, les deux modifications sont gardées.
 
 ## Historique
 
@@ -48,15 +48,15 @@ Une mémoire peut devenir fausse. Acta signale celles à vérifier, et dit pourq
 - personne ne l’a vérifiée depuis 90 jours ;
 - elle contredit peut-être une autre mémoire, ou la répète.
 
-Sur la page des connaissances, Page › Revoir les mémoires écrites par Claude Code montre ce qu’il a écrit. Pour une mémoire à vérifier, choisissez :
+Sur la page des connaissances, Page › Revoir les mémoires écrites par votre agent montre ce qu’il a écrit. Pour une mémoire à vérifier, choisissez :
 
 | Action | Quand |
 |---|---|
 | Marquer comme toujours valable | Vous avez vérifié, et elle tient. Touche : `V`. |
 | Modifier | Elle est presque juste. |
-| Marquer comme obsolète | Elle n’est plus vraie. Claude Code cesse de s’en servir. |
+| Marquer comme obsolète | Elle n’est plus vraie. Votre agent cesse de s’en servir. |
 | Fusionner dans… | Une autre mémoire dit la même chose. |
 
 Une mémoire obsolète est conservée, à l’écart. « Rétablir » la remet en service.
 
-Claude Code suit les mêmes signalements : pour lui, une mémoire à vérifier est une piste, pas un fait.
+Votre agent suit les mêmes signalements : pour lui, une mémoire à vérifier est une piste, pas un fait.

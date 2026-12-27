@@ -3,6 +3,11 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
+## Unreleased
+
+- The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one
+  only for what is its own.
+
 ## 0.8.1 (2026-12-27)
 
 - Claude Code is no longer the only way in: the first screen asks which agent you use, Claude

@@ -182,8 +182,7 @@ summary {
   display: flex;
   gap: 2px;
 }
-.top nav a,
-.quiet-link {
+.top nav a {
   padding: 8px 12px;
   border-radius: var(--radius);
   color: var(--text-muted);
@@ -193,7 +192,6 @@ summary {
 }
 .top nav a:hover,
 .top nav a[aria-current],
-.quiet-link:hover,
 .theme:hover {
   color: var(--text);
 }
@@ -223,6 +221,87 @@ summary {
 .theme[data-now="light"] > :first-child {
   display: none;
 }
+/* The language, at the bottom of each page */
+.world {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.world[hidden] {
+  display: none;
+}
+.world:hover {
+  color: var(--text);
+}
+.languages {
+  width: min(360px, calc(100vw - 40px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--hair-strong);
+  border-radius: 16px;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 28%);
+}
+.languages::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.languages > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 20px 12px 32px;
+}
+.languages h2 {
+  font-size: 19px;
+  line-height: 26px;
+}
+.languages .close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.languages .close:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.languages ul {
+  display: grid;
+  gap: 4px;
+  padding: 0 20px 20px;
+  list-style: none;
+}
+.languages a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font: 400 16px / 24px var(--font-sans);
+  text-decoration: none;
+}
+.languages a:hover {
+  background: var(--fill-hover);
+}
+.languages a[aria-current] {
+  background: var(--fill-selected);
+  font-weight: 500;
+}
 .bottom {
   display: flex;
   flex-wrap: wrap;
@@ -235,7 +314,7 @@ summary {
   font: 400 14px / 22px var(--font-sans);
 }
 .bottom p:first-child {
-  max-width: 54ch;
+  max-width: 46ch;
 }
 .bottom p + p {
   display: flex;
@@ -558,11 +637,11 @@ main > .contents {
 .reader aside nav summary {
   display: none;
 }
-/* A group is a small quiet label, the chapter one reads is a filled row: neither is taken for the other */
+/* A group is a title, bright and bold over its quiet chapters. The one being read is a filled row. */
 .reader aside nav p {
-  margin: 26px 0 6px;
-  color: var(--text-subtle);
-  font: 500 13px / 18px var(--font-sans);
+  margin: 28px 0 6px;
+  color: var(--text);
+  font: var(--site-label);
 }
 .reader aside ul,
 .sections ul {
@@ -597,7 +676,8 @@ main > .contents {
 }
 .sections p {
   margin-bottom: 6px;
-  color: var(--text-subtle);
+  color: var(--text);
+  font: var(--site-label);
 }
 .sections a[aria-current] {
   color: var(--text);
@@ -612,11 +692,16 @@ main > .contents {
 .crumbs a:hover {
   color: var(--text);
 }
+.crumbs span {
+  color: var(--text);
+  font-weight: 500;
+}
 .crumbs span::before {
   content: "/";
   content: "/" / "";
   margin: 0 10px;
   color: var(--text-disabled);
+  font-weight: 400;
 }
 .prose {
   color: var(--text-muted);
@@ -882,9 +967,6 @@ mark {
     padding-right: 16px;
   }
   .top nav a {
-    padding: 8px 6px;
-  }
-  .quiet-link {
     padding: 8px 6px;
   }
 }

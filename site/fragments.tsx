@@ -28,6 +28,7 @@ import {
   SquareTerminal,
   Sun,
   UserRound,
+  X,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -525,7 +526,16 @@ export function fragments(language: Language): Record<string, string> {
 }
 
 const GLYPHS = {
-  ...{ moon: Moon, sun: Sun, install: Download, guide: BookOpen, terminal: SquareTerminal },
+  ...{
+    moon: Moon,
+    sun: Sun,
+    world: Globe,
+    check: Check,
+    close: X,
+    install: Download,
+    guide: BookOpen,
+    terminal: SquareTerminal,
+  },
   // How it works
   ...{ folder: FolderPlus, plug: Plug, agent: Bot },
   // Also in Acta, by chapter
