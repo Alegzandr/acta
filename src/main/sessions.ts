@@ -6,6 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   type AgentLaunch,
@@ -46,6 +47,7 @@ import {
   type Sessions,
   type Size,
 } from "../shared/sessions.ts";
+import { makeBaseFolder } from "./base-folder.ts";
 import { errorKind, log } from "./log.ts";
 import type { PreferencesFile } from "./preferences.ts";
 import { Pty } from "./pty.ts";
@@ -422,6 +424,14 @@ export class SessionManager {
     // Once the page has folders, the one used without saving it no longer counts.
     const unsaved = seen.length === 0 ? this.#unsaved.get(projectId) : undefined;
     if (unsaved) seen.push({ path: unsaved, own: true, active: true });
+    if (seen.length === 0) {
+      // Made only for a session that can start: a failed one leaves nothing behind.
+      if (!(await resolveAgent(provider, searchPath))) return { phase: "not_found" };
+      if (!current()) return null;
+      const base = this.#makeBaseFolder(owner, projectId);
+      if (!base) return { phase: "ask" };
+      seen.push({ path: base, own: true, active: true });
+    }
     const active = seen.find((folder) => folder.active);
     if (!active) return { phase: "ask" };
     const plan = await planFolders(seen);
@@ -466,6 +476,23 @@ export class SessionManager {
     if (launch.settingsLeftOut) this.#endRules(entry);
     if (!entry.ruled) log("sessions: the page's commit rules were not passed");
     return { spec: launch.spec, leftOut, rules: entry.ruled ? "applied" : "off", token };
+  }
+
+  /** Null when none can be made, such as in a home that cannot be written: the user is asked then. */
+  #makeBaseFolder(page: Owner, projectId: number): string | null {
+    const { store } = this.#host;
+    if (!store.writable) return null;
+    try {
+      // Another session of the project may have made it meanwhile.
+      const there = visibleFolders(store, page).find((seen) => seen.active);
+      if (there) return there.folder.path;
+      const made = makeBaseFolder(store, projectId, os.homedir());
+      this.#host.dataChanged();
+      return made;
+    } catch (error) {
+      log(`sessions: base folder not made (${errorKind(error)})`);
+      return null;
+    }
   }
 
   /** The settings file to pass. Without one the session still starts, and the guard asks for every commit. */

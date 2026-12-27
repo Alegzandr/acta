@@ -35,11 +35,9 @@ test("the status claims nothing that was not checked", () => {
   expect(setupStatus({ checked: true, check: null })).toBe("unknown");
   expect(setupStatus({ checked: true, check: { ...done, rule: false } })).toBe(2);
   expect(setupStatus({ checked: true, check: done })).toBe("ready");
-  expect(claudeStatus(null, true)).toBe("not_set_up");
-  expect(claudeStatus({ ...done, rule: false }, true)).toBe("not_set_up");
-  expect(claudeStatus(done, false)).toBe("no_folder");
-  expect(claudeStatus(done, true)).toBe("ready");
-  expect(claudeStatus(done, null)).toBe("ready");
+  expect(claudeStatus(null)).toBe("not_set_up");
+  expect(claudeStatus({ ...done, rule: false })).toBe("not_set_up");
+  expect(claudeStatus(done)).toBe("ready");
 });
 
 /** A `claude` that has nothing installed and installs nothing. */

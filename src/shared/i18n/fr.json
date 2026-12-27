@@ -853,7 +853,8 @@
   "folders.from_project": "du projet {name}",
   "folders.add": "Ajouter un dossier…",
   "folders.hint": "{Agent} démarre dans le dossier actif et peut aussi utiliser les autres.",
-  "folders.none": "Aucun dossier de travail. Le terminal demandera où démarrer.",
+  "folders.none": "Pas encore de dossier de travail. Au premier démarrage de {agent}, Acta en crée un au nom du projet dans {folder}, dans votre dossier personnel. Vous pouvez aussi en choisir un.",
+  "folders.none.several": "Pas encore de dossier de travail. Au premier démarrage d’un agent, Acta en crée un au nom du projet dans {folder}, dans votre dossier personnel. Vous pouvez aussi en choisir un.",
   "folders.set": "Définir le dossier de travail…",
   "folders.not_found": "Introuvable sur cet ordinateur",
   "folders.locate": "Localiser…",
@@ -1507,7 +1508,6 @@
   "settings.licences.hint_linux": "Inter et JetBrains Mono sous licence SIL Open Font License, Lucide sous licence ISC.",
   "statusbar.not_set_up": "{Agent} : non configuré",
   "statusbar.not_found": "{Agent} : introuvable",
-  "statusbar.no_folder": "{Agent} : aucun dossier",
   "statusbar.ready": "{Agent} : prêt",
   "statusbar.last_wrote": "Dernière écriture {when} dans {topic}",
   "statusbar.version": "Acta {version}",
@@ -2194,6 +2194,7 @@
     "one": "Pas d’agent sur ce {level_lower}",
     "other": "Pas d’agent sur cet {level_lower}"
   },
+  "tool.claude_none_base": "Démarre dans un nouveau dossier au nom de ce projet, créé dans {folder}, dans votre dossier personnel.",
   "tool.claude_none_body": {
     "by": "level_lower",
     "one": "Démarre dans {folder} avec ce que sait ce {level_lower}.",

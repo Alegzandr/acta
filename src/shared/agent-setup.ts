@@ -36,9 +36,6 @@ export function setupStatus({ checked, check }: Pick<SetupState, "checked" | "ch
   return isSetUp(check) ? "ready" : [check.files, check.plugin, check.rule].filter(Boolean).length;
 }
 
-export type ClaudeStatus = "not_set_up" | "no_folder" | "ready";
-/** `hasFolder`: null without an open project, where setup alone decides. */
-export function claudeStatus(check: SetupCheck | null, hasFolder: boolean | null): ClaudeStatus {
-  if (!check || !isSetUp(check)) return "not_set_up";
-  return hasFolder === false ? "no_folder" : "ready";
-}
+export type ClaudeStatus = "not_set_up" | "ready";
+export const claudeStatus = (check: SetupCheck | null): ClaudeStatus =>
+  check && isSetUp(check) ? "ready" : "not_set_up";

@@ -17,6 +17,9 @@ export const PER_PAGE_MAX = 4;
 /** Sessions Acta starts again after a restart. */
 export const KEPT_MAX = 16;
 
+/** In the home folder: where the projects that were given no folder get one of their own. */
+export const BASE_FOLDERS = "acta-projects";
+
 export type InstanceState =
   /** It ran when Acta last quit: it starts when it is shown. */
   | { phase: "kept" }
@@ -25,7 +28,7 @@ export type InstanceState =
   | { phase: "ready" }
   | { phase: "running" }
   | { phase: "ended"; code: number | null }
-  /** No working folder anywhere up the chain. */
+  /** No working folder anywhere up the chain, and none could be made. */
   | { phase: "ask" }
   /** The active folder is not on this computer. */
   | { phase: "missing"; path: string }

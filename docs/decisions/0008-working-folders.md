@@ -1,6 +1,6 @@
 # 0008 - Working folders
 
-Status: accepted, amended by 0011 (folder sets, the active folder, always inherited, commit modes)
+Status: accepted, amended by 0011 (folder sets, the active folder, always inherited, commit modes) and on 2026-12-27 (base folder)
 Date: 2026-11-20
 
 ## Context
@@ -18,7 +18,7 @@ ADR 0005 already maps a repository root to a project (`acta link`) so hooks know
 - each additional folder passed with `--add-dir`;
 - `ACTA_PROJECT`, `ACTA_EPIC`, `ACTA_TOPIC` set as in ADR 0005, so the session is focused on what it was opened from without any lookup.
 
-If nothing is attached anywhere up the chain, the terminal asks for a folder once and offers to save it at project level. If the primary folder no longer exists, the terminal says so and offers to pick another; it never silently starts somewhere else.
+If nothing is attached anywhere up the chain, Acta makes a base folder for the project and starts there (amendment 2026-12-27); the terminal asks for a folder only when none can be made. If the primary folder no longer exists, the terminal says so and offers to pick another; it never silently starts somewhere else.
 
 **The reverse direction, for sessions started outside Acta.** When `claude` is launched from an ordinary terminal, hooks resolve the launch directory against all attached folders, most specific first: a folder attached to a topic focuses that topic, to an epic that epic, to a project that project. A directory inside an attached folder matches it; the deepest attached folder wins. This replaces the project-only mapping of ADR 0005 and makes "one git worktree per topic" work with no ceremony: attach the worktree to the topic, and any session started there is on that topic.
 
@@ -77,7 +77,20 @@ The terminal's header names its session "Claude · T-12 Embed the terminal" and 
 ## Amendment (2026-11-22): the pre-check hashes are obscured, not secret
 The salted SHA-256 hashes in the plaintext pre-check file (`link_index.rs`) keep folder paths from being read off the disk, but the salt sits beside them. Anyone with a copy of the data directory can hash guessed paths and confirm, offline, which ones are attached. Accepted: the file exists so hooks can exit before the keychain, and the paths it confirms are the user's own folders, which the same account can list anyway. It is not to be described as protecting paths from someone holding the data directory.
 
+## Amendment (2026-12-27): a base folder, made without asking
+The user found that being asked for a folder on new work gets in the way. A topic already starts in its project's folder; the question came only from projects made by name alone.
+- **When.** At the first start of an agent on a page that sees no folder: Acta makes one, attaches it to the project and starts there. Every page of the project then has it. Not when the project is created: one that never starts an agent leaves nothing on the disk, and existing projects are covered too.
+- **Where.** `acta-projects/<project title>` in the home folder. Not `Acta`, which on Windows and macOS is also the name of a clone of `acta`; not Documents, which OneDrive often synchronises and macOS guards with a question. A symlink or junction in its place works. What a file system refuses in a title becomes `_`.
+- **Never someone else's.** A folder of that name is used only when it is empty and attached nowhere, or when this project had it before. Otherwise a number follows the name.
+- **Another folder.** "Set working folder..." before the first start, "Add folder..." on any page after it: a topic given its own starts there (ADR 0011). Removing the folder from the project deletes nothing on the disk.
+- **When none can be made** (the home folder cannot be written), the terminal asks, as before.
+- **Only for a session that can start.** The agent is found first; a start that fails, or that is closed meanwhile, makes nothing.
+- **Privacy.** The folder's name is the project's title, readable on the disk, unlike the database: a name one recognises is the point of a folder the user opens. The screens that announce it say so, and the guide lists it under what is not encrypted. To keep a title off the disk, choose a folder first. Neither a reset nor uninstalling deletes these folders, which hold the user's own files.
+- **Not one folder per topic.** A project is usually one repository or one set of files that its topics share; a folder each would part them. A topic that needs its own is given one.
+- The status bar no longer says "no folder": nothing is missing before a session can start.
+
 ## Changelog
+- 2026-12-27: a project without a folder gets a base folder at the first start of an agent.
 - 2026-11-21: "Live files" added: no handle held on user folders, presence polled, renamed or moved folders followed by identity, Acta leaves its launch directory.
 - 2026-11-21: ADR 0011 replaces the primary folder with an active folder chosen per page, makes inheritance unconditional (the include-inherited switch and its ruling are withdrawn; another checkout of the same repository as the active folder is left out instead), and adds names, icons and commit modes. Path identity, reverse resolution, not-found and repair, the empty case and the process-argument ruling stand. `--add-dir` confirmed in `claude --help` 2.1.330.
 - 2026-11-22: amendment: the pre-check hashes are obscured, not secret.
