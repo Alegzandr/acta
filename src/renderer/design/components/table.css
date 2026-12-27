@@ -49,6 +49,11 @@
   flex-basis: 88px;
 }
 /* "Overdue by 12 days", whole. */
+/* A date is as small here as everywhere else. */
+.a-table-cell[data-column="due"],
+.a-table-cell[data-column="updated"] {
+  font: var(--type-small);
+}
 .a-table-cell[data-column="due"] {
   flex-basis: 148px;
 }

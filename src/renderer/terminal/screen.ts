@@ -26,8 +26,9 @@ function withCommas(colour: string): string {
   return `rgba(${r}, ${g}, ${b}, ${a / 100})`;
 }
 
-function theme(): ITheme {
-  const style = getComputedStyle(document.documentElement);
+/** The colours where it is shown: the left sidebar is dark in both themes. */
+function theme(place: Element): ITheme {
+  const style = getComputedStyle(place);
   const token = (name: string) => style.getPropertyValue(`--${name}`).trim();
   const bright = (name: string) => `bright${name[0]?.toUpperCase()}${name.slice(1)}`;
   return {
@@ -76,7 +77,7 @@ export class Screen {
     const terminal = new Terminal({
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"),
       fontSize: options.textSize,
-      theme: theme(),
+      theme: theme(document.documentElement),
       scrollback: SCROLLBACK,
       scrollbar: { width: 10 },
       // Shift+Enter and the like reach Claude Code as such.
@@ -103,6 +104,7 @@ export class Screen {
   /** Shows it in `parent`. The first time, its size starts the process. */
   async attach(parent: HTMLElement): Promise<void> {
     parent.append(this.#element);
+    this.restyle();
     this.#observer.observe(this.#element);
     if (this.#opened) return;
     this.#opened = true;
@@ -146,7 +148,7 @@ export class Screen {
   }
 
   restyle(): void {
-    this.#terminal.options.theme = theme();
+    this.#terminal.options.theme = theme(this.#element.isConnected ? this.#element : document.documentElement);
   }
 
   get idle(): boolean {
