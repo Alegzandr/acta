@@ -3,7 +3,8 @@
 What is open, one line per item: what is left, never how it was built. What is done, its build notes and what the user settled on the way are in [docs/plan-history.md](docs/plan-history.md), what each version brings in [CHANGELOG.md](CHANGELOG.md). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user".
 
 ## Release
-- [ ] 0.8.0, the first Electron release: tagged `v0.8.0` (2ddd212). Check that the Release run published it, then `update-e2e.yml`
+- [ ] After the next release, `update-e2e.yml` from 0.8.0: the first real self-update of the Electron app (the workflow takes 0.8.0 or later only)
+- [ ] Check the macOS version before an update: 0.8.0 needs macOS 13 (its `acta` command 13.5), and 0.7.0 would take it on an older one
 
 ## To build or measure
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process

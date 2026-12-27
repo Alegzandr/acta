@@ -473,5 +473,8 @@ On 2026-12-27, with 0.8.0, PLAN.md was cut to what is open. The milestones and w
 - 2026-11-22: the trash can delete a selection, or everything, permanently after a confirmation (amends ADR 0006).
 - 2026-11-22: people are contacts: a contact list with optional job title, company and how to address them; a person is always a contact, never free text; a contact lives at one level (all projects, project, epic) and is seen there and below; Claude Code may create a contact (name only) when the user names someone new, and reads the user's name and job title from Settings > Profile. Supersedes the free-text person of 2026-11-21.
 
+## Released since
+- 2026-12-27: v0.8.0 released, the first Electron version, tagged by the user. Update from 0.7.0 with its data proven on Windows, macOS (Apple silicon) and Linux by the release run 52127650289; the published Linux build also took over a large 0.7 database.
+
 ## Dropped from PLAN.md
 - Design system audit, "Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash)": about the GPUI screens, which the Electron design replaced.
