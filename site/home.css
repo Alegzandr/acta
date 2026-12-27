@@ -478,16 +478,19 @@ main > .hero {
 .safe {
   margin-top: var(--under);
 }
+/* The agent is in the middle, as far from Acta as from its maker */
 .safe > .app {
-  grid-template-columns: minmax(0, 1fr) clamp(90px, 12vw, 170px) auto;
+  --place: 168px;
+  --in: clamp(16px, 4vw, 56px);
+  grid-template-columns: calc(50% + var(--place) / 2 + var(--in)) minmax(0, 1fr) calc(var(--place) + var(--in));
   padding: clamp(28px, 5vw, 64px);
 }
 .inside {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(40px, 1fr) auto;
+  grid-template-columns: var(--place) minmax(0, 1fr) var(--place);
   align-items: center;
-  padding: 60px clamp(20px, 4vw, 56px);
+  padding: 60px calc(var(--in) - 1px);
   border: 1px solid var(--success);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--success) 7%, var(--raised));
@@ -503,6 +506,7 @@ main > .hero {
   font: var(--type-ui-strong);
 }
 .place {
+  width: var(--place);
   display: grid;
   justify-items: center;
   gap: 2px;
@@ -830,6 +834,31 @@ main > .faq {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@media (max-width: 940px) {
+  /* The way out goes down */
+  .safe > .app {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 24px 20px;
+  }
+  .inside {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    justify-self: stretch;
+    padding: 56px 12px 24px;
+  }
+  .link {
+    top: 0;
+    width: 2px;
+    height: 48px;
+    margin: 12px 0;
+    background: linear-gradient(var(--line) 50%, transparent 0) 0 0 / 2px 12px;
+  }
+  .link > span {
+    inset: 15px auto auto 14px;
+    white-space: nowrap;
+  }
+}
 @media (max-width: 760px) {
   .stage {
     width: 100vw;
@@ -861,31 +890,6 @@ main > .faq {
   .safe li + li {
     border-top: 1px solid var(--hair);
     border-left: 0;
-  }
-  /* The way out goes down */
-  .safe > .app {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    padding: 24px 20px;
-  }
-  .inside {
-    justify-self: stretch;
-    padding-inline: 12px;
-  }
-  .inside .link {
-    top: -35px;
-    margin-inline: 6px;
-  }
-  .link[data-out] {
-    top: 0;
-    width: 2px;
-    height: 56px;
-    margin: 12px 0;
-    background: linear-gradient(var(--line) 50%, transparent 0) 0 0 / 2px 12px;
-  }
-  .link > span {
-    inset: 18px auto auto 14px;
-    white-space: nowrap;
   }
   .paper {
     padding: 24px 20px 0;
