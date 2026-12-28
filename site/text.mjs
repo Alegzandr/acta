@@ -107,10 +107,13 @@ export const TEXT = {
         "A Monday morning in Acta: an agent takes a bug up again where it was left, writes down what it did, and the week of all your projects.",
       why: {
         title: "The same request",
-        items: { without: "Without Acta", with: "With Acta" },
+        items: {
+          without: ["Without Acta", "Your agent asks where the work stands."],
+          with: ["With Acta", "Your agent knows where the work stands, what was decided and what comes next."],
+        },
       },
       features: {
-        session: ["Your agent keeps the log", "You read it, and correct it."],
+        session: ["Your agent keeps the log", "You can correct it."],
         list: ["Your week", "All your projects, the late ones first."],
         report: ["The client’s report", "In Word or PDF."],
       },
@@ -137,7 +140,7 @@ export const TEXT = {
           "files-and-commits": ["Files and commits", "Beside your topics."],
           notes: ["Notes", "One line, filed later."],
           knowledge: ["Project rules", "Written only once."],
-          people: ["Questions", "Who answers, and when."],
+          people: ["Questions", "Who answers, and by when."],
           vault: ["Passwords", "Used only with your yes."],
         },
       },
@@ -145,7 +148,7 @@ export const TEXT = {
         title: "Security",
         items: [
           ["On your computer", "No tracking, no server."],
-          ["Encrypted", "Encrypt your disk as well."],
+          ["Encrypted", "The database. Encrypt your disk too."],
           ["What leaves", "What your agent reads."],
         ],
         more: "What is stored, and where",
@@ -159,11 +162,11 @@ export const TEXT = {
           ],
           [
             "Are my clients kept apart?",
-            "Yes, with one project for each. Only what you open to all projects is shared. The commands you allow and the agent browser are not limited to one project.",
+            "Yes, with one project for each. Acta gives your agent only that project, and what you open to all. The commands you allow and the agent browser are not limited to one project.",
           ],
           [
             "I already have Jira. Why Acta?",
-            "Jira follows the team. Acta follows your own work: where you were, why, who you are waiting for. The two are not synchronised.",
+            "Jira follows the team’s work. Acta follows your own work: where you were, why, who you are waiting for. The two are not synchronised.",
           ],
           [
             "Is it useful if I do not write code?",
@@ -171,7 +174,7 @@ export const TEXT = {
           ],
           [
             "What does Acta change on my computer?",
-            "It adds a plugin to your agent, and a few settings to Claude Code. You see the list first, and can take it all back. It also keeps Claude Code up to date, which you can turn off.",
+            "It adds a plugin to your agent, and changes a few settings of Claude Code. You see the list first, and can take it all back. It also keeps Claude Code up to date, which you can turn off.",
           ],
           [
             "Which agents does it work with?",
@@ -307,10 +310,13 @@ export const TEXT = {
         "Un lundi matin dans Acta : un agent reprend un bug là où il en était, note ce qu’il a fait, et la semaine de tous vos projets.",
       why: {
         title: "La même demande",
-        items: { without: "Sans Acta", with: "Avec Acta" },
+        items: {
+          without: ["Sans Acta", "Votre agent demande où en est le travail."],
+          with: ["Avec Acta", "Votre agent sait où en est le travail, ce qui est décidé et ce qui vient ensuite."],
+        },
       },
       features: {
-        session: ["Votre agent tient le journal", "Vous relisez, et corrigez."],
+        session: ["Votre agent tient le journal", "Vous pouvez le corriger."],
         list: ["Votre semaine", "Tous vos projets, les retards d’abord."],
         report: ["Le compte rendu du client", "En Word ou en PDF."],
       },
@@ -337,15 +343,15 @@ export const TEXT = {
           "files-and-commits": ["Fichiers et commits", "À côté de vos sujets."],
           notes: ["Notes", "Une ligne, classée plus tard."],
           knowledge: ["Règles du projet", "Écrites une seule fois."],
-          people: ["Questions", "Qui répond, et quand."],
-          vault: ["Mots de passe", "Utilisés avec votre accord."],
+          people: ["Questions", "Qui répond, et pour quand."],
+          vault: ["Mots de passe", "Jamais sans votre accord."],
         },
       },
       privacy: {
         title: "Sécurité",
         items: [
           ["Sur votre ordinateur", "Aucun suivi, aucun serveur."],
-          ["Chiffré", "Chiffrez aussi votre disque."],
+          ["Chiffré", "La base de données. Chiffrez aussi votre disque."],
           ["Ce qui sort", "Ce que lit votre agent."],
         ],
         more: "Ce qui est gardé, et où",
@@ -359,11 +365,11 @@ export const TEXT = {
           ],
           [
             "Mes clients sont-ils séparés ?",
-            "Oui, avec un projet pour chacun. Seul ce que vous ouvrez à tous les projets est partagé. Les commandes que vous autorisez et le navigateur de l’agent ne sont pas limités à un projet.",
+            "Oui, avec un projet pour chacun. Acta ne donne à votre agent que ce projet, et ce que vous ouvrez à tous. Les commandes que vous autorisez et le navigateur de l’agent ne sont pas limités à un projet.",
           ],
           [
             "J’ai déjà Jira. Pourquoi Acta ?",
-            "Jira suit l’équipe. Acta suit votre propre travail : où vous en étiez, pourquoi, qui doit vous répondre. Les deux ne sont pas synchronisés.",
+            "Jira suit le travail de l’équipe. Acta suit votre propre travail : où vous en étiez, pourquoi, qui doit vous répondre. Les deux ne sont pas synchronisés.",
           ],
           [
             "Est-ce utile si je ne code pas ?",
@@ -371,7 +377,7 @@ export const TEXT = {
           ],
           [
             "Qu’est-ce qu’Acta change sur mon ordinateur ?",
-            "Il ajoute un plugin à votre agent, et quelques réglages à Claude Code. Vous voyez d’abord la liste, et pouvez tout annuler. Il tient aussi Claude Code à jour, ce que vous pouvez désactiver.",
+            "Il ajoute un plugin à votre agent, et change quelques réglages de Claude Code. Vous voyez d’abord la liste, et pouvez tout annuler. Il tient aussi Claude Code à jour, ce que vous pouvez désactiver.",
           ],
           [
             "Avec quels agents fonctionne-t-il ?",

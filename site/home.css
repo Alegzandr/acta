@@ -128,7 +128,16 @@ main > .hero {
   height: auto;
   align-items: stretch;
 }
-/* What each tool is for */
+
+/* For a screen reader: the pictures beside say it to the others */
+.what .aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .beside {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
