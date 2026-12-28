@@ -11,6 +11,8 @@ GitHub release.
   shrinks under the pointer, and everything you press shows it.
 - The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one
   only for what is its own.
+- In the vault, a title, a host or a site being typed is kept when you change tab with the
+  keyboard or quit Acta. It was lost.
 
 ## 0.8.1 (2026-12-27)
 

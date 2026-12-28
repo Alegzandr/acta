@@ -50,6 +50,28 @@ test("a value given up while it is saved closes once, and one refused can be sav
   expect(closed).toEqual(["escape"]);
 });
 
+test("a value typed is saved when its page goes without a blur, once, and not after Esc", async () => {
+  const { draw, saved, closed, onSave, answer, ValueEditor } = await drawn();
+  const editor = (key: string) => (
+    <ValueEditor key={key} label="Host" value="old" max={99} onSave={onSave} onClose={(by) => closed.push(by)} />
+  );
+  const { render } = await draw(editor("typed"));
+  await type(field(), "a.test");
+  await render(editor("not typed"));
+  expect(saved).toEqual(["a.test"]);
+  await answer();
+  expect(closed).toEqual(["leaving"]);
+  await render(editor("given up"));
+  await type(field(), "b.test");
+  await press(field(), "Escape");
+  await render(editor("saved by Enter"));
+  await type(field(), "c.test");
+  await press(field(), "Enter");
+  await render(<p />);
+  await answer();
+  expect(saved).toEqual(["a.test", "c.test"]);
+});
+
 const secret = (onSave: (value: string) => Promise<string | null>, onClose: () => void) => ({
   ...{ label: "Password", made: "", kept: "", long: false, readable: false, onSave, onClose },
 });
