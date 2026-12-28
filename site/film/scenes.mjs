@@ -482,7 +482,7 @@ export const SCENES = {
     },
   },
 
-  data: {
+  clients: {
     async play(film) {
       const { page, t, say, read, snap, click, poster } = film;
       await snap();

@@ -9,7 +9,7 @@ Une question appartient à un sujet, un epic ou un projet, et s’affiche sur sa
 ### En ajouter une
 
 - Demandez-le à votre agent : « ajoute une question pour Marie : l’export peut-il sortir de l’UE ? » Il en ajoute aussi de lui-même quand une réponse doit venir de l’extérieur et qu’il ne doit pas deviner.
-- Ou écrivez une note, puis choisissez « Classer… » et « Question pour… ».
+- Ou écrivez une note, puis sélectionnez-la dans la boîte de réception et choisissez « Question pour… ».
 
 ### La suivre
 

@@ -10,6 +10,13 @@ const system = /Windows/.test(agent)
 
 if (system === "macos") for (const key of document.querySelectorAll("[data-mod]")) key.textContent = "Cmd";
 
+// A section that is now in another chapter.
+const moved = document.querySelector("[data-moved]");
+if (moved && location.hash) {
+  const to = JSON.parse(moved.dataset.moved)[decodeURIComponent(location.hash.slice(1))];
+  if (to) location.replace(to);
+}
+
 // The system of this computer comes first.
 const own = document.querySelector(`.systems > #${system || "none"}`);
 if (own && !/Android|iPhone|iPad/.test(agent) && !location.hash) own.parentElement.prepend(own);

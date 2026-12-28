@@ -1,4 +1,4 @@
-# Backups, import, handover and reset
+# Backups, import, handover
 
 Your data is on this computer only. Make a backup from time to time: it is your copy if the computer is lost or broken.
 
@@ -53,7 +53,7 @@ On the old computer:
 On the new one:
 
 1. [Install Acta](getting-started.md#install), and get your agent ready. You sign in to it again.
-2. Use File › Import…, choose the file and type its passphrase. If you have a vault, Acta asks how it will open here: Windows Hello, or a master password on macOS and Linux.
+2. On the first screen, choose "Import a backup…", or use File › Import…. Choose the file and type its passphrase. If you have a vault, Acta asks how it will open here: Windows Hello, or a master password on macOS and Linux.
 3. Copy your working folders yourself, or clone them again. Acta says which ones it did not find: choose "Locate…" and show it each one.
 4. Turn on your agent's access again on the vault entries it uses. An import always turns it off.
 5. Set your preferences, the browser's sign-ins and its extensions again.
@@ -96,7 +96,7 @@ Snapshots protect you from a mistake, not from a broken disk: they are on the sa
 
 ## The trash
 
-Deleted things stay in the trash for 30 days. Then Acta deletes them for good. Use Go › Go to trash to see them: each row shows the days it has left.
+Deleted things stay in the trash for 30 days. Then Acta deletes them for good. See them in Trash, at the bottom of the left sidebar: each row shows the days it has left.
 
 - Select a row and choose "Restore", or press `R`. `Space` adds a row to the selection. An epic comes back with its topics.
 - "Delete permanently…" and "Empty trash…" cannot be undone.

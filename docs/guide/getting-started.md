@@ -92,9 +92,9 @@ You can take it all back with "Remove from your agent", in Settings › Your age
 
 ## First steps
 
-1. Choose "Capture a note" at the top of the left sidebar, or press `Mod+N`. Write an idea, a bug or a request, then `Mod+Enter`. The note goes to the inbox.
+1. Choose "Capture a note" at the top of the left sidebar, or press `Mod+N`. Write an idea, a bug or a request, and choose "Add". The note goes to the inbox.
 2. Open the project's Inbox in the left sidebar and choose "File with your agent". It proposes topics for your notes. Say yes, or say what to change.
-3. Open a topic and use Tools › Start your agent here. It already knows the topic, so tell it what you want in plain words. For example:
+3. Open a topic and choose "Start your agent", at the top of its page. It already knows the topic, so tell it what you want in plain words. For example:
 
 > Read the topic, then ask me what you need to know before you start.
 
@@ -111,4 +111,4 @@ Acta looks for a new version each time it starts, installs it and restarts by it
 - [Projects, epics and topics](records.md): what each page shows
 - [Notes and the inbox](notes.md): write now, sort later
 - [Working with your agent](agent.md): sessions, commands, what it reads and writes
-- [Help](help.md): when something is not where you expect it
+- [Problems and questions](help.md): when something is not where you expect it

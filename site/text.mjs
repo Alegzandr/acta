@@ -18,12 +18,48 @@ export const FILES = {
   linux: [["Acta-linux-x64.AppImage", `${DOWNLOAD}/Acta-linux-x64.AppImage`]],
 };
 
-/** The chapters of the Guide by what one comes for, in the order they are read here. */
-export const GROUPS = {
-  start: ["getting-started", "records", "notes"],
-  agent: ["agent", "knowledge", "transcripts-and-voice"],
-  daily: ["people", "files-and-commits", "workbench"],
-  data: ["vault", "data", "network", "privacy"],
+/** Sections that changed chapter since the site is online: an old address still leads to its text. */
+export const MOVED = {
+  en: {
+    agent: {
+      "in-your-own-terminal": "command-line#attach-a-folder",
+      "without-a-project": "agent#start-a-session",
+      "the-chat": "browser#the-chat",
+      "the-agent-browser": "browser#the-agent-browser",
+      "several-profiles": "browser#several-profiles",
+      "chrome-extensions": "browser#chrome-extensions",
+    },
+    data: {
+      "export-for-the-client": "clients#export-for-the-client",
+      "at-the-end-of-a-mission": "clients#at-the-end-of-a-mission",
+      "from-the-command-line": "command-line#back-up-and-import",
+    },
+    "getting-started": {
+      "what-setup-changes-in-claude-code": "agent#what-setup-changes-in-claude-code",
+      "what-setup-changes-in-codex-and-gemini": "agent#what-setup-changes-in-codex-and-gemini",
+      "updates-of-claude-code": "agent#updates-of-claude-code",
+    },
+  },
+  fr: {
+    agent: {
+      "dans-votre-propre-terminal": "command-line#rattacher-un-dossier",
+      "sans-projet": "agent#lancer-une-session",
+      "le-chat": "browser#le-chat",
+      "le-navigateur-de-lagent": "browser#le-navigateur-de-lagent",
+      "plusieurs-profils": "browser#plusieurs-profils",
+      "les-extensions-chrome": "browser#les-extensions-chrome",
+    },
+    data: {
+      "exporter-pour-le-client": "clients#exporter-pour-le-client",
+      "en-fin-de-mission": "clients#en-fin-de-mission",
+      "en-ligne-de-commande": "command-line#sauvegarder-et-importer",
+    },
+    "getting-started": {
+      "ce-qui-change-dans-claude-code": "agent#ce-que-change-la-configuration-dans-claude-code",
+      "ce-qui-change-dans-codex-et-gemini": "agent#ce-que-change-la-configuration-dans-codex-et-gemini",
+      "mises-à-jour-de-claude-code": "agent#mises-à-jour-de-claude-code",
+    },
+  },
 };
 
 /** Each in its own words: who looks for one must be able to read it. */
@@ -137,7 +173,7 @@ export const TEXT = {
     },
     guide: {
       title: "Guide",
-      groups: { start: "Start", agent: "With your agent", daily: "Every day", data: "Your data" },
+      groups: { start: "Start", daily: "Every day", further: "Going further", data: "Your data", help: "Help" },
       page: "Documentation",
       heading: "Acta documentation",
       description:
@@ -335,7 +371,10 @@ export const TEXT = {
     },
     guide: {
       title: "Guide",
-      groups: { start: "Prise en main", agent: "Avec votre agent", daily: "Au quotidien", data: "Vos données" },
+      groups: {
+        ...{ start: "Prise en main", daily: "Au quotidien", further: "Aller plus loin", data: "Vos données" },
+        help: "Aide",
+      },
       page: "Toute la documentation",
       heading: "Documentation d’Acta",
       description:

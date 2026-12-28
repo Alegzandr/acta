@@ -1,4 +1,4 @@
-# Help
+# Problems and questions
 
 Something is not where you expect it, or does not work. Find your question here: each answer says what to do now, and links to the rest.
 
@@ -13,7 +13,7 @@ It is in the inbox of another project, most likely: a note goes to the project y
 Look in this order:
 
 1. Under the line "closed" of its project, in the left sidebar: done and dropped topics are folded away there.
-2. In Go › Go to trash. Deleted things stay there for 30 days: select them and choose "Restore".
+2. In the Trash, at the bottom of the left sidebar. Deleted things stay there for 30 days: select them and choose "Restore".
 3. With `Mod+K`, by a word of its title. It may have moved to another epic.
 
 ### Everything has disappeared
@@ -51,7 +51,7 @@ If it says that you have reached a limit, that is your subscription's: wait for 
 
 ### It does not know my project
 
-It must start from a page of the project: use Tools › Start your agent here. In your own terminal, the folder must be [attached](command-line.md#attach-a-folder). If it still says nothing of Acta, run Tools › Set up your agent again.
+It must start from a page of the project: choose "Start your agent" at the top of it. In your own terminal, the folder must be [attached](command-line.md#attach-a-folder). If it still says nothing of Acta, run Tools › Set up your agent again.
 
 ### Can I use Acta without an agent?
 

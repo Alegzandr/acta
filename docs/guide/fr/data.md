@@ -1,4 +1,4 @@
-# Sauvegardes, import, transmission et réinitialisation
+# Sauvegardes et transmission
 
 Vos données ne sont que sur cet ordinateur. Faites une sauvegarde de temps en temps : c’est votre copie si l’ordinateur est perdu ou en panne.
 
@@ -53,7 +53,7 @@ Sur l’ancien ordinateur :
 Sur le nouveau :
 
 1. [Installez Acta](getting-started.md#installer), et préparez votre agent. Vous vous y connectez à nouveau.
-2. Utilisez Fichier › Importer…, choisissez le fichier et tapez sa phrase secrète. Si vous avez des accès, Acta demande comment ils s’ouvriront ici : Windows Hello, ou un mot de passe principal sous macOS et Linux.
+2. Sur le premier écran, choisissez « Importer une sauvegarde… », ou utilisez Fichier › Importer…. Choisissez le fichier et tapez sa phrase secrète. Si vous avez des accès, Acta demande comment ils s’ouvriront ici : Windows Hello, ou un mot de passe principal sous macOS et Linux.
 3. Copiez vous-même vos dossiers de travail, ou clonez-les à nouveau. Acta dit lesquels il n’a pas trouvés : choisissez « Localiser… » et montrez-lui chacun.
 4. Réactivez l’autorisation de votre agent sur les accès qu’il utilise. Un import la désactive toujours.
 5. Refaites vos réglages, les connexions du navigateur et ses extensions.
@@ -96,7 +96,7 @@ Les instantanés vous protègent d’une erreur, pas d’un disque en panne : i
 
 ## La corbeille
 
-Ce qui est supprimé reste 30 jours dans la corbeille. Ensuite, Acta le supprime définitivement. Utilisez Aller › Aller à la corbeille pour la voir : chaque ligne indique les jours restants.
+Ce qui est supprimé reste 30 jours dans la corbeille. Ensuite, Acta le supprime définitivement. La corbeille est en bas de la barre latérale gauche : chaque ligne indique les jours restants.
 
 - Sélectionnez une ligne et choisissez « Restaurer », ou appuyez sur `R`. `Space` ajoute une ligne à la sélection. Un epic revient avec ses sujets.
 - « Supprimer définitivement… » et « Vider la corbeille… » ne peuvent pas être annulés.

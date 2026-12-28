@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { Fragment, type ReactNode, useEffect, useRef } from "react";
 import { Column, Page } from "../components/page";
 
 type Line = { id: string; title: string };
@@ -6,7 +6,8 @@ type GuideScreenProps = {
   head: ReactNode;
   /** Of the list of chapters. */
   label: string;
-  chapters: Line[];
+  /** The chapters, by what one comes for. */
+  groups: { title: string; chapters: Line[] }[];
   current: string;
   /** Of the current chapter, under its name. */
   sections: Line[];
@@ -20,7 +21,7 @@ type GuideScreenProps = {
 
 /** The Guide: its chapters at the left, as the sections of the settings, and the text of one. */
 export function GuideScreen(props: GuideScreenProps) {
-  const { head, label, chapters, current, sections, section, onChapter, onSection, after, children } = props;
+  const { head, label, groups, current, sections, section, onChapter, onSection, after, children } = props;
   const nav = useRef<HTMLElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: when another one is read
   useEffect(() => {
@@ -30,23 +31,32 @@ export function GuideScreen(props: GuideScreenProps) {
     <Page head={head}>
       <div className="a-columns a-settings a-guide">
         <nav className="a-column a-settings-nav a-guide-nav" aria-label={label} ref={nav}>
-          {chapters.map(({ id, title }) => (
-            <div key={id}>
-              <button type="button" aria-current={id === current ? "page" : undefined} onClick={() => onChapter(id)}>
-                {title}
-              </button>
-              {id === current &&
-                sections.map((one) => (
+          {groups.map((group) => (
+            <div key={group.title}>
+              <p>{group.title}</p>
+              {group.chapters.map(({ id, title }) => (
+                <Fragment key={id}>
                   <button
-                    key={one.id}
                     type="button"
-                    className="a-guide-section"
-                    aria-current={one.id === section ? "location" : undefined}
-                    onClick={() => onSection(one.id)}
+                    aria-current={id === current ? "page" : undefined}
+                    onClick={() => onChapter(id)}
                   >
-                    {one.title}
+                    {title}
                   </button>
-                ))}
+                  {id === current &&
+                    sections.map((one) => (
+                      <button
+                        key={one.id}
+                        type="button"
+                        className="a-guide-section"
+                        aria-current={one.id === section ? "location" : undefined}
+                        onClick={() => onSection(one.id)}
+                      >
+                        {one.title}
+                      </button>
+                    ))}
+                </Fragment>
+              ))}
             </div>
           ))}
         </nav>

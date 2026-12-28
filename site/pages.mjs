@@ -1,6 +1,7 @@
 /** The pages, as functions from texts to HTML. Every address in them is relative: they work under any folder. */
+import { CHAPTERS, GUIDE_GROUPS } from "../src/shared/guide.ts";
 import { codeBlock, escaped, keys, render } from "./markdown.mjs";
-import { COMMANDS, FILES, GROUPS, NAMES, REPO, TEXT } from "./text.mjs";
+import { COMMANDS, FILES, MOVED, NAMES, REPO, TEXT } from "./text.mjs";
 
 const other = (language) => (language === "en" ? "fr" : "en");
 const folder = (language) => (language === "en" ? "" : `${language}/`);
@@ -287,7 +288,7 @@ const search = ({ text, language }, root) =>
 </search>`;
 
 const grouped = (at, line) =>
-  Object.entries(GROUPS).map(([group, ids]) => [
+  Object.entries(GUIDE_GROUPS).map(([group, ids]) => [
     at.text.guide.groups[group],
     ids.map((id) => line(at.chapters.find((one) => one.id === id))).join("\n"),
   ]);
@@ -318,14 +319,17 @@ ${groups.map(([name, list]) => `<div class="group"><h2>${name}</h2><ul>${list}</
 export function chapterPage(at) {
   const { text, chapters, chapter } = at;
   const { root, home } = links(at);
-  const order = Object.values(GROUPS).flat();
-  const n = order.indexOf(chapter.id);
-  const [group] = Object.entries(GROUPS).find(([, ids]) => ids.includes(chapter.id));
+  const n = CHAPTERS.indexOf(chapter.id);
+  const [group] = Object.entries(GUIDE_GROUPS).find(([, ids]) => ids.includes(chapter.id));
   const step = (id, name, rel) =>
     id
       ? `<a rel="${rel}" href="../${id}/"><span>${name}</span>${escaped(chapters.find((one) => one.id === id).title)}</a>`
       : "<span></span>";
   const sections = chapter.headings.filter(({ depth }) => depth === 2);
+  const moved = Object.entries(MOVED[at.language][chapter.id] ?? {}).map(([from, to]) => {
+    const [id, anchor] = to.split("#");
+    return [from, `../${id}/#${anchor}`];
+  });
   const groups = grouped(
     at,
     ({ id, title }) =>
@@ -338,12 +342,12 @@ ${search(at, root)}
 ${groups.map(([name, list]) => `<p>${name}</p><ul>${list}</ul>`).join("\n")}
 </details></nav>
 </aside>
-<article class="prose">
+<article class="prose"${moved.length ? ` data-moved="${escaped(JSON.stringify(Object.fromEntries(moved)))}"` : ""}>
 <p class="crumbs"><a href="${home}guide/">${text.guide.title}</a><span>${text.guide.groups[group]}</span></p>
 <h1>${escaped(chapter.title)}</h1>
 ${film(at, chapter.id, { label: chapter.title })}
 ${chapter.html}
-<nav class="around" aria-label="${text.guide.chapters}">${step(order[n - 1], text.guide.previous, "prev")}${step(order[n + 1], text.guide.next, "next")}</nav>
+<nav class="around" aria-label="${text.guide.chapters}">${step(CHAPTERS[n - 1], text.guide.previous, "prev")}${step(CHAPTERS[n + 1], text.guide.next, "next")}</nav>
 <p class="quiet"><a href="${chapter.source}" rel="noopener">${text.guide.edit}</a></p>
 </article>
 ${

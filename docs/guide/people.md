@@ -9,7 +9,7 @@ A question belongs to a topic, an epic or a project, and shows on its page.
 ### Add one
 
 - Ask your agent: "add a question for Marie: can the export leave the EU?" It also adds one by itself when an answer must come from outside and it should not guess.
-- Or write a note, then choose "File…" and "Question for…".
+- Or write a note, then select it in the Inbox and choose "Question for…".
 
 ### Follow it
 

@@ -13,6 +13,11 @@ GitHub release.
   keyboard or quit Acta. It was lost.
 - The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one
   only for what is its own.
+- The guide is rewritten to be learned from and to find one answer in: the words of Acta in one
+  minute, the mouse before the keys, and new chapters on working for clients, the chat and the
+  browser, the command line, and problems and questions. It now says how to move to another
+  computer, what each kind of file holds, and what goes to your agent's provider. Its chapters
+  are in groups, in the app as on the website.
 - On Windows and Linux, the menus (File, Edit, View and the others) show in full in the title
   bar whenever there is room. They go behind the Menu button only in a narrow window.
 - A lighter title bar: the left sidebar's button is beside the sidebar, Back and Forward are

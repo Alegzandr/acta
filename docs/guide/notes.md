@@ -6,7 +6,7 @@ A note is anything you want to get out of your head: an idea, a bug, something a
 
 1. Choose "Capture a note" at the top of the left sidebar, or press `Mod+N` anywhere in Acta.
 2. Write.
-3. Save with `Mod+Enter`. You are back where you were.
+3. Save with "Add", or `Mod+Enter`. You are back where you were.
 
 The note goes to the inbox of **the project you are in**. The window shows its name: click it to choose another. `Esc` closes the window and keeps your draft for next time.
 
@@ -29,10 +29,13 @@ Answer in the terminal, in your own words: "yes", or "put the second one in the 
 
 ### File by hand
 
-Each note has two actions:
+Select a note. Beside it, choose where it goes:
 
-- **Make topic** creates a topic from the note, in one click. The first line becomes the title.
-- **File…** lets you choose where it goes: a new topic or epic, an entry on a topic, or a question.
+- a new topic or a new epic: the first line of the note becomes its title;
+- an entry on a topic that exists;
+- a question you put to someone, or the answer to one.
+
+Type a few letters in "File…" to find a topic. In a narrow window, the same choices are behind the note's buttons.
 
 ### Change your mind
 

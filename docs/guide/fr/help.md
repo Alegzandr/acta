@@ -1,4 +1,4 @@
-# Aide
+# Problèmes et questions
 
 Quelque chose n’est pas là où vous l’attendez, ou ne marche pas. Cherchez votre question ici : chaque réponse dit quoi faire maintenant, et renvoie à la suite.
 
@@ -13,7 +13,7 @@ Elle est le plus souvent dans la boîte de réception d’un autre projet : une
 Regardez dans cet ordre :
 
 1. Sous la ligne « clos » de son projet, dans la barre latérale gauche : les sujets terminés et abandonnés y sont repliés.
-2. Dans Aller › Aller à la corbeille. Ce qui est supprimé y reste 30 jours : sélectionnez-le et choisissez « Restaurer ».
+2. Dans la corbeille, en bas de la barre latérale gauche. Ce qui est supprimé y reste 30 jours : sélectionnez-le et choisissez « Restaurer ».
 3. Avec `Mod+K`, par un mot de son titre. Il a pu changer d’epic.
 
 ### Tout a disparu
@@ -51,7 +51,7 @@ S’il dit que vous avez atteint une limite, c’est celle de votre abonnement 
 
 ### Il ne connaît pas mon projet
 
-Il doit démarrer depuis une page du projet : utilisez Outils › Démarrer votre agent ici. Dans votre propre terminal, le dossier doit être [rattaché](command-line.md#rattacher-un-dossier). S’il ne dit toujours rien d’Acta, relancez Outils › Configurer votre agent.
+Il doit démarrer depuis une page du projet : choisissez « Lancer votre agent » en haut de cette page. Dans votre propre terminal, le dossier doit être [rattaché](command-line.md#rattacher-un-dossier). S’il ne dit toujours rien d’Acta, relancez Outils › Configurer votre agent.
 
 ### Puis-je utiliser Acta sans agent ?
 

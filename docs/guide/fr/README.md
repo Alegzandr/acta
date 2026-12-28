@@ -6,7 +6,7 @@ Dans un raccourci, `Mod` désigne `Ctrl` sous Windows et Linux, et `Cmd` sous ma
 
 1. [Premiers pas](getting-started.md)
 2. [Projets, epics et sujets](records.md)
-3. [Les notes et la boîte de réception](notes.md)
+3. [Notes et boîte de réception](notes.md)
 4. [Travailler avec votre agent](agent.md)
 5. [Questions et contacts](people.md)
 6. [Réunions et dictée](transcripts-and-voice.md)
@@ -17,7 +17,7 @@ Dans un raccourci, `Mod` désigne `Ctrl` sous Windows et Linux, et `Cmd` sous ma
 11. [Le chat et le navigateur](browser.md)
 12. [La ligne de commande](command-line.md)
 13. [Les accès](vault.md)
-14. [Sauvegardes, import, transmission et réinitialisation](data.md)
+14. [Sauvegardes et transmission](data.md)
 15. [Confidentialité](privacy.md)
 16. [Réseaux et proxys](network.md)
-17. [Aide](help.md)
+17. [Problèmes et questions](help.md)

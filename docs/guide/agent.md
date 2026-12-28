@@ -4,7 +4,7 @@ Acta runs your agent in its own terminal and tells it what it needs to know abou
 
 ## Start a session
 
-Open a project, an epic or a topic, then use Tools › Start your agent here. The terminal opens, and the agent receives a short **briefing**: the topic, its state, its last decisions, its open questions and the knowledge that applies. Type what you want, in your own words.
+Open a project, an epic or a topic, then choose "Start your agent" at the top of its page. The terminal opens, and the agent receives a short **briefing**: the topic, its state, its last decisions, its open questions and the knowledge that applies. Type what you want, in your own words.
 
 A session belongs to the page you started it from. Go to another page, and the terminal shows that page's sessions. The first ones keep running. A page can have up to four.
 

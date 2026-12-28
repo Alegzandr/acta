@@ -4,7 +4,7 @@ Acta fait tourner votre agent dans son propre terminal et lui dit ce qu’il doi
 
 ## Lancer une session
 
-Ouvrez un projet, un epic ou un sujet, puis utilisez Outils › Démarrer votre agent ici. Le terminal s’ouvre, et l’agent reçoit un court **résumé** : le sujet, son état, ses dernières décisions, ses questions en suspens et les connaissances qui s’appliquent. Tapez ce que vous voulez, avec vos mots.
+Ouvrez un projet, un epic ou un sujet, puis choisissez « Lancer votre agent » en haut de sa page. Le terminal s’ouvre, et l’agent reçoit un court **résumé** : le sujet, son état, ses dernières décisions, ses questions en suspens et les connaissances qui s’appliquent. Tapez ce que vous voulez, avec vos mots.
 
 Une session appartient à la page d’où vous l’avez lancée. Allez sur une autre page, et le terminal montre les sessions de cette page. Les premières continuent de tourner. Une page peut en avoir jusqu’à quatre.
 

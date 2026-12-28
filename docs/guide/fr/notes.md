@@ -1,4 +1,4 @@
-# Les notes et la boîte de réception
+# Notes et boîte de réception
 
 Une note, c’est tout ce que vous voulez vous sortir de la tête : une idée, un bug, ce qu’un client a dit. Vous écrivez des notes, et votre agent en fait des sujets, des entrées et des réponses. Vous n’avez jamais à décider où va une idée avant de l’écrire.
 
@@ -6,7 +6,7 @@ Une note, c’est tout ce que vous voulez vous sortir de la tête : une idée, 
 
 1. Choisissez « Saisir une note » en haut de la barre latérale gauche, ou appuyez sur `Mod+N` n’importe où dans Acta.
 2. Écrivez.
-3. Enregistrez avec `Mod+Enter`. Vous revenez là où vous étiez.
+3. Enregistrez avec « Ajouter », ou `Mod+Enter`. Vous revenez là où vous étiez.
 
 La note va dans la boîte de réception **du projet où vous êtes**. La fenêtre affiche son nom : cliquez dessus pour en choisir un autre. `Esc` ferme la fenêtre et garde votre brouillon pour la prochaine fois.
 
@@ -29,10 +29,13 @@ Répondez dans le terminal, avec vos mots : « oui », ou « mets la deuxiè
 
 ### Classer à la main
 
-Chaque note a deux actions :
+Sélectionnez une note. À côté, choisissez où elle va :
 
-- **Créer un sujet** fait un sujet de la note, en un clic. La première ligne devient le titre.
-- **Classer…** vous laisse choisir où elle va : un nouveau sujet ou epic, une entrée sur un sujet, ou une question.
+- un nouveau sujet ou un nouvel epic : la première ligne de la note en devient le titre ;
+- une entrée sur un sujet qui existe ;
+- une question que vous posez à quelqu’un, ou la réponse à une question.
+
+Tapez quelques lettres dans « Classer… » pour trouver un sujet. Dans une fenêtre étroite, les mêmes choix sont derrière les boutons de la note.
 
 ### Changer d’avis
 

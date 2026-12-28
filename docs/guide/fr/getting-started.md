@@ -92,9 +92,9 @@ Pour tout annuler, choisissez « Retirer de votre agent » dans Paramètres �
 
 ## Pour commencer
 
-1. Choisissez « Saisir une note » en haut de la barre latérale gauche, ou appuyez sur `Mod+N`. Écrivez une idée, un bug ou une demande, puis `Mod+Enter`. La note va dans la boîte de réception.
+1. Choisissez « Saisir une note » en haut de la barre latérale gauche, ou appuyez sur `Mod+N`. Écrivez une idée, un bug ou une demande, et choisissez « Ajouter ». La note va dans la boîte de réception.
 2. Ouvrez la boîte de réception du projet, dans la barre latérale gauche, et choisissez « Classer avec votre agent ». Il propose des sujets pour vos notes. Dites oui, ou dites ce qu’il faut changer.
-3. Ouvrez un sujet et utilisez Outils › Démarrer votre agent ici. Il connaît déjà le sujet : dites-lui ce que vous voulez, avec vos mots. Par exemple :
+3. Ouvrez un sujet et choisissez « Lancer votre agent », en haut de sa page. Il connaît déjà le sujet : dites-lui ce que vous voulez, avec vos mots. Par exemple :
 
 > Lis le sujet, puis demande-moi ce qu’il te faut savoir avant de commencer.
 
@@ -109,6 +109,6 @@ Acta cherche une nouvelle version à chaque lancement, l’installe et redémarr
 ## Ensuite
 
 - [Projets, epics et sujets](records.md) : ce que montre chaque page
-- [Les notes et la boîte de réception](notes.md) : écrire maintenant, classer plus tard
+- [Notes et boîte de réception](notes.md) : écrire maintenant, classer plus tard
 - [Travailler avec votre agent](agent.md) : les sessions, les commandes, ce qu’il lit et écrit
-- [Aide](help.md) : quand quelque chose n’est pas là où vous l’attendez
+- [Problèmes et questions](help.md) : quand quelque chose n’est pas là où vous l’attendez
