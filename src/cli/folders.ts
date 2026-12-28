@@ -1,22 +1,38 @@
 /** `acta link` (ADR 0005, 0008) and `acta folders` (ADR 0011). */
 import path from "node:path";
-import { type Agent, ifThere, projectOf } from "../core/agent/agent.ts";
+import { type Agent, checkOwner, ifThere, inReach, NOT_LINKED, projectOf } from "../core/agent/agent.ts";
 import { Fence, plural, Text } from "../core/agent/render.ts";
-import { agentIn, parseOwner } from "../core/agent/session.ts";
+import { agentIn, lookupDirs, parseOwner } from "../core/agent/session.ts";
 import { autoMemoryOff, autoMemoryOffWhereAttached } from "../core/claude/auto-memory.ts";
 import { effectiveRules, foldersAt, isAutomatic, rulesOf, samePath } from "../core/claude/commit-rules.ts";
 import { type FolderPlan, planFolders } from "../core/claude/launch.ts";
 import { LOCAL_SETTINGS, removeSettings, syncFolder } from "../core/claude/settings.ts";
 import { invalid, notFound, oneOf } from "../core/error.ts";
-import { canonical } from "../core/folder-path.ts";
+import { canonical, contains } from "../core/folder-path.ts";
 import { inspect } from "../core/git/info.ts";
-import { COMMIT_MODES, type CommitMode, folderName, type Owner, ownerId, parseShortId } from "../core/model.ts";
-import { addFolder, folders, setActiveFolder, setCommitSettings, visibleFolders } from "../core/store/folders.ts";
+import {
+  COMMIT_MODES,
+  type CommitMode,
+  folderName,
+  isAgent,
+  type Owner,
+  ownerId,
+  parseShortId,
+} from "../core/model.ts";
+import { currentOs } from "../core/paths.ts";
+import {
+  addFolder,
+  allFolders,
+  folders,
+  setActiveFolder,
+  setCommitSettings,
+  visibleFolders,
+} from "../core/store/folders.ts";
 import { placeOfOwner } from "../core/store/owners.ts";
 import { createProject, projects, reorder } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
 import { moveToTrash } from "../core/store/trash.ts";
-import { agentHere, author, type Cli, type Command, command, onlyTheUser } from "./cli.ts";
+import { agentHere, author, type Cli, type Command, command, onlyTheUser, projectOfSession } from "./cli.ts";
 
 /** The one given, else the repository around the current directory, else that directory. */
 async function folderArg(given: string | undefined): Promise<string> {
@@ -62,6 +78,53 @@ function defaultOwner(store: Store, folder: string): Owner {
   throw invalid(`several projects (${names.join(", ")}); pass --project`);
 }
 
+const NOT_YOURS = "only the user links this folder: in Acta, or with `acta link` in their own terminal";
+
+/**
+ * Whose `folder` is for a session of project `projectId`. The deepest folders
+ * around it say so, then those around the main checkout of its worktree, as for
+ * a session there. One that holds a folder of another project is that one's too:
+ * a link above a worktree would take its sessions.
+ */
+async function whose(store: Store, folder: string, projectId: number): Promise<"own" | "other" | "free"> {
+  const all = allFolders(store);
+  const isOther = (f: { projectId: number }) => f.projectId !== projectId;
+  const isLinked = all.some((f) => !isOther(f) && samePath(f.path, folder));
+  if (!isLinked && all.some((f) => isOther(f) && contains(currentOs, folder, f.path) !== null)) return "other";
+  for (const at of await lookupDirs(folder)) {
+    const around = all.flatMap((f) => {
+      const depth = contains(currentOs, f.path, at);
+      return depth === null ? [] : [{ projectId: f.projectId, depth }];
+    });
+    const deepest = Math.max(...around.map((f) => f.depth));
+    const nearest = around.filter((f) => f.depth === deepest);
+    if (nearest.length > 0) return nearest.some(isOther) ? "other" : "own";
+  }
+  return "free";
+}
+
+/**
+ * What an agent may link: a folder of no other project, to its session's. A
+ * folder is what gives a session its project, so an agent never picks one that
+ * exists, nor gets one from the directory its shell is in: when that alone says
+ * the project, the folder must be in it already. A first project is made as for
+ * anyone.
+ */
+async function agentsOwner(cli: Cli, folder: string, given: Owner | undefined): Promise<Owner> {
+  const agent = await agentHere(cli);
+  const { store, session } = agent;
+  const { projectId } = session;
+  if (projectId === null) {
+    if (given || projects(store).length > 0) throw invalid(NOT_LINKED);
+    return defaultOwner(store, folder);
+  }
+  const owner = checkOwner(agent, given ?? { level: "project", id: projectId });
+  const found = await whose(store, folder, projectId);
+  if (found === "other") throw invalid(`it is linked to another project, or holds a folder that is; ${NOT_YOURS}`);
+  if (found === "free" && projectOfSession(store) === null) throw invalid(NOT_YOURS);
+  return owner;
+}
+
 interface LinkOptions extends OwnerOptions {
   add: boolean;
   "keep-auto-memory": boolean;
@@ -71,7 +134,7 @@ async function link(cli: Cli, folder: string, options: LinkOptions): Promise<voi
   const store = cli.store();
   const [given, second] = ownersGiven(options);
   if (second) throw invalid("pass one of --topic, --epic or --project");
-  const owner = given ?? defaultOwner(store, folder);
+  const owner = isAgent(author()) ? await agentsOwner(cli, folder, given) : (given ?? defaultOwner(store, folder));
   placeOfOwner(store, owner);
   const known = folders(store, owner).find((f) => samePath(f.path, folder));
   const id = known?.id ?? addFolder(store, { owner, path: folder }, author());
@@ -98,13 +161,15 @@ async function link(cli: Cli, folder: string, options: LinkOptions): Promise<voi
 async function unlink(cli: Cli, folder: string, options: OwnerOptions): Promise<void> {
   const store = cli.store();
   const [wanted] = ownersGiven(options);
+  const own = isAgent(author()) ? projectOf(await agentHere(cli)) : null;
   const linked = foldersAt(store, folder).filter(
-    ({ owner }) => !wanted || (owner.level === wanted.level && owner.id === wanted.id),
+    ({ owner, projectId }) =>
+      (own === null || projectId === own) && (!wanted || (owner.level === wanted.level && owner.id === wanted.id)),
   );
   for (const { id } of linked) moveToTrash(store, { kind: "folder", id }, author());
   cli.print(
     linked.length === 0
-      ? `${folder} is not linked`
+      ? `${folder} is not linked${own === null ? "" : ` to ${ownerId({ level: "project", id: own })}`}`
       : `ok unlinked ${folder} from ${linked.map(({ owner }) => ownerId(owner)).join(", ")}`,
   );
   if (foldersAt(store, folder).length > 0) return;
@@ -116,8 +181,10 @@ async function unlink(cli: Cli, folder: string, options: OwnerOptions): Promise<
 /** The folders attached in Acta: no path on a command line. Nothing is attached or moved. */
 async function linkAttached(cli: Cli, options: OwnerOptions, keepAutoMemory: boolean): Promise<void> {
   const store = cli.store();
-  const [project] = ownersGiven({ project: options.project });
-  if (project) placeOfOwner(store, project);
+  const [given] = ownersGiven({ project: options.project });
+  if (given) placeOfOwner(store, given);
+  const agent = isAgent(author()) ? await agentHere(cli) : null;
+  const project = agent ? checkOwner(agent, given ?? { level: "project", id: projectOf(agent) }) : given;
   const done = await autoMemoryOffWhereAttached(store, project?.id ?? null, { keep: keepAutoMemory });
   const parts = [
     `ok ${done.folders} attached folder(s)`,
@@ -141,7 +208,7 @@ function pageArg(agent: Agent, text: string | undefined): Owner {
   const owner = parseOwner(text);
   if (!owner) throw invalid("id must be T-n, E-n or P-n");
   if (!ifThere(() => placeOfOwner(agent.store, owner))) throw notFound(ownerId(owner));
-  return owner;
+  return inReach(agent, owner);
 }
 
 /** A page sees few folders. */

@@ -22,7 +22,7 @@ When the key is not in the data folder, someone who copies that folder cannot re
 
 On every system, turn on the encryption of your disk: some things below are not encrypted by Acta.
 
-In no case does this protect your data from a program that runs under your own account. That includes your agent: Acta's tools keep it in its project, but a command you allow it to run can open any file you can. Read what it asks. For passwords and keys, use the [vault](vault.md), which has its own lock.
+In no case does this protect your data from a program that runs under your own account. That includes your agent. Acta's tools and the `acta` command keep it in its project, which stops a mistake, or a text that misleads it. But a command you allow it to run has all your rights: it can open any file you can, and one written to get around Acta's limits would. Read what it asks. For passwords and keys, use the [vault](vault.md), which has its own lock.
 
 ## What is not encrypted
 

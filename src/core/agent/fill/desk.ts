@@ -371,7 +371,7 @@ function checkUnlinked(store: Store, known: readonly string[], home: string | nu
   const overlaps = (a: string, b: string) => contains(currentOs, a, b) !== null || contains(currentOs, b, a) !== null;
   if (allFolders(store).some((folder) => known.some((dir) => overlaps(folder.path, dir)))) {
     throw invalid(
-      "this folder, or one above or below it, is already linked in Acta, but this session is in no project. The user can link it: in Acta, or with ! acta link.",
+      "this folder, or one above or below it, is already linked in Acta, but this session is in no project. The user can link it: in Acta, or with acta link in their own terminal.",
     );
   }
   // Linking the home folder or a whole disk would claim every folder in it,

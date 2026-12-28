@@ -20,6 +20,8 @@ acta link --project P-1
 
 Pour détacher le dossier, utilisez `acta link --remove`.
 
+Tapez `acta link` dans votre propre terminal, sans passer par votre agent : il ne peut pas choisir un de vos projets pour un nouveau dossier. Quand il lance `acta`, il ne voit que le projet de sa session. Démarré dans un dossier qui n’est pas rattaché, il n’en a pas, et `acta` répond alors pour le dossier où la commande est lancée.
+
 ### Les worktrees git
 
 Un worktree d’un dépôt rattaché est reconnu tout seul. Pour l’attribuer à un sujet ou à un epic, et que l’agent y démarre avec ce résumé, lancez dans le worktree :

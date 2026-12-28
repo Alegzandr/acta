@@ -175,6 +175,11 @@ export class Presence {
       .sort((a, b) => b.at - a.at);
   }
 
+  /** The project a live session works in. An older row may name one that its folder has left since. */
+  projectOf(id: string, now: number): number | null {
+    return this.live(now).find((session) => session.id === id)?.projectId ?? null;
+  }
+
   /** The session that a terminal of Acta started, when its hooks registered it. */
   ofLaunch(token: string): string | null {
     const sql = "SELECT id FROM sessions WHERE launch = ? AND state <> 'ended' ORDER BY activity_at DESC LIMIT 1";

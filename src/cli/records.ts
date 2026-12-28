@@ -1,5 +1,5 @@
 /** The tools as commands, for the user, scripts, and a session without the MCP server. */
-import { word } from "../core/agent/agent.ts";
+import { projectOf, word } from "../core/agent/agent.ts";
 import { ARGS, type Args } from "../core/agent/args.ts";
 import { brief } from "../core/agent/brief.ts";
 import { create } from "../core/agent/create.ts";
@@ -10,8 +10,10 @@ import { logEntry, readEntries } from "../core/agent/timeline.ts";
 import { sessionsText } from "../core/agent/tracker.ts";
 import { update } from "../core/agent/update.ts";
 import { invalid } from "../core/error.ts";
+import { isAgent } from "../core/model.ts";
 import {
   agentHere,
+  author,
   type Command,
   command,
   FILE,
@@ -197,8 +199,10 @@ export const RECORD_COMMANDS: Record<string, Command> = {
   sessions: command({
     about: "The Claude Code sessions running now in linked folders, and what they do",
     options: JSON_OUT,
-    run(cli, _, { json }) {
-      cli.print(jsonAllowed(json, "sessions") ? sessionsJson(cli.store()) : sessionsText(cli.store()));
+    async run(cli, _, { json }) {
+      if (jsonAllowed(json, "sessions")) return cli.print(sessionsJson(cli.store()));
+      const projectId = isAgent(author()) ? projectOf(await agentHere(cli)) : null;
+      cli.print(sessionsText(cli.store(), projectId));
     },
   }),
 };

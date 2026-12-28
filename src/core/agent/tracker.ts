@@ -142,10 +142,13 @@ export class Tracker {
   }
 }
 
-/** `acta sessions`: `T-12 working · Embed the terminal · 4 min · last: WAL on · in Acta`. */
-export function sessionsText(store: Store, now = Date.now()): string {
-  const live = withPresence(store, (presence) => presence.live(now));
-  if (live.length === 0) return "no agent session is running in a linked folder";
+/** Those of one project, or all of them with null. `acta sessions`: `T-12 working · Embed the terminal · 4 min · last: WAL on · in Acta`. */
+export function sessionsText(store: Store, projectId: number | null, now = Date.now()): string {
+  const all = withPresence(store, (presence) => presence.live(now));
+  const live = all.filter((s) => projectId === null || s.projectId === projectId);
+  if (live.length === 0) {
+    return `no agent session is running in ${projectId === null ? "a linked folder" : shortId("project", projectId)}`;
+  }
   const out = new Text(BUDGET.hard);
   out.line(`${live.length} running`);
   const read = { topic, epic, project };
