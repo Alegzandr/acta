@@ -191,11 +191,14 @@ export function homePage(at) {
     `<div><h3>${at.icon("terminal")}${label}</h3>${codeBlock(value, copyButton(at))}</div>`;
   const install = `<a class="button primary big" href="install/">${at.icon("install", 18)}${home.install}</a>`;
   const body = `<section class="hero">
+<canvas id="orbit" aria-hidden="true" data-src="${language === "en" ? "" : "../"}orbit.js"></canvas>
+<div class="first">
 <h1>${home.h1}</h1>
 <div class="say">
 <p class="lead">${home.lead}</p>
 <p class="actions">${install} <a class="button big" href="guide/">${at.icon("guide", 18)}${home.see}</a></p>
-<p class="quiet">${home.facts}</p>
+<p class="quiet facts">${home.facts}</p>
+</div>
 </div>
 <div class="stage">${film(at, "tour", { label: home.tour, tour: true })}</div>
 <p class="quiet honest">${text.film.honest}</p>

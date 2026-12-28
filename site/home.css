@@ -13,35 +13,68 @@ main:has(> .hero) {
 main:has(> .hero) :is(h1, h2) {
   letter-spacing: -0.026em;
 }
-main:has(> .hero) h1 {
-  font-size: clamp(34px, 4.4vw, 60px);
-  line-height: 1.06;
-}
 main:has(> .hero) h2 {
   font-size: clamp(28px, 3vw, 40px);
   line-height: 1.14;
 }
 
-/* --- What it is, then the app itself --- */
+/* --- What it is, with the planet of the icon (orbit.mjs). The film waits under the first screen: the two together ask
+   for the eye at once. --- */
+#orbit {
+  position: absolute;
+  /* From the top of the page, behind the bar */
+  inset: calc(-1 * var(--site-top)) 0 auto;
+  z-index: -1;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(#000 calc(100% - 200px), transparent);
+}
+/* It comes by itself, once it is ready: softly, and in its place */
+#orbit[data-drawn] {
+  opacity: 1;
+  transition: opacity 400ms ease-out;
+}
 main > .hero {
-  padding-top: clamp(48px, 6vw, 88px);
+  padding-top: 0;
+}
+.first {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: clamp(40px, 6vw, 88px) 0;
+}
+/* The screen to itself, where there is a planet */
+.js:not([data-plain]) .first {
+  min-height: max(540px, 100svh - var(--site-top));
+  padding-block: 40px 72px;
+}
+main:has(> .hero) h1 {
+  font-size: clamp(46px, 5.7vw, 88px);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
 }
 .hero .say {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 16px clamp(32px, 6vw, 96px);
-  margin-top: clamp(18px, 2vw, 28px);
+  margin-top: clamp(20px, 2vw, 32px);
 }
 .hero .lead {
-  max-width: 54ch;
+  max-width: 40ch;
   margin-top: 0;
+  font-size: clamp(18px, 1.5vw, 22px);
+  line-height: 1.5;
 }
 .hero .actions {
-  grid-row: span 2;
+  margin-top: 28px;
+}
+.hero .facts {
+  margin-top: 16px;
+}
+/* Over the rings */
+.hero .button:not(.primary) {
+  background: var(--bg);
 }
 .stage {
-  margin-top: clamp(32px, 4vw, 56px);
+  margin-top: clamp(40px, 6vw, 96px);
 }
 .honest {
   margin-top: 12px;
@@ -884,11 +917,20 @@ main > .faq {
   .feature:nth-child(n) .say {
     order: 0;
   }
-  .hero .say {
-    grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 599px), (max-width: 899px) and (orientation: portrait) {
+  /* The words, then the planet under them. orbit.mjs asks the same */
+  .js:not([data-plain]) .first {
+    justify-content: flex-start;
+    padding-block: clamp(24px, 5svh, 40px) 260px;
   }
-  .hero .actions {
-    grid-row: auto;
+  main:has(> .hero) h1 {
+    font-size: clamp(34px, 11.6vw, 64px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #orbit[data-drawn] {
+    transition: none;
   }
 }
 @container (width < 760px) {
@@ -956,9 +998,6 @@ main > .faq {
   }
   .paper {
     padding: 24px 20px 0;
-  }
-  .hero h1 br {
-    display: none;
   }
   .feature[data-feature="report"] .app {
     padding: 16px 16px 0;

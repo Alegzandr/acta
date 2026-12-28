@@ -232,6 +232,22 @@ if (tour && !calm) {
   });
 }
 
+// The planet of the first screen: three.js comes only where it will be drawn, on a graphics card and not for who saves
+// data. Elsewhere the first screen keeps no room for it.
+const orbit = document.querySelector("#orbit");
+if (orbit) {
+  const card = () => {
+    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
+  };
+  const plain = () => {
+    root.dataset.plain = "";
+  };
+  if (navigator.connection?.saveData || !card()) plain();
+  else import(new URL(orbit.dataset.src, location.href).href).catch(plain);
+}
+
 // The pieces of the app that move do so when they come in sight, once: then the page is still.
 const seen = new IntersectionObserver(
   (all) => {
