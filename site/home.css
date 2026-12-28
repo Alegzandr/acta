@@ -51,6 +51,9 @@ main > .hero {
 
 /* --- One colour for each section: where one is when scrolling. In light it is behind the pictures as well. In dark a
    tinted ground turns muddy, so the ground stays neutral and the colour is in the icons and the details. --- */
+#why {
+  --hue: var(--code-type);
+}
 #how {
   --hue: var(--blue);
 }
@@ -106,6 +109,22 @@ main > .hero {
 .others > li:nth-child(-n + 2) {
   grid-column: span 6;
 }
+.pair > li {
+  grid-column: span 6;
+}
+/* Without Acta there is nothing to bring colour */
+.pair > li:first-child {
+  --tint: 0%;
+}
+.pair > li {
+  display: flex;
+  flex-direction: column;
+}
+.pair .art {
+  flex: 1;
+  height: auto;
+  align-items: stretch;
+}
 .others a {
   display: block;
   height: 100%;
@@ -148,10 +167,10 @@ main > .hero {
   color: var(--text-muted);
   font: var(--site-small);
 }
-.cards:not(.others) {
+.numbered {
   counter-reset: step;
 }
-.cards:not(.others) h3 span::before {
+.numbered h3 span::before {
   counter-increment: step;
   content: counter(step) ". ";
 }
@@ -164,6 +183,25 @@ main > .hero {
 }
 .art svg {
   flex: none;
+}
+/* The same words typed twice, and what comes back */
+.asks {
+  padding: 18px 20px 22px;
+  background: var(--terminal-bg);
+  font: var(--type-code);
+}
+.asks p + p {
+  margin-top: 12px;
+}
+.asks p:first-child {
+  font-weight: 700;
+}
+.asks p:not(:first-child) {
+  color: var(--text-muted);
+}
+.asks mark {
+  background: none;
+  color: var(--hue);
 }
 /* A folder, and the project it becomes */
 [data-piece="folder"] .path {
