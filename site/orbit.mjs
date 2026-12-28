@@ -436,21 +436,40 @@ function again() {
   ask();
 }
 
+/** Without the planet, the first screen keeps no room for it (home.css). */
+function plain() {
+  root.dataset.plain = "";
+}
+/** Everything the graphics card holds. Again when the system took the card back, as phones do for a page left aside. */
+let turn = 0;
+async function build() {
+  const mine = ++turn;
+  const made = await orbit(renderer);
+  if (mine !== turn || renderer.getContext().isContextLost()) return;
+  world = made;
+  delete root.dataset.plain;
+  layout();
+  again();
+}
+
 async function start() {
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, powerPreference: "low-power" });
-  } catch {
-    return;
-  }
-  canvas.addEventListener("webglcontextlost", () => {
-    world = null;
-    delete canvas.dataset.drawn;
-  });
+  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, powerPreference: "low-power" });
   // The shaders write what the screen shows.
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-  const made = await orbit(renderer);
-  if (renderer.getContext().isContextLost()) return;
-  world = made;
+  let late = 0;
+  canvas.addEventListener("webglcontextlost", () => {
+    turn++;
+    world = null;
+    delete canvas.dataset.drawn;
+    clearTimeout(late);
+    late = setTimeout(plain, 3000);
+  });
+  // three.js listens first, and is ready again by now.
+  canvas.addEventListener("webglcontextrestored", () => {
+    clearTimeout(late);
+    build().catch(plain);
+  });
+  await build();
   // Its first call comes at once. The hero for its words, the page for its width.
   const sizes = new ResizeObserver(() => {
     if (!world) return;
@@ -468,4 +487,4 @@ async function start() {
   calm.addEventListener("change", again);
 }
 // Its place follows the words: their font first.
-document.fonts.ready.then(start);
+document.fonts.ready.then(start).catch(plain);
