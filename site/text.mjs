@@ -39,6 +39,7 @@ export const MOVED = {
       "what-setup-changes-in-codex-and-gemini": "agent#what-setup-changes-in-codex-and-gemini",
       "updates-of-claude-code": "agent#updates-of-claude-code",
     },
+    people: { "the-same-person-twice": "people#a-person-appears-twice" },
   },
   fr: {
     agent: {
@@ -59,6 +60,7 @@ export const MOVED = {
       "ce-qui-change-dans-codex-et-gemini": "agent#ce-que-change-la-configuration-dans-codex-et-gemini",
       "mises-à-jour-de-claude-code": "agent#mises-à-jour-de-claude-code",
     },
+    people: { "deux-fois-la-même-personne": "people#une-personne-en-double" },
   },
 };
 

@@ -54,7 +54,7 @@ Les échéances proches ou dépassées se voient dans la barre latérale gauche 
 
 ## Ma semaine
 
-« Ma semaine », en bas de la barre latérale gauche, réunit tous vos projets en une seule liste : ce qui est en retard, ce qui arrive dans les 7 jours, et les autres réponses que vous attendez.
+« Ma semaine », en bas de la barre latérale gauche, réunit tous vos projets en une seule liste : ce qui est en retard, questions sans réponse comprises, ce qui arrive dans les 7 jours, et les autres réponses que vous attendez.
 
 Cliquez sur une ligne pour l’ouvrir, ou sur une question pour la modifier. Un clic droit donne le reste : changer le statut ou la date, marquer une question comme répondue.
 

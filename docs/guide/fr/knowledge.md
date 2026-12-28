@@ -43,7 +43,7 @@ Une mémoire peut devenir fausse. Acta signale celles à vérifier, et dit pourq
 - personne ne l’a vérifiée depuis 90 jours ;
 - elle contredit peut-être une autre mémoire, ou la répète.
 
-Sur la page des connaissances, Page › Revoir les mémoires écrites par votre agent montre ce qu’il a écrit. Pour toute mémoire, signalée ou non, choisissez :
+Sur la page des connaissances, Page › Revoir les mémoires écrites par votre agent montre ce qu’il a écrit. Ouvrez n’importe quelle mémoire, signalée ou non. Ces actions sont sur sa page :
 
 | Action | Quand |
 |---|---|
@@ -54,6 +54,6 @@ Sur la page des connaissances, Page › Revoir les mémoires écrites par votre 
 
 Une mémoire obsolète est conservée, à l’écart. « Rétablir » la remet en service.
 
-Une session déjà ouverte peut encore avoir l’ancien fait dans sa conversation : dites-le-lui, ou relancez-la avec Outils › Redémarrer votre agent.
+Une session déjà ouverte peut encore avoir l’ancien fait dans sa conversation : dites-le-lui, ou ouvrez une nouvelle conversation avec le `+` du terminal. Redémarrer l’agent garde la même conversation.
 
 Votre agent suit les mêmes signalements : pour lui, une mémoire à vérifier est une piste, pas un fait.

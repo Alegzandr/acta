@@ -7,10 +7,11 @@ Acta works offline. It uses the internet for a few things only, and this chapter
 | When | Where |
 |---|---|
 | At each start, to look for an update and download it | `github.com`, then `release-assets.githubusercontent.com` |
-| At each start, to update Claude Code, if you use it | The addresses Claude Code uses to update itself, or those of winget or Homebrew if you installed it that way |
+| At each start, to update Claude Code, if you use it | [The addresses Claude Code needs](https://code.claude.com/docs/en/network-config), or those of winget or Homebrew if you installed it that way |
 | When you download a dictation model | `huggingface.co`, then a host of `hf.co`, such as `us.aws.cdn.hf.co` |
 | When you pull, fetch or push | Your git remote, through git |
-| When you install a tool from "Ready for your agent" | The address in the command Acta shows: `claude.ai` for Claude Code, winget, Homebrew or your Linux system's packages for Git |
+| When you install a tool from "Ready for your agent" | The address in the command Acta shows: `claude.ai` for Claude Code, winget, Homebrew or your Linux system's packages, Apple for Git on macOS |
+| When you allow your agent to call a service with a [vault entry](vault.md#your-agent-and-the-vault) | The hosts you listed in that entry |
 
 GitHub and Hugging Face choose the second host, where the file itself is. They can change it, and it can differ from one country to another. These are the ones seen in December 2026.
 

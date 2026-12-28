@@ -13,8 +13,10 @@ if (system === "macos") for (const key of document.querySelectorAll("[data-mod]"
 // A section that is now in another chapter.
 const moved = document.querySelector("[data-moved]");
 if (moved && location.hash) {
-  const to = JSON.parse(moved.dataset.moved)[decodeURIComponent(location.hash.slice(1))];
-  if (to) location.replace(to);
+  // The names are compared as addresses: a hash typed by hand may not decode.
+  const asked = new URL(location.href).hash;
+  for (const [old, to] of Object.entries(JSON.parse(moved.dataset.moved)))
+    if (new URL(`#${old}`, location.href).hash === asked) location.replace(to);
 }
 
 // The system of this computer comes first.

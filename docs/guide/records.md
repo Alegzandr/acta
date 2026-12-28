@@ -54,7 +54,7 @@ Close and overdue dates show in the left sidebar and in the project's table.
 
 ## My week
 
-"My week", at the bottom of the left sidebar, puts all your projects in one list: what is late, what is due in the next 7 days, and the other answers you are waiting for.
+"My week", at the bottom of the left sidebar, puts all your projects in one list: what is late, unanswered questions included, what is due in the next 7 days, and the other answers you are waiting for.
 
 Click a row to open it, or a question to edit it. Right-click for the rest: change the status or the date, mark a question answered.
 

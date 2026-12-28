@@ -99,7 +99,13 @@ Pas par Acta, qui ouvre seulement un brouillon. Regardez dans les messages envoy
 2. Déconnectez l’ordinateur perdu du compte de votre agent, sur le site de son fournisseur, et des sites que vous utilisiez dans Acta.
 3. Sur un nouvel ordinateur, installez Acta et importez votre dernière sauvegarde : voir [Changer d’ordinateur](data.md#changer-dordinateur).
 
-Sans chiffrement du disque, une personne qui ouvre votre session ou copie le disque peut lire ce qui [n’est pas chiffré](privacy.md#ce-qui-nest-pas-chiffré). Sans sauvegarde, votre travail est perdu : il n’en existe aucune autre copie.
+Ce qu’une personne peut lire dépend de l’ordinateur :
+
+- **Avec le chiffrement du disque**, rien, tant que votre session est fermée.
+- **Sans lui, sous macOS**, tout ce qui est dans Acta, sauf les valeurs des accès. De même sous Linux quand la clé est dans [`acta.key`](privacy.md#ce-qui-est-sur-cet-ordinateur).
+- **Sans lui, sous Windows et les autres Linux**, ce qui [n’est pas chiffré](privacy.md#ce-qui-nest-pas-chiffré), ou tout sauf les accès si cette personne peut ouvrir votre session.
+
+Sans sauvegarde, votre travail est perdu : il n’en existe aucune autre copie.
 
 ### Signaler un problème
 

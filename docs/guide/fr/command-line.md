@@ -12,7 +12,7 @@ Après la [configuration](getting-started.md#relier-acta-à-votre-agent), votre 
 acta link
 ```
 
-Sans aucun projet, cette commande en crée un, au nom du dossier. Si vous en avez plusieurs, nommez-en un :
+Sans aucun projet, cette commande en crée un, au nom du dossier. S’il n’y en a qu’un, elle le prend. S’il y en a plusieurs, elle les affiche avec leurs numéros, pour que vous en nommiez un :
 
 ```sh
 acta link --project P-1
@@ -75,6 +75,7 @@ Acta ne crée pas de fichier de sauvegarde tout seul, mais votre système peut l
 
 ```sh
 #!/bin/sh
+mkdir -p "$HOME/sauvegardes"
 votre-gestionnaire lire acta-sauvegarde |
   "$HOME/.local/bin/acta" export "$HOME/sauvegardes/acta-$(date +%F).acta-backup" --passphrase-stdin
 ```

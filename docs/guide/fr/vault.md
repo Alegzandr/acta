@@ -13,7 +13,7 @@ Acta montre ensuite votre **clé de récupération** : 24 mots qui ouvrent les 
 **Sous macOS et Linux**, vous choisissez un mot de passe principal. Notez-le en lieu sûr.
 
 > [!IMPORTANT]
-> Personne ne peut récupérer les accès à votre place. Sous Windows, leurs valeurs sont perdues si vous n’avez plus ni Windows Hello ni la clé de récupération. Sous macOS et Linux, elles le sont si vous oubliez le mot de passe principal. Les titres, noms d’utilisateur et sites restent lisibles.
+> Personne ne peut récupérer les accès à votre place. Sous Windows, leurs valeurs sont perdues si vous n’avez plus ni Windows Hello ni la clé de récupération. Sous macOS et Linux, elles le sont si vous oubliez le mot de passe principal. Une [sauvegarde](#sauvegardes) faite quand les accès étaient ouverts contient encore les valeurs. Les titres, noms d’utilisateur et sites restent lisibles.
 
 ## Ajouter un accès
 
@@ -27,13 +27,13 @@ Aller › Aller aux accès les montre tous. Un projet qui a des accès a aussi s
 
 ### Depuis un autre gestionnaire de mots de passe
 
-Utilisez Outils › Importer des mots de passe… et choisissez le fichier exporté par votre gestionnaire. Acta lit les fichiers CSV de Bitwarden, 1Password, KeePassXC, Chrome et Firefox, et le JSON non chiffré de Bitwarden.
+Utilisez Outils › Importer des mots de passe… et choisissez le fichier exporté par votre gestionnaire. Acta lit les fichiers CSV de Bitwarden, 1Password, KeePassXC, Chrome et Firefox, et le JSON non chiffré de Bitwarden. Avant d’ajouter quoi que ce soit, il montre ce qu’il a trouvé et demande dans quel projet le mettre. Pour plusieurs clients, importez un fichier pour chacun.
 
-Le fichier exporté contient encore tous les mots de passe en clair : mettez-le à la corbeille quand Acta le propose, puis videz cette corbeille.
+Votre agent n’y a pas droit tant que vous ne l’autorisez pas. Gardez l’autre gestionnaire jusqu’à avoir vérifié. Le fichier exporté contient encore tous les mots de passe en clair, alors ne l’enregistrez pas dans un dossier synchronisé : mettez-le à la corbeille quand Acta le propose, puis videz cette corbeille.
 
 ## Utiliser une valeur
 
-Choisissez « Copier » à côté de la valeur. Acta vide le presse-papiers après 30 secondes. « Afficher » montre la valeur un court instant.
+Choisissez « Copier » à côté de la valeur. Acta vide le presse-papiers après 30 secondes. Sous macOS et Linux, une application d’historique du presse-papiers peut quand même garder la valeur. « Afficher » montre la valeur un court instant.
 
 Les titres, noms d’utilisateur, sites et hôtes ne sont pas des valeurs secrètes : ils restent lisibles quand les accès sont verrouillés. Ne mettez pas de mot de passe dans un titre.
 
@@ -41,9 +41,9 @@ Les titres, noms d’utilisateur, sites et hôtes ne sont pas des valeurs secrè
 
 Les accès se verrouillent d’eux-mêmes :
 
-- après 30 minutes sans utilisation ;
+- après 30 minutes sans utilisation, une durée à changer dans Paramètres › Accès ;
 - quand l’ordinateur se met en veille ;
-- sous Windows, quand vous verrouillez votre session ;
+- sous Windows et macOS, quand vous verrouillez votre session ;
 - quand Acta se ferme.
 
 Outils › Verrouiller les accès les verrouille tout de suite. Faites-le quand vous vous absentez : tant que les accès sont ouverts, un programme lancé sous votre compte pourrait lire la mémoire d’Acta.
@@ -65,7 +65,7 @@ Cochez ensuite ce que l’agent peut demander, sous « Utilisations autorisées
 | Envoyer des requêtes HTTPS | Il fait l’appel lui-même, seulement aux hôtes que vous indiquez, ou aux sites de l’accès | À chaque fois, ou une fois par session |
 | L’utiliser dans une commande | Il donne la valeur à la commande | **À chaque fois**, en montrant la commande exacte |
 
-« Une fois par session » dure jusqu’au verrouillage des accès. L’activité de l’accès garde chaque demande.
+L’accès ne suit pas un profil du navigateur : vérifiez lequel est ouvert avant de dire oui. « Une fois par session » dure jusqu’au verrouillage des accès. L’activité de l’accès garde chaque demande.
 
 Votre agent voit le titre, le nom d’utilisateur, les sites et le nom des champs, jamais une valeur. Une commande que vous autorisez reçoit la valeur : lisez-la avant d’accepter, et refusez un script que vous ne connaissez pas. Si la commande affiche la valeur, Acta la masque dans ce que lit l’agent. C’est un filet, pas une garantie : une commande peut encore transformer la valeur, l’écrire dans un fichier ou l’envoyer ailleurs.
 

@@ -41,13 +41,15 @@ Manual is the default. In the folder's settings you can also:
 
 In the two automatic modes, Acta checks each git command of the agent before it runs, and refuses:
 
-- a commit or a push on the default branch, such as `main`, unless you allowed it;
+- a commit on the default branch, such as `main`, unless you allowed it;
 - a forced push, or one that deletes a branch;
 - `--no-verify`, which would skip your own git hooks.
 
+In Commit and push, it also refuses a push to the default branch. In Commit, an ordinary push is not automatic: the agent's own permissions decide.
+
 In Manual, Acta does not check: the agent is told to wait for you, and its own permissions apply.
 
-Each folder has its own mode, a worktree attached to a topic included. These checks also apply in your own terminal, in a folder attached to Acta. They are not a protection of your repository: keep the branch rules of your git server.
+Each folder has its own mode, a worktree attached to a topic included. The checks also apply to the agent when you run it in your own terminal, in a folder attached to Acta. They do not apply to the commands you type, and only the default branch is watched, not `develop` or a release branch. They are not a protection of your repository: keep the branch rules of your git server.
 
 <!-- only with: codex -->
 ### With Codex

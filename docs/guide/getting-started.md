@@ -38,7 +38,7 @@ Menus and buttons carry the name of the agent you use. This guide says "your age
 
 | Agent | You sign in with | Program Acta installs |
 |---|---|---|
-| Claude Code | A Claude plan: Pro, Max, Ultra, Team or Enterprise | Claude Code |
+| Claude Code | A paid Claude plan: Pro, Max, Ultra, Team or Enterprise. The free one is not enough | Claude Code |
 | Codex | Your ChatGPT account. A paid plan allows more: see [what each one includes](https://learn.chatgpt.com/docs/pricing.md) | Codex CLI |
 | Gemini | Your Google account. A free personal one is enough | Antigravity CLI, Google's program for working with Gemini on a computer |
 
@@ -82,11 +82,11 @@ While something is missing, the first screen shows "Ready for your agent". Setti
 | Git | Keeping the history of code. Recommended for developers. |
 | GitHub CLI | Pull requests and issues on GitHub. Optional. |
 
-Each missing tool has a button to install it. Acta shows the exact command first, and runs nothing without your click.
+Each missing tool has a button to install it, or to open its download page. Acta shows the exact command first, and runs nothing without your click.
 
 ## Connect Acta to your agent
 
-Use Tools › Set up your agent. Acta shows what will change and asks you to confirm. From then on the agent can read and write in Acta. If the agent asks once whether you trust Acta's hooks, say yes: they are what tells it about your topic when it starts.
+Use Tools › Set up your agent. Acta shows what will change and asks you to confirm. From then on the agent can read and write in Acta. If the agent asks once whether you trust Acta's hooks, say yes: they are what tells it about your topic when it starts, and what checks its commits.
 
 You can take it all back with "Remove from your agent", in Settings › Your agent. Your projects stay. The detail of what changes is in [What setup changes](agent.md#what-setup-changes).
 
@@ -98,9 +98,11 @@ You can take it all back with "Remove from your agent", in Settings › Your age
 
 > Read the topic, then ask me what you need to know before you start.
 
-> Compare the three suppliers in this folder and write the result in a document.
+> Compare the three suppliers in this folder and write the result in a Word file, `suppliers.docx`.
 
-As it works, your agent writes its progress and decisions on the topic. When you come back, the topic's page says where things stand.
+As it works, your agent writes its progress and decisions on the topic. When you come back, the topic's page says where things stand. The files it makes are in the project's folder: Page › Working folders shows where.
+
+Your data is on this computer only: once you have started, [make a backup](data.md#back-up) from time to time.
 
 ## Updates
 

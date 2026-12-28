@@ -10,7 +10,7 @@ A session belongs to the page you started it from. Go to another page, and the t
 
 - View › Terminal, or ``Ctrl+` ``, shows and hides the terminal.
 - `Ctrl+PageDown` and `Ctrl+PageUp` move between the sessions of the page.
-- Tools › Restart your agent starts the session again.
+- Tools › Restart your agent starts the session again, in the same conversation. The `+` of the terminal opens another one, with a new conversation.
 
 When Acta starts again, the sessions that were running continue their conversation. To start fresh each time instead, turn off "Continue the last conversation of each page" in Settings › Your agent.
 
@@ -47,7 +47,7 @@ These do a longer job in one go. This is how Claude Code writes them:
 
 ## What your agent reads
 
-It gets the briefing of the page it was started on, and can look up the rest **of the same project**: topics, timelines, documents, questions and attached files. Acta gives it nothing from your other projects, except the contacts and the vault entries you set to "all projects".
+It gets the briefing of the page it was started on, and can look up the rest **of the same project**: topics, timelines, documents, questions and attached files. Acta's tools give it nothing from your other projects, except the contacts and the vault entries you set to "all projects".
 
 It also sees your name and job title, from Settings › Profile. What it reads goes to its provider: see [What leaves this computer](privacy.md#what-leaves-this-computer).
 

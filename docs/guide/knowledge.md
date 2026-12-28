@@ -43,7 +43,7 @@ A memory can become false. Acta marks the ones to check, and says why:
 - nobody has checked it for 90 days;
 - it may contradict another memory, or repeat it.
 
-On the knowledge page, Page › Review memories written by your agent lists what it wrote. For any memory, flagged or not, choose one:
+On the knowledge page, Page › Review memories written by your agent lists what it wrote. Open any memory, flagged or not. These actions are on its page:
 
 | Action | When |
 |---|---|
@@ -54,6 +54,6 @@ On the knowledge page, Page › Review memories written by your agent lists what
 
 A memory that is no longer true is kept, out of the way. "Make live again" brings it back.
 
-A session already open may still have the old fact in its conversation: tell it, or restart it with Tools › Restart your agent.
+A session already open may still have the old fact in its conversation: tell it, or open a new conversation with the `+` of the terminal. Restarting the agent keeps the same conversation.
 
 Your agent follows the same marks: it treats a memory to check as a lead, not as a fact.

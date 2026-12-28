@@ -7,10 +7,11 @@ Acta fonctionne hors ligne. Il n’utilise Internet que pour quelques tâches. C
 | Quand | Où |
 |---|---|
 | À chaque lancement, pour chercher une mise à jour et la télécharger | `github.com`, puis `release-assets.githubusercontent.com` |
-| À chaque lancement, pour mettre à jour Claude Code, si vous l’utilisez | Les adresses que Claude Code utilise pour se mettre à jour, ou celles de winget ou de Homebrew si vous l’avez installé ainsi |
+| À chaque lancement, pour mettre à jour Claude Code, si vous l’utilisez | [Les adresses dont Claude Code a besoin](https://code.claude.com/docs/en/network-config) (en anglais), ou celles de winget ou de Homebrew si vous l’avez installé ainsi |
 | Quand vous téléchargez un modèle de dictée | `huggingface.co`, puis un hôte de `hf.co`, comme `us.aws.cdn.hf.co` |
 | Quand vous faites un pull, un fetch ou un push | Votre dépôt distant, par git |
-| Quand vous installez un outil depuis « Prêt pour votre agent » | L’adresse de la commande qu’Acta affiche : `claude.ai` pour Claude Code, winget, Homebrew ou les paquets de votre système Linux pour Git |
+| Quand vous installez un outil depuis « Prêt pour votre agent » | L’adresse de la commande qu’Acta affiche : `claude.ai` pour Claude Code, winget, Homebrew ou les paquets de votre système Linux, Apple pour Git sous macOS |
+| Quand vous permettez à votre agent d’appeler un service avec un [accès](vault.md#votre-agent-et-les-accès) | Les hôtes que vous avez indiqués dans cet accès |
 
 GitHub et Hugging Face choisissent le second hôte, où se trouve le fichier lui-même. Ils peuvent en changer, et il peut différer d’un pays à l’autre. Ceux-ci ont été constatés en décembre 2026.
 

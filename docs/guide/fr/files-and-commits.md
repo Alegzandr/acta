@@ -41,13 +41,15 @@ Le mode manuel est celui de départ. Dans les réglages du dossier, vous pouvez 
 
 Dans les deux modes automatiques, Acta vérifie chaque commande git de l’agent avant qu’elle s’exécute, et refuse :
 
-- un commit ou un push sur la branche par défaut, comme `main`, sauf si vous l’avez autorisé ;
+- un commit sur la branche par défaut, comme `main`, sauf si vous l’avez autorisé ;
 - un push en force, ou qui supprime une branche ;
 - `--no-verify`, qui sauterait vos propres hooks git.
 
+En mode Commit et push, Acta refuse aussi un push vers la branche par défaut. En mode Commit, un push ordinaire n’est pas automatique : ce sont les autorisations de l’agent qui décident.
+
 En mode manuel, Acta ne vérifie pas : l’agent a pour consigne de vous attendre, et ses propres autorisations s’appliquent.
 
-Chaque dossier a son propre mode, y compris un worktree attribué à un sujet. Ces vérifications valent aussi dans votre propre terminal, dans un dossier rattaché à Acta. Elles ne protègent pas votre dépôt : gardez les règles de branche de votre serveur git.
+Chaque dossier a son propre mode, y compris un worktree attribué à un sujet. Les vérifications valent aussi pour l’agent lancé dans votre propre terminal, dans un dossier rattaché à Acta. Elles ne portent pas sur les commandes que vous tapez, et seule la branche par défaut est surveillée, pas `develop` ni une branche de version. Elles ne protègent pas votre dépôt : gardez les règles de branche de votre serveur git.
 
 <!-- only with: codex -->
 ### Avec Codex

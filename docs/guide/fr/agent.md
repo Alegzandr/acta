@@ -10,7 +10,7 @@ Une session appartient à la page d’où vous l’avez lancée. Allez sur une a
 
 - Affichage › Terminal, ou ``Ctrl+` ``, affiche et masque le terminal.
 - `Ctrl+PageDown` et `Ctrl+PageUp` passent d’une session de la page à l’autre.
-- Outils › Redémarrer votre agent relance la session.
+- Outils › Redémarrer votre agent relance la session, dans la même conversation. Le `+` du terminal en ouvre une autre, avec une nouvelle conversation.
 
 Quand Acta redémarre, les sessions qui tournaient reprennent leur conversation. Pour repartir de zéro à chaque fois, désactivez « Reprendre la dernière conversation de chaque page » dans Paramètres › Votre agent.
 
@@ -47,7 +47,7 @@ Elles font un travail plus long en une fois. Voici comment Claude Code les écri
 
 ## Ce que votre agent lit
 
-Il reçoit le résumé de la page d’où il a été lancé, et peut chercher le reste **du même projet** : sujets, journaux, documents, questions et fichiers joints. Acta ne lui donne rien de vos autres projets, sauf les contacts et les accès que vous avez ouverts à « tous les projets ».
+Il reçoit le résumé de la page d’où il a été lancé, et peut chercher le reste **du même projet** : sujets, journaux, documents, questions et fichiers joints. Les outils d’Acta ne lui donnent rien de vos autres projets, sauf les contacts et les accès que vous avez ouverts à « tous les projets ».
 
 Il voit aussi votre nom et votre fonction, indiqués dans Paramètres › Profil. Ce qu’il lit va chez son fournisseur : voir [Ce qui sort de cet ordinateur](privacy.md#ce-qui-sort-de-cet-ordinateur).
 

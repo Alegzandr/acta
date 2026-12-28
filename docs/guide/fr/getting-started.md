@@ -38,7 +38,7 @@ Les menus et les boutons portent le nom de l’agent que vous utilisez. Ce guide
 
 | Agent | Vous vous connectez avec | Programme qu’Acta installe |
 |---|---|---|
-| Claude Code | Un forfait Claude : Pro, Max, Ultra, Team ou Enterprise | Claude Code |
+| Claude Code | Un forfait Claude payant : Pro, Max, Ultra, Team ou Enterprise. Le gratuit ne suffit pas | Claude Code |
 | Codex | Votre compte ChatGPT. Un forfait payant permet davantage : voir [ce que chacun comprend](https://learn.chatgpt.com/docs/pricing.md) (en anglais) | Codex CLI |
 | Gemini | Votre compte Google. Un compte personnel gratuit suffit | Antigravity CLI, le programme de Google pour travailler avec Gemini sur un ordinateur |
 
@@ -82,11 +82,11 @@ Tant qu’il manque quelque chose, le premier écran affiche « Prêt pour votr
 | Git | À garder l’historique du code. Recommandé aux développeurs. |
 | GitHub CLI | Aux pull requests et aux issues sur GitHub. Facultatif. |
 
-Chaque outil manquant a un bouton pour l’installer. Acta montre d’abord la commande exacte, et n’exécute rien sans votre clic.
+Chaque outil manquant a un bouton pour l’installer, ou pour ouvrir sa page de téléchargement. Acta montre d’abord la commande exacte, et n’exécute rien sans votre clic.
 
 ## Relier Acta à votre agent
 
-Utilisez Outils › Configurer votre agent. Acta montre ce qui va changer et vous demande de confirmer. L’agent peut dès lors lire et écrire dans Acta. S’il vous demande une fois si vous faites confiance aux « hooks » d’Acta, dites oui : ce sont eux qui lui présentent votre sujet quand il démarre.
+Utilisez Outils › Configurer votre agent. Acta montre ce qui va changer et vous demande de confirmer. L’agent peut dès lors lire et écrire dans Acta. S’il vous demande une fois si vous faites confiance aux « hooks » d’Acta, dites oui : ce sont eux qui lui présentent votre sujet quand il démarre, et qui vérifient ses commits.
 
 Pour tout annuler, choisissez « Retirer de votre agent » dans Paramètres › Votre agent. Vos projets restent. Le détail de ce qui change est dans [Ce que change la configuration](agent.md#ce-que-change-la-configuration).
 
@@ -98,9 +98,11 @@ Pour tout annuler, choisissez « Retirer de votre agent » dans Paramètres �
 
 > Lis le sujet, puis demande-moi ce qu’il te faut savoir avant de commencer.
 
-> Compare les trois fournisseurs de ce dossier et écris le résultat dans un document.
+> Compare les trois fournisseurs de ce dossier et écris le résultat dans un fichier Word, `fournisseurs.docx`.
 
-Au fil du travail, votre agent écrit sur le sujet son avancement et ses décisions. À votre retour, la page du sujet vous dit où en sont les choses.
+Au fil du travail, votre agent écrit sur le sujet son avancement et ses décisions. À votre retour, la page du sujet vous dit où en sont les choses. Les fichiers qu’il crée sont dans le dossier du projet : Page › Dossiers de travail montre où.
+
+Vos données ne sont que sur cet ordinateur : une fois lancé, [faites une sauvegarde](data.md#sauvegarder) de temps en temps.
 
 ## Mises à jour
 

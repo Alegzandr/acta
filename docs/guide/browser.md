@@ -26,12 +26,12 @@ Your agent can open web pages in Acta: your local site, or a site you signed int
 
 ## Several profiles
 
-A profile has its own sign-ins: two accounts on the same site, an administrator access, a client's environment. Create as many as you like with the button at the right of the address, and name them as you like.
+A profile has its own sign-ins: two accounts on the same site, an administrator access, a client's environment. Create up to 20 with the button at the right of the address, and name them as you like.
 
 - **You** choose the profile, never your agent. It is told the name of the one in use.
 - Changing the profile opens the page again with the sign-ins of the other one.
 - A new browser opens in the profile used last. Check the name beside the address before you start your agent.
-- In a site where you are signed in, your agent can click and type without asking you each time. Give it the normal account, and keep the administrator profile for work you watch. Go back to the normal one afterwards.
+- In a site where you are signed in, your agent can click and type without asking you each time, a "Send" button included. Give it the normal account, and keep the administrator profile for work you watch. Go back to the normal one afterwards.
 - "Clear browser data…" clears the current profile only. To delete a profile with its sign-ins, use Settings › Browser.
 
 Extensions, their settings and the chat are common to all profiles.

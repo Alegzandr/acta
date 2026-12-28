@@ -18,7 +18,7 @@ Your data is on this computer only. Make a backup from time to time: it is your 
 1. If you use the vault, unlock it first: the backup's passphrase is then enough to open everything on another computer.
 2. Use File › Back up…, and choose everything or only this project.
 3. Choose a passphrase of at least 8 characters. A few unrelated words make a good one.
-4. Save the file, on another disk or in your cloud storage: a copy on the same computer does not protect you from much. The passphrase is then all that protects it, so make it long.
+4. Save the file, on another disk or in your cloud storage: a copy on the same computer does not protect you from much. The passphrase is then all that protects it, vault included, so make it long, and give neither to a colleague: [hand over topics](#hand-over-topics) instead.
 
 The file ends in `.acta-backup` and is encrypted with your passphrase. Keep the passphrase somewhere safe: Acta cannot recover it.
 
@@ -55,11 +55,11 @@ On the old computer:
 On the new one:
 
 1. [Install Acta](getting-started.md#install), get your agent ready and sign in to it.
-2. On the first screen, choose "Import a backup…", or use File › Import…. Choose the file and type its passphrase. If you have a vault, Acta asks how it will open here: Windows Hello, or a master password on macOS and Linux.
+2. On the first screen, choose "Import a backup…", or use File › Import…. Choose the file and type its passphrase. If you have a vault, Acta asks how it will open here: Windows Hello, or a master password on macOS and Linux. Keep the recovery key you have, unless Acta shows you a new one.
 3. Copy your working folders yourself, or clone them again. Acta says which ones it did not find: choose "Locate…" and show it each one.
 4. Use Tools › Set up your agent, as on the first day.
 5. Turn on your agent's access again on the vault entries it uses. An import always turns it off.
-6. Set your preferences, the browser's sign-ins and its extensions again.
+6. Set your preferences, the commit modes of your folders, the browser's sign-ins and its extensions again.
 
 Check that everything is there before you erase the old computer. Afterwards, work on one of the two only: Acta does not synchronise them.
 
@@ -76,13 +76,14 @@ Your colleague opens the file with File › Import…. It is a copy: nothing cha
 
 | In the file | Left out |
 |---|---|
+| The project's name, description and due date, and the description and current state of the epics around these topics | |
 | The topics, with their status, dates, tasks and timeline | The vault |
 | Their questions, and the notes filed on them | Working folders and the project's links |
 | Their transcripts and attached files | Transcripts on the whole project |
 | The knowledge written on them, or that cites them | Your other topics, and the knowledge of the project |
 | The contacts they name, with their details | The trash, your name and job title |
 
-An epic taken as a whole also brings its own notes, questions, knowledge and files. Read the topics before you send: your colleague will see everything written there. If they need the rules of the project, move those documents or memories to the epic first. To get their changes back, they hand the topics over to you in the same way.
+An epic taken as a whole also brings its own notes, questions, knowledge and files. Before you send, read the topics, the project's description, and what you wrote on these contacts, such as the tone to use: your colleague will see it all. If they need the rules of the project, move those documents or memories to the epic first. To get their changes back, they hand the topics over to you in the same way. If you both edited the same text, the later version replaces the other, so agree on who works on what.
 
 In the import, “Into” puts the topics in the project they came from, or in one your colleague already has. You can hand the same topics over again later: your colleague’s copy is updated where it is, even if they moved it.
 
@@ -93,7 +94,7 @@ Acta saves a snapshot of its database by itself, once per day of use, and before
 To go back, use File › Restore from snapshot…. Acta first saves the present state, then restarts.
 
 > [!WARNING]
-> A snapshot replaces **everything**, in all your projects: what you did since that day is no longer there. If you only lost one thing, look in [the trash](#the-trash) first. To come back from a restore, restore the snapshot Acta made just before it.
+> A snapshot replaces **everything**, in all your projects: what you did since that day is no longer there. If you only lost one thing, look in [the trash](#the-trash) first. One topic alone cannot go back: correct it by hand. To come back from a restore, restore the snapshot Acta made just before it.
 
 Snapshots protect you from a mistake, not from a broken disk: they are on the same computer.
 
@@ -110,9 +111,9 @@ Snapshots still hold what was deleted for good, for about five weeks of use. The
 
 ## Reset Acta
 
-Settings › Data › "Reset Acta…" erases everything: projects, notes, the vault and the snapshots. It cannot be undone. Back up first: the dialog offers it.
+Settings › Data › "Reset Acta…" erases your data: projects, notes, the vault and the snapshots. It cannot be undone. Back up first: the dialog offers it.
 
-These stay: your settings and layout, Acta's plugin for your agent, and the log. The voice models and the sign-ins of the chat and of the agent browser stay too, unless you tick their boxes. Your own files and your backups are not touched.
+These stay: your settings and layout, Acta's plugin for your agent, and the log. The voice models and the sign-ins of the chat and of the agent browser stay too, unless you tick their boxes. Your own files, your backups and the data of Acta 0.7 are not touched.
 
 ## If Acta cannot open its database
 

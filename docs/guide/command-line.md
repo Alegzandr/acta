@@ -12,7 +12,7 @@ After [setup](getting-started.md#connect-acta-to-your-agent), your agent knows A
 acta link
 ```
 
-With no project yet, this creates one named after the folder. If you have several, name one:
+With no project yet, this creates one named after the folder. With one project, it uses that one. With several, it lists them with their numbers, for you to name one:
 
 ```sh
 acta link --project P-1
@@ -75,6 +75,7 @@ Acta does not make backup files by itself, but your system can. `--passphrase-st
 
 ```sh
 #!/bin/sh
+mkdir -p "$HOME/backups"
 your-password-tool read acta-backup |
   "$HOME/.local/bin/acta" export "$HOME/backups/acta-$(date +%F).acta-backup" --passphrase-stdin
 ```

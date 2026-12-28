@@ -41,9 +41,9 @@ Your working folders are yours. Acta writes only one file there, `.claude/settin
 
 **What your agent reads goes to its provider**, such as Anthropic for Claude Code. When it works with Acta, the briefing and the records it looks up become part of its conversation, like the files it reads. This includes your name and job title, and the contacts named in the work. The terms of your plan with that provider apply.
 
-What your agent does not read stays here, and Acta gives it nothing from your other projects. In the project it works on, it can look up everything, transcripts included. To keep something away from it, do not write it in a project it works on. Values in the vault are never shown to it, but a command you allow can [receive one](vault.md#your-agent-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
+What your agent does not read stays here. Acta's tools give it nothing from your other projects, except the contacts and vault entries you set to "all projects". In the project it works on, it can look up everything, transcripts included. To keep something away from it, do not write it in a project it works on. It does not see the values in the vault, but a command you allow can [receive one](vault.md#your-agent-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
 
-The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
+The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records, except what you push with git and what your agent types in a page or [sends with a vault entry](vault.md#your-agent-and-the-vault), once you allow it. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
 
 ### Is it used to train models?
 
@@ -54,8 +54,8 @@ That depends on your subscription, not on Acta. Look for the setting in your acc
 <!-- only with: codex gemini -->
 ### With Codex or Gemini
 
-- **Codex**: in ChatGPT, Settings, then Data controls. Look there before you give it a client's documents.
-- **Gemini**: the settings of Antigravity, the program Acta runs. See [its questions and answers](https://www.antigravity.google/docs/faq).
+- **Codex**: in ChatGPT, Settings, then Data controls. Look there before you give it a client's documents, above all with a personal account.
+- **Gemini**: the settings of Antigravity, the program Acta runs. Look there first too, above all with a free account. See [its questions and answers](https://www.antigravity.google/docs/faq).
 
 ### Erase your agent's conversations
 
@@ -64,8 +64,10 @@ That depends on your subscription, not on Acta. Look for the setting in your acc
 <!-- only with: codex gemini -->
 ### Erase those of Codex or Gemini
 
-- **Codex**: its conversations are in `~/.codex/sessions`, by date. For OpenAI's copy, see the data controls of your account.
-- **Gemini**: they are in `~/.gemini/antigravity-cli`, in `conversations`. For Google's copy, see the settings of your Google account.
+Delete the files:
+
+- **Codex**: in `~/.codex/sessions`, one folder per day, not encrypted. The folder a conversation worked in is written at its start, so a search in the files finds a client's. For OpenAI's copy: ChatGPT, Settings, Data controls.
+- **Gemini**: in `~/.gemini/antigravity-cli/conversations`. For Google's copy, see [the questions and answers of Antigravity](https://www.antigravity.google/docs/faq).
 
 ## Which encryption
 
@@ -91,8 +93,8 @@ Acta does not load images from the web in your texts, so opening a note contacts
 1. In Settings › Your agent, choose "Remove from your agent".
 2. In Settings › Data, choose "Reset Acta…". Tick the boxes to remove the sign-ins and the voice models too. Your settings and the log stay.
 3. Uninstall Acta. On Windows, use the system's list of installed apps. For macOS and Linux, see the [install page](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall).
-4. Delete the data folder, listed at the top of this page. A key left in the system's password store opens nothing any more. On macOS, also delete the log folder `~/Library/Logs/Acta`; on Linux, `~/.local/state/acta`. On Windows, the log is in the data folder.
+4. Delete the data folder, listed at the top of this page. If you used Acta 0.7 or earlier, also delete its own folder, which Acta never touches: `%LOCALAPPDATA%\ActaData`, `~/Library/Application Support/Acta/data` or `~/.local/share/acta/data`. On macOS, also delete the log folder `~/Library/Logs/Acta`; on Linux, `~/.local/state/acta`. On Windows, the log is in the data folder.
 
-Your backups, the files you saved yourself, the folders in `acta-projects` and your agent's conversations are not in these folders. Delete them yourself if you want to.
+Your backups, the files you saved yourself, the folders in `acta-projects` and your agent's conversations are not in these folders. Neither are the copies your system makes, such as Time Machine or File History. Delete them yourself if you want to.
 
 Uninstalling alone keeps your data, so that you can install Acta again and find it.
