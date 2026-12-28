@@ -200,7 +200,7 @@ function Session({ L, t }: { L: Say; t: Text }) {
       <div className="term">
         {line(
           0,
-          L("From Acta: the state, the decisions, 1 question", "Reçu d’Acta : l’état, les décisions, 1 question"),
+          L("Acta passes on: state, decisions, 1 question", "Acta transmet : l’état, les décisions, 1 question"),
           "quiet",
         )}
         {line(1, L("> Go on with the next step", "> Continue avec la prochaine étape"), "typed")}

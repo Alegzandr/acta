@@ -116,14 +116,21 @@ main > .hero {
 .pair > li:first-child {
   --tint: 0%;
 }
+/* The two answer each other line for line */
 .pair > li {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
 }
 .pair .art {
-  flex: 1;
   height: auto;
   align-items: stretch;
+}
+.beside {
+  max-width: 68ch;
+  margin-top: 28px;
+  color: var(--text-muted);
 }
 .others a {
   display: block;
