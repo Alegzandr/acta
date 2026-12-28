@@ -93,7 +93,7 @@ Motion: what answers the person is there on the next frame, whole. No transition
 Pointer: as the system does it.
 - Hover: a background, at once, and gone at once. It never moves the row, nor changes its height.
 - The hand cursor is for links in a text. Buttons, rows and tabs keep the arrow.
-- A tab comes in front on the press. Under a menu opened by a right click, nothing else answers the pointer, and a press outside only closes it.
+- Under a menu opened by a right click, nothing else answers the pointer, and a press outside only closes it.
 - A tooltip waits 500ms, then no more from one button to the next.
 
 ## Content

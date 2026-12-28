@@ -28,26 +28,3 @@ test("a view and a page close by their cross, the page that has to stay has none
   expect(onSelect).not.toHaveBeenCalled();
   await act(() => root.unmount());
 });
-
-test("a tab comes in front on the press, not by its cross nor by another button", async () => {
-  const place = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(place);
-  const onSelect = vi.fn();
-  const tabs: TabItem[] = [
-    { id: "tab:1", title: "Alexandre" },
-    { id: "tab:2", title: "Meridel" },
-  ];
-  await act(() =>
-    root.render(createElement(TabStrip, { label: "Tabs", tabs, active: "tab:1", onSelect, onClose: vi.fn() })),
-  );
-  const tab = place.querySelector('[data-tab="tab:2"]');
-  const press = (on: Element | null | undefined, button = 0) =>
-    act(() => on?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button })));
-  await press(tab?.querySelector(".a-tab-close"));
-  await press(tab, 1);
-  await press(tab, 2);
-  expect(onSelect).not.toHaveBeenCalled();
-  await press(tab);
-  expect(onSelect.mock.calls).toEqual([["tab:2"]]);
-  await act(() => root.unmount());
-});

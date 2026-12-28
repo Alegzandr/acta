@@ -314,13 +314,13 @@ try {
     // From the event to the frame after which nothing changes any more.
     await app.page(`(() => {
       perf.settled = [];
-      const settle = async () => {
+      const settle = async (type) => {
         const from = performance.now();
-        await perf.until(() => document.getAnimations().length === 0, from);
+        await perf.until(() => (type === "pointerover" || document.querySelector(".a-menu")) && document.getAnimations().length === 0, from);
         perf.settled.push(performance.now() - from);
       };
       for (const type of ["pointerover", "contextmenu"])
-        document.addEventListener(type, () => { if (perf.watch === type) settle(); }, true);
+        document.addEventListener(type, () => { if (perf.watch === type) settle(type); }, true);
     })()`);
     const places =
       await app.page(`[".a-tree-row", ".a-page .a-item, .a-page .a-table-row, .a-page button"].flatMap((of) =>
@@ -345,7 +345,11 @@ try {
     );
     report("pointer over a row, to its colour", await app.page("perf.settled.splice(0)"));
     await app.page("perf.watch = 'contextmenu'");
-    for (const at of places.slice(0, 5)) {
+    const topics =
+      await app.page(`[...document.querySelectorAll('.a-tree-row[data-kind="topic"]')].map((one) => one.getBoundingClientRect())
+      .filter(({ top, bottom }) => top > 60 && bottom < innerHeight - 60).slice(0, 5)
+      .map(({ left, top, height }) => ({ x: left + 60, y: top + height / 2 }))`);
+    for (const at of topics) {
       await pointer("mousePressed", at, { button: "right", clickCount: 1 });
       await pointer("mouseReleased", at, { button: "right", clickCount: 1 });
       await sleep(300);
