@@ -138,7 +138,7 @@ export const TEXT = {
           notes: ["Notes", "One line now, filed later."],
           knowledge: ["Project rules", "Written once, at hand in every session."],
           people: ["Questions", "Who must answer, and by when."],
-          vault: ["Passwords", "Used only if you approve."],
+          vault: ["Passwords", "Your agent uses one only if you approve."],
         },
       },
       privacy: {
@@ -146,7 +146,7 @@ export const TEXT = {
         items: [
           ["On your computer", "No account, no tracking, no server."],
           ["Encrypted", "One encrypted database. Encrypt your disk as well."],
-          ["What leaves", "What your agent reads goes to its provider. Acta itself sends nothing of your projects."],
+          ["What leaves", "What your agent reads goes to its provider. Updates carry nothing of your projects."],
         ],
         more: "Read what is stored, and where",
       },
@@ -155,7 +155,7 @@ export const TEXT = {
         items: [
           [
             "Do I have to fill it in by hand?",
-            "No. You write a line when something comes up. Your agent files it after your yes, and writes down its own work. It can also fill in a project that already exists from its folder.",
+            "No. You write a line when something comes up. Your agent files it after your yes, and writes down its own work. From the folder of an existing project, it can also fill Acta, after your yes too.",
           ],
           [
             "Are my clients kept apart?",
@@ -330,7 +330,7 @@ export const TEXT = {
         beside: [
           ["Pour l’équipe", "Jira, Linear, Azure DevOps"],
           ["Pour les règles du code", "CLAUDE.md, AGENTS.md"],
-          ["Pour savoir où vous en êtes, et pourquoi", "Acta"],
+          ["Pour où vous en êtes, et pourquoi", "Acta"],
         ],
       },
       how: {
@@ -354,7 +354,7 @@ export const TEXT = {
           notes: ["Notes", "Une ligne tout de suite, classée plus tard."],
           knowledge: ["Règles du projet", "Écrites une fois, utiles à chaque session."],
           people: ["Questions", "Qui doit répondre, et pour quand."],
-          vault: ["Mots de passe", "Utilisés seulement avec votre accord."],
+          vault: ["Mots de passe", "Votre agent n’en utilise un qu’avec votre accord."],
         },
       },
       privacy: {
@@ -362,7 +362,10 @@ export const TEXT = {
         items: [
           ["Sur votre ordinateur", "Aucun compte, aucun suivi, aucun serveur."],
           ["Chiffré", "Une base chiffrée. Chiffrez aussi votre disque."],
-          ["Ce qui sort", "Ce que lit votre agent va chez son fournisseur. Acta n’envoie rien de vos projets."],
+          [
+            "Ce qui sort",
+            "Ce que lit votre agent va chez son fournisseur. Les mises à jour ne transmettent rien de vos projets.",
+          ],
         ],
         more: "Lire ce qui est gardé, et où",
       },
@@ -371,7 +374,7 @@ export const TEXT = {
         items: [
           [
             "Faut-il tout remplir à la main ?",
-            "Non. Vous écrivez une ligne quand quelque chose arrive. Votre agent la classe avec votre accord, et note lui-même son travail. Il peut aussi remplir un projet existant à partir de son dossier.",
+            "Non. Vous écrivez une ligne quand quelque chose arrive. Votre agent la classe avec votre accord, et note lui-même son travail. À partir du dossier d’un projet existant, il peut aussi remplir Acta, toujours avec votre accord.",
           ],
           [
             "Mes clients sont-ils séparés ?",
