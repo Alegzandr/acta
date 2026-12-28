@@ -133,8 +133,8 @@ export function seed(dir: string, language: Language, folder: string): void {
         "La sonde est dans `src/ready.ts`. Aucune requête perdue sur 20 déploiements en préproduction.",
       ),
       L(
-        "Fixed on staging. Next: let the old pods finish their requests before they stop.",
-        "Corrigé en préproduction. Ensuite : laisser les anciens pods finir leurs requêtes avant de s’arrêter.",
+        "Fixed on staging. Next: let requests finish before a server stops.",
+        "Corrigé en préproduction. Ensuite : laisser finir les requêtes avant d’arrêter un serveur.",
       ),
     );
     people.setReportTo(store, { record: { kind: "topic", id: errors }, contactId: marie }, "human");

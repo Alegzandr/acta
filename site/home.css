@@ -3,7 +3,7 @@
 
 /* One idea at a time, and room around each. */
 main:has(> .hero) {
-  --between: clamp(88px, 10vw, 152px);
+  --between: clamp(104px, 13vw, 208px);
   /* From a title to what it names, and inside a card */
   --under: clamp(28px, 3vw, 40px);
   --inside: clamp(20px, 2.2vw, 28px);
@@ -51,7 +51,8 @@ main > .hero {
 
 /* --- One colour for each section: where one is when scrolling. In light it is behind the pictures as well. In dark a
    tinted ground turns muddy, so the ground stays neutral and the colour is in the icons and the details. --- */
-#why {
+#why,
+#beside {
   --hue: var(--code-type);
 }
 #how {
@@ -127,7 +128,16 @@ main > .hero {
   height: auto;
   align-items: stretch;
 }
-/* What each tool is for, on the columns of the cards under it */
+
+/* For a screen reader: the pictures beside say it to the others */
+.what .aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .beside {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -745,7 +755,7 @@ main > .hero {
   gap: var(--under) clamp(40px, 5vw, 72px);
 }
 .feature + .feature {
-  margin-top: clamp(64px, 7vw, 104px);
+  margin-top: clamp(88px, 11vw, 176px);
 }
 .feature .say p {
   max-width: 60ch;
@@ -980,6 +990,10 @@ main > .faq {
   .js [data-piece="session"] {
     --clock: 16s;
   }
+  /* First what an agent asks without Acta, then what it knows with it */
+  .js :is([data-piece="without"], [data-piece="with"]) {
+    --clock: 14s;
+  }
   .js [data-clock] [data-step] {
     animation: step-1 var(--clock) var(--out) -1.4s both;
   }
@@ -1000,6 +1014,18 @@ main > .faq {
   }
   .js [data-clock] [data-step="0"] {
     animation: none;
+  }
+  /* One under the other, the second has not waited for the first */
+  @media (max-width: 760px) {
+    .js [data-piece="with"] [data-step="4"] {
+      animation-name: step-1;
+    }
+    .js [data-piece="with"] [data-step="5"] {
+      animation-name: step-2;
+    }
+    .js [data-piece="with"] [data-step="6"] {
+      animation-name: step-3;
+    }
   }
   .js [data-clock] [data-leaves] {
     animation: leave var(--clock) var(--out) -1.4s both;

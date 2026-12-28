@@ -77,7 +77,7 @@ ${data.map(json).join("\n")}
 <header class="top">
 <a class="brand" href="${home}"><img src="${root}icon.png" width="28" height="28" alt="">Acta</a>
 <nav aria-label="${text.nav.label}">
-${["how", "features", "privacy", "faq"].map((id) => `<a class="part" href="${first ? "" : home}#${id}">${text.nav[id]}</a>`).join("\n")}
+${["features", "how", "privacy", "faq"].map((id) => `<a class="part" href="${first ? "" : home}#${id}">${text.nav[id]}</a>`).join("\n")}
 <a href="${home}guide/"${here("guide/")}>${text.nav.guide}</a>
 </nav>
 <div class="end">
@@ -204,10 +204,20 @@ export function homePage(at) {
 <section id="why">
 <h2>${home.why.title}</h2>
 <ul class="cards pair">
-${["without", "with"].map((one) => `<li><div class="art">${at.pieces[one]}</div><div class="what"><h3>${home.why.items[one][0]}</h3><p>${escaped(home.why.items[one][1])}</p></div></li>`).join("\n")}
+${["without", "with"].map((one) => `<li><div class="art">${at.pieces[one]}</div><div class="what"><h3>${home.why.items[one][0]}</h3><p class="aloud">${escaped(home.why.items[one][1])}</p></div></li>`).join("\n")}
 </ul>
+</section>
+
+<section id="features">
+${feature(at, "session", "session")}
+${feature(at, "report", "report")}
+${feature(at, "list", "week")}
+</section>
+
+<section id="beside">
+<h2>${home.beside.title}</h2>
 <dl class="beside">
-${home.why.beside.map(([what, where]) => `<div><dt>${what}</dt><dd>${where}</dd></div>`).join("\n")}
+${home.beside.items.map(([what, where]) => `<div><dt>${what}</dt><dd>${where}</dd></div>`).join("\n")}
 </dl>
 </section>
 
@@ -216,12 +226,6 @@ ${home.why.beside.map(([what, where]) => `<div><dt>${what}</dt><dd>${where}</dd>
 <ol class="cards numbered">
 ${["folder", "plug", "agent"].map((icon, n) => `<li>${card(at, icon, home.how.steps[n])}</li>`).join("\n")}
 </ol>
-</section>
-
-<section id="features">
-${feature(at, "session", "session")}
-${feature(at, "report", "report")}
-${feature(at, "list", "week")}
 </section>
 
 <section id="more">
