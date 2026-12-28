@@ -230,6 +230,7 @@ export function useMenuBar(): MenuBar {
         label={menus.find(({ id }) => id === open.menu)?.label ?? t("menu.button")}
         items={items(open)}
         anchor={open.anchor}
+        compact
         onPick={pick}
         onClose={() => {
           // The focus goes back to a title, and the keyboard is in the bar, or to where it was.

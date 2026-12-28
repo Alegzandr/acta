@@ -64,7 +64,7 @@ What is read is a step larger than what is used: that and the titles are what th
 - Page order, fixed: title, facts, KPIs (max 4), then the table, whose card header is its toolbar. What is around it is one card at the right, 320px, its sections separated by a line.
 - One primary action per screen, top right or toolbar end.
 - Sidebar: dark in both themes, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 14px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
-- The app's menus are named along the title bar, and behind one button only when they do not all fit; macOS draws its own.
+- Title bar: the sidebar's button, then the app's menus by name, behind one button only when they do not all fit (macOS draws its own). Back, forward and the command field in the middle of what is left, the terminal at the right. What is shown has its icon in `--text`, without a fill.
 - Tool windows (terminal, chat, files, commits) are cards too, 8px apart, and the gap is the resize handle.
 
 ## Components
@@ -123,6 +123,7 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 | Accent `#2F54D9` | Ink in light, the ivory of the icon's planet in dark | "The only value that changes per app". The user asked on 2026-12-25 for the logo's colour. The verdigris of its moon and the gold of its ring were tried first, and the user did not want them. A link in running text is underlined, as colour alone no longer tells it. |
 | `--warning` amber | Orange | The user finds gold ugly, and amber is close to it. |
 | `--text-subtle` `#9299A5`, `#6B717C` in dark | `#62636b` and `#96979f` | The original pair measures under 4.5:1, which its own check asks for. |
+| Menu item: icon in a muted square, 500 | In the menu bar's menus: 28px rows, plain icons, 400. Every other menu follows the original | They hold up to twenty commands: with 36px rows and a square each, one filled the height of the window. The user found the app heavy (2026-12-28). |
 | State colours, one set | Slightly darker in light, lighter in dark | Same reason: they are text on a soft background of their hue. |
 | 13px body, 12px labels, 20px page title | 14px, 12.5px and 24px, 15px for what is read, smoothed in shades of grey | The user found the text squeezed on 2026-12-27 and gave Discord as the example of what reads well: large, open, no coloured edges. At 15px for everything nothing led the eye, so they chose this scale among three. |
 | Inter alone | Schibsted Grotesk, and one mono for code and the terminal | The user found Inter too round, and chose this one among ten tried live on their own screen (2026-12-27). Code needs aligned columns. |

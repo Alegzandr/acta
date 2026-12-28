@@ -9,6 +9,8 @@ GitHub release.
   only for what is its own.
 - On Windows and Linux, the menus (File, Edit, View and the others) show in full in the title
   bar whenever there is room. They go behind the Menu button only in a narrow window.
+- A lighter title bar: the left sidebar's button is beside the sidebar, Back and Forward are
+  beside the search field, and the menus that open are shorter, with plainer lines.
 
 ## 0.8.1 (2026-12-27)
 

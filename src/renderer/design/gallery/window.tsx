@@ -52,9 +52,9 @@ export function SampleWindow({ selected, onOpen, onSearch, onMenu, openMenu, bar
           menus={["file", "edit", "view", "go", "page", "tools", "help"].map((id) => ({ id, label: t(`menu.${id}`) }))}
           openMenu={openMenu}
           onMenu={onMenu}
+          aside={<IconButton icon={PanelLeft} label="Left sidebar" keys="Ctrl+B" pressed />}
           navigation={
             <>
-              <IconButton icon={PanelLeft} label="Left sidebar" keys="Ctrl+B" pressed />
               <IconButton icon={ArrowLeft} label="Back" keys="Alt+Left" />
               <IconButton icon={ArrowRight} label="Forward" keys="Alt+Right" disabled />
             </>

@@ -51,6 +51,9 @@ type TitlebarProps = {
   /** The titles went behind their button, or came back: what a menu hung from is gone. */
   onMenuFold?: () => void;
   onMenuKeyDown?: (event: KeyboardEvent) => void;
+  /** The sidebar's button, beside what it shows and hides. */
+  aside?: ReactNode;
+  /** Back and forward, before the field: where one goes. */
   navigation: ReactNode;
   toggles: ReactNode;
   searchKeys: string;
@@ -95,6 +98,7 @@ export function Titlebar(props: TitlebarProps) {
     <header ref={bar} className="a-titlebar">
       <div className="a-titlebar-side">
         {props.mark && <img className="a-titlebar-mark" src={props.mark} alt="" />}
+        {props.aside}
         {props.menus && (
           <>
             <div className="a-menubar" role="menubar">
@@ -133,13 +137,15 @@ export function Titlebar(props: TitlebarProps) {
             </div>
           </>
         )}
-        {props.navigation}
       </div>
-      <button type="button" className="a-command" onClick={props.onSearch}>
-        <Icon of={Search} />
-        <span className="a-truncate">{t("titlebar.search")}</span>
-        <Kbd keys={props.searchKeys} />
-      </button>
+      <div className="a-titlebar-middle">
+        {props.navigation}
+        <button type="button" className="a-command" onClick={props.onSearch}>
+          <Icon of={Search} />
+          <span className="a-truncate">{t("titlebar.search")}</span>
+          <Kbd keys={props.searchKeys} />
+        </button>
+      </div>
       <div className="a-titlebar-side">{props.toggles}</div>
     </header>
   );
