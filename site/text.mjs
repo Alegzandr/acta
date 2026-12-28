@@ -98,7 +98,7 @@ export const TEXT = {
       description:
         "A free desktop app that knows where each of your projects stands, and gives Claude Code, Codex or Gemini the memory of it. For Windows, macOS and Linux.",
       h1: "Pick up every project where it was, <br>without briefing your AI agent again",
-      lead: "Acta is a desktop app for people who run several projects with Claude Code, Codex or Gemini. It remembers where each piece of work stands, what was decided, and who owes you an answer. Your agent gets the summary before it starts, then writes down what it did.",
+      lead: "A desktop app that remembers where each project stands and what was decided. Claude Code, Codex or Gemini starts with it in mind.",
       install: "Install Acta",
       see: "Read the documentation",
       facts: "Free and open source, in alpha. Windows, macOS and Linux. No account.",
@@ -108,66 +108,45 @@ export const TEXT = {
       why: {
         title: "The same request, without and with Acta",
         items: {
-          without: [
-            "Without Acta",
-            "A new session may know your rules, not where the work stands. You explain it again.",
-          ],
-          with: ["With Acta", "It knows where you were and what you decided. It gets to work."],
+          without: ["Without Acta", "You explain where the work stands, again."],
+          with: ["With Acta", "It knows where you were, and starts."],
         },
-        beside:
-          "Keep Jira, Linear or Azure DevOps for the team, and CLAUDE.md or AGENTS.md for the rules of the code. Acta holds the rest: where you are, why, and who you are waiting for.",
+        beside: [
+          ["For the team", "Jira, Linear, Azure DevOps"],
+          ["For the rules of the code", "CLAUDE.md, AGENTS.md"],
+          ["For where you are, and why", "Acta"],
+        ],
       },
       how: {
         title: "How it works",
         steps: [
-          ["Create a project", "Choose the folder you work in, or just type a name."],
-          ["Connect your agent", "Acta shows what it will change in your agent’s settings, and waits for your yes."],
-          [
-            "Work as usual",
-            "In Acta or in your own terminal. Your agent reads the project, then writes down what it did.",
-          ],
+          ["Create a project", "Choose a folder, or just type a name."],
+          ["Connect your agent", "Acta asks before it changes its settings."],
+          ["Work as usual", "Your agent writes down what it did."],
         ],
       },
       features: {
-        session: [
-          "Your agent keeps the log",
-          "As it works, it updates the state of the topic and writes down what was done and decided. You can correct it.",
-        ],
-        list: [
-          "You see what needs you",
-          "What is late, what is coming, and who has to answer you, across all your projects.",
-        ],
-        report: [
-          "The client’s report comes from it",
-          "Status, decisions and open questions, in Word or PDF. You untick what the client must not read.",
-        ],
+        session: ["Your agent keeps the log", "It writes down what was done and decided. You can correct it."],
+        list: ["You see what needs you", "What is late and who must answer, across all your projects."],
+        report: ["The client’s report comes from it", "In Word or PDF. You choose what the client reads."],
       },
       others: {
         title: "Also in Acta",
         items: {
-          "transcripts-and-voice": [
-            "Meetings",
-            "Paste the transcript from Teams, Meet or Zoom. Your agent takes out the decisions, the questions and what is left to do.",
-          ],
-          "files-and-commits": [
-            "Files and commits",
-            "The files of the project and what changed in them, beside your topics.",
-          ],
-          notes: ["Notes", "One line during a call. Your agent files it later, after your yes."],
-          knowledge: ["Project rules", "Written once, at hand in every session of the project."],
-          people: ["Questions", "Who has to answer you, and by when."],
-          vault: ["Passwords", "Encrypted. An agent uses one only if you approve."],
+          "transcripts-and-voice": ["Meetings", "A transcript becomes decisions and questions."],
+          "files-and-commits": ["Files and commits", "What changed in the project, beside your topics."],
+          notes: ["Notes", "One line now, filed later."],
+          knowledge: ["Project rules", "Written once, at hand in every session."],
+          people: ["Questions", "Who must answer, and by when."],
+          vault: ["Passwords", "Your agent uses one only if you approve."],
         },
       },
       privacy: {
         title: "Security",
         items: [
           ["On your computer", "No account, no tracking, no server."],
-          ["Encrypted", "One encrypted database. Turn on the encryption of your disk as well."],
-          [
-            "What leaves",
-            "What your agent reads, in Acta too, goes to Anthropic, OpenAI or Google. Updates carry nothing of your projects.",
-          ],
+          ["Encrypted", "One encrypted database. Encrypt your disk as well."],
+          ["What leaves", "What your agent reads goes to its provider. Updates carry nothing of your projects."],
         ],
         more: "Read what is stored, and where",
       },
@@ -176,11 +155,11 @@ export const TEXT = {
         items: [
           [
             "Do I have to fill it in by hand?",
-            "No. You write a line when something comes up, and your agent files it after your yes. It writes down its own work as it goes. For a project that already exists, it reads the folder and your notes, then suggests an outline: topics, questions, contacts. You approve it before anything of it is written.",
+            "No. You write a line when something comes up. Your agent files it after your yes, and writes down its own work. From the folder of an existing project, it can also fill Acta, after your yes too.",
           ],
           [
             "Are my clients kept apart?",
-            "Yes, with one project for each. Acta’s tools give your agent only the project it works in, and the contacts and vault entries you chose to share with all. It never sees the passwords themselves in the vault. Two limits to know: a command you allow can open other folders, and the agent browser shares its sign-ins unless you make a profile for each client.",
+            "Yes, with one project for each. Acta gives your agent only the project it works in, plus what you opened to all projects. The commands you allow and the agent browser are not limited to one project.",
           ],
           [
             "Is it useful if I do not write code?",
@@ -188,19 +167,19 @@ export const TEXT = {
           ],
           [
             "I already have Jira, Linear or Azure DevOps. Why Acta?",
-            "Keep them: they are for the team. Acta is for you alone, for what does not fit in a ticket: where you were, why you chose this, who you are waiting for. The two are not synchronised.",
+            "Keep them for the team. Acta is for you alone: where you were, why you chose this, who you are waiting for. The two are not synchronised.",
           ],
           [
             "How is this different from CLAUDE.md or AGENTS.md?",
-            "Those files hold the rules of a repository, and you maintain them. Acta adds what changes every day: where the work stands, what was decided, who must answer. Your agent keeps it up to date.",
+            "Those files hold the rules of a repository. Acta adds what changes every day, and your agent keeps it up to date.",
           ],
           [
             "What does Acta change on my computer?",
-            "It adds a plugin to your agent. In Claude Code, it also adds permissions and a status line to the settings, and turns off Claude Code’s own memory in the folders of the open project. Acta shows the list first, and you can take it all back. In your folders, it writes only one settings file for Claude Code, which git ignores. It also keeps Claude Code up to date, unless you turn that off.",
+            "It adds a plugin to your agent. With Claude Code, it also changes a few settings, one of them in the project’s folder to turn off Claude Code’s own memory. Acta shows the list first, and you can take it all back. It also keeps Claude Code up to date, which you can turn off.",
           ],
           [
             "Which agents does it work with?",
-            "Claude Code, Codex and Gemini (Antigravity CLI). One is enough: the first screen asks which one you use. You can add the others later, and they share the same memory.",
+            "Claude Code, Codex and Gemini (Antigravity CLI). One is enough. If you add others, they share the same memory.",
           ],
           [
             "Is Acta free?",
@@ -335,7 +314,7 @@ export const TEXT = {
       description:
         "Une application gratuite qui sait où en est chacun de vos projets et en donne la mémoire à Claude Code, Codex ou Gemini. Windows, macOS et Linux.",
       h1: "Reprenez chaque projet là où il en était, <br>sans tout réexpliquer à votre agent IA",
-      lead: "Acta est une application de bureau pour ceux qui mènent plusieurs projets avec Claude Code, Codex ou Gemini. Elle retient où en est chaque travail, ce qui a été décidé et qui vous doit une réponse. Votre agent en reçoit le résumé avant de commencer, puis y note ce qu’il a fait.",
+      lead: "Une application de bureau qui retient où en est chaque projet et ce qui a été décidé. Claude Code, Codex ou Gemini démarre en le sachant.",
       install: "Installer Acta",
       see: "Lire la documentation",
       facts: "Gratuit et open source, en version alpha. Windows, macOS et Linux. Aucun compte.",
@@ -345,68 +324,47 @@ export const TEXT = {
       why: {
         title: "La même demande, sans et avec Acta",
         items: {
-          without: [
-            "Sans Acta",
-            "Une nouvelle session connaît peut-être vos règles, pas où en est le travail. Vous le réexpliquez.",
-          ],
-          with: ["Avec Acta", "Il sait où vous en étiez et ce que vous avez décidé. Il se met au travail."],
+          without: ["Sans Acta", "Vous réexpliquez où en est le travail."],
+          with: ["Avec Acta", "Il sait où vous en étiez, et commence."],
         },
-        beside:
-          "Gardez Jira, Linear ou Azure DevOps pour l’équipe, et CLAUDE.md ou AGENTS.md pour les règles du code. Acta garde le reste : où vous en êtes, pourquoi, et de qui vous attendez une réponse.",
+        beside: [
+          ["Pour l’équipe", "Jira, Linear, Azure DevOps"],
+          ["Pour les règles du code", "CLAUDE.md, AGENTS.md"],
+          ["Pour où vous en êtes, et pourquoi", "Acta"],
+        ],
       },
       how: {
         title: "Fonctionnement",
         steps: [
-          ["Créer un projet", "Choisissez le dossier où vous travaillez, ou tapez seulement un nom."],
-          [
-            "Relier votre agent",
-            "Acta montre ce qu’il va changer dans les réglages de votre agent, et attend votre accord.",
-          ],
-          [
-            "Travailler comme d’habitude",
-            "Dans Acta ou dans votre terminal. Votre agent lit le projet, puis note ce qu’il a fait.",
-          ],
+          ["Créer un projet", "Choisissez un dossier, ou tapez un nom."],
+          ["Relier votre agent", "Acta demande avant de changer ses réglages."],
+          ["Travailler comme d’habitude", "Votre agent note ce qu’il a fait."],
         ],
       },
       features: {
-        session: [
-          "Votre agent tient le journal",
-          "En travaillant, il met à jour l’état du sujet et note ce qui a été fait et décidé. Vous pouvez le corriger.",
-        ],
-        list: [
-          "Vous voyez ce qui vous attend",
-          "Ce qui est en retard, ce qui arrive et qui doit vous répondre, tous projets confondus.",
-        ],
-        report: [
-          "Le compte rendu du client en découle",
-          "Avancement, décisions et questions ouvertes, en Word ou en PDF. Vous décochez ce que le client ne doit pas lire.",
-        ],
+        session: ["Votre agent tient le journal", "Il note ce qui a été fait et décidé. Vous pouvez le corriger."],
+        list: ["Vous voyez ce qui vous attend", "Les retards et les réponses attendues, tous projets confondus."],
+        report: ["Le compte rendu du client en découle", "En Word ou en PDF. Vous choisissez ce que le client lit."],
       },
       others: {
         title: "Aussi dans Acta",
         items: {
-          "transcripts-and-voice": [
-            "Réunions",
-            "Collez la transcription de Teams, Meet ou Zoom. Votre agent en tire les décisions, les questions et ce qui reste à faire.",
-          ],
-          "files-and-commits": [
-            "Fichiers et commits",
-            "Les fichiers du projet et ce qui y a changé, à côté de vos sujets.",
-          ],
-          notes: ["Notes", "Une ligne pendant un appel. Votre agent la classe plus tard, avec votre accord."],
-          knowledge: ["Règles du projet", "Écrites une fois, à portée de votre agent dans chaque session du projet."],
-          people: ["Questions", "Qui doit vous répondre, et pour quand."],
-          vault: ["Mots de passe", "Chiffrés. Un agent n’en utilise un que si vous l’approuvez."],
+          "transcripts-and-voice": ["Réunions", "Une transcription devient des décisions et des questions."],
+          "files-and-commits": ["Fichiers et commits", "Ce qui a changé dans le projet, à côté de vos sujets."],
+          notes: ["Notes", "Une ligne tout de suite, classée plus tard."],
+          knowledge: ["Règles du projet", "Écrites une fois, utiles à chaque session."],
+          people: ["Questions", "Qui doit répondre, et pour quand."],
+          vault: ["Mots de passe", "Votre agent n’en utilise un qu’avec votre accord."],
         },
       },
       privacy: {
         title: "Sécurité",
         items: [
           ["Sur votre ordinateur", "Aucun compte, aucun suivi, aucun serveur."],
-          ["Chiffré", "Une base de données chiffrée. Activez aussi le chiffrement de votre disque."],
+          ["Chiffré", "Une base chiffrée. Chiffrez aussi votre disque."],
           [
             "Ce qui sort",
-            "Ce que lit votre agent, y compris dans Acta, va chez Anthropic, OpenAI ou Google. Les mises à jour ne transmettent rien de vos projets.",
+            "Ce que lit votre agent va chez son fournisseur. Les mises à jour ne transmettent rien de vos projets.",
           ],
         ],
         more: "Lire ce qui est gardé, et où",
@@ -416,11 +374,11 @@ export const TEXT = {
         items: [
           [
             "Faut-il tout remplir à la main ?",
-            "Non. Vous écrivez une ligne quand quelque chose arrive, et votre agent la classe après votre accord. Il note lui-même son travail au fur et à mesure. Pour un projet qui existe déjà, il lit le dossier et vos notes, puis propose un plan : sujets, questions, contacts. Rien de ce plan n’est écrit sans votre accord.",
+            "Non. Vous écrivez une ligne quand quelque chose arrive. Votre agent la classe avec votre accord, et note lui-même son travail. À partir du dossier d’un projet existant, il peut aussi remplir Acta, toujours avec votre accord.",
           ],
           [
             "Mes clients sont-ils séparés ?",
-            "Oui, avec un projet pour chacun. Les outils d’Acta ne donnent à votre agent que le projet où il travaille, et les contacts et les accès que vous avez ouverts à tous les projets. Il ne voit jamais les mots de passe gardés dans Acta. Deux limites à connaître : une commande que vous autorisez peut ouvrir d’autres dossiers, et le navigateur de l’agent partage ses connexions, sauf si vous créez un profil par client.",
+            "Oui, avec un projet pour chacun. Acta ne donne à votre agent que le projet où il travaille, plus ce que vous avez ouvert à tous les projets. Les commandes que vous autorisez et le navigateur de l’agent ne sont pas limités à un projet.",
           ],
           [
             "Est-ce utile si je ne code pas ?",
@@ -428,19 +386,19 @@ export const TEXT = {
           ],
           [
             "J’ai déjà Jira, Linear ou Azure DevOps. Pourquoi Acta ?",
-            "Gardez-les : ils servent à l’équipe. Acta est pour vous seul, pour ce qui n’entre pas dans un ticket : où vous en étiez, pourquoi ce choix, de qui vous attendez une réponse. Les deux ne sont pas synchronisés.",
+            "Gardez-les pour l’équipe. Acta est pour vous seul : où vous en étiez, pourquoi ce choix, de qui vous attendez une réponse. Les deux ne sont pas synchronisés.",
           ],
           [
             "Quelle différence avec CLAUDE.md ou AGENTS.md ?",
-            "Ces fichiers contiennent les règles d’un dépôt, et c’est vous qui les entretenez. Acta ajoute ce qui change tous les jours : où en est le travail, ce qui a été décidé, qui doit répondre. Votre agent le tient à jour.",
+            "Ces fichiers contiennent les règles d’un dépôt. Acta ajoute ce qui change tous les jours, et votre agent le tient à jour.",
           ],
           [
             "Qu’est-ce qu’Acta change sur mon ordinateur ?",
-            "Il ajoute un plugin à votre agent. Dans Claude Code, il ajoute aussi des autorisations et une ligne d’état aux réglages, et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Acta montre d’abord la liste, et vous pouvez tout annuler. Dans vos dossiers, il n’écrit qu’un fichier de réglages pour Claude Code, ignoré par git. Il tient aussi Claude Code à jour, sauf si vous désactivez cette option.",
+            "Il ajoute un plugin à votre agent. Avec Claude Code, il change aussi quelques réglages, dont un dans le dossier du projet pour désactiver la mémoire propre à Claude Code. Acta montre d’abord la liste, et vous pouvez tout annuler. Il tient aussi Claude Code à jour, ce que vous pouvez désactiver.",
           ],
           [
             "Avec quels agents fonctionne-t-il ?",
-            "Claude Code, Codex et Gemini (Antigravity CLI). Un seul suffit : le premier écran demande lequel vous utilisez. Vous pouvez ajouter les autres plus tard, ils partagent la même mémoire.",
+            "Claude Code, Codex et Gemini (Antigravity CLI). Un seul suffit. Si vous en ajoutez d’autres, ils partagent la même mémoire.",
           ],
           [
             "Acta est-il gratuit ?",

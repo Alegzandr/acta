@@ -127,10 +127,27 @@ main > .hero {
   height: auto;
   align-items: stretch;
 }
+/* What each tool is for, on the columns of the cards under it */
 .beside {
-  max-width: 68ch;
-  margin-top: 28px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: var(--under);
+}
+.beside div {
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+}
+.beside dt {
   color: var(--text-muted);
+  font: var(--site-small);
+}
+.beside dd {
+  margin-top: 2px;
+  font: var(--site-h3);
+}
+.beside div:last-child {
+  border-color: var(--hue);
 }
 .others a {
   display: block;
@@ -731,9 +748,10 @@ main > .hero {
   margin-top: clamp(64px, 7vw, 104px);
 }
 .feature .say p {
-  max-width: 44ch;
+  max-width: 60ch;
   margin-top: 14px;
   color: var(--text-muted);
+  text-wrap: balance;
 }
 .feature .app {
   padding: clamp(20px, 3.4vw, 48px);
@@ -761,17 +779,6 @@ main > .hero {
   container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
 }
-.feature[data-feature="session"] .say {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 14px 48px;
-}
-.feature[data-feature="session"] .say p {
-  margin: 0;
-}
-
 .after {
   margin-top: 24px;
   font: var(--site-small);
@@ -917,6 +924,7 @@ main > .faq {
     margin-inline: var(--pad);
   }
   main > .faq,
+  .beside,
   .safe ul {
     grid-template-columns: minmax(0, 1fr);
   }
