@@ -101,3 +101,21 @@ test("several lines pasted take the place of what is selected, with the caret af
   const after = "start one\ntwo".length;
   expect([area()?.selectionStart, area()?.selectionEnd]).toEqual([after, after]);
 });
+
+test("a change is sent in the same breath as the question of what was there, as Acta may be closing", async () => {
+  await world();
+  const sent: string[] = [];
+  const call = (name: string) => {
+    sent.push(name);
+    return new Promise(() => {});
+  };
+  const { acta } = window;
+  Object.assign(window, {
+    acta: new Proxy(acta, { get: (of, name) => (name === "call" ? call : Reflect.get(of, name)) }),
+  });
+  const { edit } = await import("../src/renderer/vault/changes.ts");
+  const data = await import("../src/renderer/data.ts");
+  const entry = { id: 1, level: { projectId: 1 } } as Parameters<typeof edit>[0];
+  void edit(entry, () => data.call("vault.update", { id: 1, patch: { username: "Alexandre" } }));
+  expect(sent).toEqual(["vault.stateOf", "vault.update"]);
+});
