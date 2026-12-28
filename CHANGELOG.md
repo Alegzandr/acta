@@ -29,6 +29,8 @@ GitHub release.
   bar whenever there is room. They go behind the Menu button only in a narrow window.
 - A lighter title bar: the left sidebar's button is beside the sidebar, Back and Forward are
   beside the search field, and the menus that open are shorter, with plainer lines.
+- An extension removed from the browser leaves no settings behind on a slow computer either: put
+  back before Acta had restarted, it could find those of before.
 
 ## 0.8.1 (2026-12-27)
 
