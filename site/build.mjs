@@ -1,5 +1,5 @@
 /**
- * Builds the site: `node site/build.mjs [--out dir] [--docs dir]`. Static pages, no dependency of its own, English at
+ * Builds the site: `node site/build.mjs [--out dir] [--docs dir]`. Static pages, three.js for the planet of the first one, English at
  * the root and French under `fr/`. The chapters come from `docs/guide`, the films from `site/media`.
  */
 import fs from "node:fs";
@@ -191,6 +191,11 @@ export function build({ out = path.join(site, "out"), docs = path.join(root, "do
   // Pages would otherwise hide what starts with an underscore, and run Jekyll for nothing.
   write(".nojekyll", "");
   fs.copyFileSync(path.join(site, "site.js"), path.join(out, "site.js"));
+  // three.js and the planet, for the first page only
+  esbuild.buildSync({
+    ...{ entryPoints: [path.join(site, "orbit.mjs")], outfile: path.join(out, "orbit.js"), bundle: true, minify: true },
+    ...{ format: "esm", target: ["chrome111", "firefox113", "safari16.4"], legalComments: "eof", logLevel: "error" },
+  });
   fs.cpSync(path.join(site, "fonts"), path.join(out, "fonts"), { recursive: true });
   const text = path.join(root, "assets", "fonts", "schibsted-grotesk");
   for (const name of fs.readdirSync(text)) fs.copyFileSync(path.join(text, name), path.join(out, "fonts", name));

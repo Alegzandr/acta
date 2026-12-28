@@ -21,6 +21,7 @@ until GitHub has made the certificate) and the README. With this source, GitHub 
 | The pages, their descriptions and data for search engines | `pages.mjs` |
 | Markdown to HTML | `markdown.mjs`. It stops the build at anything it cannot draw. |
 | The look | `style.css` for every page and `home.css` for the first one, on the app's own `tokens.css` ([DESIGN.md](../DESIGN.md)). Two themes: the system's, or the one chosen with the button. |
+| The planet of the first screen | `orbit.mjs`: three.js and shaders, bundled into `orbit.js` (125 KB compressed), for the first page only. The clouds are painted once, then it draws thirty pictures a second, and none out of sight, one alone for who asked for less movement, and nothing for who saves data. It places itself from the words. |
 | The pieces of the app on the first page | `fragments.tsx`: the app's own components and strings, drawn when the site is built, so they follow the app without a capture |
 | The films, their pictures and captions | `media` |
 | The fonts | the app's own Schibsted Grotesk, copied from `assets/fonts` with its licence, and in `fonts` the Latin letters of its JetBrains Mono |
@@ -34,6 +35,9 @@ The language is chosen at the bottom of each page and kept in the browser. On a 
 What it follows, from the user's own reviews: few words, room, one picture for each idea and no two alike. One colour
 for each section, on its icons, and behind its pictures in light only. Only what explains something moves, and only
 links inside a text are underlined under the pointer. The agents are named together, none before the others.
+
+The first screen is the planet's and the title's: the film waits under it, as both at once ask for the eye. The planet
+stays realistic, keeps to the side the words leave free, fades behind them, and does not answer the pointer.
 
 ## The films and the captures
 

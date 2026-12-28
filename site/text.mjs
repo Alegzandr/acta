@@ -97,11 +97,11 @@ export const TEXT = {
       title: "Acta, project tracker and memory for Claude Code, Codex and Gemini",
       description:
         "A free desktop app that knows where each of your projects stands, and gives Claude Code, Codex or Gemini the memory of it. For Windows, macOS and Linux.",
-      h1: "Pick up every project where it was, <br>without briefing your AI agent again",
-      lead: "A desktop app that remembers where each project stands and what was decided. Claude Code, Codex or Gemini starts with it in mind.",
+      h1: "Your AI agent <br>picks up where <br>you left off",
+      lead: "The app that tracks your projects and keeps their memory for Claude Code, Codex and Gemini.",
       install: "Install Acta",
       see: "Read the documentation",
-      facts: "Free and open source, in alpha. Windows, macOS and Linux.",
+      facts: "Free and open source, in alpha. Windows, macOS, Linux.",
       tour: "Acta in half a minute",
       tourAbout:
         "A Monday morning in Acta: an agent takes a bug up again where it was left, writes down what it did, and the week of all your projects.",
@@ -300,11 +300,11 @@ export const TEXT = {
       title: "Acta, suivi de projets et mémoire pour Claude Code, Codex et Gemini",
       description:
         "Une application gratuite qui sait où en est chacun de vos projets et en donne la mémoire à Claude Code, Codex ou Gemini. Windows, macOS et Linux.",
-      h1: "Reprenez chaque projet là où il en était, <br>sans tout réexpliquer à votre agent IA",
-      lead: "Une application de bureau qui retient où en est chaque projet et ce qui a été décidé. Claude Code, Codex ou Gemini démarre en le sachant.",
+      h1: "Votre agent IA <br>reprend là où <br>vous en étiez",
+      lead: "L’application qui suit vos projets et en garde la mémoire pour Claude Code, Codex et Gemini.",
       install: "Installer Acta",
       see: "Lire la documentation",
-      facts: "Gratuit et open source, en version alpha. Windows, macOS et Linux.",
+      facts: "Gratuit et open source, en alpha. Windows, macOS, Linux.",
       tour: "Acta en une demi-minute",
       tourAbout:
         "Un lundi matin dans Acta : un agent reprend un bug là où il en était, note ce qu’il a fait, et la semaine de tous vos projets.",
