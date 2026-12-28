@@ -633,7 +633,8 @@ main > .contents {
   gap: 0 clamp(28px, 4vw, 56px);
   padding: clamp(36px, 4vw, 56px) var(--side) 0;
 }
-.reader > :is(aside, .sections) {
+/* `:where` weighs nothing: a narrow page, further down, takes the menu out of this. */
+.reader > :where(aside, .sections) {
   position: sticky;
   top: calc(var(--site-top) + 32px);
   max-height: calc(100vh - var(--site-top) - 56px);
@@ -950,6 +951,7 @@ mark {
   .reader > aside {
     position: static;
     max-height: none;
+    overflow: visible;
     margin: 0 0 28px;
     padding: 0 0 8px;
     border-bottom: 1px solid var(--hair);
