@@ -476,6 +476,7 @@ On 2026-12-27, with 0.8.0, PLAN.md was cut to what is open. The milestones and w
 ## Released since
 - 2026-12-27: v0.8.0 released, the first Electron version, tagged by the user. Update from 0.7.0 with its data proven on Windows, macOS (Apple silicon) and Linux by the release run 52127650289; the published Linux build also took over a large 0.7 database.
 - 2026-12-27: v0.8.1 released, tagged by the user. The published 0.8.0 updated itself to it and kept its data on Windows, macOS (Apple silicon) and Linux: `update-e2e.yml`, run 52188093866, the first real self-update of the Electron app. macOS on Intel is built, never run.
+- 2026-12-28: 0.8.2 was never published. Its tag was pushed on 306df24, before a last fix (#67), and its release run was cancelled. A `v*` tag cannot be moved, so everything it held is in 0.8.3.
 
 ## Dropped from PLAN.md
 - Design system audit, "Polish, left: the vault's page and dialogs (field focus halo with `ui::typing_ring`, pressed rows, empty-cell dash)": about the GPUI screens, which the Electron design replaced.
