@@ -682,9 +682,15 @@ main > .contents {
   background: var(--fill-hover);
   color: var(--text);
 }
+/* Inside the row: the menus scroll, and would cut a ring around it. */
+:is(.reader aside nav, .sections) a:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
 :is(.reader aside nav, .sections) a[aria-current] {
   /* The room its bolder letters take, so that a title does not go to the next line as one scrolls. */
-  padding-right: 4px;
+  padding-right: 2px;
+  letter-spacing: -0.005em;
   background: var(--fill-selected);
   color: var(--text);
   font-weight: 500;
