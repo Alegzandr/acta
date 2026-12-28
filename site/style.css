@@ -627,10 +627,10 @@ main > .contents {
 }
 .reader {
   display: grid;
-  grid-template-columns: 212px minmax(0, 720px) minmax(0, 188px);
+  grid-template-columns: 224px minmax(0, 700px) minmax(0, 220px);
   justify-content: space-between;
   align-items: start;
-  gap: 0 clamp(28px, 4vw, 56px);
+  gap: 0 clamp(28px, 2.6vw, 34px);
   padding: clamp(36px, 4vw, 56px) var(--side) 0;
 }
 /* `:where` weighs nothing: a narrow page, further down, takes the menu out of this. */
@@ -650,50 +650,48 @@ main > .contents {
 .reader aside nav summary {
   display: none;
 }
-/* A group is a title, bright and bold over its quiet chapters. The one being read is a filled row. */
-.reader aside nav p {
-  margin: 28px 0 6px;
+/*
+ * The chapters and the sections of a page are the same menu: a title at the edge, then its rows set back along a thin
+ * line, the current one filled. A title is never in line with a row, so neither is taken for the other.
+ */
+:is(.reader aside nav, .sections) p {
+  margin-bottom: 10px;
   color: var(--text);
-  font: var(--site-label);
+  font: 650 15px / 20px var(--font-sans);
 }
-.reader aside ul,
-.sections ul {
+.reader aside nav p {
+  margin-top: 32px;
+}
+:is(.reader aside nav, .sections) ul {
+  padding-left: 8px;
+  border-left: 1px solid var(--hair-strong);
   list-style: none;
 }
-.reader aside nav a,
-.sections a {
-  display: block;
-  padding: 6px 0;
-  color: var(--text-muted);
-  text-decoration: none;
+:is(.reader aside nav, .sections) li + li {
+  margin-top: 2px;
 }
-.reader aside nav a {
-  margin: 0 0 2px -12px;
+:is(.reader aside nav, .sections) a {
+  display: block;
   padding: 6px 12px;
   border-radius: var(--radius);
+  color: var(--text-muted);
+  font: 400 14px / 20px var(--font-sans);
+  text-decoration: none;
 }
-.reader aside nav a:hover,
-.sections a:hover {
+:is(.reader aside nav, .sections) a:hover {
+  background: var(--fill-hover);
   color: var(--text);
 }
-.reader aside nav a:hover {
-  background: var(--fill-hover);
+/* Inside the row: the menus scroll, and would cut a ring around it. */
+:is(.reader aside nav, .sections) a:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--radius);
 }
-.reader aside nav a[aria-current] {
+:is(.reader aside nav, .sections) a[aria-current] {
   background: var(--fill-selected);
   color: var(--text);
-  font-weight: 500;
-}
-.reader > .sections {
-  font: 400 14px / 20px var(--font-sans);
-}
-.sections p {
-  margin-bottom: 6px;
-  color: var(--text);
-  font: var(--site-label);
-}
-.sections a[aria-current] {
-  color: var(--text);
+  /* Bolder without wider letters: a title would go to the next line as one scrolls. */
+  -webkit-text-stroke: 0.35px;
 }
 .crumbs {
   color: var(--text-subtle);
@@ -928,7 +926,7 @@ mark {
 
 @media (max-width: 1160px) {
   .reader {
-    grid-template-columns: 212px minmax(0, 720px);
+    grid-template-columns: 224px minmax(0, 720px);
     justify-content: start;
   }
   .reader > .sections {
@@ -955,9 +953,6 @@ mark {
     margin: 0 0 28px;
     padding: 0 0 8px;
     border-bottom: 1px solid var(--hair);
-  }
-  .reader aside nav a {
-    margin-left: 0;
   }
   .reader aside nav summary {
     display: list-item;

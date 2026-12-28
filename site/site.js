@@ -242,14 +242,24 @@ const marks = new Map(
 if (marks.size) {
   const titles = [...marks.keys()].map((id) => document.getElementById(id));
   const mark = () => {
-    const now = titles.findLast((title) => title.getBoundingClientRect().top < innerHeight / 3);
+    const top = (title) => title.getBoundingClientRect().top;
+    // The first one from the top of the page. At the bottom, titles may never get up there: the one asked for if it
+    // is in sight, else the last one.
+    const end = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    const asked = titles.find(({ id }) => marks.get(id).hash === location.hash);
+    const now = end
+      ? asked && top(asked) > 0
+        ? asked
+        : titles.at(-1)
+      : (titles.findLast((title) => top(title) < 140) ?? titles[0]);
     for (const [id, link] of marks) {
-      if (id === now?.id) link.setAttribute("aria-current", "true");
+      if (id === now.id) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     }
   };
   new IntersectionObserver(mark, { rootMargin: "0px 0px -66% 0px" }).observe(titles[0]);
   addEventListener("scroll", mark, { passive: true });
+  addEventListener("hashchange", mark);
   mark();
 }
 

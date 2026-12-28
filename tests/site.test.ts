@@ -72,6 +72,8 @@ test("search engines get one title, one description and one heading of a fit len
     const [title = ""] = all(html, /<title>([^<]+)<\/title>/g).map(decoded);
     const [description = ""] = all(html, /<meta name="description" content="([^"]+)"/g).map(decoded);
     expect(title.length, `${name}: ${title}`).toBeLessThanOrEqual(75);
+    // The first page has the name first, the others last.
+    expect(title, name).toMatch(/^(fr\/)?index\.html$/.test(name) ? /^Acta, / : / \| Acta$/);
     expect(description.length, `${name}: ${description}`).toBeGreaterThan(60);
     expect(description.length, `${name}: ${description}`).toBeLessThanOrEqual(175);
     expect(all(html, /<h1[^>]*>(.+?)<\/h1>/g), name).toHaveLength(1);
