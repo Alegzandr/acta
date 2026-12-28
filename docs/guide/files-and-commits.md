@@ -10,7 +10,9 @@ A working folder is where your agent works. A project usually has one. An epic o
 - Page › Working folders › Switch active folder… chooses the one your agent starts in. It can use the others too.
 - To change their order, drag a row in Page › Working folders › Show working folders, or use `Alt+Up` and `Alt+Down` on it.
 - A page without its own folder uses its epic's, then its project's.
-- A project without any gets one when your agent first starts there: `acta-projects` in your home folder, then the project's name. To use another, choose Page › Working folders › Set working folder… before, or add one after.
+- A project without any gets one when your agent first starts there: `acta-projects` in your home folder, then the project's name. To use another, choose Page › Working folders › Set working folder… before.
+
+A git worktree needs nothing: Acta recognises it by its main repository. To give a worktree to one topic, see [Attach a folder](command-line.md#attach-a-folder).
 
 If a folder has moved, Acta says "Not found on this computer". Choose "Locate…" and show it the new place.
 
@@ -37,7 +39,14 @@ Manual is the default. In the folder's settings you can also:
 - allow automatic commits on the default branch, which is off at first;
 - commit in your name only, without crediting the agent.
 
-These rules are written in the folder's `.claude/settings.local.json`, which Acta keeps out of git.
+In the two automatic modes, Acta checks each git command of the agent and refuses a forced push, a push that deletes, a commit on the default branch unless you allowed it, and `--no-verify`. In Manual, the rule is given to the agent, and its own permissions apply.
+
+These checks apply in the sessions of your agent. They are not a protection of your repository: keep the branch rules of your git server.
+
+<!-- only with: claude -->
+### Where the rules are written for Claude Code
+
+They are in the folder's `.claude/settings.local.json`, which Acta keeps out of git.
 
 ## The Files view
 

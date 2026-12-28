@@ -47,7 +47,7 @@ Le menu Affichage montre et masque chaque vue.
 
 Faites glisser l’onglet d’une vue vers un autre côté de la fenêtre. Faites glisser l’onglet d’une page vers le bord d’une page pour diviser la zone en deux, ou appuyez sur `Mod+\`.
 
-- `Mod+Shift+Enter` donne toute la fenêtre à la zone active. Le même raccourci revient en arrière.
+- Affichage › Disposition › Agrandir au maximum la zone active, ou `Mod+Shift+Enter`, donne toute la fenêtre à une zone. Le refaire revient en arrière.
 - La croix sur l’onglet d’une vue la masque. Ce qui y tourne continue.
 - Affichage › Annuler le changement de disposition reprend le dernier déplacement.
 - Affichage › Réinitialiser la disposition remet tout à sa place.

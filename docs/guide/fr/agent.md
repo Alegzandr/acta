@@ -1,55 +1,33 @@
 # Travailler avec votre agent
 
-Acta fait tourner votre agent de code dans son propre terminal et lui donne ce qu’il doit savoir de votre travail. En retour, l’agent tient Acta à jour. Pour l’installation, voir [Préparer votre agent](getting-started.md#préparer-votre-agent).
-
-Les menus et les boutons portent le nom de l’agent que vous utilisez. Ce guide écrit « votre agent » à sa place. Si vous en utilisez plusieurs, ils parlent des agents en général.
+Acta fait tourner votre agent dans son propre terminal et lui dit ce qu’il doit savoir de votre travail. En retour, l’agent tient Acta à jour. Pour l’installer, voir [Préparer votre agent](getting-started.md#préparer-votre-agent).
 
 ## Lancer une session
 
-Ouvrez un projet, un epic ou un sujet, puis utilisez Outils › Démarrer votre agent ici. Il démarre dans le dossier de travail de la page et reçoit un court résumé : le sujet, son état, ses dernières décisions, ses questions en suspens et les connaissances qui s’appliquent.
+Ouvrez un projet, un epic ou un sujet, puis utilisez Outils › Démarrer votre agent ici. Le terminal s’ouvre, et l’agent reçoit un court **résumé** : le sujet, son état, ses dernières décisions, ses questions en suspens et les connaissances qui s’appliquent. Tapez ce que vous voulez, avec vos mots.
 
-Une session appartient à la page d’où vous l’avez lancée. Allez sur une autre page, et le terminal montre les sessions de cette page. Les premières continuent de tourner. Une page peut avoir jusqu’à quatre sessions.
+Une session appartient à la page d’où vous l’avez lancée. Allez sur une autre page, et le terminal montre les sessions de cette page. Les premières continuent de tourner. Une page peut en avoir jusqu’à quatre.
 
-- ``Ctrl+` `` ou `Mod+Shift+J` affiche le terminal. Le même raccourci le masque.
+- Affichage › Terminal, ou ``Ctrl+` ``, affiche et masque le terminal.
 - `Ctrl+PageDown` et `Ctrl+PageUp` passent d’une session de la page à l’autre.
 - Outils › Redémarrer votre agent relance la session.
 
-Quand Acta redémarre, les sessions qui tournaient reprennent leur conversation. Pour repartir de zéro à chaque fois, désactivez « Reprendre la dernière conversation de chaque page » dans Paramètres › Votre agent.
+Quand Acta redémarre, les sessions qui tournaient reprennent leur conversation. Pour repartir de zéro à chaque fois, désactivez « Reprendre la dernière conversation de chaque page » dans Paramètres › Votre agent.
 
-### Dans votre propre terminal
+Pour ce qui ne relève d’aucun projet, utilisez Outils › Nouvelle session de votre agent (sans projet). Pour utiliser votre agent dans votre propre terminal, voir [Rattacher un dossier](command-line.md#rattacher-un-dossier).
 
-Après la configuration, votre agent connaît aussi Acta dans tout autre terminal, s’il démarre dans un dossier rattaché à un projet, un epic ou un sujet. Pour rattacher le dépôt git où vous êtes, ou le dossier courant hors de git :
+## Demander
 
-```sh
-acta link
-```
+Le plus souvent, dites-le simplement :
 
-Sans aucun projet, cette commande en crée un, au nom du dossier. Si vous en avez plusieurs, Acta les énumère et vous demande d’en nommer un : `acta link --project P-1`.
-
-### Sans projet
-
-Outils › Nouvelle session de votre agent (sans projet) lance une session dans votre dossier personnel, sans le contexte d’Acta. Utilisez-la pour ce qui ne relève d’aucun projet.
-
-## Ce que votre agent lit
-
-Il reçoit le résumé de la page d’où il a été lancé, et peut chercher le reste : sujets, journaux, documents, questions, contacts et fichiers joints. Il travaille sur un sujet à la fois, et lit donc peu, sauf si la tâche en demande plus.
-
-Il voit aussi votre nom et votre fonction, indiqués dans Paramètres › Profil.
-
-## Ce que votre agent écrit
-
-- Des entrées dans le journal : avancement, décisions et discussions.
-- L’état actuel et le statut d’un sujet.
-- Des sujets, des epics et des questions.
-- Des mémoires et des documents dans les [connaissances](knowledge.md).
-
-Tout cela porte le nom de l’agent, et vous pouvez le modifier, l’annuler ou le supprimer. Certaines choses ne relèvent que de vous : vider la corbeille, sauvegarder, importer, et fixer les règles de commit.
-
-Si une page est ouverte quand votre agent y écrit, le nouveau texte apparaît à sa place. Votre lecture n’est pas déplacée.
+- « consigne cette décision : on garde l’ancienne adresse jusqu’en mars »
+- « ajoute une question pour Marie : qui signe le contrat ? »
+- « retiens qu’ici on indente avec des tabulations »
+- « qu’est-ce qui est encore bloqué dans ce projet ? »
 
 ## Les commandes de la session
 
-Tapez-les dans la session. Voici comment Claude Code les écrit :
+Elles font un travail plus long en une fois. Voici comment Claude Code les écrit :
 
 | Commande | Ce qu’elle fait |
 |---|---|
@@ -59,19 +37,42 @@ Tapez-les dans la session. Voici comment Claude Code les écrit :
 | `/acta:message` | Écrit un e-mail ou un message Teams, que vous relisez dans Acta puis [ouvrez dans Outlook ou Teams](people.md#écrire-à-quelquun) |
 | `/acta:wrap` | Consigne ce qui a été fait, met l’état à jour et vous dit ce qui a été écrit |
 
-Vous pouvez aussi demander avec vos mots : « consigne cette décision », « ajoute une question pour Marie », « retiens qu’ici on indente avec des tabulations ».
+<!-- only with: codex gemini -->
+### Dans Codex et Gemini
+
+| Agent | Comment les lancer |
+|---|---|
+| Codex | Tapez `$` à la place de `/` : `$acta:triage`, `$acta:wrap`, et ainsi de suite. |
+| Gemini | Demandez avec des mots : « utilise le skill triage du plugin acta ». Les noms sont les mêmes : init, triage, transcript, message, wrap. |
+
+## Ce que votre agent lit
+
+Il reçoit le résumé de la page d’où il a été lancé, et peut chercher le reste **du même projet** : sujets, journaux, documents, questions et fichiers joints. Acta ne lui donne rien de vos autres projets, sauf les contacts et les accès que vous avez ouverts à « tous les projets ».
+
+Il voit aussi votre nom et votre fonction, indiqués dans Paramètres › Profil. Ce qu’il lit va chez son fournisseur : voir [Ce qui sort de cet ordinateur](privacy.md#ce-qui-sort-de-cet-ordinateur).
+
+## Ce que votre agent écrit
+
+- Des entrées dans le journal : avancement, décisions et discussions.
+- L’état actuel et le statut d’un sujet.
+- Des sujets, des epics et des questions.
+- Des mémoires et des documents dans les [connaissances](knowledge.md).
+
+Tout cela porte le nom de l’agent, et vous pouvez le modifier, l’annuler ou le supprimer. Le classement des notes et le remplissage d’un projet attendent votre accord. Le reste s’écrit au fil du travail, pour que vous n’ayez pas à approuver chaque ligne.
+
+Certaines choses ne relèvent que de vous : vider la corbeille, sauvegarder, importer, et fixer les règles de commit.
 
 ## Remplir un projet en une fois
 
-Sur un projet vide qui a un dossier de travail, choisissez « Remplir depuis ce dossier », ou lancez la commande `init` ci-dessus. Votre agent lit le dossier, et les notes ou les exports que vous lui indiquez, puis montre un plan : epics, sujets, questions, contacts et connaissances. Rien n’est écrit sans votre accord. Dans un dossier qui n’a pas encore de projet, il en crée un et y rattache le dossier.
+Sur un projet vide qui a un dossier de travail, choisissez « Remplir depuis ce dossier ». Votre agent lit le dossier, et les notes ou les exports que vous lui indiquez, puis montre un plan : epics, sujets, questions, contacts et connaissances. Rien n’est écrit sans votre accord.
 
-Relancez-le plus tard et il met à jour ce qu’il a écrit. Ce que vous avez modifié dans Acta reste tel quel.
+Relancez-le plus tard, avec la commande `init` ci-dessus, et il met à jour ce qu’il a écrit. Ce que vous avez modifié dans Acta reste tel quel.
 
-Aller › Aller aux imports liste chaque import et ce qu’il a écrit. « Annuler l’import… » envoie ses éléments à la corbeille et rétablit les valeurs qu’il avait changées. Seul l’import le plus récent d’un projet peut être annulé, et la corbeille le restaure en entier.
+Aller › Aller aux imports montre ce qui a été écrit de cette façon. « Annuler l’import… » l’envoie à la corbeille et rétablit les valeurs qui avaient changé. Seul le plus récent d’un projet peut être annulé.
 
 ## Suivre vos sessions
 
-Affichage › Sessions de votre agent montre toutes les sessions qui tournent dans un dossier rattaché, dans Acta ou ailleurs. Chacune est au travail, vous attend, ou est inactive. De là, vous pouvez ouvrir sa page. Pour une session dans Acta, vous pouvez aussi afficher son terminal ou la terminer.
+Affichage › Sessions de votre agent montre toutes les sessions qui tournent dans un dossier rattaché, dans Acta ou ailleurs. Chacune est au travail, vous attend, ou est inactive. De là, vous pouvez ouvrir sa page, afficher son terminal ou la terminer.
 
 Sous Windows, Acta peut aussi clignoter dans la barre des tâches quand une session vous attend. Le réglage est dans Paramètres › Votre agent.
 
@@ -79,61 +80,54 @@ Sous Windows, Acta peut aussi clignoter dans la barre des tâches quand une sess
 
 La barre d’état peut montrer quelle part de votre forfait est utilisée, sur 5 heures et sur 7 jours. Les chiffres viennent de votre agent, après la première réponse d’une session. Avec Claude Code, il faut un forfait Pro, Max ou Ultra.
 
-## Le chat
+## Ce que change la configuration
 
-`Mod+Shift+H` ouvre le chat de votre agent, comme claude.ai, dans un panneau à côté de votre travail. Vous vous connectez avec votre propre compte. Acta ne lit jamais la page.
+<!-- only with: claude -->
+### Ce que change la configuration dans Claude Code
 
-Connectez-vous de préférence par e-mail : la connexion Google ou Apple peut y être refusée. Pour vous déconnecter, utilisez Outils › Se déconnecter et effacer les données du chat….
+La configuration ajoute le plugin d’Acta : ses outils, ses skills et ses hooks. Dans `~/.claude/settings.json`, elle ajoute aussi :
 
-## Le navigateur de l’agent
+- trois autorisations, pour que Claude Code utilise les outils d’Acta, le navigateur de l’agent et les outils des accès sans demander à chaque fois ;
+- des règles qui interdisent aux outils de fichiers de Claude Code de lire ou de modifier les fichiers de données d’Acta ;
+- la ligne d’état d’Acta. Si vous en avez déjà une, elle reste affichée en premier.
 
-Votre agent peut ouvrir des pages web dans Acta : votre site local, ou un site auquel vous vous êtes connecté à cet endroit. Affichez-le avec Affichage › Navigateur de l’agent.
+Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du projet ouvert : ce qu’il apprend est ainsi gardé dans Acta, où vous pouvez le lire.
 
-- Vous voyez chaque action au moment où elle a lieu, et vous pouvez cliquer et taper vous-même dans la page.
-- **Arrêter votre agent** l’arrête aussitôt. Il doit alors vous demander avant de continuer.
-- Quand il a besoin de vous, pour une connexion par exemple, il le demande. Faites-le dans la page, puis choisissez « Terminé ».
-- Il n’ouvre jamais un chat, comme claude.ai.
+<!-- only with: codex gemini -->
+### Ce que change la configuration dans Codex et Gemini
 
-Ce navigateur a ses propres connexions, séparées de celles du chat et de votre navigateur habituel. « Effacer les données du navigateur… », dans le menu de la vue, les supprime.
+Elle installe le plugin d’Acta avec la commande de l’agent lui-même, et rien d’autre : elle ne modifie pas vos fichiers de réglages. Les fichiers du plugin sont dans [le dossier des données d’Acta](privacy.md#ce-qui-est-sur-cet-ordinateur).
 
-### Plusieurs profils
+Codex demande une fois si vous approuvez les hooks d’Acta : acceptez-les. Si vous avez refusé, tapez `/hooks` dans Codex pour les approuver.
 
-Un profil a ses propres connexions : deux comptes sur le même site, un accès administrateur, un environnement d’essai. Créez-en autant que vous voulez avec le bouton à droite de l’adresse, et nommez-les comme vous voulez. Changer de profil rouvre la page avec les connexions de cet autre profil.
+### Revenir en arrière
 
-Le reste est commun à tous les profils, y compris à ceux que vous créerez : les extensions, leurs réglages, le chat et votre agent. Rien n’est à refaire.
+Choisissez « Retirer de votre agent » dans Paramètres › Votre agent. Vos projets restent dans Acta. La même chose se fait [depuis un terminal](command-line.md#configurer-votre-agent).
 
-### Les extensions Chrome
+<!-- only with: claude -->
+## Mises à jour de Claude Code
 
-Ajoutez une extension dans Paramètres › Navigateur, avec l’adresse de sa page dans le Chrome Web Store. Level up for Dynamics 365 est proposé d’office. Acta dit ce que l’extension pourra lire avant de l’installer. Vous seul pouvez en installer une.
+Acta met aussi Claude Code à jour à chaque lancement, en arrière-plan. Une session ouverte garde sa version jusqu’à ce que vous la redémarriez. Si vous avez installé Claude Code avec winget ou Homebrew, Acta attend qu’aucune session ne soit ouverte. Pour choisir vous-même le moment, désactivez « Mettre à jour Claude Code au lancement d’Acta » dans Paramètres › Claude Code. Acta n’y touche pas non plus quand `DISABLE_AUTOUPDATER` est défini dans les réglages de Claude Code.
 
-Elle apparaît à droite de l’adresse, dans tous les profils. Pour la couper dans un seul, ouvrez son menu dans les paramètres. Les nouvelles versions s’installent toutes seules, sauf si elles demandent plus de droits : Acta attend alors votre accord.
-
-Certaines extensions utilisent des fonctions de Chrome qu’Acta n’a pas. Le dialogue les nomme.
+Une conversation qui se poursuit passe à la version actuelle de son modèle : celle qui tournait sur un ancien Opus continue avec le dernier. Pour rester sur une version, nommez-la dans la session avec `/model`, par exemple `/model claude-opus-5-5`. Claude Code l’utilise alors aussi pour les nouvelles conversations, jusqu’à ce que vous en choisissiez une autre.
 
 <!-- only with: codex gemini -->
 ## Claude Code, Codex et Gemini
 
-Acta fonctionne avec trois agents, chacun avec votre propre abonnement :
+Un seul agent suffit. Choisissez-le au premier lancement, ou plus tard dans Paramètres › Votre agent › Autres agents. Acta ne montre pas ceux que vous n’avez pas choisis. Pour en changer, ajoutez l’autre, puis choisissez « Désactiver » à côté du premier : ses sessions se ferment, le plugin d’Acta en est retiré, et ce qu’il a écrit reste.
 
-| Agent | Abonnement | Programme |
-|---|---|---|
-| Claude Code | Claude | Claude Code |
-| Codex | ChatGPT | Codex CLI |
-| Gemini | Compte Google | Antigravity CLI |
+Ce qui diffère de l’un à l’autre :
 
-Un seul suffit. Choisissez-le au premier lancement, ou plus tard dans Paramètres › Votre agent › Autres agents. Acta ne montre pas ceux que vous n’avez pas choisis. Pour en changer, ajoutez l’autre, puis choisissez « Désactiver » à côté du premier.
+| | Claude Code | Codex | Gemini |
+|---|---|---|---|
+| Commandes | `/acta:triage` | `$acta:triage` | Avec des mots |
+| Acta voit quand il vous attend | Oui | Oui, une fois ses hooks approuvés | Non, il apparaît au travail |
+| Forfait dans la barre d’état | Oui | Oui | Non |
+| Chat | Dans Acta | Dans Acta | Dans votre navigateur |
+| [Règles de commit](files-and-commits.md#les-commits-de-votre-agent) | Oui | Oui, une fois ses hooks approuvés | Oui |
 
-Quelques points diffèrent :
+Avec plusieurs agents activés :
 
-- **Les commandes.** Dans Codex, tapez `$acta:triage` au lieu de `/acta:triage`, et de même pour les autres. Avec Gemini, demandez avec vos mots : « utilise le skill triage du plugin acta ».
-- **Les hooks.** Codex demande une fois si vous approuvez les hooks d’Acta. Sans eux, Acta ne peut ni l’informer au démarrage ni voir quand il vous attend. Gemini ne dit pas à Acta qu’il demande une autorisation : sa session apparaît alors au travail.
-- **L’utilisation du forfait.** Acta la montre pour Claude Code et Codex. Gemini ne la communique pas.
-- **Le chat.** Ceux de Claude et de ChatGPT s’ouvrent dans le panneau. Celui de Gemini s’ouvre dans votre navigateur, car Google ne permet pas de se connecter dans une autre application.
-
-Avec plusieurs agents activés :
-
-- « Démarre par défaut » choisit celui que lancent les boutons. Le `+` du terminal lance n’importe lequel.
+- « Démarre par défaut » choisit celui que lancent les boutons. Le `+` du terminal lance n’importe lequel.
 - Ils partagent tout dans Acta. Lancez-en un autre sur le même sujet, et il reçoit en résumé ce que le premier a écrit.
-- Avec Codex, le même `+` propose « Relire avec Codex les changements non commités » : un second regard sur ce qu’un autre agent a fait.
-
-Pour ne plus en utiliser un, choisissez « Désactiver » à côté de son nom. Ses sessions se ferment et le plugin d’Acta en est retiré. Ce qu’il a écrit reste.
+- Avec Codex, le même `+` propose « Relire avec Codex les changements non commités » : un second regard sur ce qu’un autre agent a fait.

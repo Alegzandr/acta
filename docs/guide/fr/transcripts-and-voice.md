@@ -4,36 +4,41 @@ Acta peut prendre la transcription d’une réunion et en tirer des décisions, 
 
 ## Transcriptions de réunion
 
-Acta n’enregistre pas les réunions. Il prend le texte produit par un autre outil, comme votre application de visioconférence.
+Acta n’enregistre pas les réunions. Il prend le texte produit par un autre outil, comme Teams, Meet ou Zoom.
 
 ### En ajouter une
 
 1. Ouvrez le sujet ou l’epic dont parlait la réunion, ou le projet si elle portait sur l’ensemble.
 2. Utilisez Fichier › Ajouter une transcription.
 3. Collez le texte, déposez un fichier, ou choisissez-en un : `.vtt`, `.srt`, `.txt`, `.md` ou `.docx`.
-4. Vérifiez le titre, la date et les participants. Acta propose le jour écrit en haut du texte ou dans le nom du fichier, et les personnes qu’il trouve.
-5. Choisissez « Ajouter ».
+4. Vérifiez le titre, la date et les participants. Acta propose ce qu’il trouve dans le texte.
+5. Choisissez « Ajouter ».
 
-Une transcription peut avoir jusqu’à 20 000 lignes, et son fichier peser jusqu’à 10 Mo.
-
-### La lire
-
-Appuyez sur `Mod+F` sur sa page pour trouver un mot ou un nom. Sélectionnez des lignes pour les copier : chacune garde son heure et la personne qui parle.
+Une transcription peut avoir jusqu’à 20 000 lignes, et son fichier peser jusqu’à 10 Mo.
 
 ### La traiter
 
-Choisissez « Traiter avec votre agent » sur sa page. L’agent démarre dans le terminal à côté, lit tout le texte, puis classe ce qui en ressort :
+Choisissez « Traiter avec votre agent » sur sa page. L’agent lit tout le texte, puis classe ce qui en ressort :
 
-- les décisions, dans le journal ;
-- les questions posées à quelqu’un, avec la personne et la date ;
-- les actions, en nouveaux sujets ou en prochaines étapes ;
+- les décisions, dans le journal ;
+- les questions posées à quelqu’un, avec la personne et la date ;
+- les actions, en nouveaux sujets ou en prochaines étapes ;
 - les faits à retenir, en mémoires.
 
-Tant qu’un projet n’a pas de sujet, « Pour commencer » sur sa page vous mène à la réunion à traiter.
+Il les écrit directement, et la page de la transcription les montre tous : lisez la liste, puis corrigez ou supprimez ce qui est faux. Votre agent ne modifie jamais la transcription elle-même.
 
-La page de la transcription montre ensuite tout ce qui en a été tiré. Si le résultat ne convient pas, utilisez Page › Marquer comme non traitée et relancez le traitement.
+> [!NOTE]
+> Ajouter une transcription n’envoie rien. Votre agent la lit ensuite quand vous la traitez, et peut la lire pendant qu’il travaille sur le même sujet : ce qu’il lit va chez son fournisseur. Si les participants ou votre client ne le permettent pas, ne l’ajoutez pas. Voir [Ce qui sort de cet ordinateur](privacy.md#ce-qui-sort-de-cet-ordinateur).
 
-Votre agent ne modifie et ne supprime jamais une transcription.
+### La traiter à nouveau
+
+1. Supprimez ce qui est faux, depuis la liste sur la page de la transcription.
+2. Utilisez Page › Marquer comme non traitée.
+3. Choisissez à nouveau « Traiter avec votre agent ». Il laisse de côté ce qui est déjà dans Acta.
+
+### La lire
+
+Appuyez sur `Mod+F` sur sa page pour trouver un mot ou un nom. Sélectionnez des lignes pour les copier : chacune garde son heure et la personne qui parle.
 
 ## Dictée
 
@@ -41,7 +46,7 @@ La dictée fonctionne dans les notes, et dans les éditeurs des descriptions, de
 
 ### La configurer
 
-Appuyez sur `Mod+Shift+Space` dans une note, ou choisissez le micro. La première fois, Acta propose de télécharger un modèle Whisper adapté à votre ordinateur. C’est la seule fois où la dictée utilise Internet.
+Choisissez le micro dans une note, ou appuyez sur `Mod+Shift+Space`. La première fois, Acta propose de télécharger un modèle Whisper adapté à votre ordinateur. C’est la seule fois où la dictée utilise Internet.
 
 Sous macOS, vous pouvez utiliser à la place la reconnaissance du système, sans rien télécharger.
 

@@ -4,7 +4,7 @@ Ce que vous écrivez dans Acta reste sur votre ordinateur. Il n’y a ni compte 
 
 ## Ce qui est sur cet ordinateur
 
-Tous vos éléments sont dans une seule base de données chiffrée : projets, notes, fichiers joints, connaissances, contacts, transcriptions. Les instantanés sont chiffrés de la même façon.
+Tous vos éléments sont dans une seule base de données chiffrée : projets, notes, fichiers joints, connaissances, contacts, transcriptions. Les instantanés sont chiffrés de la même façon. Pour les méthodes, voir [Quel chiffrement](#quel-chiffrement).
 
 | Système | Dossier |
 |---|---|
@@ -31,7 +31,7 @@ Dans tous les cas, cela ne protège pas vos données d’un programme lancé sou
 - Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
 - Les dossiers qu’Acta crée dans `acta-projects`, dans votre dossier personnel, pour les projets qui n’en ont pas. Chacun porte le nom de son projet et contient ce que votre agent y écrit. Pour qu’un nom n’apparaisse pas sur le disque, choisissez d’abord un dossier vous-même.
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.
-- Les conversations de votre agent. C’est l’agent, et non Acta, qui les garde, et elles comprennent ce qu’il a lu dans Acta. Claude Code les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
+- Les conversations de votre agent. C’est l’agent, et non Acta, qui les garde sur votre ordinateur, et elles comprennent ce qu’il a lu dans Acta. Claude Code les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut : le réglage `cleanupPeriodDays` change cette durée. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
 
 Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claude/settings.local.json`, pour le réglage de la mémoire de Claude Code et les règles de commit, et dit à git de le laisser de côté.
 
@@ -39,9 +39,32 @@ Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claud
 
 **Ce que votre agent lit va chez son fournisseur**, comme Anthropic pour Claude Code. Quand il travaille avec Acta, le résumé et les éléments qu’il consulte entrent dans sa conversation, comme les fichiers qu’il lit. Cela comprend votre nom, votre fonction et les contacts cités dans le travail. Les conditions de votre forfait chez ce fournisseur s’appliquent.
 
-Pour garder quelque chose hors de portée de votre agent, ne l’écrivez pas dans un projet sur lequel il travaille. Les valeurs des accès ne lui sont jamais montrées, mais une commande que vous autorisez peut en [recevoir une](vault.md#votre-agent-et-les-accès). Il lit le titre, le nom d’utilisateur et les sites des accès que vous lui avez ouverts.
+Ce que votre agent ne lit pas reste ici, et Acta ne lui donne rien de vos autres projets. Dans le projet sur lequel il travaille, il peut tout consulter, transcriptions comprises. Pour garder quelque chose hors de sa portée, ne l’écrivez pas dans ce projet. Les valeurs des accès ne lui sont jamais montrées, mais une commande que vous autorisez peut en [recevoir une](vault.md#votre-agent-et-les-accès). Il lit le titre, le nom d’utilisateur et les sites des accès que vous lui avez ouverts.
 
 Les autres connexions sont dans [Réseaux et proxys](network.md#à-quoi-acta-se-connecte). Aucune ne transporte vos éléments. La recherche d’une mise à jour n’envoie aucun identifiant de vous ou de votre installation. GitHub voit votre adresse IP, comme tout site que vous visitez.
+
+### Est-ce que cela sert à entraîner des modèles ?
+
+Cela dépend de votre abonnement, pas d’Acta. Cherchez le réglage dans votre compte :
+
+- **Claude Code** : avec Free, Pro, Max et Ultra, vous choisissez dans [les réglages de confidentialité de Claude](https://claude.ai/settings/data-privacy-controls). Les conversations de Team et Enterprise ne servent pas à l’entraînement. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
+
+<!-- only with: codex gemini -->
+### Avec Codex ou Gemini
+
+- **Codex** : la gestion des données de votre compte ChatGPT, dans ses paramètres.
+- **Gemini** : les réglages d’Antigravity, le programme que lance Acta. Voir [ses questions et réponses](https://www.antigravity.google/docs/faq) (en anglais).
+
+## Quel chiffrement
+
+| Quoi | Comment |
+|---|---|
+| La base de données et les instantanés | SQLCipher (AES-256), avec une clé aléatoire de 256 bits |
+| Les sauvegardes et les transmissions | Le format [age](https://age-encryption.org) : ChaCha20-Poly1305, avec une clé tirée de votre phrase secrète par scrypt |
+| Les valeurs des accès | XChaCha20-Poly1305, en plus de la base de données |
+| Le mot de passe principal | scrypt, qui rend chaque essai lent et coûteux |
+
+Le code est [public](https://github.com/Alegzandr/acta), avec les [décisions](https://github.com/Alegzandr/acta/tree/main/docs/decisions) qui l’expliquent (en anglais). Aucune société extérieure ne l’a audité.
 
 ## Votre voix
 

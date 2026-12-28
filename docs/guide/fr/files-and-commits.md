@@ -10,7 +10,9 @@ Un dossier de travail est l’endroit où travaille votre agent. Un projet en a 
 - Page › Dossiers de travail › Changer de dossier actif… choisit celui où démarre votre agent. Il peut aussi utiliser les autres.
 - Pour changer leur ordre, faites glisser une ligne dans Page › Dossiers de travail › Afficher les dossiers de travail, ou utilisez `Alt+Up` et `Alt+Down` sur elle.
 - Une page sans dossier propre utilise ceux de son epic, puis ceux de son projet.
-- Un projet qui n’en a aucun en reçoit un quand votre agent y démarre pour la première fois : `acta-projects` dans votre dossier personnel, puis le nom du projet. Pour en utiliser un autre, choisissez Page › Dossiers de travail › Définir le dossier de travail… avant, ou ajoutez-en un après.
+- Un projet qui n’en a aucun en reçoit un quand votre agent y démarre pour la première fois : `acta-projects` dans votre dossier personnel, puis le nom du projet. Pour en utiliser un autre, choisissez Page › Dossiers de travail › Définir le dossier de travail… avant.
+
+Un worktree git ne demande rien : Acta le reconnaît par son dépôt principal. Pour attribuer un worktree à un sujet, voir [Rattacher un dossier](command-line.md#rattacher-un-dossier).
 
 Si un dossier a été déplacé, Acta indique « Introuvable sur cet ordinateur ». Choisissez « Localiser… » et montrez-lui le nouvel emplacement.
 
@@ -37,7 +39,14 @@ Le mode manuel est celui de départ. Dans les réglages du dossier, vous pouvez 
 - autoriser les commits automatiques sur la branche par défaut, ce qui est désactivé au départ ;
 - commiter en votre nom seulement, sans créditer l’agent.
 
-Ces règles sont écrites dans le fichier `.claude/settings.local.json` du dossier, qu’Acta tient à l’écart de git.
+Dans les deux modes automatiques, Acta vérifie chaque commande git de l’agent et refuse un push en force, un push qui supprime, un commit sur la branche par défaut sauf si vous l’avez autorisé, et `--no-verify`. En mode manuel, la règle est donnée à l’agent, et ses propres autorisations s’appliquent.
+
+Ces vérifications valent dans les sessions de votre agent. Elles ne protègent pas votre dépôt : gardez les règles de branche de votre serveur git.
+
+<!-- only with: claude -->
+### Où les règles sont écrites pour Claude Code
+
+Elles sont dans le fichier `.claude/settings.local.json` du dossier, qu’Acta tient à l’écart de git.
 
 ## La vue Fichiers
 
@@ -50,7 +59,7 @@ Ces règles sont écrites dans le fichier `.claude/settings.local.json` du dossi
 
 Dans le lecteur, le code est en couleurs, et ce qui a changé dans un fichier aussi. `Mod+G` va à une ligne.
 
-Quand une décision, une note ou un document nomme un fichier du dossier, comme `src/webhook.ts` ou `src/webhook.ts:42`, son nom est un lien : un clic ouvre le fichier, à cette ligne. Un nom qui n’est pas dans le dossier reste un simple mot.
+Quand une décision, une note ou un document nomme un fichier du dossier, comme `src/webhook.ts` ou `src/webhook.ts:42`, son nom est un lien : un clic ouvre le fichier, à cette ligne. Un nom qui n’est pas dans le dossier reste un simple mot.
 
 ## La vue Commits
 

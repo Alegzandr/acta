@@ -2,18 +2,37 @@
 
 Your data is on this computer only. Make a backup from time to time: it is your copy if the computer is lost or broken.
 
+## Which file for what
+
+| You want to | Use |
+|---|---|
+| Keep a copy, in case the computer breaks | [Back up](#back-up) |
+| Change computers | [Move to another computer](#move-to-another-computer) |
+| Pass topics to a colleague who has Acta | [Hand over topics](#hand-over-topics) |
+| Tell a client where things stand | [Export for the client](clients.md#export-for-the-client) |
+| Take back a mistake of today | `Mod+Z`, or [the trash](#the-trash) |
+| Return to an earlier day | [Snapshots](#snapshots) |
+
 ## Back up
 
-1. Use File › Back up….
-2. Choose everything, or only this project.
+1. If you use the vault, unlock it first: the backup's passphrase is then enough to open everything on another computer.
+2. Use File › Back up…, and choose everything or only this project.
 3. Choose a passphrase of at least 8 characters. A few unrelated words make a good one.
-4. Choose where to save the file.
+4. Save the file, on another disk or in your cloud storage: a copy on the same computer does not protect you from much.
 
 The file ends in `.acta-backup` and is encrypted with your passphrase. Keep the passphrase somewhere safe: Acta cannot recover it.
 
-The backup holds your projects, notes, knowledge, questions, contacts, transcripts, vault and trash. You can leave attached files out to make it smaller.
+**How often?** Acta does not do it for you. Once a week suits most people. You can [do it on a schedule](command-line.md#back-up-on-a-schedule).
 
-You do not depend on Acta to read it: any tool for the [age](https://age-encryption.org) format opens the file with your passphrase.
+| In the backup | Not in it |
+|---|---|
+| Projects, epics, topics and their timelines | Your settings and layout |
+| Notes, questions, contacts, links | Messages to send |
+| Knowledge, transcripts, attached files | Your agent's own conversations |
+| The vault, still sealed | Sign-ins of the chat and the browser, extensions |
+| The trash | Dictation models, snapshots |
+
+You can leave attached files out to make it smaller. You do not depend on Acta to read it: any tool for the [age](https://age-encryption.org) format opens the file with your passphrase.
 
 ## Import
 
@@ -21,7 +40,25 @@ Use File › Import…, choose the file and type its passphrase. Before anything
 
 An import adds to what you have. It never deletes anything, and when a record exists on both sides, the most recent version is kept.
 
-Working folders are often in another place on another computer. Use "Locate…" on the ones that were not found.
+## Move to another computer
+
+It works the same from Windows to a Mac, or to Linux.
+
+On the old computer:
+
+1. Unlock the vault, if you have one.
+2. Use File › Back up… and choose everything.
+3. Copy the file to the new computer.
+
+On the new one:
+
+1. [Install Acta](getting-started.md#install), and get your agent ready. You sign in to it again.
+2. Use File › Import…, choose the file and type its passphrase. If you have a vault, Acta asks how it will open here: Windows Hello, or a master password on macOS and Linux.
+3. Copy your working folders yourself, or clone them again. Acta says which ones it did not find: choose "Locate…" and show it each one.
+4. Turn on your agent's access again on the vault entries it uses. An import always turns it off.
+5. Set your preferences, the browser's sign-ins and its extensions again.
+
+Check that everything is there before you erase the old computer. Afterwards, work on one of the two only: Acta does not synchronise them.
 
 ## Hand over topics
 
@@ -32,32 +69,28 @@ To pass work to a colleague who uses Acta:
 3. Choose a passphrase and save the file.
 4. Send the file, and give the passphrase another way: say it, for example.
 
-Your colleague opens the file with File › Import…. It is a copy: nothing changes on your side. The vault, the working folders, the links of the project, the transcripts on the whole project and the trash are left out.
+Your colleague opens the file with File › Import…. It is a copy: nothing changes on your side.
 
-Before anything is written, the import shows what it will do. “Into” puts the topics in the project they came from, or in one your colleague already has. “Show what changes” lists each topic and epic, and what it gains.
+| In the file | Left out |
+|---|---|
+| The topics, with their state and timeline | The vault |
+| Their questions, and the notes filed on them | Working folders and the project's links |
+| Their transcripts and attached files | Transcripts on the whole project |
+| The knowledge written on them, or that they cite | Your other topics |
+| The contacts they name | The trash, your name and job title |
 
-You can hand the same topics over again later: your colleague’s copy is updated where it is, even if they moved it.
+An epic taken as a whole also brings its own notes, questions, knowledge and files. Read the topics before you send: your colleague will see everything written there.
 
-## Export for the client
-
-To tell a client where a project stands, without giving them Acta:
-
-1. Open the project, then use File › Export for the client….
-2. Choose the whole project or the last 7 days, and Word or PDF.
-3. Untick what the client must not read. The sheet beside the list is exactly what the file will say: read it.
-4. Save the file, and send it as you like.
-
-It has the state of the topics, the decisions, the open questions and what is left to do. Unticking a topic also takes away its decisions and its questions. The current state and the tasks of a topic start unticked, because your agent writes them for itself. Acta remembers what you left out for the next time. For the last 7 days, the topics that moved come first and the other open ones after them.
-
-The numbers Acta gives your records, such as `T-12` or `R-1`, are taken out of the texts: a topic that is in the document is named by its title instead.
-
-The vault, notes, progress, knowledge, transcripts, links and files are never in it. The file is not encrypted: anyone who has it can read it.
+In the import, “Into” puts the topics in the project they came from, or in one your colleague already has. You can hand the same topics over again later: your colleague’s copy is updated where it is, even if they moved it.
 
 ## Snapshots
 
 Acta saves a snapshot of its database by itself, once per day of use, and before each import, restore and update of the database. It keeps the last 7 days, then one per week for 4 weeks.
 
-To go back, use File › Restore from snapshot…. Acta first saves the present state, then restarts. So you can come back from that too.
+To go back, use File › Restore from snapshot…. Acta first saves the present state, then restarts.
+
+> [!WARNING]
+> A snapshot replaces **everything**, in all your projects: what you did since that day is no longer there. If you only lost one thing, look in [the trash](#the-trash) first. To come back from a restore, restore the snapshot Acta made just before it.
 
 Snapshots protect you from a mistake, not from a broken disk: they are on the same computer.
 
@@ -65,38 +98,18 @@ Snapshots protect you from a mistake, not from a broken disk: they are on the sa
 
 Deleted things stay in the trash for 30 days. Then Acta deletes them for good. Use Go › Go to trash to see them: each row shows the days it has left.
 
-Some things stay longer: a contact that is still named somewhere, a project that holds something deleted later, or what was due while you did not use Acta for a few days.
-
-- `R` restores what is selected. `Space` adds a row to the selection.
+- Select a row and choose "Restore", or press `R`. `Space` adds a row to the selection. An epic comes back with its topics.
 - "Delete permanently…" and "Empty trash…" cannot be undone.
 
-Snapshots taken before still hold what was deleted for good, until newer ones replace them. That takes about five weeks of use for the daily and weekly ones. A snapshot taken before an import, a restore or an update stays until later ones of the same kind replace it.
+Some things stay longer: a contact that is still named somewhere, a project that holds something deleted later, or what was due while you did not use Acta for a few days.
 
-### At the end of a mission
-
-To leave nothing of a client in Acta, delete the project, then in the trash use "Delete permanently…" and tick "Also delete the snapshots". Acta first makes a new snapshot of everything that stays, checks it, then deletes the others. Your other projects keep that one, but none of them can go back to an earlier day any more.
-
-Already deleted the project for good? Use Settings › Data › "Delete snapshots…".
-
-Acta cannot reach the backups you saved as files, nor what you sent to someone: delete those yourself.
+Snapshots still hold what was deleted for good, for about five weeks of use. The ones made before an import, a restore or an update stay until later ones of the same kind replace them. To remove a client's data at once, see [At the end of a mission](clients.md#at-the-end-of-a-mission).
 
 ## Reset Acta
 
-Settings › Data › "Reset Acta…" erases everything: projects, notes, the vault and the snapshots. It cannot be undone.
+Settings › Data › "Reset Acta…" erases everything: projects, notes, the vault and the snapshots. It cannot be undone. Back up first: the dialog offers it.
 
 These stay: your settings and layout, Acta's plugin for your agent, and the log. The voice models and the sign-ins of the chat and of the agent browser stay too, unless you tick their boxes. Your own files and your backups are not touched.
-
-Back up first: the dialog offers it.
-
-## From the command line
-
-```sh
-acta export my-work.acta-backup
-acta import my-work.acta-backup --dry-run
-acta snapshot list
-```
-
-The passphrase is asked for, and never shown. `--dry-run` says what an import would change, without writing.
 
 ## If Acta cannot open its database
 

@@ -9,11 +9,7 @@ Les connaissances sont ce que vous et votre agent ne devriez pas avoir à appren
 
 Pour faire retenir quelque chose, dites-le à votre agent : « retiens que le serveur de test redémarre à minuit ». Ou écrivez-le dans une note, et classez la note avec lui.
 
-Pour ajouter un document que vous avez déjà, utilisez Fichier › Nouveau document depuis un fichier…. Le fichier est un `.md` ou un `.txt` : vérifiez le texte, dites en une ligne ce que c’est, et enregistrez. Vous pouvez aussi le demander à votre agent, ou utiliser un terminal dans le dossier du projet :
-
-```sh
-acta kb import architecture.md
-```
+Pour ajouter un document que vous avez déjà, utilisez Fichier › Nouveau document depuis un fichier…. Le fichier est un `.md` ou un `.txt` : vérifiez le texte, dites en une ligne ce que c’est, et enregistrez. Pour un fichier Word ou PDF, mettez-le dans le dossier du projet et demandez à votre agent d’en faire un document.
 
 ## Niveaux
 
@@ -23,9 +19,8 @@ Si quelque chose est rangé trop bas, remontez-le avec « Déplacer vers… 
 
 ## Lire et chercher
 
-- `Mod+L` ouvre les connaissances du projet. Filtrez-les par niveau, nature ou auteur, ou cherchez dans le texte.
+- « Connaissances », sous le projet dans la barre latérale gauche, ou `Mod+L`, ouvre les connaissances du projet. Filtrez-les par niveau, nature ou auteur, ou cherchez dans le texte.
 - `Mod+D` ouvre un document ou une mémoire par son titre.
-- Dans un document, `Mod+Shift+O` va à un titre.
 - Page › Enregistrer comme fichier… en fait une copie. Ce fichier n’est pas chiffré.
 
 ## Modifier

@@ -55,18 +55,25 @@ Tools › Lock vault locks it at once. Do it when you step away: while the vault
 
 ## Your agent and the vault
 
-Your agent does not know an entry exists until you turn on its access, in the entry itself. Access is off for every new entry.
+Your agent does not know an entry exists until you turn on "Access" in the entry itself. It is off for every new entry.
 
-Once it is on, sessions that work where the entry belongs see its title, username, sites and the names of its fields, never a value. They can ask to use it, in the ways you allow:
+Then tick what the agent may ask for, under "Allowed uses":
 
-- sign in to the entry's sites, in the agent browser;
-- call an API, only on the hosts you list, or on the entry's sites if you list none;
-- run a command that needs the value. You approve each command.
+| Use | What Acta does | When it asks you |
+|---|---|---|
+| Sign in on its sites | Fills the fields, in the agent browser | Each time, or once per session |
+| Send HTTPS requests | Makes the call itself, only to the hosts you list, or to the entry's sites | Each time, or once per session |
+| Run a command with it | Gives the value to the command | **Every time**, showing the exact command |
 
-Acta shows the request and waits for your answer. You choose whether it asks each time or once per session, until the vault locks, except for commands: they always ask. The entry's activity keeps every request.
+"Once per session" lasts until the vault locks. The entry's activity keeps every request.
 
-Your agent is never shown the value: Acta fills the field or makes the call itself. A command you allow does receive it, so read the command before you accept.
+Your agent sees the title, the username, the sites and the names of the fields, never a value. A command you allow does receive the value: read it before you accept. If the command prints the value, Acta hides it in what the agent reads.
 
 ## Backups
 
-A [backup](data.md#back-up) contains the vault, still sealed. To open it on another computer, you need the backup's passphrase, then your recovery key or your master password. A handover never contains the vault.
+A [backup](data.md#back-up) contains the vault, still sealed. What opens it on another computer depends on when you made it:
+
+- **vault unlocked**: the backup's passphrase is enough;
+- **vault locked**: you also need your recovery key or your master password.
+
+A handover never contains the vault.

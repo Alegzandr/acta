@@ -21,7 +21,7 @@ Sans connexion, tout le reste fonctionne : vos projets, les notes, les connaiss
 <!-- only with: codex gemini -->
 ### Avec Codex ou Gemini
 
-Codex et le chat de ChatGPT se connectent à OpenAI, Gemini à Google. Après le travail d’une session Codex, Acta demande à Codex la part de votre forfait déjà utilisée, et Codex la demande à OpenAI.
+Codex et le chat de ChatGPT se connectent à OpenAI : `chatgpt.com` pour travailler et `auth.openai.com` pour la connexion au compte. Gemini se connecte à Google : `cloudcode-pa.googleapis.com` pour travailler et `accounts.google.com` pour la connexion au compte. Ces programmes peuvent utiliser d’autres hôtes des mêmes sociétés. Après le travail d’une session Codex, Acta demande à Codex la part de votre forfait déjà utilisée, et Codex la demande à OpenAI.
 
 ## Derrière un proxy
 
@@ -44,6 +44,8 @@ La ligne sous le choix dit ce qui s’applique maintenant. Un changement s’app
 
 Le mot de passe d’un proxy manuel est gardé dans [les accès](vault.md), dans un accès nommé « Proxy » que votre agent ne peut pas utiliser. Tant que les accès sont verrouillés, Acta ne s’identifie pas auprès du proxy. Acta cherche les mises à jour au lancement, avant que vous puissiez ouvrir les accès : derrière un proxy qui demande toujours un mot de passe, mettez à jour depuis la [page des versions](https://github.com/Alegzandr/acta/releases).
 
+Si l’environnement de votre compte définit déjà un proxy, dans `HTTPS_PROXY`, `HTTP_PROXY` ou `ALL_PROXY`, Acta le transmet tel quel à votre agent.
+
 Votre agent dans le terminal ne reçoit jamais ce nom d’utilisateur ni ce mot de passe. Derrière un proxy qui les demande, il ne fonctionne que si votre service informatique le laisse passer. Pour Claude Code, voir [sa documentation](https://code.claude.com/docs/en/network-config) (en anglais).
 
 Un proxy qui n’accepte que la connexion Windows (NTLM ou Kerberos) ne fonctionne pas encore pour les mises à jour et les modèles.
@@ -52,10 +54,15 @@ Un proxy qui n’accepte que la connexion Windows (NTLM ou Kerberos) ne fonction
 
 Certaines entreprises ouvrent le trafic chiffré avec leur propre certificat. Acta accepte les certificats que votre système accepte : les mises à jour et les modèles fonctionnent donc dès que votre service informatique a installé ce certificat sur votre ordinateur.
 
-Claude Code dans le terminal d’Acta les accepte aussi. Un autre agent a sa propre façon de connaître un certificat : voir sa documentation. Pour les sessions que vous lancez dans un autre terminal, Paramètres › Réseau affiche les lignes à ajouter à votre environnement.
+Claude Code dans le terminal d’Acta les accepte aussi. Pour les sessions que vous lancez dans un autre terminal, Paramètres › Réseau affiche les lignes à ajouter à votre environnement.
 
 > [!CAUTION]
 > N’ajoutez pas de mot de passe à ces lignes. Tous les programmes que vous lancez peuvent lire les variables d’environnement.
+
+<!-- only with: codex -->
+### Un certificat pour Codex
+
+Si Codex refuse la connexion à cause d’un certificat, demandez celui-ci à votre service informatique sous la forme d’un fichier `.pem`, indiquez son chemin dans la variable `CODEX_CA_CERTIFICATE` de l’environnement de votre compte, puis redémarrez Acta. Si elle n’est pas définie, Codex lit `SSL_CERT_FILE`. Voir [sa documentation](https://learn.chatgpt.com/docs/config-file/environment-variables.md) (en anglais).
 
 ## Tester la connexion
 

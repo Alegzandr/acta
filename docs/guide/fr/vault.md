@@ -55,18 +55,25 @@ Outils › Verrouiller les accès les verrouille tout de suite. Faites-le quand 
 
 ## Votre agent et les accès
 
-Votre agent ne sait pas qu’un accès existe tant que vous n’avez pas activé son autorisation, dans l’accès lui-même. Elle est désactivée pour tout nouvel accès.
+Votre agent ne sait pas qu’un accès existe tant que vous n’avez pas activé « Autorisation », dans l’accès lui-même. Elle est désactivée pour tout nouvel accès.
 
-Une fois activée, les sessions qui travaillent là où l’accès est rangé voient son titre, son nom d’utilisateur, ses sites et le nom de ses champs, jamais une valeur. Elles peuvent demander à l’utiliser, de la façon que vous permettez :
+Cochez ensuite ce que l’agent peut demander, sous « Utilisations autorisées » :
 
-- se connecter aux sites de l’accès, dans le navigateur de l’agent ;
-- appeler une API, seulement sur les hôtes que vous indiquez, ou sur les sites de l’accès si vous n’en indiquez aucun ;
-- lancer une commande qui a besoin de la valeur. Vous approuvez chaque commande.
+| Utilisation | Ce que fait Acta | Quand il vous demande |
+|---|---|---|
+| Se connecter à ses sites | Il remplit les champs, dans le navigateur de l’agent | À chaque fois, ou une fois par session |
+| Envoyer des requêtes HTTPS | Il fait l’appel lui-même, seulement aux hôtes que vous indiquez, ou aux sites de l’accès | À chaque fois, ou une fois par session |
+| L’utiliser dans une commande | Il donne la valeur à la commande | **À chaque fois**, en montrant la commande exacte |
 
-Acta affiche la demande et attend votre réponse. Vous choisissez si elle revient à chaque fois ou une fois par session, jusqu’au verrouillage des accès, sauf pour les commandes, qui demandent toujours. L’activité de l’accès garde chaque demande.
+« Une fois par session » dure jusqu’au verrouillage des accès. L’activité de l’accès garde chaque demande.
 
-Votre agent ne voit jamais la valeur : Acta remplit le champ ou fait l’appel lui-même. Une commande que vous autorisez, elle, la reçoit : lisez-la avant d’accepter.
+Votre agent voit le titre, le nom d’utilisateur, les sites et le nom des champs, jamais une valeur. Une commande que vous autorisez reçoit la valeur : lisez-la avant d’accepter. Si la commande affiche la valeur, Acta la masque dans ce que lit l’agent.
 
 ## Sauvegardes
 
-Une [sauvegarde](data.md#sauvegarder) contient les accès, toujours scellés. Pour les ouvrir sur un autre ordinateur, il vous faut la phrase secrète de la sauvegarde, puis votre clé de récupération ou votre mot de passe principal. Une transmission ne contient jamais les accès.
+Une [sauvegarde](data.md#sauvegarder) contient les accès, toujours scellés. Ce qui les ouvre sur un autre ordinateur dépend du moment où vous l’avez faite :
+
+- **accès déverrouillés** : la phrase secrète de la sauvegarde suffit ;
+- **accès verrouillés** : il faut aussi votre clé de récupération ou votre mot de passe principal.
+
+Une transmission ne contient jamais les accès.

@@ -9,11 +9,7 @@ The knowledge base is what you and your agent should not have to learn twice. Th
 
 To have something remembered, tell your agent: "remember that the staging server restarts at midnight". Or write it in a note, and file the note with it.
 
-To add a document you already have, use File › New document from file…. It takes a `.md` or `.txt` file: check the text, say in one line what it is, and save. You can also ask your agent, or use a terminal in the project's folder:
-
-```sh
-acta kb import architecture.md
-```
+To add a document you already have, use File › New document from file…. It takes a `.md` or `.txt` file: check the text, say in one line what it is, and save. For a Word or a PDF file, put it in the project's folder and ask your agent to make a document of it.
 
 ## Levels
 
@@ -23,9 +19,8 @@ If something is filed too narrowly, move it up with "Move to…" in its menu.
 
 ## Read and search
 
-- `Mod+L` opens the project's knowledge base. Filter it by level, kind or author, or search in the text.
+- Knowledge, under the project in the left sidebar, or `Mod+L`, opens the project's knowledge base. Filter it by level, kind or author, or search in the text.
 - `Mod+D` opens a document or a memory by its title.
-- In a document, `Mod+Shift+O` goes to a heading.
 - Page › Save as file… saves a copy. That file is not encrypted.
 
 ## Edit

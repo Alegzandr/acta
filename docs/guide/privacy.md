@@ -4,7 +4,7 @@ What you write in Acta stays on your computer. There is no Acta account, no Acta
 
 ## What is on this computer
 
-All your records are in one encrypted database: projects, notes, attached files, knowledge, contacts, transcripts. The snapshots are encrypted in the same way.
+All your records are in one encrypted database: projects, notes, attached files, knowledge, contacts, transcripts. The snapshots are encrypted in the same way. For the methods, see [Which encryption](#which-encryption).
 
 | System | Folder |
 |---|---|
@@ -31,7 +31,7 @@ In no case does this protect your data from a program that runs under your own a
 - Files you save yourself, with "Save as file…" for example.
 - The folders Acta makes in `acta-projects`, in your home folder, for projects that have none. Each has the name of its project, and holds what your agent writes there. To keep a name off the disk, choose a folder yourself first.
 - The log. It holds technical messages, not your text.
-- Your agent's own conversations. The agent, not Acta, stores them, and they include what it read from Acta. Claude Code keeps them in plain text in `~/.claude/projects/`, for 30 days by default. See [its documentation](https://code.claude.com/docs/en/data-usage).
+- Your agent's own conversations. The agent, not Acta, stores them on your computer, and they include what it read from Acta. Claude Code keeps them in plain text in `~/.claude/projects/`, for 30 days by default: the setting `cleanupPeriodDays` changes that. See [its documentation](https://code.claude.com/docs/en/data-usage).
 
 Your working folders are yours. Acta writes only one file there, `.claude/settings.local.json`, for Claude Code's memory setting and the commit rules, and tells git to leave it out.
 
@@ -39,9 +39,32 @@ Your working folders are yours. Acta writes only one file there, `.claude/settin
 
 **What your agent reads goes to its provider**, such as Anthropic for Claude Code. When it works with Acta, the briefing and the records it looks up become part of its conversation, like the files it reads. This includes your name and job title, and the contacts named in the work. The terms of your plan with that provider apply.
 
-To keep something away from your agent, do not write it in a project it works on. Values in the vault are never shown to it, but a command you allow can [receive one](vault.md#your-agent-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
+What your agent does not read stays here, and Acta gives it nothing from your other projects. In the project it works on, it can look up everything, transcripts included. To keep something away from it, do not write it in a project it works on. Values in the vault are never shown to it, but a command you allow can [receive one](vault.md#your-agent-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
 
 The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
+
+### Is it used to train models?
+
+That depends on your subscription, not on Acta. Look for the setting in your account:
+
+- **Claude Code**: with Free, Pro, Max and Ultra, you choose in [Claude's privacy settings](https://claude.ai/settings/data-privacy-controls). Team and Enterprise conversations are not used for training. See [its documentation](https://code.claude.com/docs/en/data-usage).
+
+<!-- only with: codex gemini -->
+### With Codex or Gemini
+
+- **Codex**: the data controls of your ChatGPT account, in its settings.
+- **Gemini**: the settings of Antigravity, the program Acta runs. See [its questions and answers](https://www.antigravity.google/docs/faq).
+
+## Which encryption
+
+| What | How |
+|---|---|
+| The database and the snapshots | SQLCipher (AES-256), with a random 256-bit key |
+| Backups and handovers | The [age](https://age-encryption.org) format: ChaCha20-Poly1305, with a key made from your passphrase by scrypt |
+| The values of the vault | XChaCha20-Poly1305, on top of the database |
+| The master password | scrypt, which makes each guess slow and heavy |
+
+The code is [public](https://github.com/Alegzandr/acta), with the [decisions](https://github.com/Alegzandr/acta/tree/main/docs/decisions) behind it. It has not been audited by an outside firm.
 
 ## Your voice
 

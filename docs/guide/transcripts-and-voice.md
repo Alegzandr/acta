@@ -4,36 +4,41 @@ Acta can take the transcript of a meeting and turn it into decisions, questions 
 
 ## Meeting transcripts
 
-Acta does not record meetings. It takes the text that another tool made, such as your video call app.
+Acta does not record meetings. It takes the text that another tool made, such as Teams, Meet or Zoom.
 
 ### Add one
 
 1. Open the topic or the epic the meeting was about, or the project for a meeting about all of it.
 2. Use File › Add a transcript.
 3. Paste the text, drop a file, or choose one: `.vtt`, `.srt`, `.txt`, `.md` or `.docx`.
-4. Check the title, the date and the people. Acta offers the day written at the top of the text or in the name of the file, and the speakers it finds.
+4. Check the title, the date and the people. Acta offers what it finds in the text.
 5. Choose "Add".
 
 A transcript can have up to 20,000 lines, and its file up to 10 MB.
 
-### Read it
-
-Press `Mod+F` on its page to find a word or a name. Select lines to copy them: each one keeps its time and who said it.
-
 ### Process it
 
-Choose "Process with your agent" on its page. The agent starts in the terminal beside it, reads the whole text, then files what came out of it:
+Choose "Process with your agent" on its page. The agent reads the whole text, then files what came out of it:
 
 - decisions, in the timeline;
 - questions put to someone, with the person and the date;
 - actions, as new topics or next steps;
 - facts worth keeping, as memories.
 
-While a project has no topic, "Getting started" on its page takes you to the meeting to process.
+It writes these directly, and the transcript's page lists them all: read the list, and correct or delete what is wrong. Your agent never changes the transcript itself.
 
-The transcript's page then lists everything that came out of it. If the result is not right, use Page › Mark as not processed and process it again.
+> [!NOTE]
+> Adding a transcript sends nothing. Your agent then reads it when you process it, and may read it while it works on the same topic: what it reads goes to its provider. If the people in the meeting or your client do not allow that, do not add it. See [What leaves this computer](privacy.md#what-leaves-this-computer).
 
-Your agent never changes or deletes a transcript.
+### Process it again
+
+1. Delete what is wrong, from the list on the transcript's page.
+2. Use Page › Mark as not processed.
+3. Choose "Process with your agent" again. It skips what is already in Acta.
+
+### Read it
+
+Press `Mod+F` on its page to find a word or a name. Select lines to copy them: each one keeps its time and who said it.
 
 ## Dictation
 
@@ -41,7 +46,7 @@ Dictation works in notes, and in the editors of descriptions, entries and docume
 
 ### Set it up
 
-Press `Mod+Shift+Space` in a note, or choose the microphone. The first time, Acta offers to download a Whisper model that suits your computer. This is the only time dictation uses the internet.
+Choose the microphone in a note, or press `Mod+Shift+Space`. The first time, Acta offers to download a Whisper model that suits your computer. This is the only time dictation uses the internet.
 
 On macOS, you can use the system's recogniser instead, with nothing to download.
 
