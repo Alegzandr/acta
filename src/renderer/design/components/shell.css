@@ -40,8 +40,8 @@
 /* --- Titlebar --- */
 .a-titlebar {
   display: grid;
-  /* The field is in the middle, as long as the buttons leave it there. */
-  grid-template-columns: minmax(max-content, 1fr) minmax(200px, 400px) minmax(max-content, 1fr);
+  /* Where one goes is in the middle of the room the menus leave. */
+  grid-template-columns: max-content minmax(268px, 1fr) max-content;
   align-items: center;
   gap: var(--s4);
   padding-left: calc(env(titlebar-area-x, 0px) + var(--s2));
@@ -66,8 +66,16 @@
   gap: var(--s1);
   min-width: 0;
 }
-.a-titlebar-side:last-child {
-  justify-content: flex-end;
+.a-titlebar-middle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+/* What they show is in sight: a filled square would only weigh on the bar. */
+.a-titlebar .a-icon-button[aria-pressed="true"]:not(:hover, :active) {
+  background: none;
 }
 .a-titlebar-mark {
   display: block;
@@ -83,11 +91,43 @@
   display: none;
 }
 
+/* The menus by name, or behind one button when they do not all fit (Titlebar). */
+.a-menubar {
+  display: flex;
+}
+.a-menubar u {
+  text-underline-offset: 3px;
+}
+.a-menubar button {
+  height: var(--height-control-compact);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.a-menubar button:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.a-menubar button[aria-expanded="true"] {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+.a-menubar button[aria-disabled="true"] {
+  background: none;
+  color: var(--text-disabled);
+}
+.a-titlebar[data-folded] .a-menubar,
+.a-titlebar:not([data-folded]) .a-menubar-folded {
+  display: none;
+}
+
 /* One field reaches everything. It is a button that opens the palette. */
 .a-command {
   display: flex;
+  flex: 0 1 400px;
   align-items: center;
   gap: var(--s2);
+  min-width: 0;
   height: var(--height-control-compact);
   padding: 0 var(--s1) 0 var(--s2);
   border-radius: var(--radius);

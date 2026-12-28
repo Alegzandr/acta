@@ -59,15 +59,17 @@ export function Shell() {
         <Titlebar
           mark={mac ? undefined : mark}
           {...(mac ? {} : bar)}
+          aside={
+            <IconButton
+              icon={PanelLeft}
+              label={t("area.left")}
+              keys={keys("area.left")}
+              pressed={isAreaSeen("left")}
+              onClick={() => toggleArea("left")}
+            />
+          }
           navigation={
             <>
-              <IconButton
-                icon={PanelLeft}
-                label={t("area.left")}
-                keys={keys("area.left")}
-                pressed={isAreaSeen("left")}
-                onClick={() => toggleArea("left")}
-              />
               <IconButton
                 icon={ArrowLeft}
                 label={t("cmd.back")}

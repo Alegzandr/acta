@@ -31,6 +31,8 @@ type MenuProps = {
   items: MenuEntry[];
   /** The element it hangs from, or the pointer for a context menu. */
   anchor: HTMLElement | { x: number; y: number };
+  /** A long list one runs down, such as a menu of the menu bar. */
+  compact?: boolean;
   onPick: (id: string) => void;
   onClose: () => void;
   /** Left and right leave a menu of the menu bar for its neighbour. */
@@ -42,7 +44,7 @@ const EDGE = 8;
 const REST_MS = 150;
 
 /** Closes on Esc, Tab, a press outside or a pick, and gives the focus back. */
-export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProps) {
+export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }: MenuProps) {
   const box = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", at: 0 });
   const [open, setOpen] = useState<{ id: string; anchor: HTMLElement } | null>(null);
@@ -202,6 +204,7 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
         role="menu"
         aria-label={label}
         data-nested={nested || undefined}
+        data-compact={compact || undefined}
         style={place}
         onKeyDown={onKeyDown}
       >
@@ -260,6 +263,7 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
           label={submenu.label}
           items={submenu.submenu}
           anchor={open.anchor}
+          compact={compact}
           onPick={onPick}
           onClose={() => setOpen(null)}
           onSide={onSide}

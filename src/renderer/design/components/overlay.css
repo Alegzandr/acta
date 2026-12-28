@@ -64,6 +64,19 @@
 .a-menu-item[aria-disabled="true"] .a-menu-lead {
   color: inherit;
 }
+/* The menus of the menu bar: long, and run down by eye. Plain icons, lighter words, closer rows. */
+:is(.a-menu, .a-menu-gone)[data-compact] {
+  min-width: 240px;
+}
+[data-compact] > .a-menu-item {
+  min-height: var(--height-row);
+  padding-block: 0;
+  font: var(--type-ui);
+}
+[data-compact] > .a-menu-item > .a-menu-lead {
+  width: 20px;
+  background: none;
+}
 .a-menu-label {
   display: grid;
   flex: 1;
