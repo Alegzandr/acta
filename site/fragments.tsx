@@ -157,8 +157,8 @@ function Session({ L, t }: { L: Say; t: Text }) {
               body: (
                 <p>
                   {L(
-                    "Old pods finish their requests before they stop. 20 deploys on staging, none lost.",
-                    "Les anciens pods finissent leurs requêtes avant de s’arrêter. 20 déploiements de test, aucune perte.",
+                    "Requests finish before a server stops. 20 deploys on staging, none lost.",
+                    "Les requêtes se terminent avant l’arrêt d’un serveur. 20 déploiements de test, aucune perte.",
                   )}
                 </p>
               ),
@@ -183,9 +183,10 @@ function Session({ L, t }: { L: Say; t: Text }) {
               fullTime: "16:44",
               body: (
                 <p>
-                  {L("A readiness probe of its own, ", "Une sonde à part, ")}
-                  <code>/ready</code>
-                  {L(", waits for the database.", ", attend la base de données.")}
+                  {L(
+                    "The server waits for the database before it answers.",
+                    "Le serveur attend la base de données avant de répondre.",
+                  )}
                 </p>
               ),
             },
@@ -199,11 +200,11 @@ function Session({ L, t }: { L: Say; t: Text }) {
       <div className="term">
         {line(
           0,
-          L("Acta: T-1, its state, 2 decisions, 1 question", "Acta : T-1, son état, ses décisions, 1 question"),
+          L("Acta passes on: state, decisions, 1 question", "Acta transmet : l’état, les décisions, 1 question"),
           "quiet",
         )}
         {line(1, L("> Go on with the next step", "> Continue avec la prochaine étape"), "typed")}
-        {line(2, L("Next step: let the old pods finish", "Prochaine étape : laisser finir les anciens pods"))}
+        {line(2, L("Next step: let requests finish", "Prochaine étape : laisser finir les requêtes"))}
         {line(3, L("Editing src/ready.ts", "Modification de src/ready.ts"))}
         {line(4, L("20 deploys on staging, no request lost", "20 déploiements de test, aucune requête perdue"))}
         {line(5, L("Written down in Acta", "Noté dans Acta"))}
@@ -225,8 +226,8 @@ function Session({ L, t }: { L: Say; t: Text }) {
           <div className="a-prose swap" data-role="lead">
             <p data-leaves>
               {L(
-                "Fixed on staging. Next: let the old pods finish their requests before they stop.",
-                "Corrigé en préproduction. Ensuite : laisser les anciens pods finir leurs requêtes avant de s’arrêter.",
+                "Fixed on staging. Next: let requests finish before a server stops.",
+                "Corrigé en préproduction. Ensuite : laisser finir les requêtes avant d’arrêter un serveur.",
               )}
             </p>
             <p data-step={6}>
@@ -296,6 +297,36 @@ function Report({ L, t }: { L: Say; t: Text }) {
 }
 
 const Glyph = ({ of: Shape }: { of: LucideIcon }) => <Shape size={16} strokeWidth={1.75} />;
+
+/** The same request in two new sessions: what the agent asks, or what it already knows. */
+const Without = ({ L }: { L: Say }) => (
+  <div className="pane asks">
+    <p>{L("> Go on with the 502 errors", "> Continue sur les erreurs 502")}</p>
+    <p>{L("Which 502 errors? Where do you see them?", "Quelles erreurs 502 ? Où les voyez-vous ?")}</p>
+    <p>{L("What have you tried so far?", "Qu’avez-vous déjà essayé ?")}</p>
+    <p>{L("Was anything decided?", "Quelque chose a-t-il été décidé ?")}</p>
+  </div>
+);
+const With = ({ L }: { L: Say }) => (
+  <div className="pane asks">
+    <p>{L("> Go on with the 502 errors", "> Continue sur les erreurs 502")}</p>
+    <p>
+      <mark>{L("Where it stands:", "Où on en est :")}</mark>{" "}
+      {L("fixed on staging, not in production.", "corrigé en préproduction, pas en production.")}
+    </p>
+    <p>
+      <mark>{L("Decided on Thursday:", "Décidé jeudi :")}</mark>{" "}
+      {L("the server waits for the database.", "le serveur attend la base de données.")}
+    </p>
+    <p>
+      <mark>{L("Next:", "Ensuite :")}</mark>{" "}
+      {L(
+        "let requests finish before a server stops. I am on it.",
+        "laisser finir les requêtes avant d’arrêter un serveur. Je m’en occupe.",
+      )}
+    </p>
+  </div>
+);
 
 /** Each picture shows one thing, and none is laid out as another: this is how they are told apart at a glance. */
 function Folders({ L, t }: { L: Say; t: Text }) {
@@ -404,7 +435,7 @@ function Changes({ L }: { L: Say }) {
     <div className="pane diff">
       <header>
         <Glyph of={GitCommitHorizontal} />
-        <strong>{L("Let the old pods finish", "Laisser finir les anciens pods")}</strong>
+        <strong>{L("Let requests finish", "Laisser finir les requêtes")}</strong>
         <code>8c41f0e</code>
       </header>
       {line(12, 'process.on("SIGTERM", () => {')}
@@ -495,13 +526,15 @@ function Where({ L }: { L: Say }) {
       <span className="link" data-out>
         <span>{L("what it reads", "ce qu’il lit")}</span>
       </span>
-      {place(Globe, L("Its maker", "Son éditeur"), "Anthropic, OpenAI, Google")}
+      {place(Globe, L("Its provider", "Son fournisseur"), "Anthropic, OpenAI, Google")}
     </>
   );
 }
 
 const ALL = {
   ...{ week: Week, session: Session, report: Report },
+  // Without and with
+  ...{ without: Without, with: With },
   // How it works
   ...{ folder: Folders, plug: Agents, agent: Written },
   // Also in Acta, by chapter

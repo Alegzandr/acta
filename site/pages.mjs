@@ -201,17 +201,25 @@ export function homePage(at) {
 <p class="quiet honest">${text.film.honest}</p>
 </section>
 
+<section id="why">
+<h2>${home.why.title}</h2>
+<ul class="cards pair">
+${["without", "with"].map((one) => `<li><div class="art">${at.pieces[one]}</div><div class="what"><h3>${home.why.items[one][0]}</h3><p>${escaped(home.why.items[one][1])}</p></div></li>`).join("\n")}
+</ul>
+<p class="beside">${home.why.beside}</p>
+</section>
+
 <section id="how">
 <h2>${home.how.title}</h2>
-<ol class="cards">
+<ol class="cards numbered">
 ${["folder", "plug", "agent"].map((icon, n) => `<li>${card(at, icon, home.how.steps[n])}</li>`).join("\n")}
 </ol>
 </section>
 
 <section id="features">
-${feature(at, "list", "week")}
 ${feature(at, "session", "session")}
 ${feature(at, "report", "report")}
+${feature(at, "list", "week")}
 </section>
 
 <section id="more">
@@ -237,7 +245,7 @@ ${["computer", "lock", "out"].map((icon, n) => `<li>${named(at, icon, ...home.pr
 <section id="faq" class="faq">
 <h2>${home.faq.title}</h2>
 <div>
-${home.faq.items.map(([ask, answer]) => `<details><summary><h3>${escaped(ask)}</h3></summary><p>${escaped(answer)}</p></details>`).join("\n")}
+${home.faq.items.map(([ask, answer], n) => `<details${n < 3 ? " open" : ""}><summary><h3>${escaped(ask)}</h3></summary><p>${escaped(answer)}</p></details>`).join("\n")}
 </div>
 </section>
 

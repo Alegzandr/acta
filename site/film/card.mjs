@@ -17,7 +17,7 @@ for (const [language, { home }] of Object.entries(TEXT)) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await page.setContent(`<!doctype html><style>
     @font-face { font-family: Schibsted; font-weight: 400 900; src: url(${font}) }
-    body { margin: 0; height: 630px; overflow: hidden; color: #efeff1; font: 700 54px/60px Schibsted; letter-spacing: -0.03em;
+    body { margin: 0; height: 630px; overflow: hidden; color: #efeff1; font: 700 46px/54px Schibsted; letter-spacing: -0.03em;
       background: radial-gradient(60% 70% at 50% 0, #26272b, #0b0b0d) #0b0b0d }
     header { display: flex; align-items: center; gap: 32px; padding: 48px 64px 40px }
     p { margin: 0 }
