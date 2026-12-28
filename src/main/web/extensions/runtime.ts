@@ -18,12 +18,15 @@ const ACTED_MS = 5_000;
 const WELCOME_MS = 10_000;
 /** A worker is there by then, on a slow computer too. */
 const START_MS = 15_000;
-/** For a removed extension to empty what it kept. Else it goes at the next start. */
-const EMPTY_MS = 3_000;
 const ANSWERED_LEAVING = new Set<unknown>(["listen", "heard", "settings.start", "settings.cleared"]);
 const MISSED_MAX = 100;
 const ANSWER_MS = 2_000;
 const TRIES_MAX = 4;
+/**
+ * For a removed extension to empty what it kept. Else it goes at the next start.
+ * The first call is often lost with a worker that ends: the second and the third have the time to answer.
+ */
+const EMPTY_MS = 5 * ANSWER_MS;
 const MENUS_MAX = 100;
 const TEXT_MAX = 300;
 const BADGE_MAX = 6;

@@ -3,6 +3,11 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
+## Unreleased
+
+- An extension removed from the browser leaves no settings behind on a slow computer either: put
+  back before Acta had restarted, it could find those of before.
+
 ## 0.8.2 (2026-12-28)
 
 - Acta answers the pointer at once, as the system does: no more fades on hover, menus, dialogs
