@@ -69,47 +69,86 @@ const session = (L) => [
   },
 ];
 
+/** The first film's: what an agent answers to who comes back after some days. The same words are on the first page. */
+const back = (L) => [
+  {
+    print: `${DIM}${L("Acta passes on: state, decisions, 1 question", "Acta transmet : l’état, les décisions, 1 question")}${OFF}\n`,
+    wait: 700,
+  },
+  asked(L("Where were we?", "Où en étions-nous ?")),
+  {
+    print: `${BOLD}${L("Where it stands:", "Où on en est :")}${OFF} ${L("fixed on staging", "corrigé en préproduction")}`,
+    wait: 1_100,
+  },
+  {
+    print: `${BOLD}${L("Decided:", "Décidé :")}${OFF} ${L("wait for the database", "attendre la base de données")}`,
+    wait: 1_100,
+  },
+  {
+    print: `${BOLD}${L("Next:", "Ensuite :")}${OFF} ${L("let requests finish\n", "laisser finir les requêtes\n")}`,
+    wait: 3_000,
+  },
+  asked(L("Go on", "Continue")),
+  { print: L("Editing src/ready.ts", "Modification de src/ready.ts"), wait: 1_000 },
+  { print: L("20 deploys on staging, no request lost", "20 déploiements de test, aucune requête perdue"), wait: 1_000 },
+  {
+    print: L("Writing it down in Acta", "Noté dans Acta"),
+    act: "log",
+    with: {
+      topicId: 1,
+      kind: "progress",
+      text: L(
+        "Requests finish before a server stops. 20 deploys on staging, none lost.",
+        "Les requêtes se terminent avant l’arrêt d’un serveur. 20 déploiements de test, aucune perte.",
+      ),
+      state: L(`${DONE[0]}. Waits for the evening Marie chooses.`, `${DONE[1]}. Attend le soir choisi par Marie.`),
+    },
+    wait: 1_200,
+  },
+];
+
 export const SCENES = {
-  // The first film anyone sees: one Monday morning, without a stop.
+  // The first film anyone sees: an agent takes work up again, where it was left.
   tour: {
     pace: "lively",
     async play(film) {
-      const { page, L, t, say, read, snap, click, point, live, script, zoom, hold, settle, poster } = film;
-      // It opens on a move: from the figures of the project to all of it.
-      await zoom({ x: 290, y: 30, width: 640, height: 260 }, 1.75);
+      const { page, L, t, say, read, snap, click, live, script, zoom, hold, settle, poster } = film;
+      await errors(film).click();
+      await page.mouse.move(420, 560);
+      await settle(700);
+      await zoom({ x: 240, y: 40, width: 660, height: 300 }, 1.6);
       await snap();
-      await say("Monday, 9 am. Where were you on this project?", "Lundi, 9 h. Où en étiez-vous sur ce projet ?");
-      await hold(500);
-      await zoom(null);
-      await read(300);
-      poster();
-      await say("Acta shows what waits for you", "Acta montre ce qui vous attend");
-      await zoom({ x: 500, y: 200, width: 500, height: 400 }, 1.55);
-      await point(page.getByText(t("overview.attention")).first());
-      await read(300);
-      await say("The bug, what was decided, what comes next", "Le bug, ce qui est décidé, ce qui vient ensuite");
-      await zoom({ x: 0, y: 150, width: 760, height: 400 }, 1.35);
-      await click(errors(film));
-      await zoom({ x: 240, y: 130, width: 660, height: 420 }, 1.55);
-      await read(700);
-      await say("Your agent starts with all of it in mind", "Votre agent démarre en sachant tout cela");
-      script(session(L));
+      await say("Monday, 9 am. You come back to a bug", "Lundi, 9 h. Vous reprenez un bug");
+      await read(1_300);
+      await say("One click, and your agent starts", "Un clic, et votre agent démarre");
       await zoom({ x: 700, y: 0, width: 560, height: 340 }, 1.3);
+      script(back(L));
       await launch(film);
-      await zoom({ x: 680, y: 40, width: 590, height: 340 }, 1.7);
+      await read(300);
+      await say("It already knows where you were", "Il sait déjà où vous en étiez");
+      await zoom({ x: 680, y: 105, width: 590, height: 340 }, 1.7);
+      await live(printed(film, L("let requests finish", "laisser finir les requêtes")));
+      await live(printed(film, L("> Go on", "> Continue")));
+      poster();
+      await read(300);
+      await say("It gets to work", "Il se met au travail");
       await live(shows(film, L(...DONE)));
-      await say("It writes what it did. You explain nothing twice", "Il note ce qu’il a fait. Rien à répéter");
+      await read(300);
+      await say("And writes down what it did, for the next time", "Et il note ce qu’il a fait, pour la prochaine fois");
       await zoom({ x: 270, y: 200, width: 440, height: 400 }, 1.7);
       await settle(200);
-      await read(900);
-      await say("And your whole mission is in one list", "Et toute votre mission tient dans une liste");
+      await read(1_300);
+      await say(
+        "You see what waits for you, in every project",
+        "Vous voyez ce qui vous attend, tous projets confondus",
+      );
       await zoom({ x: 0, y: 380, width: 700, height: 420 }, 1.3);
       await click(page.getByText(t("week.title")).first());
       await film.key("Control+Shift+B", { hold: 0 });
       await zoom({ x: 230, y: 40, width: 1000, height: 600 }, 1.2);
-      await read(500);
+      await read(1_200);
       await zoom(null);
-      await hold(900);
+      await hold(1_600);
     },
   },
 

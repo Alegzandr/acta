@@ -3,7 +3,7 @@
 
 /* One idea at a time, and room around each. */
 main:has(> .hero) {
-  --between: clamp(88px, 10vw, 152px);
+  --between: clamp(104px, 13vw, 208px);
   /* From a title to what it names, and inside a card */
   --under: clamp(28px, 3vw, 40px);
   --inside: clamp(20px, 2.2vw, 28px);
@@ -51,7 +51,8 @@ main > .hero {
 
 /* --- One colour for each section: where one is when scrolling. In light it is behind the pictures as well. In dark a
    tinted ground turns muddy, so the ground stays neutral and the colour is in the icons and the details. --- */
-#why {
+#why,
+#beside {
   --hue: var(--code-type);
 }
 #how {
@@ -127,7 +128,7 @@ main > .hero {
   height: auto;
   align-items: stretch;
 }
-/* What each tool is for, on the columns of the cards under it */
+/* What each tool is for */
 .beside {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -745,7 +746,7 @@ main > .hero {
   gap: var(--under) clamp(40px, 5vw, 72px);
 }
 .feature + .feature {
-  margin-top: clamp(64px, 7vw, 104px);
+  margin-top: clamp(88px, 11vw, 176px);
 }
 .feature .say p {
   max-width: 60ch;
@@ -979,6 +980,10 @@ main > .faq {
   }
   .js [data-piece="session"] {
     --clock: 16s;
+  }
+  /* First what an agent asks without Acta, then what it knows with it */
+  .js :is([data-piece="without"], [data-piece="with"]) {
+    --clock: 14s;
   }
   .js [data-clock] [data-step] {
     animation: step-1 var(--clock) var(--out) -1.4s both;

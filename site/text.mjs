@@ -101,17 +101,20 @@ export const TEXT = {
       lead: "A desktop app that remembers where each project stands and what was decided. Claude Code, Codex or Gemini starts with it in mind.",
       install: "Install Acta",
       see: "Read the documentation",
-      facts: "Free and open source, in alpha. Windows, macOS and Linux. No account.",
+      facts: "Free and open source, in alpha. Windows, macOS and Linux.",
       tour: "Acta in half a minute",
       tourAbout:
-        "A Monday morning in Acta: what waits for you, the state of a bug, an agent that starts knowing it, and the week of all your projects.",
+        "A Monday morning in Acta: an agent takes a bug up again where it was left, writes down what it did, and the week of all your projects.",
       why: {
         title: "The same request, without and with Acta",
         items: {
           without: ["Without Acta", "You explain where the work stands, again."],
           with: ["With Acta", "It knows where you were, and starts."],
         },
-        beside: [
+      },
+      beside: {
+        title: "Beside your tools",
+        items: [
           ["For the team", "Jira, Linear, Azure DevOps"],
           ["For the rules of the code", "CLAUDE.md, AGENTS.md"],
           ["For where you are, and why", "Acta"],
@@ -144,7 +147,7 @@ export const TEXT = {
       privacy: {
         title: "Security",
         items: [
-          ["On your computer", "No account, no tracking, no server."],
+          ["On your computer", "No tracking, no server."],
           ["Encrypted", "One encrypted database. Encrypt your disk as well."],
           ["What leaves", "What your agent reads goes to its provider. Updates carry nothing of your projects."],
         ],
@@ -317,17 +320,20 @@ export const TEXT = {
       lead: "Une application de bureau qui retient où en est chaque projet et ce qui a été décidé. Claude Code, Codex ou Gemini démarre en le sachant.",
       install: "Installer Acta",
       see: "Lire la documentation",
-      facts: "Gratuit et open source, en version alpha. Windows, macOS et Linux. Aucun compte.",
+      facts: "Gratuit et open source, en version alpha. Windows, macOS et Linux.",
       tour: "Acta en une demi-minute",
       tourAbout:
-        "Un lundi matin dans Acta : ce qui vous attend, l’état d’un bug, un agent qui démarre en le connaissant, et la semaine de tous vos projets.",
+        "Un lundi matin dans Acta : un agent reprend un bug là où il en était, note ce qu’il a fait, et la semaine de tous vos projets.",
       why: {
         title: "La même demande, sans et avec Acta",
         items: {
           without: ["Sans Acta", "Vous réexpliquez où en est le travail."],
           with: ["Avec Acta", "Il sait où vous en étiez, et commence."],
         },
-        beside: [
+      },
+      beside: {
+        title: "À côté de vos outils",
+        items: [
           ["Pour l’équipe", "Jira, Linear, Azure DevOps"],
           ["Pour les règles du code", "CLAUDE.md, AGENTS.md"],
           ["Pour où vous en êtes, et pourquoi", "Acta"],
@@ -360,7 +366,7 @@ export const TEXT = {
       privacy: {
         title: "Sécurité",
         items: [
-          ["Sur votre ordinateur", "Aucun compte, aucun suivi, aucun serveur."],
+          ["Sur votre ordinateur", "Aucun suivi, aucun serveur."],
           ["Chiffré", "Une base chiffrée. Chiffrez aussi votre disque."],
           [
             "Ce qui sort",

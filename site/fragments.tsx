@@ -302,23 +302,23 @@ const Glyph = ({ of: Shape }: { of: LucideIcon }) => <Shape size={16} strokeWidt
 const Without = ({ L }: { L: Say }) => (
   <div className="pane asks">
     <p>{L("> Go on with the 502 errors", "> Continue sur les erreurs 502")}</p>
-    <p>{L("Which 502 errors? Where do you see them?", "Quelles erreurs 502 ? Où les voyez-vous ?")}</p>
-    <p>{L("What have you tried so far?", "Qu’avez-vous déjà essayé ?")}</p>
-    <p>{L("Was anything decided?", "Quelque chose a-t-il été décidé ?")}</p>
+    <p data-step="1">{L("Which 502 errors? Where do you see them?", "Quelles erreurs 502 ? Où les voyez-vous ?")}</p>
+    <p data-step="2">{L("What have you tried so far?", "Qu’avez-vous déjà essayé ?")}</p>
+    <p data-step="3">{L("Was anything decided?", "Quelque chose a-t-il été décidé ?")}</p>
   </div>
 );
 const With = ({ L }: { L: Say }) => (
   <div className="pane asks">
     <p>{L("> Go on with the 502 errors", "> Continue sur les erreurs 502")}</p>
-    <p>
+    <p data-step="4">
       <mark>{L("Where it stands:", "Où on en est :")}</mark>{" "}
       {L("fixed on staging, not in production.", "corrigé en préproduction, pas en production.")}
     </p>
-    <p>
+    <p data-step="5">
       <mark>{L("Decided on Thursday:", "Décidé jeudi :")}</mark>{" "}
       {L("the server waits for the database.", "le serveur attend la base de données.")}
     </p>
-    <p>
+    <p data-step="6">
       <mark>{L("Next:", "Ensuite :")}</mark>{" "}
       {L(
         "let requests finish before a server stops. I am on it.",
@@ -550,7 +550,7 @@ export function fragments(language: Language): Record<string, string> {
   return Object.fromEntries(
     Object.entries(ALL).map(([name, Piece]) => [
       name,
-      `<div class="app" data-piece="${name}"${name === "session" ? " data-clock" : ""} aria-hidden="true" inert>${renderToStaticMarkup(
+      `<div class="app" data-piece="${name}"${["without", "with", "session"].includes(name) ? " data-clock" : ""} aria-hidden="true" inert>${renderToStaticMarkup(
         <StringsProvider value={t}>
           <Piece L={L} t={t} />
         </StringsProvider>,

@@ -51,7 +51,7 @@
   --site-code: 400 13.5px / 22px var(--font-mono);
   --between: clamp(72px, 8vw, 112px);
   --pad: clamp(20px, 4vw, 48px);
-  --column: 1200px;
+  --column: 1440px;
   --side: max(var(--pad), calc((100% - var(--column)) / 2));
   --site-top: 64px;
   --out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -629,10 +629,10 @@ main > .contents {
 }
 .reader {
   display: grid;
-  grid-template-columns: 224px minmax(0, 700px) minmax(0, 220px);
+  grid-template-columns: 248px minmax(0, 860px) minmax(0, 240px);
   justify-content: space-between;
   align-items: start;
-  gap: 0 clamp(28px, 2.6vw, 34px);
+  gap: 0 clamp(28px, 2.6vw, 44px);
   padding: clamp(36px, 4vw, 56px) var(--side) 0;
 }
 /* `:where` weighs nothing: a narrow page, further down, takes the menu out of this. */
@@ -926,9 +926,17 @@ mark {
   margin-top: 16px;
 }
 
+@media (min-width: 1200px) {
+  .group ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    column-gap: 56px;
+  }
+}
 @media (max-width: 1160px) {
   .reader {
-    grid-template-columns: 224px minmax(0, 720px);
+    grid-template-columns: 224px minmax(0, 860px);
     justify-content: start;
   }
   .reader > .sections {
