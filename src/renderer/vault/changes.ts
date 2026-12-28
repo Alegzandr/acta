@@ -20,8 +20,10 @@ export async function edit<T>(
   /** Null for a change undone from every project. */
   projectId = level.projectId,
 ): Promise<Result<T>> {
-  const before = await call("vault.stateOf", { id });
+  // Both are sent at once, and answered in order: the page may be on its way out, and only what is sent is kept.
+  const asked = call("vault.stateOf", { id });
   const result = await write();
+  const before = await asked;
   if (!("ok" in result && "ok" in before)) return result;
   const after = await call("vault.stateOf", { id });
   if ("ok" in after && after.ok !== before.ok) pushUndo(vaultChange(projectId, id, before.ok, after.ok));

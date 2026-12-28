@@ -9,6 +9,8 @@ GitHub release.
   or tooltips. Tooltips follow from one button to the next without waiting, and rows no longer
   light up under a menu opened by a right click. In the left sidebar, a title no longer
   shrinks under the pointer, and everything you press shows it.
+- In the vault, a title, a host or a site being typed is kept when you change tab with the
+  keyboard or quit Acta. It was lost.
 - The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one
   only for what is its own.
 - On Windows and Linux, the menus (File, Edit, View and the others) show in full in the title

@@ -67,6 +67,19 @@ export function ValueEditor({ label, value: first, placeholder, max, onSave, onC
     over.current = true;
     onClose(by.current);
   };
+  // A tab changed or closed by its key takes the field away without a blur, and so does the end of Acta.
+  const go = useRef(() => {});
+  go.current = () => {
+    if (value !== first) void save("leaving");
+  };
+  useEffect(() => {
+    const leaving = () => go.current();
+    window.addEventListener("beforeunload", leaving);
+    return () => {
+      window.removeEventListener("beforeunload", leaving);
+      leaving();
+    };
+  }, []);
   return (
     <>
       <TextField
