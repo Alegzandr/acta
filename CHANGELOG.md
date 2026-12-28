@@ -5,11 +5,11 @@ GitHub release.
 
 ## Unreleased
 
-- The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one
-  only for what is its own.
 - Acta answers the pointer at once, as the system does: no more fades on hover, menus, dialogs
   or tooltips. Tooltips follow from one button to the next without waiting, and rows no longer
   light up under a menu opened by a right click.
+- The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one
+  only for what is its own.
 
 ## 0.8.1 (2026-12-27)
 
