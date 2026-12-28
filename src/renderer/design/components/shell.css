@@ -40,7 +40,7 @@
 /* --- Titlebar --- */
 .a-titlebar {
   display: grid;
-  /* The field is in the middle, as long as the buttons leave it there. */
+  /* The field is in the middle, as long as the menus leave it there. */
   grid-template-columns: minmax(max-content, 1fr) minmax(200px, 400px) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--s4);
@@ -80,6 +80,35 @@
   margin: 0 var(--s1);
 }
 .a-shell-side ~ .a-titlebar .a-titlebar-mark {
+  display: none;
+}
+
+/* The menus by name, or behind one button when they do not all fit (Titlebar). */
+.a-menubar {
+  display: flex;
+  /* The end of the menus, before the buttons. */
+  margin-right: var(--s2);
+}
+.a-menubar button {
+  height: var(--height-control-compact);
+  padding: 0 var(--s2);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+.a-menubar button:hover {
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.a-menubar button[aria-expanded="true"] {
+  background: var(--fill-selected);
+  color: var(--text);
+}
+.a-menubar button[aria-disabled="true"] {
+  background: none;
+  color: var(--text-disabled);
+}
+.a-titlebar[data-folded] .a-menubar,
+.a-titlebar:not([data-folded]) .a-menubar-folded {
   display: none;
 }
 

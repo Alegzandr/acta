@@ -41,9 +41,15 @@ type TitlebarProps = {
   /** The app's mark while the sidebar, which carries it, is hidden. */
   mark?: string;
   /** Top-level menus, absent on macOS where the system draws them. */
-  menus?: { id: string; label: string; disabled?: boolean }[];
+  menus?: { id: string; label: string; disabled?: boolean; letter?: string }[];
   openMenu?: string;
+  /** From the keyboard: the letters are underlined. */
+  showLetters?: boolean;
   onMenu?: (id: string, anchor: HTMLElement) => void;
+  /** The pointer comes over a title: with a menu open, this one takes its place. */
+  onMenuEnter?: (id: string, anchor: HTMLElement) => void;
+  /** The titles went behind their button, or came back: what a menu hung from is gone. */
+  onMenuFold?: () => void;
   onMenuKeyDown?: (event: KeyboardEvent) => void;
   navigation: ReactNode;
   toggles: ReactNode;
@@ -53,24 +59,79 @@ type TitlebarProps = {
 
 export function Titlebar(props: TitlebarProps) {
   const t = useStrings();
+  const bar = useRef<HTMLElement>(null);
+  const onFold = useRef(props.onMenuFold);
+  onFold.current = props.onMenuFold;
+  const words = props.menus?.map(({ label }) => label).join(" ");
+  useLayoutEffect(() => {
+    const header = bar.current;
+    if (!header || words === undefined) return;
+    // By the attribute, which draws nothing again: the titles, or their button when they do not all fit.
+    const settle = () => {
+      header.removeAttribute("data-folded");
+      // Its padding holds the window's own buttons: `scrollWidth` would let the bar run under them.
+      const edge = header.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(header).paddingRight);
+      const folded = (header.lastElementChild?.getBoundingClientRect().right ?? 0) > edge + 0.5;
+      header.toggleAttribute("data-folded", folded);
+      return folded;
+    };
+    let was = settle();
+    const again = () => {
+      const folded = settle();
+      if (folded === was) return;
+      was = folded;
+      onFold.current?.();
+    };
+    const sizes = new ResizeObserver(again);
+    sizes.observe(header);
+    // The words are wider or narrower in the font of the app.
+    document.fonts.addEventListener("loadingdone", again);
+    return () => {
+      sizes.disconnect();
+      document.fonts.removeEventListener("loadingdone", again);
+    };
+  }, [words]);
   return (
-    <header className="a-titlebar">
+    <header ref={bar} className="a-titlebar">
       <div className="a-titlebar-side">
         {props.mark && <img className="a-titlebar-mark" src={props.mark} alt="" />}
         {props.menus && (
-          <div className="a-menubar">
-            <IconButton
-              icon={Menu}
-              compact
-              label={t("menu.button")}
-              aria-haspopup="menu"
-              aria-expanded={props.openMenu !== undefined}
-              data-menu="all"
-              onMouseDown={(e) => e.preventDefault()}
-              onKeyDown={props.onMenuKeyDown}
-              onClick={(e) => props.onMenu?.("all", e.currentTarget)}
-            />
-          </div>
+          <>
+            <div className="a-menubar" role="menubar">
+              {props.menus.map((menu) => (
+                <button
+                  key={menu.id}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  aria-haspopup="menu"
+                  aria-expanded={props.openMenu === menu.id}
+                  aria-disabled={menu.disabled || undefined}
+                  data-menu={menu.id}
+                  // The focus stays where it was: the menu acts there.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onKeyDown={props.onMenuKeyDown}
+                  onPointerEnter={(e) => props.onMenuEnter?.(menu.id, e.currentTarget)}
+                  onClick={(e) => !menu.disabled && props.onMenu?.(menu.id, e.currentTarget)}
+                >
+                  {props.showLetters ? <Lettered text={menu.label} letter={menu.letter} /> : menu.label}
+                </button>
+              ))}
+            </div>
+            <div className="a-menubar-folded">
+              <IconButton
+                icon={Menu}
+                compact
+                label={t("menu.button")}
+                aria-haspopup="menu"
+                aria-expanded={props.openMenu !== undefined}
+                data-menu="all"
+                onMouseDown={(e) => e.preventDefault()}
+                onKeyDown={props.onMenuKeyDown}
+                onClick={(e) => props.onMenu?.("all", e.currentTarget)}
+              />
+            </div>
+          </>
         )}
         {props.navigation}
       </div>
@@ -81,6 +142,18 @@ export function Titlebar(props: TitlebarProps) {
       </button>
       <div className="a-titlebar-side">{props.toggles}</div>
     </header>
+  );
+}
+
+function Lettered({ text, letter = "" }: { text: string; letter?: string }) {
+  const at = text.toLowerCase().indexOf(letter);
+  if (at < 0 || letter === "") return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <u>{text[at]}</u>
+      {text.slice(at + 1)}
+    </>
   );
 }
 

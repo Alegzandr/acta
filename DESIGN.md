@@ -64,7 +64,7 @@ What is read is a step larger than what is used: that and the titles are what th
 - Page order, fixed: title, facts, KPIs (max 4), then the table, whose card header is its toolbar. What is around it is one card at the right, 320px, its sections separated by a line.
 - One primary action per screen, top right or toolbar end.
 - Sidebar: dark in both themes, right border, logo top, contacts, vault, trash and settings bottom. Item: 18px icon + 14px label, 36px high. Active: `--accent-soft` bg, 600 weight, 3px accent bar left.
-- The app's menus are behind one button of the title bar; macOS draws its own.
+- The app's menus are named along the title bar, and behind one button only when they do not all fit; macOS draws its own.
 - Tool windows (terminal, chat, files, commits) are cards too, 8px apart, and the gap is the resize handle.
 
 ## Components

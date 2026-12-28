@@ -1,7 +1,8 @@
 /**
  * The menu bar (docs/design/menus.md 4.10.4 to 4.10.7): drawn in the titlebar
- * on Windows and Linux, all of them behind one button, told to the system on macOS. A menu is made when it
- * opens, for what had the focus then, and acts there.
+ * on Windows and Linux, behind one button when the window is too narrow for
+ * them, told to the system on macOS. A menu is made when it opens, for what had
+ * the focus then, and acts there.
  */
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -13,7 +14,7 @@ import { type AppContext, useApp } from "../context.ts";
 import { Icon, Menu, type MenuEntry, StatusGlyph } from "../design/index.ts";
 import { type RouteTitle, useRouteTitles } from "../workbench/route-titles.ts";
 import { editingHandlers } from "./editing.ts";
-import { barMenus, menuItems, menuOfKey, nearest } from "./model.ts";
+import { accessKey, barMenus, menuItems, menuOfKey, nearest } from "./model.ts";
 import { nativeItems } from "./native.ts";
 
 interface Made {
@@ -49,7 +50,7 @@ const focused = () => {
   const { activeElement: at } = document;
   return at instanceof HTMLElement && at !== document.body && !inBarOrMenu(at) ? at : null;
 };
-/** Where the menus hang from: the button they are behind. */
+/** Where the menus hang from: their titles, or the one button they are behind. */
 const titles = () =>
   [...document.querySelectorAll<HTMLElement>(".a-titlebar [data-menu]:not([aria-disabled])")].filter((title) =>
     title.checkVisibility(),
@@ -57,7 +58,7 @@ const titles = () =>
 const titleOf = (menu: string) => titles().find(({ dataset }) => dataset.menu === menu) ?? titles()[0];
 
 interface Open {
-  /** "all": the button itself. A letter with Alt opens one menu from it. */
+  /** "all": the button they are behind. A letter with Alt opens one menu from it. */
   menu: MenuId | "all";
   anchor: HTMLElement;
   made: Made;
@@ -65,9 +66,12 @@ interface Open {
 
 export interface MenuBar {
   bar: {
-    menus: { id: string; label: string; disabled: boolean }[];
+    menus: { id: string; label: string; disabled: boolean; letter: string }[];
     openMenu?: string;
+    showLetters: boolean;
     onMenu(menu: string, anchor: HTMLElement): void;
+    onMenuEnter(menu: string, anchor: HTMLElement): void;
+    onMenuFold(): void;
     onMenuKeyDown(event: ReactKeyboardEvent): void;
   };
   layer: ReactNode;
@@ -85,7 +89,8 @@ export function useMenuBar(): MenuBar {
   const origin = useRef<HTMLElement | null>(null);
   /** The menu the pointer was pressed over: a press closes it, and its click must not open it again. */
   const pressedOver = useRef<string | null>(null);
-  const menus = barMenus(t, route?.page ?? null);
+  const menus = barMenus(t, route?.page ?? null).map((menu) => ({ ...menu, letter: accessKey(language, menu.id) }));
+  const isOff = (menu: MenuId) => menus.some(({ id, disabled }) => id === menu && disabled);
 
   function show(menu: Open["menu"], anchor: HTMLElement | undefined): void {
     if (!anchor) return;
@@ -117,8 +122,8 @@ export function useMenuBar(): MenuBar {
     return all[(Math.max(at, 0) + by + all.length) % all.length] ?? "file";
   }
 
-  const now = useRef({ open, byKey, language, show, leave, enter });
-  now.current = { open, byKey, language, show, leave, enter };
+  const now = useRef({ open, byKey, language, isOff, show, leave, enter });
+  now.current = { open, byKey, language, isOff, show, leave, enter };
   useEffect(() => {
     /** Alt was pressed alone, and nothing since. */
     let alone = false;
@@ -131,7 +136,7 @@ export function useMenuBar(): MenuBar {
         return;
       }
       alone = false;
-      const { open, byKey, language, show, leave, enter } = now.current;
+      const { open, byKey, language, isOff, show, leave, enter } = now.current;
       if (blocked() || !plain || e.isComposing) return;
       if (e.key === "F10" && !e.altKey && !inTerminal(e)) {
         e.preventDefault();
@@ -142,8 +147,8 @@ export function useMenuBar(): MenuBar {
       }
       if (!e.altKey || inTerminal(e)) return;
       const menu = menuOfKey(language, e.key);
-      const anchor = menu && titleOf(menu);
-      if (!anchor || anchor.ariaDisabled || (!open && document.querySelector(".a-menu"))) return;
+      const anchor = menu && !isOff(menu) && titleOf(menu);
+      if (!anchor || (!open && document.querySelector(".a-menu"))) return;
       e.preventDefault();
       e.stopPropagation();
       setByKey(true);
@@ -201,7 +206,7 @@ export function useMenuBar(): MenuBar {
     else if (e.key === "ArrowLeft") go(at - 1);
     else if (e.key === "Escape") leave();
     else if (["ArrowDown", "Enter", " "].includes(e.key)) show(menu, e.currentTarget as HTMLElement);
-    else if (lettered && !menus.find(({ id }) => id === lettered)?.disabled) show(lettered, titleOf(lettered));
+    else if (lettered && !isOff(lettered)) show(lettered, titleOf(lettered));
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -241,12 +246,21 @@ export function useMenuBar(): MenuBar {
     bar: {
       menus,
       openMenu: open?.menu,
+      showLetters: byKey,
       onMenu(menu, anchor) {
         const again = pressedOver.current === menu;
         pressedOver.current = null;
         if (again) return;
         setByKey(false);
         show(menu as Open["menu"], anchor);
+      },
+      onMenuEnter(menu, anchor) {
+        if (!open || open.menu === menu || anchor.ariaDisabled) return;
+        setByKey(false);
+        show(menu as MenuId, anchor);
+      },
+      onMenuFold() {
+        if (open || byKey) leave();
       },
       onMenuKeyDown,
     },
