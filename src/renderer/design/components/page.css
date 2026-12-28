@@ -15,7 +15,7 @@
   overflow: hidden auto;
 }
 /* One measure for every page, in the middle of the room there is. */
-.a-page-frame > :not(.a-state, .a-menu, .a-menu-gone, .a-dialog) {
+.a-page-frame > :not(.a-state, .a-menu, .a-menu-under, .a-dialog) {
   width: 100%;
   max-width: calc(var(--width-page) + 2 * var(--s6));
   margin-inline: auto;

@@ -344,8 +344,7 @@
   outline-offset: 2px;
 }
 
-.a-tooltip,
-.a-tooltip-gone {
+.a-tooltip {
   position: fixed;
   z-index: 60;
   display: flex;
@@ -361,9 +360,7 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
   pointer-events: none;
-  animation: a-fade-in var(--motion-in);
 }
-.a-tooltip > :nth-child(2),
-.a-tooltip-gone > :nth-child(2) {
+.a-tooltip > :nth-child(2) {
   color: var(--text-subtle);
 }

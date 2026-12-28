@@ -1,8 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { Check, ChevronDown, Eye, EyeOff, Minus, TriangleAlert, X } from "lucide-react";
 import type { ComponentProps, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
-import { useEffect, useRef, useState } from "react";
-import { useFadeOut } from "../leaving";
+import { useEffect, useState } from "react";
 import { useStrings } from "../strings";
 
 /** Every icon of the app: Lucide, 16, or 18 in the sidebar. */
@@ -293,6 +292,8 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
 }
 
 const TIP_DELAY_MS = 500;
+/** From a button to the next along a bar, there is no wait again. Rows keep it: a tip would cover the next one. */
+const TIP_NEXT_MS = 300;
 
 type Tip = { text: string; keys?: string; left: number; top?: number; bottom?: number };
 
@@ -312,21 +313,26 @@ export function TooltipLayer(): ReactNode {
   useEffect(() => {
     let timer = 0;
     let current: Element | null = null;
+    let isShown = false;
+    let leftAt = Number.NEGATIVE_INFINITY;
 
     function hide() {
       window.clearTimeout(timer);
+      isShown = false;
       current = null;
       setShown(null);
     }
     function over(event: Event) {
       const target = event.target instanceof Element ? event.target.closest("[data-tip]") : null;
       if (target === current) return;
+      if (isShown) leftAt = event.timeStamp;
       hide();
       if (!target) return;
       if (event.type === "focusin" && !target.matches(":focus-visible")) return;
       if (saysItself(target)) return;
       current = target;
-      timer = window.setTimeout(() => {
+      const isNext = target.matches("button, [role=tab]") && event.timeStamp - leftAt < TIP_NEXT_MS;
+      const show = () => {
         const box = target.getBoundingClientRect();
         // A web page would cover it.
         const covered = [...document.querySelectorAll("[data-web]")].some((page) => {
@@ -334,13 +340,16 @@ export function TooltipLayer(): ReactNode {
           return left < box.left + 320 && right > box.left && top < box.bottom + 48 && bottom > box.bottom;
         });
         const below = !covered && box.bottom + 48 < window.innerHeight;
+        isShown = true;
         setShown({
           text: target.getAttribute("data-tip") ?? "",
           keys: target.getAttribute("data-tip-keys") ?? undefined,
           left: Math.max(8, Math.min(box.left, window.innerWidth - 328)),
           ...(below ? { top: box.bottom + 4 } : { bottom: window.innerHeight - box.top + 4 }),
         });
-      }, TIP_DELAY_MS);
+      };
+      if (isNext) show();
+      else timer = window.setTimeout(show, TIP_DELAY_MS);
     }
 
     document.addEventListener("pointerover", over);
@@ -364,10 +373,8 @@ export function TooltipLayer(): ReactNode {
 }
 
 function Tooltip({ text, keys, ...place }: Tip) {
-  const box = useRef<HTMLDivElement>(null);
-  useFadeOut(box, "a-tooltip");
   return (
-    <div ref={box} className="a-tooltip" role="tooltip" style={place}>
+    <div className="a-tooltip" role="tooltip" style={place}>
       <span>{text}</span>
       {keys && <span>{keys}</span>}
     </div>

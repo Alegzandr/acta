@@ -234,8 +234,7 @@
   font-size: calc(1em - 1px);
 }
 
-.md-popover,
-.md-popover-gone {
+.md-popover {
   position: fixed;
   z-index: 50;
   display: flex;

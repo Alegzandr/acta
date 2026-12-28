@@ -1,15 +1,19 @@
-/* What floats: menus, palette, dialogs, toasts. An outline, one shadow,
-   opacity in and out, nothing that moves or blurs. */
+/* What floats: menus, palette, dialogs, toasts. An outline and one shadow.
+   It comes and goes at once, as the system's own menus do. */
 .a-overlay {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-pop);
-  animation: a-fade-in var(--motion-in);
 }
 
-.a-menu,
-.a-menu-gone {
+/* Under a menu opened by a right click, the rows do not answer the pointer. */
+.a-menu-under {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+}
+.a-menu {
   position: fixed;
   z-index: 50;
   min-width: 200px;
@@ -31,7 +35,6 @@
   outline: 0;
 }
 .a-menu-item:focus,
-.a-menu-item[data-lit],
 .a-menu-item[aria-expanded="true"] {
   background: var(--fill-selected);
 }
@@ -311,6 +314,7 @@
   max-width: 400px;
   padding: var(--s1) var(--s2) var(--s1) var(--s4);
   border-radius: var(--radius);
+  animation: a-fade-in var(--motion-in);
 }
 .a-toast[data-tone="danger"] > svg {
   color: var(--danger);

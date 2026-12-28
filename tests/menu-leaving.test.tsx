@@ -17,28 +17,20 @@ const items: MenuEntry[] = [
 const menu = (label: string) =>
   createElement(Menu, { key: label, label, items, anchor: { x: 0, y: 0 }, onPick() {}, onClose() {} });
 
-test("a menu that closes gives the focus back at once, and only a copy of it fades", async () => {
+test("a menu that closes gives the focus back and is gone at once", async () => {
   const button = document.body.appendChild(document.createElement("button"));
   button.focus();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(() => root.render(menu("One")));
   expect(document.activeElement?.textContent).toBe("Open");
-  // Another in its place: neither fades.
-  await act(() => root.render(menu("Two")));
-  expect(document.querySelector(".a-menu-gone")).toBeNull();
-  expect(document.querySelector<HTMLElement>(".a-menu")?.style.animation).toBe("none");
   await act(() => root.render(null));
   expect(document.querySelector(".a-menu")).toBeNull();
   expect(document.activeElement).toBe(button);
-  const gone = document.querySelector<HTMLElement>(".a-menu-gone");
-  expect(gone?.ariaHidden).toBe("true");
-  expect(gone?.getAttribute("role")).toBeNull();
-  gone?.dispatchEvent(new Event("animationend"));
-  expect(document.querySelector(".a-menu-gone")).toBeNull();
+  expect(document.body.childElementCount).toBe(2);
   await act(() => root.unmount());
 });
 
-test("a submenu that closes under its menu does not fade", async () => {
+test("the pointer on another line closes a submenu", async () => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(() => root.render(menu("One")));
   const [open, status] = document.querySelectorAll<HTMLElement>("[role=menuitem]");
@@ -48,7 +40,6 @@ test("a submenu that closes under its menu does not fade", async () => {
     row?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, clientX: 0, clientY: 0 }));
   await act(() => over(open));
   expect(document.querySelectorAll(".a-menu")).toHaveLength(1);
-  expect(document.querySelector(".a-menu-gone")).toBeNull();
   await act(() => root.unmount());
 });
 
@@ -100,5 +91,29 @@ test("a digit picks the line it is written on, also after one that is on none", 
   expect(picked).toEqual([]);
   await press("2");
   expect(picked).toEqual(["Low"]);
+  await act(() => root.unmount());
+});
+
+test("a press outside a menu of the right click only closes it, and one of a button lets it through", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const button = document.body.appendChild(document.createElement("button"));
+  const onClose = vi.fn();
+  const open = (anchor: HTMLElement | { x: number; y: number }) =>
+    act(() => root.render(<Menu label="Row" items={items} anchor={anchor} onPick={() => {}} onClose={onClose} />));
+  const press = (on: Element | null) => {
+    const focused = document.activeElement;
+    on?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    on?.dispatchEvent(down);
+    expect(document.activeElement).toBe(focused);
+    return down.defaultPrevented;
+  };
+  await open({ x: 0, y: 0 });
+  expect(press(document.querySelector(".a-menu-under"))).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await open(button);
+  expect(document.querySelector(".a-menu-under")).toBeNull();
+  expect(press(button)).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(2);
   await act(() => root.unmount());
 });

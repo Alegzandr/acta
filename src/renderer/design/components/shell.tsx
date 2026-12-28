@@ -197,6 +197,10 @@ export function TabStrip({ label, tabs, active, onSelect, onClose, children }: T
             data-view={tab.view ? "" : undefined}
             aria-label={tab.view ? tab.title : undefined}
             {...(tab.view ? tip(tab.title) : {})}
+            // In front from the press, as the system's tabs are. The click then gives it the keyboard.
+            onMouseDown={(e) => {
+              if (e.button === 0 && !(e.target as Element).closest("button")) onSelect(tab.id);
+            }}
             onClick={() => onSelect(tab.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") onSelect(tab.id);

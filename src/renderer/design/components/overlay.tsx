@@ -3,7 +3,6 @@ import { Check, ChevronRight, TriangleAlert } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { heading } from "../aim";
-import { useFadeOut } from "../leaving";
 import { Button, Icon, Kbd, tip } from "./controls";
 
 export type MenuEntry =
@@ -52,7 +51,6 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
   const left = useRef({ id: "", x: 0, y: 0 });
   const rest = useRef(0);
   useEffect(() => () => window.clearTimeout(rest.current), []);
-  useFadeOut(box, "a-menu");
 
   useLayoutEffect(() => {
     if (!box.current) return;
@@ -82,7 +80,7 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
 
   useEffect(() => {
     function outside(e: globalThis.PointerEvent) {
-      if (!(e.target instanceof Element) || !e.target.closest(".a-menu")) onClose();
+      if (!(e.target instanceof Element) || !e.target.closest(".a-menu, .a-menu-under")) onClose();
     }
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
@@ -185,6 +183,19 @@ export function Menu({ label, items, anchor, onPick, onClose, onSide }: MenuProp
 
   return (
     <>
+      {!(anchor instanceof HTMLElement) && (
+        // A press here closes the menu and does nothing else, as with the system's. The focus is the menu's to give back.
+        // biome-ignore lint/a11y/noStaticElementInteractions: Esc closes the menu for the keyboard
+        <div
+          className="a-menu-under"
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }}
+        />
+      )}
       <div
         ref={box}
         className="a-menu a-overlay"
