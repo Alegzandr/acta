@@ -86,7 +86,7 @@ export const TEXT = {
     copied: "Copied",
     film: {
       steps: "What the film shows",
-      honest: "The app is the real one. The projects are made up, and the agent’s answers are played back.",
+      honest: "The app is the real one. Projects made up, agent’s answers played back.",
       of: "Film",
       play: "Play",
       pause: "Pause",
@@ -106,99 +106,80 @@ export const TEXT = {
       tourAbout:
         "A Monday morning in Acta: an agent takes a bug up again where it was left, writes down what it did, and the week of all your projects.",
       why: {
-        title: "The same request, without and with Acta",
-        items: {
-          without: ["Without Acta", "You explain where the work stands, again."],
-          with: ["With Acta", "It knows where you were, and starts."],
-        },
+        title: "The same request",
+        items: { without: "Without Acta", with: "With Acta" },
+      },
+      features: {
+        session: ["Your agent keeps the log", "You read it, and correct it."],
+        list: ["Your week", "All your projects, the late ones first."],
+        report: ["The client’s report", "In Word or PDF."],
       },
       beside: {
         title: "Beside your tools",
         items: [
-          ["For the team", "Jira, Linear, Azure DevOps"],
-          ["For the rules of the code", "CLAUDE.md, AGENTS.md"],
-          ["For where you are, and why", "Acta"],
+          ["The team", "Jira, Linear, Azure DevOps"],
+          ["The rules of the code", "CLAUDE.md, AGENTS.md"],
+          ["Where you are", "Acta"],
         ],
       },
       how: {
         title: "How it works",
         steps: [
-          ["Create a project", "Choose a folder, or just type a name."],
-          ["Connect your agent", "Acta asks before it changes its settings."],
-          ["Work as usual", "Your agent writes down what it did."],
+          ["Create a project", "A folder, or just a name."],
+          ["Connect your agent", "With your yes."],
+          ["Work as usual", "It writes down what it did."],
         ],
-      },
-      features: {
-        session: ["Your agent keeps the log", "It writes down what was done and decided. You can correct it."],
-        list: ["You see what needs you", "What is late and who must answer, across all your projects."],
-        report: ["The client’s report comes from it", "In Word or PDF. You choose what the client reads."],
       },
       others: {
         title: "Also in Acta",
         items: {
-          "transcripts-and-voice": ["Meetings", "A transcript becomes decisions and questions."],
-          "files-and-commits": ["Files and commits", "What changed in the project, beside your topics."],
-          notes: ["Notes", "One line now, filed later."],
-          knowledge: ["Project rules", "Written once, at hand in every session."],
-          people: ["Questions", "Who must answer, and by when."],
-          vault: ["Passwords", "Your agent uses one only if you approve."],
+          "transcripts-and-voice": ["Meetings", "From transcript to decisions."],
+          "files-and-commits": ["Files and commits", "Beside your topics."],
+          notes: ["Notes", "One line, filed later."],
+          knowledge: ["Project rules", "Written only once."],
+          people: ["Questions", "Who answers, and when."],
+          vault: ["Passwords", "Used only with your yes."],
         },
       },
       privacy: {
         title: "Security",
         items: [
           ["On your computer", "No tracking, no server."],
-          ["Encrypted", "One encrypted database. Encrypt your disk as well."],
-          ["What leaves", "What your agent reads goes to its provider. Updates carry nothing of your projects."],
+          ["Encrypted", "Encrypt your disk as well."],
+          ["What leaves", "What your agent reads."],
         ],
-        more: "Read what is stored, and where",
+        more: "What is stored, and where",
       },
       faq: {
         title: "Common questions",
         items: [
           [
             "Do I have to fill it in by hand?",
-            "No. You write a line when something comes up. Your agent files it after your yes, and writes down its own work. From the folder of an existing project, it can also fill Acta, after your yes too.",
+            "No. You write a line, your agent files it after your yes, and writes down its own work.",
           ],
           [
             "Are my clients kept apart?",
-            "Yes, with one project for each. Acta gives your agent only the project it works in, plus what you opened to all projects. The commands you allow and the agent browser are not limited to one project.",
+            "Yes, with one project for each. Only what you open to all projects is shared. The commands you allow and the agent browser are not limited to one project.",
+          ],
+          [
+            "I already have Jira. Why Acta?",
+            "Jira follows the team. Acta follows your own work: where you were, why, who you are waiting for. The two are not synchronised.",
           ],
           [
             "Is it useful if I do not write code?",
-            "Yes. Your agent also files notes, reads meetings and writes documents. A project does not need a folder.",
-          ],
-          [
-            "I already have Jira, Linear or Azure DevOps. Why Acta?",
-            "Keep them for the team. Acta is for you alone: where you were, why you chose this, who you are waiting for. The two are not synchronised.",
-          ],
-          [
-            "How is this different from CLAUDE.md or AGENTS.md?",
-            "Those files hold the rules of a repository. Acta adds what changes every day, and your agent keeps it up to date.",
+            "Yes. Your agent also files notes, reads meetings and writes documents.",
           ],
           [
             "What does Acta change on my computer?",
-            "It adds a plugin to your agent. With Claude Code, it also changes a few settings, one of them in the project’s folder to turn off Claude Code’s own memory. Acta shows the list first, and you can take it all back. It also keeps Claude Code up to date, which you can turn off.",
+            "It adds a plugin to your agent, and a few settings to Claude Code. You see the list first, and can take it all back. It also keeps Claude Code up to date, which you can turn off.",
           ],
           [
             "Which agents does it work with?",
-            "Claude Code, Codex and Gemini (Antigravity CLI). One is enough. If you add others, they share the same memory.",
-          ],
-          [
-            "Is Acta free?",
-            "Yes. It is open source, under the MIT licence. Your agent runs on your own subscription: Claude, ChatGPT or Google.",
-          ],
-          [
-            "Why does Windows or macOS show a warning?",
-            "Acta is free and does not pay for a signing certificate. The install commands avoid most warnings.",
+            "Claude Code, Codex and Gemini (Antigravity CLI), with your own subscription. One is enough.",
           ],
         ],
       },
-      last: {
-        title: "Install Acta",
-        lead: "One command, no administrator rights.",
-        more: "Download the file instead, or read about system warnings",
-      },
+      last: { title: "Install Acta", lead: "One command, no administrator rights.", more: "Other ways to install" },
     },
     guide: {
       title: "Guide",
@@ -305,7 +286,7 @@ export const TEXT = {
     copied: "Copié",
     film: {
       steps: "Ce que montre la vidéo",
-      honest: "L’application est la vraie. Les projets sont inventés, et les réponses de l’agent sont rejouées.",
+      honest: "L’application est la vraie. Projets inventés, réponses de l’agent rejouées.",
       of: "Vidéo",
       play: "Lire",
       pause: "Pause",
@@ -325,101 +306,83 @@ export const TEXT = {
       tourAbout:
         "Un lundi matin dans Acta : un agent reprend un bug là où il en était, note ce qu’il a fait, et la semaine de tous vos projets.",
       why: {
-        title: "La même demande, sans et avec Acta",
-        items: {
-          without: ["Sans Acta", "Vous réexpliquez où en est le travail."],
-          with: ["Avec Acta", "Il sait où vous en étiez, et commence."],
-        },
+        title: "La même demande",
+        items: { without: "Sans Acta", with: "Avec Acta" },
+      },
+      features: {
+        session: ["Votre agent tient le journal", "Vous relisez, et corrigez."],
+        list: ["Votre semaine", "Tous vos projets, les retards d’abord."],
+        report: ["Le compte rendu du client", "En Word ou en PDF."],
       },
       beside: {
         title: "À côté de vos outils",
         items: [
-          ["Pour l’équipe", "Jira, Linear, Azure DevOps"],
-          ["Pour les règles du code", "CLAUDE.md, AGENTS.md"],
-          ["Pour où vous en êtes, et pourquoi", "Acta"],
+          ["L’équipe", "Jira, Linear, Azure DevOps"],
+          ["Les règles du code", "CLAUDE.md, AGENTS.md"],
+          ["Où vous en êtes", "Acta"],
         ],
       },
       how: {
         title: "Fonctionnement",
         steps: [
-          ["Créer un projet", "Choisissez un dossier, ou tapez un nom."],
-          ["Relier votre agent", "Acta demande avant de changer ses réglages."],
-          ["Travailler comme d’habitude", "Votre agent note ce qu’il a fait."],
+          ["Créer un projet", "Un dossier, ou juste un nom."],
+          ["Relier votre agent", "Avec votre accord."],
+          ["Travailler comme d’habitude", "Il note ce qu’il a fait."],
         ],
-      },
-      features: {
-        session: ["Votre agent tient le journal", "Il note ce qui a été fait et décidé. Vous pouvez le corriger."],
-        list: ["Vous voyez ce qui vous attend", "Les retards et les réponses attendues, tous projets confondus."],
-        report: ["Le compte rendu du client en découle", "En Word ou en PDF. Vous choisissez ce que le client lit."],
       },
       others: {
         title: "Aussi dans Acta",
         items: {
-          "transcripts-and-voice": ["Réunions", "Une transcription devient des décisions et des questions."],
-          "files-and-commits": ["Fichiers et commits", "Ce qui a changé dans le projet, à côté de vos sujets."],
-          notes: ["Notes", "Une ligne tout de suite, classée plus tard."],
-          knowledge: ["Règles du projet", "Écrites une fois, utiles à chaque session."],
-          people: ["Questions", "Qui doit répondre, et pour quand."],
-          vault: ["Mots de passe", "Votre agent n’en utilise un qu’avec votre accord."],
+          "transcripts-and-voice": ["Réunions", "De la transcription aux décisions."],
+          "files-and-commits": ["Fichiers et commits", "À côté de vos sujets."],
+          notes: ["Notes", "Une ligne, classée plus tard."],
+          knowledge: ["Règles du projet", "Écrites une seule fois."],
+          people: ["Questions", "Qui répond, et quand."],
+          vault: ["Mots de passe", "Utilisés avec votre accord."],
         },
       },
       privacy: {
         title: "Sécurité",
         items: [
           ["Sur votre ordinateur", "Aucun suivi, aucun serveur."],
-          ["Chiffré", "Une base chiffrée. Chiffrez aussi votre disque."],
-          [
-            "Ce qui sort",
-            "Ce que lit votre agent va chez son fournisseur. Les mises à jour ne transmettent rien de vos projets.",
-          ],
+          ["Chiffré", "Chiffrez aussi votre disque."],
+          ["Ce qui sort", "Ce que lit votre agent."],
         ],
-        more: "Lire ce qui est gardé, et où",
+        more: "Ce qui est gardé, et où",
       },
       faq: {
         title: "Questions fréquentes",
         items: [
           [
             "Faut-il tout remplir à la main ?",
-            "Non. Vous écrivez une ligne quand quelque chose arrive. Votre agent la classe avec votre accord, et note lui-même son travail. À partir du dossier d’un projet existant, il peut aussi remplir Acta, toujours avec votre accord.",
+            "Non. Vous écrivez une ligne, votre agent la classe avec votre accord, et note lui-même son travail.",
           ],
           [
             "Mes clients sont-ils séparés ?",
-            "Oui, avec un projet pour chacun. Acta ne donne à votre agent que le projet où il travaille, plus ce que vous avez ouvert à tous les projets. Les commandes que vous autorisez et le navigateur de l’agent ne sont pas limités à un projet.",
+            "Oui, avec un projet pour chacun. Seul ce que vous ouvrez à tous les projets est partagé. Les commandes que vous autorisez et le navigateur de l’agent ne sont pas limités à un projet.",
+          ],
+          [
+            "J’ai déjà Jira. Pourquoi Acta ?",
+            "Jira suit l’équipe. Acta suit votre propre travail : où vous en étiez, pourquoi, qui doit vous répondre. Les deux ne sont pas synchronisés.",
           ],
           [
             "Est-ce utile si je ne code pas ?",
-            "Oui. Votre agent classe aussi des notes, lit des réunions et rédige des documents. Un projet peut se passer de dossier.",
-          ],
-          [
-            "J’ai déjà Jira, Linear ou Azure DevOps. Pourquoi Acta ?",
-            "Gardez-les pour l’équipe. Acta est pour vous seul : où vous en étiez, pourquoi ce choix, de qui vous attendez une réponse. Les deux ne sont pas synchronisés.",
-          ],
-          [
-            "Quelle différence avec CLAUDE.md ou AGENTS.md ?",
-            "Ces fichiers contiennent les règles d’un dépôt. Acta ajoute ce qui change tous les jours, et votre agent le tient à jour.",
+            "Oui. Votre agent classe aussi des notes, lit des réunions et rédige des documents.",
           ],
           [
             "Qu’est-ce qu’Acta change sur mon ordinateur ?",
-            "Il ajoute un plugin à votre agent. Avec Claude Code, il change aussi quelques réglages, dont un dans le dossier du projet pour désactiver la mémoire propre à Claude Code. Acta montre d’abord la liste, et vous pouvez tout annuler. Il tient aussi Claude Code à jour, ce que vous pouvez désactiver.",
+            "Il ajoute un plugin à votre agent, et quelques réglages à Claude Code. Vous voyez d’abord la liste, et pouvez tout annuler. Il tient aussi Claude Code à jour, ce que vous pouvez désactiver.",
           ],
           [
             "Avec quels agents fonctionne-t-il ?",
-            "Claude Code, Codex et Gemini (Antigravity CLI). Un seul suffit. Si vous en ajoutez d’autres, ils partagent la même mémoire.",
-          ],
-          [
-            "Acta est-il gratuit ?",
-            "Oui. Il est open source, sous licence MIT. Votre agent fonctionne avec votre propre abonnement : Claude, ChatGPT ou Google.",
-          ],
-          [
-            "Pourquoi Windows ou macOS affiche-t-il un avertissement ?",
-            "Acta est gratuit et ne paie pas de certificat de signature. Les commandes d’installation évitent la plupart des avertissements.",
+            "Claude Code, Codex et Gemini (Antigravity CLI), avec votre propre abonnement. Un seul suffit.",
           ],
         ],
       },
       last: {
         title: "Installer Acta",
         lead: "Une commande, sans droits d’administrateur.",
-        more: "Télécharger plutôt le fichier, ou lire les avertissements du système",
+        more: "Autres façons d’installer",
       },
     },
     guide: {

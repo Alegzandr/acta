@@ -50,7 +50,7 @@ const session = (L) => [
     wait: 900,
   },
   asked(L("Go on with the next step", "Continue avec la prochaine étape")),
-  { print: L("Next step: let the old pods finish", "Prochaine étape : laisser finir les anciens pods"), wait: 800 },
+  { print: L("Next step: let requests finish", "Prochaine étape : laisser finir les requêtes"), wait: 800 },
   { print: L("Editing src/ready.ts", "Modification de src/ready.ts"), wait: 800 },
   { print: L("20 deploys on staging, no request lost", "20 déploiements de test, aucune requête perdue"), wait: 700 },
   {
@@ -60,8 +60,8 @@ const session = (L) => [
       topicId: 1,
       kind: "progress",
       text: L(
-        "Old pods finish their requests before they stop. 20 deploys on staging, none lost.",
-        "Les anciens pods finissent leurs requêtes avant de s’arrêter. 20 déploiements de test, aucune perte.",
+        "Requests finish before a server stops. 20 deploys on staging, none lost.",
+        "Les requêtes se terminent avant l’arrêt d’un serveur. 20 déploiements de test, aucune perte.",
       ),
       state: L(`${DONE[0]}. Waits for the evening Marie chooses.`, `${DONE[1]}. Attend le soir choisi par Marie.`),
     },

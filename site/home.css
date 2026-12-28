@@ -1006,6 +1006,18 @@ main > .faq {
   .js [data-clock] [data-step="0"] {
     animation: none;
   }
+  /* One under the other, the second has not waited for the first */
+  @media (max-width: 760px) {
+    .js [data-piece="with"] [data-step="4"] {
+      animation-name: step-1;
+    }
+    .js [data-piece="with"] [data-step="5"] {
+      animation-name: step-2;
+    }
+    .js [data-piece="with"] [data-step="6"] {
+      animation-name: step-3;
+    }
+  }
   .js [data-clock] [data-leaves] {
     animation: leave var(--clock) var(--out) -1.4s both;
   }

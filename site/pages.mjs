@@ -204,7 +204,7 @@ export function homePage(at) {
 <section id="why">
 <h2>${home.why.title}</h2>
 <ul class="cards pair">
-${["without", "with"].map((one) => `<li><div class="art">${at.pieces[one]}</div><div class="what"><h3>${home.why.items[one][0]}</h3><p>${escaped(home.why.items[one][1])}</p></div></li>`).join("\n")}
+${["without", "with"].map((one) => `<li><div class="art">${at.pieces[one]}</div><div class="what"><h3>${home.why.items[one]}</h3></div></li>`).join("\n")}
 </ul>
 </section>
 
