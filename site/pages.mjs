@@ -206,7 +206,9 @@ export function homePage(at) {
 <ul class="cards pair">
 ${["without", "with"].map((one) => `<li><div class="art">${at.pieces[one]}</div><div class="what"><h3>${home.why.items[one][0]}</h3><p>${escaped(home.why.items[one][1])}</p></div></li>`).join("\n")}
 </ul>
-<p class="beside">${home.why.beside}</p>
+<dl class="beside">
+${home.why.beside.map(([what, where]) => `<div><dt>${what}</dt><dd>${where}</dd></div>`).join("\n")}
+</dl>
 </section>
 
 <section id="how">
@@ -245,7 +247,7 @@ ${["computer", "lock", "out"].map((icon, n) => `<li>${named(at, icon, ...home.pr
 <section id="faq" class="faq">
 <h2>${home.faq.title}</h2>
 <div>
-${home.faq.items.map(([ask, answer], n) => `<details${n < 3 ? " open" : ""}><summary><h3>${escaped(ask)}</h3></summary><p>${escaped(answer)}</p></details>`).join("\n")}
+${home.faq.items.map(([ask, answer]) => `<details><summary><h3>${escaped(ask)}</h3></summary><p>${escaped(answer)}</p></details>`).join("\n")}
 </div>
 </section>
 
