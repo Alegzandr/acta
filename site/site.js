@@ -242,9 +242,13 @@ const marks = new Map(
 if (marks.size) {
   const titles = [...marks.keys()].map((id) => document.getElementById(id));
   const mark = () => {
-    const now = titles.findLast((title) => title.getBoundingClientRect().top < innerHeight / 3);
+    // The first one from the top of the page, and the last one at the bottom, which may be too short to get there.
+    const end = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    const now = end
+      ? titles.at(-1)
+      : (titles.findLast((title) => title.getBoundingClientRect().top < 140) ?? titles[0]);
     for (const [id, link] of marks) {
-      if (id === now?.id) link.setAttribute("aria-current", "true");
+      if (id === now.id) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     }
   };
