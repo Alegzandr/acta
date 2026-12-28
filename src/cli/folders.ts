@@ -87,7 +87,6 @@ const NOT_YOURS = "only the user links this folder: in Acta, or with `acta link`
  * a link above a worktree would take its sessions.
  */
 async function whose(store: Store, folder: string, projectId: number): Promise<"own" | "other" | "free"> {
-  // Those of what is in the trash too: put back, it finds its folder as it was.
   const all = allFolders(store);
   const isOther = (f: { projectId: number }) => f.projectId !== projectId;
   const isLinked = all.some((f) => !isOther(f) && samePath(f.path, folder));

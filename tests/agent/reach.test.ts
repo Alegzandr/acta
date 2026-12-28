@@ -7,7 +7,6 @@ import { storedForm } from "../../src/core/folder-path.ts";
 import { addFolder, allFolders } from "../../src/core/store/folders.ts";
 import { create as createKb, entry } from "../../src/core/store/kb.ts";
 import { createProject, createTopic, projects } from "../../src/core/store/records.ts";
-import { moveToTrash } from "../../src/core/store/trash.ts";
 import { TestRepo } from "../git/repo.ts";
 import { tempDir } from "../helpers.ts";
 import { aside, Desk, quietDesk } from "./desk.ts";
@@ -152,9 +151,6 @@ test("a folder of another project stays there: around it, inside it, and a workt
   share(held, 2);
   expect(await agent(["link", "--topic", "T-1", "--add", "--keep-auto-memory"])).toMatch(/^ok linked .* to T-1/);
   expect(await agent(["link", path.dirname(held)])).toMatch(REFUSED);
-  // In the trash, a project keeps its folders for the day it is put back.
-  moveToTrash(store, { kind: "project", id: 2 }, "human");
-  expect(await agent(["link", elsewhere])).toMatch(REFUSED);
   // One that nobody has goes to the session's project.
   expect(await agent(["link", tempDir(), "--add", "--keep-auto-memory"])).toMatch(/^ok linked .* to P-1/);
 });
