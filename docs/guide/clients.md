@@ -8,9 +8,9 @@ Make a project for each client, with its own folder or none. That is what separa
 
 | What | From one project to another |
 |---|---|
-| Notes, topics, decisions, documents, files, transcripts | Separate. Acta's tools keep your agent in its project. |
+| Notes, topics, decisions, documents, files, transcripts | Separate. Acta keeps your agent in its project. |
 | Contacts and vault entries | Separate, unless you set one to "all projects". |
-| Working folders | Separate in Acta. But a command you allow your agent to run can open other folders, and ask `acta` about another project. |
+| Working folders | Separate in Acta. But a command you allow your agent to run can [open other folders](privacy.md#what-is-on-this-computer). |
 | Sign-ins in the agent browser | Shared, unless you make [a profile for each client](browser.md#several-profiles). |
 | The chat and the browser's extensions | Shared: the same for all. |
 

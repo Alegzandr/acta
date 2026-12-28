@@ -28,6 +28,6 @@ Out of scope: problems that need an attacker who already controls your user acco
 and warnings caused by the builds being unsigned (a documented decision, see
 [docs/install.md](docs/install.md#unsigned-builds)).
 The checks in the command line that tell an agent (Claude Code, Codex, Gemini) from you (for example refusing
-import, export and snapshot restore to it) are guard rails against prompt
+import, export and snapshot restore to it, or keeping it in its session's project) are guard rails against prompt
 injection, not a security boundary: an agent runs as your user and could do the same
 things another way.

@@ -8,9 +8,9 @@ Créez un projet pour chaque client, avec son dossier ou sans dossier. C’est c
 
 | Quoi | D’un projet à l’autre |
 |---|---|
-| Notes, sujets, décisions, documents, fichiers, transcriptions | Séparés. Les outils d’Acta gardent votre agent dans son projet. |
+| Notes, sujets, décisions, documents, fichiers, transcriptions | Séparés. Acta garde votre agent dans son projet. |
 | Contacts et accès | Séparés, sauf si vous en ouvrez un à « tous les projets ». |
-| Dossiers de travail | Séparés dans Acta. Mais une commande que vous permettez à votre agent peut ouvrir d’autres dossiers, et interroger `acta` sur un autre projet. |
+| Dossiers de travail | Séparés dans Acta. Mais une commande que vous permettez à votre agent peut [ouvrir d’autres dossiers](privacy.md#ce-qui-est-sur-cet-ordinateur). |
 | Connexions du navigateur de l’agent | Partagées, sauf si vous créez [un profil par client](browser.md#plusieurs-profils). |
 | Le chat et les extensions du navigateur | Partagés : les mêmes pour tous. |
 

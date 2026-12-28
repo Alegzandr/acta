@@ -5,7 +5,7 @@
  * server and the commands only pass both on.
  */
 import { invalid, toWire } from "../error.ts";
-import { type Level, type Owner, ownerId, parseShortId, type RecordKind, shortId } from "../model.ts";
+import { isAgent, type Level, type Owner, ownerId, parseShortId, type RecordKind, shortId } from "../model.ts";
 import { placeOfOwner } from "../store/owners.ts";
 import type { Store } from "../store/store.ts";
 import { parseOwner, type Session } from "./session.ts";
@@ -22,7 +22,7 @@ export const INSTRUCTIONS =
   "Acta is this project's tracker and your working memory: topics (T-n) in epics (E-n), each with a current state, a timeline and a knowledge base (K-n: documents and memories). The session briefing names your focus topic. Call `brief` when unsure where things stand. After a meaningful step or a decision call `log`, and refresh the state in the same call. Save durable facts with `kb_write` instead of your own memory files; check `kb` before working on an unfamiliar area. Record what only someone else can answer with `create` (kind question), and the answers with `update`. Tools default to the focus topic; pass an id to address another. Subagents always pass ids. Do not copy code or long output into Acta.";
 
 export const NOT_LINKED =
-  "This folder is not linked to an Acta project, so Acta is off here. The user can link it with `acta link`.";
+  "This folder is not linked to an Acta project, so Acta is off here. The user can link it in Acta, or with `acta link` in their own terminal.";
 
 /** An error as the agent reads it. */
 export function refusal(error: unknown): string {
@@ -62,6 +62,10 @@ export function checkOwner(agent: Agent, owner: Owner): Owner {
   checkProject(agent, placeOfOwner(agent.store, owner).projectId, ownerId(owner));
   return owner;
 }
+
+/** For the commands where a person names any project: an agent that runs one stays in its session's. */
+export const inReach = (agent: Agent, owner: Owner): Owner =>
+  isAgent(agent.session.author) ? checkOwner(agent, owner) : owner;
 
 const byId = (agent: Agent, level: Level, text: string, example: string) => {
   const id = parseShortId(level, text);

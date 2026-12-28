@@ -3,9 +3,12 @@ import fs from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { parseArgs } from "node:util";
 import type { Agent } from "../core/agent/agent.ts";
-import { agentIn, launchFromEnv, resolveSession } from "../core/agent/session.ts";
-import { ActaError, invalid } from "../core/error.ts";
-import { type Author, isAgent } from "../core/model.ts";
+import { askPresence } from "../core/agent/place.ts";
+import { agentIn, type Launch, launchFromEnv, resolveSession } from "../core/agent/session.ts";
+import { sessionPage } from "../core/claude/session-rules.ts";
+import { ActaError, ifThere, invalid } from "../core/error.ts";
+import { type Author, isAgent, shortId } from "../core/model.ts";
+import { placeOfOwner } from "../core/store/owners.ts";
 import type { Store } from "../core/store/store.ts";
 import { ABOUT, isProvider, type Provider } from "../shared/providers.ts";
 
@@ -124,10 +127,32 @@ export function onlyTheUser(what: string): void {
   if (isAgent(who)) throw invalid(who === "claude" ? what : what.replace("Claude Code", ABOUT[who].name));
 }
 
-/** The session is about the directory the user is in: `CLAUDE_PROJECT_DIR` is for the server. */
+/**
+ * The project that Acta knows the agent's session to be in: that of the page
+ * whose terminal it runs in, else the one its server registered. Null when
+ * neither says: a session without Acta's server, or in no project.
+ */
+function projectOfSession(store: Store, { token, sessionId }: Launch): number | null {
+  const at = sessionPage(store, token);
+  const place = at.kind === "launched" ? ifThere(() => placeOfOwner(store, at.page)) : null;
+  if (place || !sessionId) return place?.projectId ?? null;
+  return askPresence(store, (presence) => presence.projectOf(sessionId));
+}
+
+/**
+ * The session is about the directory the user is in: `CLAUDE_PROJECT_DIR` is
+ * for the server. An agent's stays in its project wherever its shell went, and
+ * whatever variables it gave the command.
+ */
 export async function agentHere(cli: Cli): Promise<Agent> {
   const store = cli.store();
-  return { store, session: await resolveSession(store, { ...launchFromEnv(), dir: process.cwd() }, author()) };
+  const by = author();
+  const launch = { ...launchFromEnv(), dir: process.cwd() };
+  const session = await resolveSession(store, launch, by);
+  const own = isAgent(by) ? projectOfSession(store, launch) : null;
+  if (own === null || own === session.projectId) return { store, session };
+  const home = { ...launch, dir: null, project: shortId("project", own), epic: null, topic: null };
+  return { store, session: await resolveSession(store, home, by) };
 }
 
 const agentName = () => (author() === "claude" ? "in Claude Code" : "in an agent's session");

@@ -175,6 +175,12 @@ export class Presence {
       .sort((a, b) => b.at - a.at);
   }
 
+  /** The project a session works in, ended or not. */
+  projectOf(id: string): number | null {
+    const sql = "SELECT project_id FROM sessions WHERE id = ?";
+    return (this.#db.prepare(sql).pluck().get(id) as number | undefined) ?? null;
+  }
+
   /** The session that a terminal of Acta started, when its hooks registered it. */
   ofLaunch(token: string): string | null {
     const sql = "SELECT id FROM sessions WHERE launch = ? AND state <> 'ended' ORDER BY activity_at DESC LIMIT 1";
