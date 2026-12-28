@@ -1,6 +1,6 @@
 /**
- * The planet behind the first screen: a gas giant and its rings, drawn in WebGL. Loaded after the page, by itself:
- * without it, or without WebGL, the first screen reads the same. One unit is one CSS pixel, from the middle.
+ * The planet behind the first screen: a gas giant and its rings, drawn in WebGL. Loaded by site.js once the page
+ * is there, and only where WebGL runs on a graphics card. One unit is one CSS pixel, from the middle.
  */
 import * as THREE from "three";
 
@@ -62,7 +62,8 @@ const NOISE3 = /* glsl */ `
   float fbm(vec3 p) { float v = 0., a = .5; for (int n = 0; n < 6; n++) { v += a * noise3(p); p = p * 2.03 + 11.7; a *= .5; } return v; }`;
 
 /** The clouds are painted once, in a texture: each picture then only reads it. */
-function clouds(renderer, width) {
+const STRIPS = 16;
+async function clouds(renderer, width) {
   const target = new THREE.WebGLRenderTarget(width, width / 2, {
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
@@ -96,8 +97,8 @@ function clouds(renderer, width) {
           // A pale oval storm
           vec2 s = vec2(mod(a - 4.15 + 3.14159, 6.28318) - 3.14159, b + .33) / vec2(.085, .034);
           float ring = length(s + (w2 - .5) * .35);
-          v = mix(v, .74 + sin(ring * 9. + atan(s.y, s.x) * 2.) * .035, smoothstep(1.05, .7, ring) * .7);
-          v -= .07 * smoothstep(.22, 0., abs(ring - 1.12));
+          v = mix(v, .74 + sin(ring * 9. + atan(s.y, s.x) * 2.) * .035, (1. - smoothstep(.7, 1.05, ring)) * .7);
+          v -= .07 * (1. - smoothstep(0., .22, abs(ring - 1.12)));
           v = smoothstep(.14, .90, v);
           vec3 deep = vec3(.47, .425, .385), body = vec3(.70, .645, .57), cream = vec3(.855, .805, .715), ice = vec3(.93, .905, .85);
           vec3 c = v < .4 ? mix(deep, body, v / .4) : v < .75 ? mix(body, cream, (v - .4) / .35) : mix(cream, ice, (v - .75) / .25);
@@ -108,9 +109,17 @@ function clouds(renderer, width) {
     }),
   );
   const scene = new THREE.Scene().add(paint);
-  renderer.setRenderTarget(target);
-  renderer.render(scene, new THREE.Camera());
-  renderer.setRenderTarget(null);
+  const eye = new THREE.Camera();
+  target.scissorTest = true;
+  // A strip at a time: painted at once, it would hold a slow machine for a second.
+  for (let n = 0; n < STRIPS; n++) {
+    await new Promise(requestAnimationFrame);
+    target.scissor.set(0, (n * width) / 2 / STRIPS, width, width / 2 / STRIPS);
+    target.texture.generateMipmaps = n === STRIPS - 1;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, eye);
+    renderer.setRenderTarget(null);
+  }
   paint.geometry.dispose();
   paint.material.dispose();
   return target.texture;
@@ -161,7 +170,7 @@ function ringProfile() {
   return texture;
 }
 
-function orbit(renderer) {
+async function orbit(renderer) {
   const scene = new THREE.Scene();
   const system = new THREE.Group();
   scene.add(system);
@@ -171,7 +180,7 @@ function orbit(renderer) {
     uRadius: { value: 1 },
     uPole: { value: new THREE.Vector3() },
     uMoon: { value: new THREE.Vector4() },
-    uClouds: { value: clouds(renderer, root.clientWidth < 760 ? 2048 : 4096) },
+    uClouds: { value: await clouds(renderer, 4096) },
     uRing: { value: ringProfile() },
   };
   const LIGHT = /* glsl */ `
@@ -179,7 +188,7 @@ function orbit(renderer) {
     vec4 ringAt(float r) {
       float w = fwidth(r) + 1e-5;
       vec4 ring = texture2D(uRing, vec2((r - ${INNER}) / ${(OUTER - INNER).toFixed(2)}, .5));
-      ring.r *= smoothstep(${INNER} - w, ${INNER} + w, r) * smoothstep(${OUTER} + w, ${OUTER} - w, r);
+      ring.r *= smoothstep(${INNER} - w, ${INNER} + w, r) * (1. - smoothstep(${OUTER} - w, ${OUTER} + w, r));
       return ring;
     }
     // Saturn turns so fast that it is a tenth flatter: space is stretched back, to reason on a sphere
@@ -202,7 +211,7 @@ function orbit(renderer) {
       varying vec3 vN, vW; varying vec2 vUv;
       void main() {
         vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
-        float mu0 = dot(n, uSun), mu = max(dot(n, v), 0.);
+        float mu0 = dot(n, uSun), mu = clamp(dot(n, v), 0., 1.);
         vec3 albedo = pow(texture2D(uClouds, vUv).rgb, vec3(2.2));
         // An atmosphere has no sharp shadow: the day ends softly
         float day = smoothstep(-.045, .16, mu0) * max(mu0 * .97 + .03, 0.);
@@ -221,7 +230,7 @@ function orbit(renderer) {
         float air = pow(1. - mu, 3.5);
         vec3 dark = albedo * sun * limb * 1.12 + vec3(.80, .86, .95) * air * day * .13;
         // The day the rings send back on the night
-        dark += albedo * .010 * smoothstep(.5, -.4, mu0);
+        dark += albedo * .010 * (1. - smoothstep(-.4, .5, mu0));
         dark = max(film(dark), ground() * mix(.75, 1., smoothstep(0., .4, 1. - mu)));
         vec3 studio = mix(albedo, vec3(dot(albedo, vec3(.33))), .55);
         vec3 light = film(studio * (.26 + .92 * smoothstep(-.4, 1., mu0) * (1. - cover * .5) * mix(.55, 1., moon)) * mix(.78, 1., pow(mu, .35)) * 1.0 + vec3(.05) + air * .25);
@@ -259,7 +268,6 @@ function orbit(renderer) {
       }
       void main() {
         vec3 v = normalize(cameraPosition - vW), d = vW - uCentre;
-        if (dot(d, normalize(cameraPosition - uCentre)) * uSide < 0.) discard;
         float r = length(vP.xz);
         float a = atan(vP.z, vP.x);
         vec4 ring = ringAt(r);
@@ -278,6 +286,7 @@ function orbit(renderer) {
         vec3 c = mix(light, dark, uDark);
         float alpha = density * mix(.94, mix(.55, .97, lit), uDark);
         alpha *= 1. - onText() * .96;
+        alpha *= step(0., dot(d, normalize(cameraPosition - uCentre)) * uSide);
         gl_FragColor = vec4(c + grain(), alpha);
       }`,
         { side: THREE.DoubleSide, depthWrite: false, depthTest: false },
@@ -349,38 +358,40 @@ function orbit(renderer) {
   };
 }
 
-// Drawn finer than the screen, then made smaller: this is what smooths every edge. A machine that struggles draws less.
-let fine = 2;
+// Drawn finer than the screen, then made smaller: this is what smooths every edge. Lower on a machine that struggles.
+let finest = 3;
+let ratio = 1;
 let renderer = null;
 let world = null;
 const camera = new THREE.PerspectiveCamera(30, 1, 10, 12_000);
+// The same as in home.css
+const narrow = matchMedia("(max-width: 599px), (max-width: 899px) and (orientation: portrait)");
 
 function layout() {
-  const w = root.clientWidth;
+  const { width: w, top: above } = canvas.getBoundingClientRect();
   const box = (name) => {
     const words = document.createRange();
     words.selectNodeContents(hero.querySelector(name));
     const { left, right, top, bottom } = words.getBoundingClientRect();
-    return { left, right, top: top + scrollY, bottom: bottom + scrollY };
+    return { left, right, top: top - above, bottom: bottom - above };
   };
   const [title, lead, facts] = ["h1", ".lead", ".facts"].map(box);
   // The planet has the first screen to itself: the film starts under it.
-  const h = Math.round(hero.querySelector(".stage").getBoundingClientRect().top + scrollY);
-  const small = w < 900;
-  const right = Math.max(title.right, lead.right, facts.right);
+  const h = Math.round(hero.querySelector(".stage").getBoundingClientRect().top - above);
+  const small = narrow.matches;
+  const right = Math.max(title.right, lead.right);
   canvas.style.height = `${h}px`;
-  const dots = devicePixelRatio || 1;
-  const ratio = Math.max(Math.min(dots * fine, 3, Math.sqrt(8.5e6 / (w * h))), Math.min(dots, 1));
+  ratio = Math.min((devicePixelRatio || 1) * 2, finest, Math.sqrt(8.5e6 / (w * h)));
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   shared.uRatio.value = ratio;
   shared.uSize.value.set(w, h);
-  shared.uText.value.set(title.left, title.top, small ? w : right, facts.bottom);
-  shared.uSoft.value = small ? 36 : 200;
+  shared.uText.value.set(title.left, title.top, small ? w : Math.max(right, facts.right), facts.bottom);
+  shared.uSoft.value = small ? 36 : Math.min(200, w * 0.14);
   camera.aspect = w / h;
   camera.position.z = h / 2 / Math.tan((camera.fov * Math.PI) / 360);
   camera.updateProjectionMatrix();
-  world.layout({ w, h, small, right: Math.max(title.right, lead.right), bottom: facts.bottom });
+  world.layout({ w, h, small, right, bottom: facts.bottom });
 }
 
 let started = 0;
@@ -388,63 +399,73 @@ let last = 0;
 let seen = true;
 let asked = 0;
 let slow = 0;
-function draw(time) {
-  asked = 0;
-  // Thirty pictures a second: nothing here moves by a quarter of a pixel between two.
-  if (!calm.matches && time - last < 30) return ask();
-  const step = Math.min(time - last, 100);
-  last = time;
-  slow = slow * 0.95 + (step > 45 ? 0.05 : 0);
-  if (slow > 0.6 && fine > 0.75) {
-    fine *= 0.75;
-    slow = 0;
-    layout();
-  }
-  if (!calm.matches) started += step / 1000;
+function draw() {
   shared.uTime.value = 40 + started;
   shared.uDark.value = isDark() ? 1 : 0;
   camera.updateMatrixWorld();
   world.update(started);
   renderer.render(world.scene, camera);
   canvas.dataset.drawn = "";
-  if (!calm.matches) ask();
 }
-/** Nothing is drawn while it is out of sight. */
+/** Nothing moves while it is out of sight. */
 function ask() {
-  if (!asked && world && seen && !document.hidden) asked = requestAnimationFrame(draw);
+  if (!asked && world && seen && !document.hidden && !calm.matches) asked = requestAnimationFrame(move);
 }
-const again = () => {
+function move(time) {
+  asked = 0;
+  if (!world) return;
+  // Thirty pictures a second: nothing here moves by a quarter of a pixel between two.
+  if (time - last < 30) return ask();
+  const step = Math.min(time - last, 100);
+  last = time;
+  started += step / 1000;
+  slow = slow * 0.95 + (step > 45 ? 0.05 : 0);
+  if (slow > 0.6 && ratio > 0.75) {
+    finest = ratio * 0.75;
+    slow = 0;
+    layout();
+  }
+  draw();
+  ask();
+}
+/** The picture as it is now, at once: a canvas that changes size is empty until it is drawn. */
+function again() {
+  if (!world) return;
+  draw();
   last = performance.now();
   ask();
-};
+}
 
-function start() {
+async function start() {
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
+    renderer = new THREE.WebGLRenderer({ canvas, alpha: true, powerPreference: "low-power" });
   } catch {
     return;
   }
-  // The shaders write what the screen shows.
-  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-  world = orbit(renderer);
   canvas.addEventListener("webglcontextlost", () => {
     world = null;
     delete canvas.dataset.drawn;
   });
-  // Its first call comes at once.
-  new ResizeObserver(() => {
+  // The shaders write what the screen shows.
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  const made = await orbit(renderer);
+  if (renderer.getContext().isContextLost()) return;
+  world = made;
+  // Its first call comes at once. The hero for its words, the page for its width.
+  const sizes = new ResizeObserver(() => {
     if (!world) return;
     layout();
     again();
-  }).observe(hero);
+  });
+  for (const one of [hero, root]) sizes.observe(one);
   new IntersectionObserver(([{ isIntersecting }]) => {
     seen = isIntersecting;
-    again();
+    ask();
   }).observe(canvas);
-  document.addEventListener("visibilitychange", again);
+  document.addEventListener("visibilitychange", ask);
   new MutationObserver(again).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   night.addEventListener("change", again);
   calm.addEventListener("change", again);
 }
 // Its place follows the words: their font first.
-if (!navigator.connection?.saveData) document.fonts.ready.then(start);
+document.fonts.ready.then(start);

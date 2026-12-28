@@ -22,7 +22,8 @@ main:has(> .hero) h2 {
    for the eye at once. --- */
 #orbit {
   position: absolute;
-  inset: 0 0 auto;
+  /* From the top of the page, behind the bar */
+  inset: calc(-1 * var(--site-top)) 0 auto;
   z-index: -1;
   width: 100%;
   opacity: 0;
@@ -41,6 +42,10 @@ main > .hero {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  padding-block: clamp(40px, 6vw, 88px) 0;
+}
+/* The screen to itself, where there is a planet */
+.js:not([data-plain]) .first {
   min-height: max(540px, 100svh - var(--site-top));
   padding-block: 40px 72px;
 }
@@ -913,14 +918,14 @@ main > .faq {
     order: 0;
   }
 }
-@media (max-width: 899px) {
-  /* The words, then the planet under them */
-  .first {
+@media (max-width: 599px), (max-width: 899px) and (orientation: portrait) {
+  /* The words, then the planet under them. orbit.mjs asks the same */
+  .js:not([data-plain]) .first {
     justify-content: flex-start;
-    padding-bottom: 260px;
+    padding-block: clamp(24px, 5svh, 40px) 260px;
   }
   main:has(> .hero) h1 {
-    font-size: clamp(42px, 12vw, 64px);
+    font-size: clamp(34px, 11.6vw, 64px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

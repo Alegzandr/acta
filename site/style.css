@@ -981,6 +981,41 @@ mark {
     padding: 8px 6px;
   }
 }
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  .brand {
+    min-height: 44px;
+  }
+  .top .button,
+  .theme {
+    min-height: 40px;
+  }
+  .theme {
+    width: 40px;
+    height: 40px;
+  }
+  .top nav a {
+    padding-block: 11px;
+  }
+  .code button {
+    width: 44px;
+    height: 44px;
+    margin: 4px 4px 4px 0;
+  }
+  .film summary {
+    padding-block: 10px;
+  }
+  .reader aside nav summary {
+    padding-block: 11px;
+  }
+  .bottom p + p {
+    gap: 0 24px;
+  }
+  .bottom a,
+  .bottom .world {
+    padding-block: 11px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;

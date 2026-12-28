@@ -69,7 +69,7 @@ ${image ? "" : `<meta property="og:image:width" content="1200">\n<meta property=
 <link rel="preload" href="${root}fonts/SchibstedGrotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${root}style.css">${first ? `\n<link rel="stylesheet" href="${root}home.css">` : ""}
 ${language === "en" ? `${reader(`${root}fr/${path}`)}\n` : ""}${THEME}
-<script type="module" src="${root}site.js"></script>${first ? `\n<script type="module" src="${root}orbit.js"></script>` : ""}
+<script type="module" src="${root}site.js"></script>
 ${data.map(json).join("\n")}
 </head>
 <body>
@@ -191,7 +191,7 @@ export function homePage(at) {
     `<div><h3>${at.icon("terminal")}${label}</h3>${codeBlock(value, copyButton(at))}</div>`;
   const install = `<a class="button primary big" href="install/">${at.icon("install", 18)}${home.install}</a>`;
   const body = `<section class="hero">
-<canvas id="orbit" aria-hidden="true"></canvas>
+<canvas id="orbit" aria-hidden="true" data-src="${language === "en" ? "" : "../"}orbit.js"></canvas>
 <div class="first">
 <h1>${home.h1}</h1>
 <div class="say">

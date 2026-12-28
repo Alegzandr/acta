@@ -21,7 +21,7 @@ until GitHub has made the certificate) and the README. With this source, GitHub 
 | The pages, their descriptions and data for search engines | `pages.mjs` |
 | Markdown to HTML | `markdown.mjs`. It stops the build at anything it cannot draw. |
 | The look | `style.css` for every page and `home.css` for the first one, on the app's own `tokens.css` ([DESIGN.md](../DESIGN.md)). Two themes: the system's, or the one chosen with the button. |
-| The planet of the first screen | `orbit.mjs`: three.js and shaders, bundled into `orbit.js` (125 KB compressed), for the first page only. The clouds are painted once, then it draws thirty pictures a second, and none out of sight, one alone for who asked for less movement, and nothing for who saves data. It places itself from the words. |
+| The planet of the first screen | `orbit.mjs`: three.js and shaders, bundled into `orbit.js` (125 KB compressed), for the first page only. The clouds are painted once, then it draws thirty pictures a second, and none out of sight, and one alone for who asked for less movement. `site.js` loads it only on a graphics card, and not for who saves data. It places itself from the words. |
 | The pieces of the app on the first page | `fragments.tsx`: the app's own components and strings, drawn when the site is built, so they follow the app without a capture |
 | The films, their pictures and captions | `media` |
 | The fonts | the app's own Schibsted Grotesk, copied from `assets/fonts` with its licence, and in `fonts` the Latin letters of its JetBrains Mono |

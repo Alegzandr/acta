@@ -79,6 +79,15 @@ test("a section that changed chapter is where its old address leads, and no long
       }
 });
 
+test("the planet is on the first page of each language and on no other", () => {
+  for (const { name, html } of pages) {
+    const [src] = all(html, /<canvas id="orbit"[^>]* data-src="([^"]+)"/g);
+    if (!/^(fr\/)?index\.html$/.test(name)) expect(html, name).not.toContain('id="orbit"');
+    else expect(path.posix.join(path.posix.dirname(name), src ?? ""), name).toBe("orbit.js");
+  }
+  expect(fs.readFileSync(path.join(out, "orbit.js"), "utf8")).toContain("Three.js Authors");
+});
+
 test("search engines get one title, one description and one heading of a fit length for each page", () => {
   const titles = new Set<string>();
   const descriptions = new Set<string>();
