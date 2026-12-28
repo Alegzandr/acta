@@ -16,6 +16,14 @@
   flex: none;
   gap: 2px;
 }
+.a-guide-nav p {
+  padding: var(--s3) var(--s2) var(--s1);
+  color: var(--text);
+  font: var(--type-label);
+}
+.a-guide-nav > :first-child p {
+  padding-top: 0;
+}
 .a-guide-nav button {
   height: auto;
   min-height: var(--height-control);

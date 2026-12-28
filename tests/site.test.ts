@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 // @ts-expect-error: a script, without types.
 import { BASE, build } from "../site/build.mjs";
 // @ts-expect-error: a script, without types.
-import { COMMANDS, TEXT } from "../site/text.mjs";
+import { COMMANDS, MOVED, TEXT } from "../site/text.mjs";
 import { CHAPTERS } from "../src/shared/guide.ts";
 
 const root = path.join(import.meta.dirname, "..");
@@ -63,6 +63,20 @@ test("no address of the site leads nowhere, films and anchors included", () => {
     }
   }
   expect(broken).toEqual([]);
+});
+
+test("a section that changed chapter is where its old address leads, and no longer where it was", () => {
+  const has = (language: string, chapter: string, id = "") =>
+    pages
+      .find(({ name }) => name === `${language === "fr" ? "fr/" : ""}guide/${chapter}/index.html`)
+      ?.html.includes(`id="${id}"`);
+  for (const [language, chapters] of Object.entries<Record<string, Record<string, string>>>(MOVED))
+    for (const [chapter, sections] of Object.entries(chapters))
+      for (const [from, to] of Object.entries(sections)) {
+        const [there = "", id] = to.split("#");
+        expect(has(language, chapter, from), from).toBe(false);
+        expect(has(language, there, id), to).toBe(true);
+      }
 });
 
 test("search engines get one title, one description and one heading of a fit length for each page", () => {

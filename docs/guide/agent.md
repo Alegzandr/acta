@@ -1,55 +1,34 @@
 # Working with your agent
 
-Acta runs your coding agent in its own terminal and gives it what it needs to know about your work. In return, the agent keeps Acta up to date. For the installation, see [Get your agent ready](getting-started.md#get-your-agent-ready).
-
-Menus and buttons carry the name of the agent you use. This guide says "your agent" in its place. If you use several, they speak of agents in general.
+Acta runs your agent in its own terminal and tells it what it needs to know about your work. In return, the agent keeps Acta up to date. To install it, see [Get your agent ready](getting-started.md#get-your-agent-ready).
 
 ## Start a session
 
-Open a project, an epic or a topic, then use Tools › Start your agent here. It starts in the page's working folder, and receives a short briefing: the topic, its state, its last decisions, its open questions and the knowledge that applies.
+Open a project, an epic or a topic, then choose "Start your agent" at the top of its page. The terminal opens, and the agent receives a short **briefing**: the topic, its state, its last decisions, its open questions and the knowledge that applies. Type what you want, in your own words.
 
-A session belongs to the page you started it from. Go to another page, and the terminal shows that page's sessions. The first ones keep running. A page can have up to four sessions.
+A session belongs to the page you started it from. Go to another page, and the terminal shows that page's sessions. The first ones keep running. A page can have up to four.
 
-- ``Ctrl+` `` or `Mod+Shift+J` shows the terminal. Press it again to hide it.
+- View › Terminal, or ``Ctrl+` ``, shows and hides the terminal.
 - `Ctrl+PageDown` and `Ctrl+PageUp` move between the sessions of the page.
-- Tools › Restart your agent starts the session again.
+- Tools › Restart your agent starts the session again. The page's first session goes on with its conversation, the others start a new one.
+- While a session is open, the `+` of the terminal opens another, with a new conversation.
 
 When Acta starts again, the sessions that were running continue their conversation. To start fresh each time instead, turn off "Continue the last conversation of each page" in Settings › Your agent.
 
-### In your own terminal
+For work that belongs to no project, use Tools › New session of your agent (no project). To use your agent in your own terminal, see [Attach a folder](command-line.md#attach-a-folder).
 
-After setup, your agent also knows Acta in any other terminal, as long as it starts in a folder that is attached to a project, an epic or a topic. To attach the git repository you are in, or the current folder outside git:
+## Ask
 
-```sh
-acta link
-```
+Most of the time, just say it:
 
-With no project yet, this creates one named after the folder. If you have several, Acta lists them and asks you to name one: `acta link --project P-1`.
-
-### Without a project
-
-Tools › New session of your agent (no project) starts a session in your home folder, without Acta's context. Use it for work that belongs to no project.
-
-## What your agent reads
-
-It gets the briefing of the page it was started on, and can look up the rest: topics, timelines, documents, questions, contacts and attached files. It works on one topic at a time, so it reads little unless the task needs more.
-
-It also sees your name and job title, from Settings › Profile.
-
-## What your agent writes
-
-- Entries in the timeline: progress, decisions and discussions.
-- The current state and the status of a topic.
-- Topics, epics and questions.
-- Memories and documents in the [knowledge base](knowledge.md).
-
-All of it carries the agent's name, and you can edit, undo or delete it. Some things are yours only: emptying the trash, backups, importing, and commit rules.
-
-If a page is open when your agent writes to it, the new text appears in place. Nothing scrolls away under you.
+- "log this decision: we keep the old address until March"
+- "add a question for Marie: who signs the contract?"
+- "remember that we use tabs here"
+- "what is still blocked in this project?"
 
 ## Commands for the session
 
-Type these in the session. This is how Claude Code writes them:
+These do a longer job in one go. This is how Claude Code writes them:
 
 | Command | What it does |
 |---|---|
@@ -59,19 +38,42 @@ Type these in the session. This is how Claude Code writes them:
 | `/acta:message` | Writes an e-mail or a Teams message, which you read in Acta and [open in Outlook or Teams](people.md#write-to-someone) |
 | `/acta:wrap` | Logs what was done, updates the state, and tells you what was written |
 
-You can also just ask, in your own words: "log this decision", "add a question for Marie", "remember that we use tabs here".
+<!-- only with: codex gemini -->
+### In Codex and Gemini
+
+| Agent | How to run them |
+|---|---|
+| Codex | Type `$` instead of `/`: `$acta:triage`, `$acta:wrap`, and so on. |
+| Gemini | Ask in words: "use the triage skill of the acta plugin". The names are the same: init, triage, transcript, message, wrap. |
+
+## What your agent reads
+
+It gets the briefing of the page it was started on, and can look up the rest **of the same project**: topics, timelines, documents, questions and attached files. Acta's tools give it nothing from your other projects, except the contacts and the vault entries you set to "all projects".
+
+It also sees your name and job title, from Settings › Profile. What it reads goes to its provider: see [What leaves this computer](privacy.md#what-leaves-this-computer).
+
+## What your agent writes
+
+- Entries in the timeline: progress, decisions and discussions.
+- The current state and the status of a topic.
+- Topics, epics and questions.
+- Memories and documents in the [knowledge base](knowledge.md).
+
+All of it carries the agent's name, and you can edit, undo or delete it. Filing notes and filling a project wait for your yes. The rest is written as the work goes, so that you do not have to approve each line.
+
+Some things are yours only: emptying the trash, backups, importing, and commit rules.
 
 ## Fill a project in one go
 
-On an empty project with a working folder, choose “Fill from this folder”, or run `init` from the commands above. Your agent reads the folder, and the notes or exports you point it to, then shows an outline: epics, topics, questions, contacts and knowledge. Nothing is written until you say yes. In a folder that has no project yet, it creates one and links the folder.
+On an empty project with a working folder, choose “Fill from this folder”. Your agent reads the folder, and the notes or exports you point it to, then shows an outline: epics, topics, questions, contacts and knowledge. Nothing is written until you say yes.
 
-Run it again later and it updates what it wrote. What you changed in Acta stays as you had it.
+Run it again later, with `init` from the commands above, and it updates what it wrote. What you changed in Acta stays as you had it.
 
-Go › Go to imports lists every import and what it wrote. “Undo import…” sends its records to the trash and puts back the values it had changed. Only the newest import of a project can be undone, and the trash restores it as a whole.
+Go › Go to imports lists what was written this way. “Undo import…” sends it to the trash and puts back the values it had changed. Only the newest one of a project can be undone.
 
 ## Follow your sessions
 
-View › Your agent's sessions lists every session that runs in a linked folder, in Acta or elsewhere. Each one is working, waiting for you, or idle. From there you can open its page. For a session in Acta, you can also show its terminal or end it.
+View › Your agent's sessions lists every session that runs in a linked folder, in Acta or elsewhere. Each one is working, waiting for you, or idle. From there you can open its page, show its terminal or end it.
 
 On Windows, Acta can also flash in the taskbar when a session waits for you. The setting is in Settings › Your agent.
 
@@ -79,61 +81,57 @@ On Windows, Acta can also flash in the taskbar when a session waits for you. The
 
 The status bar can show how much of your plan is used, over 5 hours and over 7 days. The numbers come from your agent, after the first answer of a session. With Claude Code, this needs a Pro, Max or Ultra plan.
 
-## The chat
+## What setup changes
 
-`Mod+Shift+H` opens your agent's chat, such as claude.ai, in a panel beside your work. You sign in with your own account. Acta never reads the page.
+<!-- only with: claude -->
+### What setup changes in Claude Code
 
-Sign in by email if you can: signing in with Google or Apple may be refused there. To sign out, use Tools › Sign out and clear chat data….
+Setup adds Acta's plugin: its tools, its skills and its hooks. In `~/.claude/settings.json`, it also adds:
 
-## The agent browser
+- three permissions, so that Claude Code can use Acta's tools, the agent browser and the vault's tools without asking each time;
+- rules that keep Claude Code's file tools from reading or changing Acta's own data files;
+- Acta's status line. If you already have one, it still shows first.
 
-Your agent can open web pages in Acta: your local site, or a site you signed into there. Show it with View › Agent browser.
+Setup also turns off Claude Code's own memory in the open project's folders, so that what it learns is kept in Acta, where you can read it.
 
-- You see each action as it happens, and you can click and type in the page yourself.
-- **Stop your agent** stops it at once. It must then ask you before it continues.
-- When it needs you, for a sign-in for example, it asks. Do it in the page, then choose "Done".
-- It never opens a chat, such as claude.ai.
+<!-- only with: codex gemini -->
+### What setup changes in Codex and Gemini
 
-This browser has its own sign-ins, separate from the chat's and from your usual browser. "Clear browser data…", in the view's menu, removes them.
+Setup installs Acta's plugin with the agent's own command, and nothing else: it does not edit your settings files. The plugin's files are in [Acta's data folder](privacy.md#what-is-on-this-computer).
 
-### Several profiles
+Codex asks once whether you trust Acta's hooks: accept them. Hooks are what lets Acta brief it at the start, see when it waits for you, and check its [commits](files-and-commits.md#commits-by-your-agent): without them, none of this works, and a folder set to commit by itself is not checked. If you refused, type `/hooks` in Codex and approve those of Acta.
 
-A profile has its own sign-ins: two accounts on the same site, an administrator access, a test environment. Create as many as you like with the button at the right of the address, and name them as you like. Changing the profile opens the page again with the sign-ins of the other one.
+### Take it back
 
-The rest is common to all profiles, those you create later included: extensions, their settings, the chat and your agent. Nothing is set up twice.
+Choose "Remove from your agent" in Settings › Your agent. Your projects stay in Acta. The same can be done [from a terminal](command-line.md#set-up-your-agent).
 
-### Chrome extensions
+<!-- only with: claude -->
+## Updates of Claude Code
 
-Add an extension in Settings › Browser, with the address of its page in the Chrome Web Store. Level up for Dynamics 365 is suggested. Acta says what the extension will be able to read before it installs it. Only you can install one.
+Acta also updates Claude Code each time it starts, in the background. An open session keeps its version until you restart it. If you installed Claude Code with winget or Homebrew, Acta waits until no session is open. To choose the moment yourself, turn off "Update Claude Code when Acta starts" in Settings › Claude Code. Acta also leaves it alone when `DISABLE_AUTOUPDATER` is set in Claude Code's own settings.
 
-It shows at the right of the address, in every profile. To turn it off in one of them, open its menu in the settings. New versions install by themselves, unless they ask for more: Acta then waits for your approval.
-
-Some extensions use parts of Chrome that Acta does not have. The dialog names them.
+When a conversation continues, it moves to the current version of its model: one that ran on an earlier Opus goes on with the latest. To stay on one version, name it in the session with `/model`, such as `/model claude-opus-5-5`. Claude Code then uses it for new conversations too, until you choose another.
 
 <!-- only with: codex gemini -->
 ## Claude Code, Codex and Gemini
 
-Acta works with three agents, each on your own subscription:
+One agent is enough. Choose it on the first start, or later in Settings › Your agent › Other agents. Acta does not show those you have not chosen. To change, add the other one, then choose “Turn off” beside the first: its sessions close, Acta's plugin is removed from it, and what it wrote stays.
 
-| Agent | Subscription | Program |
-|---|---|---|
-| Claude Code | Claude | Claude Code |
-| Codex | ChatGPT | Codex CLI |
-| Gemini | Google account | Antigravity CLI |
+What differs from one to the other:
 
-One is enough. Choose it on the first start, or later in Settings › Your agent › Other agents. Acta does not show those you have not chosen. To change, add the other one, then choose “Turn off” beside the first.
-
-A few things differ:
-
-- **Commands.** In Codex, type `$acta:triage` instead of `/acta:triage`, and so on for the others. With Gemini, ask in your own words: “use the triage skill of the acta plugin”.
-- **Hooks.** Codex asks once whether you trust Acta's hooks. Without them, Acta cannot brief it at the start or see when it waits for you. Gemini does not tell Acta that it asks for a permission: its session then shows as working.
-- **Plan usage.** Acta shows it for Claude Code and Codex. Gemini does not tell it.
-- **The chat.** The Claude and ChatGPT chats open in the panel. The Gemini chat opens in your browser, because Google does not allow signing in inside another app.
+| | Claude Code | Codex | Gemini |
+|---|---|---|---|
+| Commands | `/acta:triage` | `$acta:triage` | In words |
+| Acta sees when it waits for you | Yes | Yes, once its hooks are approved | No, it shows as working |
+| Plan usage in the status bar | Yes | Yes | No |
+| Chat | In Acta | In Acta | In your own browser |
+| [Commit rules](files-and-commits.md#commits-by-your-agent) | Yes | Yes, once its hooks are approved | Yes |
 
 With several agents on:
 
 - “Starts by default” chooses the one that the buttons start. The `+` of the terminal starts any of them.
 - They share everything in Acta. Start another one on the same topic, and it is briefed with what the first one wrote.
-- With Codex on, the same `+` offers “Review uncommitted changes with Codex”: a second look at what another agent did.
 
-To stop using one, choose “Turn off” beside its name. Its sessions close and Acta's plugin is removed from it. What it wrote stays.
+### Have changes reviewed by Codex
+
+With Codex on, alone or not, Tools › Review uncommitted changes with Codex has it read what is not committed yet in the page's folder. It says what it found in the terminal, and changes nothing.

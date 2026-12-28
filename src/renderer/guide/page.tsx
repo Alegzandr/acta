@@ -1,7 +1,7 @@
 /** The Guide (docs/design/components-app.md 5): how to use Acta, chapter by chapter, inside the app. */
 import { ArrowRight, BookMarked, List } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { CHAPTERS, type Chapter } from "../../shared/guide.ts";
+import { CHAPTERS, type Chapter, GUIDE_GROUPS, type GuideGroup } from "../../shared/guide.ts";
 import { shownKeys } from "../commands/keys.ts";
 import { useCommands } from "../commands/use-commands.ts";
 import { useApp } from "../context.ts";
@@ -80,7 +80,10 @@ function ChapterPage({ chapter, texts }: { chapter: Chapter; texts: Texts }) {
         />
       }
       label={t("guide.chapters")}
-      chapters={CHAPTERS.map((id) => ({ id, title: texts[id].title }))}
+      groups={(Object.keys(GUIDE_GROUPS) as GuideGroup[]).map((group) => ({
+        title: t(`guide.group.${group}`),
+        chapters: GUIDE_GROUPS[group].map((id) => ({ id, title: texts[id].title })),
+      }))}
       current={chapter}
       sections={headings.filter(({ depth }) => depth === 0)}
       section={section}
