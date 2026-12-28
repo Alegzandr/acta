@@ -15,10 +15,10 @@ Your data is on this computer only. Make a backup from time to time: it is your 
 
 ## Back up
 
-1. If you use the vault, unlock it first: the backup's passphrase is then enough to open everything on another computer.
+1. If you use the vault, unlock it first, with Tools › Unlock vault: the backup's passphrase is then enough to open everything on another computer.
 2. Use File › Back up…, and choose everything or only this project.
 3. Choose a passphrase of at least 8 characters. A few unrelated words make a good one.
-4. Save the file, on another disk or in your cloud storage: a copy on the same computer does not protect you from much. The passphrase is then all that protects it, vault included, so make it long, and give neither to a colleague: [hand over topics](#hand-over-topics) instead.
+4. Save the file, on another disk or in your cloud storage: a copy on the same computer does not protect you from much. The passphrase is then all that protects it, vault included, so make it long. For a colleague, do not send a backup, which holds everything: [hand over topics](#hand-over-topics).
 
 The file ends in `.acta-backup` and is encrypted with your passphrase. Keep the passphrase somewhere safe: Acta cannot recover it.
 
@@ -31,6 +31,7 @@ The file ends in `.acta-backup` and is encrypted with your passphrase. Keep the 
 | Knowledge, transcripts, attached files | Your agent's own conversations |
 | The vault, still sealed | Sign-ins of the chat and the browser, extensions |
 | The trash | Dictation models, snapshots |
+| | **Your working folders**, those in `acta-projects` included: copy them yourself |
 
 You can leave attached files out to make it smaller. You do not depend on Acta to read it: any tool for the [age](https://age-encryption.org) format opens the file with your passphrase.
 
@@ -56,7 +57,7 @@ On the new one:
 
 1. [Install Acta](getting-started.md#install), get your agent ready and sign in to it.
 2. On the first screen, choose "Import a backup…", or use File › Import…. Choose the file and type its passphrase. If you have a vault, Acta asks how it will open here: Windows Hello, or a master password on macOS and Linux. Keep the recovery key you have, unless Acta shows you a new one.
-3. Copy your working folders yourself, or clone them again. Acta says which ones it did not find: choose "Locate…" and show it each one.
+3. Copy your working folders yourself, those in `acta-projects` included, or clone them again. Acta says which ones it did not find: choose "Locate…" and show it each one.
 4. Use Tools › Set up your agent, as on the first day.
 5. Turn on your agent's access again on the vault entries it uses. An import always turns it off.
 6. Set your preferences, the commit modes of your folders, the browser's sign-ins and its extensions again.
@@ -80,10 +81,10 @@ Your colleague opens the file with File › Import…. It is a copy: nothing cha
 | The topics, with their status, dates, tasks and timeline | The vault |
 | Their questions, and the notes filed on them | Working folders and the project's links |
 | Their transcripts and attached files | Transcripts on the whole project |
-| The knowledge written on them, or that cites them | Your other topics, and the knowledge of the project |
+| The knowledge written on them, or that cites them | Your other topics, and the rest of the project's knowledge |
 | The contacts they name, with their details | The trash, your name and job title |
 
-An epic taken as a whole also brings its own notes, questions, knowledge and files. Before you send, read the topics, the project's description, and what you wrote on these contacts, such as the tone to use: your colleague will see it all. If they need the rules of the project, move those documents or memories to the epic first. To get their changes back, they hand the topics over to you in the same way. If you both edited the same text, the later version replaces the other, so agree on who works on what.
+An epic taken as a whole also brings its own notes, questions, knowledge and files. Before you send, read the topics with their files and transcripts, the project's description, and what you wrote on these contacts, such as the tone to use: your colleague will see it all. If they need the rules of the project, move those documents or memories to the epic first. To get their changes back, they hand the topics over to you in the same way. If you both edited the same text, the later version replaces the other, so agree on who works on what.
 
 In the import, “Into” puts the topics in the project they came from, or in one your colleague already has. You can hand the same topics over again later: your colleague’s copy is updated where it is, even if they moved it.
 

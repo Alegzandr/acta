@@ -101,7 +101,7 @@ Pas par Acta, qui ouvre seulement un brouillon. Regardez dans les messages envoy
 
 Ce qu’une personne peut lire dépend de l’ordinateur :
 
-- **Avec le chiffrement du disque**, rien, tant que votre session est fermée.
+- **Avec le chiffrement du disque**, rien si l’ordinateur était éteint. S’il était seulement verrouillé, c’est le mot de passe de votre session qui protège.
 - **Sans lui, sous macOS**, tout ce qui est dans Acta, sauf les valeurs des accès. De même sous Linux quand la clé est dans [`acta.key`](privacy.md#ce-qui-est-sur-cet-ordinateur).
 - **Sans lui, sous Windows et les autres Linux**, ce qui [n’est pas chiffré](privacy.md#ce-qui-nest-pas-chiffré), ou tout sauf les accès si cette personne peut ouvrir votre session.
 

@@ -67,7 +67,7 @@ Vous préférez télécharger un fichier, ou un avertissement s’affiche ? La 
 Au premier lancement, indiquez l’agent que vous utilisez à côté de « Votre agent ». Ensuite :
 
 - **Vous travaillez dans un dossier** : choisissez « Choisir un dossier » et indiquez le vôtre. Le projet prend son nom, et vous pourrez le renommer. Acta ne modifie pas vos fichiers.
-- **Vous n’avez pas de dossier**, pour une étude ou les demandes d’un client : choisissez « Sans dossier… » et tapez un nom. Si votre agent a besoin d’un dossier plus tard, Acta en crée un dans `acta-projects`, dans votre dossier personnel.
+- **Vous n’avez pas de dossier**, pour une étude ou les demandes d’un client : choisissez « Sans dossier… » et tapez un nom. Si votre agent a besoin d’un dossier plus tard, Acta en crée un dans `acta-projects`, dans votre dossier personnel (sous Windows, `C:\Users\votre nom`).
 
 Pour ajouter un autre projet, utilisez Fichier › Nouveau projet… ou le `+` à côté de « Projets ». Si vous travaillez pour plusieurs clients, créez [un projet pour chacun](clients.md).
 

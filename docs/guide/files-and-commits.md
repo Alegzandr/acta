@@ -45,7 +45,7 @@ In the two automatic modes, Acta checks each git command of the agent before it 
 - a forced push, or one that deletes a branch;
 - `--no-verify`, which would skip your own git hooks.
 
-In Commit and push, it also refuses a push to the default branch. In Commit, an ordinary push is not automatic: the agent's own permissions decide.
+In Commit and push, it also refuses a push to the default branch, unless you allowed commits there: that allows the push too. In Commit, an ordinary push is not automatic: the agent's own permissions decide.
 
 In Manual, Acta does not check: the agent is told to wait for you, and its own permissions apply.
 

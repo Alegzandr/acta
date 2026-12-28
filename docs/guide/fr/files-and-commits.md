@@ -45,7 +45,7 @@ Dans les deux modes automatiques, Acta vérifie chaque commande git de l’agent
 - un push en force, ou qui supprime une branche ;
 - `--no-verify`, qui sauterait vos propres hooks git.
 
-En mode Commit et push, Acta refuse aussi un push vers la branche par défaut. En mode Commit, un push ordinaire n’est pas automatique : ce sont les autorisations de l’agent qui décident.
+En mode Commit et push, Acta refuse aussi un push vers la branche par défaut, sauf si vous y avez autorisé les commits : cela autorise aussi le push. En mode Commit, un push ordinaire n’est pas automatique : ce sont les autorisations de l’agent qui décident.
 
 En mode manuel, Acta ne vérifie pas : l’agent a pour consigne de vous attendre, et ses propres autorisations s’appliquent.
 

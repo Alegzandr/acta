@@ -57,13 +57,13 @@ Drag the tab of a view to another side of the window. Drag a page's tab to the e
 - `Tab` moves inside an area.
 - `Mod+/` lists every shortcut, and you can search in it.
 
-In a terminal, most shortcuts go to the shell on Windows and Linux, because it needs `Ctrl`. On macOS, the `Cmd` ones still go to Acta. These work everywhere:
+In a terminal, most shortcuts go to the shell on Windows and Linux, because it needs `Ctrl`. On macOS, the `Cmd` ones go to Acta, except `Cmd+Z` and `Cmd+Shift+Z`. These work on every system:
 
 - `Mod+Shift` with `K` (palette), `J` (terminal), `B` (right sidebar), `E` (Files), `G` (Commits), `H` (chat) or `Enter` (whole window);
 - `F6`, `Shift+F6`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+1`, `Mod+2`, `Mod+3` and ``Ctrl+` ``;
-- `Ctrl+Shift+C` and `Ctrl+Shift+V`, to copy and paste.
+- to copy and paste, `Ctrl+Shift+C` and `Ctrl+Shift+V`, or `Cmd+C` and `Cmd+V` on macOS.
 
-The other shortcuts with `Shift`, such as `Mod+Shift+T` and `Mod+Shift+Z`, do not.
+On Windows and Linux, the other shortcuts with `Shift`, such as `Ctrl+Shift+T`, do not.
 
 ## Undo
 

@@ -27,7 +27,7 @@ Aller › Aller aux accès les montre tous. Un projet qui a des accès a aussi s
 
 ### Depuis un autre gestionnaire de mots de passe
 
-Utilisez Outils › Importer des mots de passe… et choisissez le fichier exporté par votre gestionnaire. Acta lit les fichiers CSV de Bitwarden, 1Password, KeePassXC, Chrome et Firefox, et le JSON non chiffré de Bitwarden. Avant d’ajouter quoi que ce soit, il montre ce qu’il a trouvé et demande dans quel projet le mettre. Pour plusieurs clients, importez un fichier pour chacun.
+Utilisez Outils › Importer des mots de passe… et choisissez le fichier exporté par votre gestionnaire. Acta lit les fichiers CSV de Bitwarden, 1Password, KeePassXC, Chrome et Firefox, et le JSON non chiffré de Bitwarden. Les codes à usage unique et les champs personnalisés viennent aussi, pas les fichiers joints. Avant d’ajouter quoi que ce soit, Acta dit combien d’accès il a trouvés et où ils iront : « Tous les projets », sauf si vous en choisissez un sous « Dans ». Pour plusieurs clients, importez un fichier pour chacun, dans son projet.
 
 Votre agent n’y a pas droit tant que vous ne l’autorisez pas. Gardez l’autre gestionnaire jusqu’à avoir vérifié. Le fichier exporté contient encore tous les mots de passe en clair, alors ne l’enregistrez pas dans un dossier synchronisé : mettez-le à la corbeille quand Acta le propose, puis videz cette corbeille.
 
@@ -43,7 +43,7 @@ Les accès se verrouillent d’eux-mêmes :
 
 - après 30 minutes sans utilisation, une durée à changer dans Paramètres › Accès ;
 - quand l’ordinateur se met en veille ;
-- sous Windows et macOS, quand vous verrouillez votre session ;
+- sous Windows et macOS, quand vous verrouillez votre session, mais pas sous Linux ;
 - quand Acta se ferme.
 
 Outils › Verrouiller les accès les verrouille tout de suite. Faites-le quand vous vous absentez : tant que les accès sont ouverts, un programme lancé sous votre compte pourrait lire la mémoire d’Acta.

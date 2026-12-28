@@ -59,13 +59,13 @@ Faites glisser l’onglet d’une vue vers un autre côté de la fenêtre. Faite
 - `Tab` se déplace à l’intérieur d’une zone.
 - `Mod+/` montre tous les raccourcis, et vous pouvez y faire une recherche.
 
-Dans un terminal, la plupart des raccourcis vont au shell sous Windows et Linux, car il a besoin de `Ctrl`. Sous macOS, ceux en `Cmd` vont toujours à Acta. Ceux-ci marchent partout :
+Dans un terminal, la plupart des raccourcis vont au shell sous Windows et Linux, car il a besoin de `Ctrl`. Sous macOS, ceux en `Cmd` vont à Acta, sauf `Cmd+Z` et `Cmd+Shift+Z`. Ceux-ci marchent sur tous les systèmes :
 
 - `Mod+Shift` avec `K` (palette), `J` (terminal), `B` (barre latérale droite), `E` (fichiers), `G` (commits), `H` (chat) ou `Enter` (toute la fenêtre) ;
 - `F6`, `Shift+F6`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+1`, `Mod+2`, `Mod+3` et ``Ctrl+` `` ;
-- `Ctrl+Shift+C` et `Ctrl+Shift+V`, pour copier et coller.
+- pour copier et coller, `Ctrl+Shift+C` et `Ctrl+Shift+V`, ou `Cmd+C` et `Cmd+V` sous macOS.
 
-Les autres raccourcis avec `Shift`, comme `Mod+Shift+T` et `Mod+Shift+Z`, n’y fonctionnent pas.
+Sous Windows et Linux, les autres raccourcis avec `Shift`, comme `Ctrl+Shift+T`, n’y fonctionnent pas.
 
 ## Annuler
 

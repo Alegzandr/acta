@@ -35,7 +35,7 @@ Le dossier d’un projet sans dossier, dans `acta-projects`, porte le nom du pro
 Un client demande souvent où vont ses données. Voici ce que vous pouvez répondre :
 
 - Acta garde tout sur votre ordinateur, dans une base de données chiffrée. Il n’y a pas de serveur Acta.
-- Ce que votre agent lit pour travailler va chez son fournisseur, selon les conditions de **votre** abonnement. Cela comprend une transcription que vous lui faites traiter.
+- Ce que votre agent lit pour travailler va chez son fournisseur, selon les conditions de **votre** abonnement. Il peut lire tout ce qui est dans le projet, transcriptions comprises.
 - L’agent garde sur votre ordinateur une copie lisible de ses conversations, et son fournisseur en garde une un certain temps.
 - Les mots de passe rangés dans les accès ne sont pas montrés à l’agent.
 
@@ -55,6 +55,8 @@ Pour faire le compte rendu d’un projet à un client, sans lui donner Acta :
 Il contient le statut des sujets, les décisions, les questions en suspens et ce qui reste à faire. Ce qui est ressorti d’une réunion, même privée, peut être parmi les décisions. Décocher un sujet retire aussi ses décisions et ses questions. Le texte « État actuel » et les tâches d’un sujet sont décochés au départ, car votre agent les écrit pour lui-même. Acta retient vos choix pour la fois suivante.
 
 Les accès, les notes, l’avancement, les connaissances, les transcriptions, les liens et les fichiers n’y sont jamais, ni les numéros propres à Acta, comme `T-12`. Le fichier n’est pas chiffré : quiconque l’a peut le lire.
+
+Un rapport que votre agent rédige pour vous est autre chose : il peut puiser dans tout le projet. Relisez-le d’aussi près avant de l’envoyer.
 
 ## Passer la main à un collègue
 

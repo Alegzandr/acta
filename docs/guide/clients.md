@@ -35,7 +35,7 @@ The folder of a project without one, in `acta-projects`, carries the project's n
 Clients often ask where their data goes. This is what you can answer:
 
 - Acta stores everything on your computer, in an encrypted database. There is no Acta server.
-- What your agent reads to work goes to its provider, under the terms of **your** subscription. That includes a transcript you ask it to process.
+- What your agent reads to work goes to its provider, under the terms of **your** subscription. It can read everything in the project, transcripts included.
 - The agent keeps a readable copy of its conversations on your computer, and its provider keeps one for a time.
 - Passwords in the vault are not shown to the agent.
 
@@ -55,6 +55,8 @@ A report for a client, without giving them Acta:
 It has the status of the topics, the decisions, the open questions and what is left to do. What came out of a meeting, even a private one, can be among the decisions. Unticking a topic also takes away its decisions and its questions. The “Current state” text and the tasks of a topic start unticked, because your agent writes them for itself. Acta remembers your choices for the next time.
 
 The vault, notes, progress, knowledge, transcripts, links and files are never in it, nor are Acta's own numbers, such as `T-12`. The file is not encrypted: anyone who has it can read it.
+
+A report that your agent writes for you is another matter: it can use anything in the project. Read it as closely before you send it.
 
 ## Hand over to a colleague
 

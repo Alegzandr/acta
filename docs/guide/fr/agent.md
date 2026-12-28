@@ -10,7 +10,8 @@ Une session appartient à la page d’où vous l’avez lancée. Allez sur une a
 
 - Affichage › Terminal, ou ``Ctrl+` ``, affiche et masque le terminal.
 - `Ctrl+PageDown` et `Ctrl+PageUp` passent d’une session de la page à l’autre.
-- Outils › Redémarrer votre agent relance la session, dans la même conversation. Le `+` du terminal en ouvre une autre, avec une nouvelle conversation.
+- Outils › Redémarrer votre agent relance la session. La première session de la page reprend sa conversation, les autres en commencent une nouvelle.
+- Quand une session est ouverte, le `+` du terminal en ouvre une autre, avec une nouvelle conversation.
 
 Quand Acta redémarre, les sessions qui tournaient reprennent leur conversation. Pour repartir de zéro à chaque fois, désactivez « Reprendre la dernière conversation de chaque page » dans Paramètres › Votre agent.
 
@@ -98,7 +99,7 @@ Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du pro
 
 Elle installe le plugin d’Acta avec la commande de l’agent lui-même, et rien d’autre : elle ne modifie pas vos fichiers de réglages. Les fichiers du plugin sont dans [le dossier des données d’Acta](privacy.md#ce-qui-est-sur-cet-ordinateur).
 
-Codex demande une fois si vous approuvez les hooks d’Acta : acceptez-les. Ce sont les hooks qui permettent à Acta de l’informer au démarrage, de voir quand il vous attend et de vérifier ses [commits](files-and-commits.md#les-commits-de-votre-agent) : sans eux, rien de cela ne marche. Si vous avez refusé, tapez `/hooks` dans Codex et approuvez ceux d’Acta.
+Codex demande une fois si vous approuvez les hooks d’Acta : acceptez-les. Ce sont les hooks qui permettent à Acta de l’informer au démarrage, de voir quand il vous attend et de vérifier ses [commits](files-and-commits.md#les-commits-de-votre-agent) : sans eux, rien de cela ne marche, et un dossier réglé pour commiter tout seul n’est pas vérifié. Si vous avez refusé, tapez `/hooks` dans Codex et approuvez ceux d’Acta.
 
 ### Revenir en arrière
 

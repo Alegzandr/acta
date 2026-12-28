@@ -1,6 +1,6 @@
 # Privacy
 
-What you write in Acta stays on your computer. There is no Acta account, no Acta server and no usage tracking.
+Acta keeps what you write on your computer. Only [what your agent reads](#what-leaves-this-computer) goes to its provider. There is no Acta account, no Acta server and no usage tracking.
 
 ## What is on this computer
 
@@ -43,7 +43,7 @@ Your working folders are yours. Acta writes only one file there, `.claude/settin
 
 What your agent does not read stays here. Acta's tools give it nothing from your other projects, except the contacts and vault entries you set to "all projects". In the project it works on, it can look up everything, transcripts included. To keep something away from it, do not write it in a project it works on. It does not see the values in the vault, but a command you allow can [receive one](vault.md#your-agent-and-the-vault). It reads the title, username and sites of the entries whose access you turned on.
 
-The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records, except what you push with git and what your agent types in a page or [sends with a vault entry](vault.md#your-agent-and-the-vault), once you allow it. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
+The other connections are in [Networks and proxies](network.md#what-acta-connects-to). None of them carries your records, except what you push with git, the messages you open in Outlook or Teams, and what your agent types in a page or [sends with a vault entry](vault.md#your-agent-and-the-vault), once you allow it. Looking for an update sends no identifier of you or of your installation. GitHub sees your IP address, as any website you visit does.
 
 ### Is it used to train models?
 

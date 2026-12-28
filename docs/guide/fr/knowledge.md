@@ -54,6 +54,6 @@ Sur la page des connaissances, Page › Revoir les mémoires écrites par votre 
 
 Une mémoire obsolète est conservée, à l’écart. « Rétablir » la remet en service.
 
-Une session déjà ouverte peut encore avoir l’ancien fait dans sa conversation : dites-le-lui, ou ouvrez une nouvelle conversation avec le `+` du terminal. Redémarrer l’agent garde la même conversation.
+Une session déjà ouverte peut encore avoir l’ancien fait dans sa conversation : dites-le-lui, ou ouvrez une nouvelle conversation avec le `+` du terminal. Redémarrer la première session de la page garde sa conversation.
 
 Votre agent suit les mêmes signalements : pour lui, une mémoire à vérifier est une piste, pas un fait.

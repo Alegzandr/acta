@@ -1,6 +1,6 @@
 # Confidentialité
 
-Ce que vous écrivez dans Acta reste sur votre ordinateur. Il n’y a ni compte Acta, ni serveur Acta, ni suivi d’utilisation.
+Acta garde ce que vous écrivez sur votre ordinateur. Seul [ce que lit votre agent](#ce-qui-sort-de-cet-ordinateur) va chez son fournisseur. Il n’y a ni compte Acta, ni serveur Acta, ni suivi d’utilisation.
 
 ## Ce qui est sur cet ordinateur
 
@@ -43,7 +43,7 @@ Vos dossiers de travail sont à vous. Acta n’y écrit qu’un fichier, `.claud
 
 Ce que votre agent ne lit pas reste ici. Les outils d’Acta ne lui donnent rien de vos autres projets, sauf les contacts et les accès que vous avez ouverts à « tous les projets ». Dans le projet sur lequel il travaille, il peut tout consulter, transcriptions comprises. Pour garder quelque chose hors de sa portée, ne l’écrivez pas dans ce projet. Il ne voit pas les valeurs des accès, mais une commande que vous autorisez peut en [recevoir une](vault.md#votre-agent-et-les-accès). Il lit le titre, le nom d’utilisateur et les sites des accès que vous lui avez ouverts.
 
-Les autres connexions sont dans [Réseaux et proxys](network.md#à-quoi-acta-se-connecte). Aucune ne transporte vos éléments, sauf ce que vous poussez avec git et ce que votre agent tape dans une page ou [envoie avec un accès](vault.md#votre-agent-et-les-accès), une fois que vous l’avez permis. La recherche d’une mise à jour n’envoie aucun identifiant de vous ou de votre installation. GitHub voit votre adresse IP, comme tout site que vous visitez.
+Les autres connexions sont dans [Réseaux et proxys](network.md#à-quoi-acta-se-connecte). Aucune ne transporte vos éléments, sauf ce que vous poussez avec git, les messages que vous ouvrez dans Outlook ou Teams, et ce que votre agent tape dans une page ou [envoie avec un accès](vault.md#votre-agent-et-les-accès), une fois que vous l’avez permis. La recherche d’une mise à jour n’envoie aucun identifiant de vous ou de votre installation. GitHub voit votre adresse IP, comme tout site que vous visitez.
 
 ### Est-ce que cela sert à entraîner des modèles ?
 

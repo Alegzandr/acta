@@ -54,6 +54,6 @@ On the knowledge page, Page › Review memories written by your agent lists what
 
 A memory that is no longer true is kept, out of the way. "Make live again" brings it back.
 
-A session already open may still have the old fact in its conversation: tell it, or open a new conversation with the `+` of the terminal. Restarting the agent keeps the same conversation.
+A session already open may still have the old fact in its conversation: tell it, or open a new conversation with the `+` of the terminal. Restarting the page's first session keeps its conversation.
 
 Your agent follows the same marks: it treats a memory to check as a lead, not as a fact.

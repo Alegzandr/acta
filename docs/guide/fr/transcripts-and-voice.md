@@ -14,7 +14,7 @@ Acta n’enregistre pas les réunions. Il prend le texte produit par un autre ou
 4. Vérifiez le titre, la date et les participants. Acta propose ce qu’il trouve dans le texte.
 5. Choisissez « Ajouter ».
 
-Une transcription peut avoir jusqu’à 20 000 lignes, et son fichier peser jusqu’à 10 Mo pour Word, 5 Mo pour les autres. Si vous n’avez qu’un enregistrement, faites-en d’abord un texte : Acta ne le fait pas.
+Une transcription peut avoir jusqu’à 20 000 lignes et un million de caractères, et son fichier peser jusqu’à 10 Mo pour Word, 5 Mo pour les autres. Si vous n’avez qu’un enregistrement, faites-en d’abord un texte : Acta ne le fait pas.
 
 ### La traiter
 
@@ -30,7 +30,7 @@ Pour une synthèse rédigée, demandez-la ensuite : « écris une synthèse d�
 Il les écrit directement, et la page de la transcription les montre tous : lisez la liste, ouvrez une ligne pour la corriger ou la supprimer, et vérifiez aussi l’état actuel du sujet. Votre agent ne modifie jamais la transcription elle-même.
 
 > [!NOTE]
-> Ajouter une transcription n’envoie rien. Votre agent la lit ensuite quand vous la traitez, et peut la lire pendant qu’il travaille sur le même sujet : ce qu’il lit va chez son fournisseur. Si les participants ou votre client ne le permettent pas, ne l’ajoutez pas. Vérifiez d’abord si votre abonnement [utilise vos conversations pour l’entraînement](privacy.md#est-ce-que-cela-sert-à-entraîner-des-modèles). Voir [Ce qui sort de cet ordinateur](privacy.md#ce-qui-sort-de-cet-ordinateur).
+> Ajouter une transcription n’envoie rien. Votre agent la lit ensuite quand vous la traitez, et peut la lire pendant tout travail dans le même projet : ce qu’il lit va chez son fournisseur. Si les participants ou votre client ne le permettent pas, ne l’ajoutez pas. Vérifiez d’abord si votre abonnement [utilise vos conversations pour l’entraînement](privacy.md#est-ce-que-cela-sert-à-entraîner-des-modèles). Voir [Ce qui sort de cet ordinateur](privacy.md#ce-qui-sort-de-cet-ordinateur).
 
 ### La traiter à nouveau
 

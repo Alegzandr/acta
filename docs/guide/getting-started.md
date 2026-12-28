@@ -67,7 +67,7 @@ Prefer to download a file, or did a warning appear? The [install page](https://a
 On the first start, say which agent you use beside "Your agent". Then:
 
 - **You work in a folder**: choose "Choose a folder" and pick it. The project takes its name, and you can rename it later. Acta changes nothing in your files.
-- **You have no folder**, for a study or a client's questions: choose "Without a folder…" and type a name. If your agent needs a folder later, Acta makes one in `acta-projects`, in your home folder.
+- **You have no folder**, for a study or a client's questions: choose "Without a folder…" and type a name. If your agent needs a folder later, Acta makes one in `acta-projects`, in your home folder (on Windows, `C:\Users\your name`).
 
 To add another project, use File › New project… or the `+` beside "Projects". If you work for several clients, make [one project for each](clients.md).
 

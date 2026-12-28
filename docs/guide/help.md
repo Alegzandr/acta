@@ -101,7 +101,7 @@ Not by Acta, which only opens a draft. Look in the "Sent" folder of your mail ap
 
 What someone can read depends on the computer:
 
-- **With disk encryption**, nothing, as long as your session is closed.
+- **With disk encryption**, nothing if the computer was off. If it was only locked, your session's password protects it.
 - **Without it, on macOS**, everything in Acta except the values in the vault. The same goes for Linux when the key is in [`acta.key`](privacy.md#what-is-on-this-computer).
 - **Without it, on Windows and other Linux systems**, what [is not encrypted](privacy.md#what-is-not-encrypted), or everything but the vault if they can open your session.
 

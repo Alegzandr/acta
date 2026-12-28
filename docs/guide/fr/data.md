@@ -15,10 +15,10 @@ Vos données ne sont que sur cet ordinateur. Faites une sauvegarde de temps en t
 
 ## Sauvegarder
 
-1. Si vous utilisez les accès, déverrouillez-les d’abord : la phrase secrète de la sauvegarde suffit alors pour tout ouvrir sur un autre ordinateur.
+1. Si vous utilisez les accès, déverrouillez-les d’abord, avec Outils › Déverrouiller les accès : la phrase secrète de la sauvegarde suffit alors pour tout ouvrir sur un autre ordinateur.
 2. Utilisez Fichier › Sauvegarder…, et choisissez tout ou seulement ce projet.
 3. Choisissez une phrase secrète d’au moins 8 caractères. Quelques mots sans rapport entre eux font une bonne phrase.
-4. Enregistrez le fichier sur un autre disque ou dans votre stockage en ligne : une copie sur le même ordinateur ne protège pas de grand-chose. La phrase secrète est alors sa seule protection, accès compris : choisissez-la longue, et ne donnez ni l’un ni l’autre à un collègue. Pour lui, [transmettez des sujets](#transmettre-des-sujets).
+4. Enregistrez le fichier sur un autre disque ou dans votre stockage en ligne : une copie sur le même ordinateur ne protège pas de grand-chose. La phrase secrète est alors sa seule protection, accès compris : choisissez-la longue. Pour un collègue, n’envoyez pas une sauvegarde, qui contient tout : [transmettez des sujets](#transmettre-des-sujets).
 
 Le fichier se termine par `.acta-backup` et il est chiffré avec votre phrase secrète. Gardez-la en lieu sûr : Acta ne peut pas la retrouver.
 
@@ -31,6 +31,7 @@ Le fichier se termine par `.acta-backup` et il est chiffré avec votre phrase se
 | Connaissances, transcriptions, fichiers joints | Les conversations de votre agent |
 | Les accès, toujours scellés | Les connexions du chat et du navigateur, les extensions |
 | La corbeille | Les modèles de dictée, les instantanés |
+| | **Vos dossiers de travail**, ceux de `acta-projects` compris : copiez-les vous-même |
 
 Vous pouvez laisser de côté les fichiers joints pour l’alléger. Vous ne dépendez pas d’Acta pour la lire : tout outil compatible avec le format [age](https://age-encryption.org) ouvre le fichier avec votre phrase secrète.
 
@@ -56,7 +57,7 @@ Sur le nouveau :
 
 1. [Installez Acta](getting-started.md#installer), préparez votre agent et connectez-vous-y.
 2. Sur le premier écran, choisissez « Importer une sauvegarde… », ou utilisez Fichier › Importer…. Choisissez le fichier et tapez sa phrase secrète. Si vous avez des accès, Acta demande comment ils s’ouvriront ici : Windows Hello, ou un mot de passe principal sous macOS et Linux. Gardez votre clé de récupération, sauf si Acta vous en montre une nouvelle.
-3. Copiez vous-même vos dossiers de travail, ou clonez-les à nouveau. Acta dit lesquels il n’a pas trouvés : choisissez « Localiser… » et montrez-lui chacun.
+3. Copiez vous-même vos dossiers de travail, ceux de `acta-projects` compris, ou clonez-les à nouveau. Acta dit lesquels il n’a pas trouvés : choisissez « Localiser… » et montrez-lui chacun.
 4. Utilisez Outils › Configurer votre agent, comme au premier jour.
 5. Réactivez l’autorisation de votre agent sur les accès qu’il utilise. Un import la désactive toujours.
 6. Refaites vos réglages, les modes de commit de vos dossiers, les connexions du navigateur et ses extensions.
@@ -80,10 +81,10 @@ Votre collègue ouvre le fichier avec Fichier › Importer…. C’est une copie
 | Les sujets, avec leur statut, leurs dates, leurs tâches et leur journal | Les accès |
 | Leurs questions, et les notes qui y sont classées | Les dossiers de travail et les liens du projet |
 | Leurs transcriptions et leurs fichiers joints | Les transcriptions rattachées à tout le projet |
-| Les connaissances écrites sur eux, ou qui les citent | Vos autres sujets, et les connaissances du projet |
+| Les connaissances écrites sur eux, ou qui les citent | Vos autres sujets, et le reste des connaissances du projet |
 | Les contacts qu’ils nomment, avec leurs détails | La corbeille, votre nom et votre fonction |
 
-Un epic pris en entier apporte aussi ses propres notes, questions, connaissances et fichiers. Avant l’envoi, relisez les sujets, la description du projet, et ce que vous avez écrit sur ces contacts, comme le ton à prendre : votre collègue verra tout. S’il lui faut les règles du projet, déplacez d’abord ces documents ou ces mémoires vers l’epic. Pour récupérer ses changements, votre collègue vous transmet les sujets de la même façon. Si vous avez tous deux modifié le même texte, la version la plus récente remplace l’autre : convenez de qui travaille sur quoi.
+Un epic pris en entier apporte aussi ses propres notes, questions, connaissances et fichiers. Avant l’envoi, relisez les sujets avec leurs fichiers et leurs transcriptions, la description du projet, et ce que vous avez écrit sur ces contacts, comme le ton à prendre : votre collègue verra tout. S’il lui faut les règles du projet, déplacez d’abord ces documents ou ces mémoires vers l’epic. Pour récupérer ses changements, votre collègue vous transmet les sujets de la même façon. Si vous avez tous deux modifié le même texte, la version la plus récente remplace l’autre : convenez de qui travaille sur quoi.
 
 Dans l’import, « Dans » place les sujets dans leur projet d’origine, ou dans un projet que votre collègue a déjà. Vous pouvez transmettre de nouveau les mêmes sujets plus tard : la copie de votre collègue est mise à jour là où elle se trouve, même après un déplacement.
 

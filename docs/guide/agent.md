@@ -10,7 +10,8 @@ A session belongs to the page you started it from. Go to another page, and the t
 
 - View › Terminal, or ``Ctrl+` ``, shows and hides the terminal.
 - `Ctrl+PageDown` and `Ctrl+PageUp` move between the sessions of the page.
-- Tools › Restart your agent starts the session again, in the same conversation. The `+` of the terminal opens another one, with a new conversation.
+- Tools › Restart your agent starts the session again. The page's first session goes on with its conversation, the others start a new one.
+- While a session is open, the `+` of the terminal opens another, with a new conversation.
 
 When Acta starts again, the sessions that were running continue their conversation. To start fresh each time instead, turn off "Continue the last conversation of each page" in Settings › Your agent.
 
@@ -98,7 +99,7 @@ Setup also turns off Claude Code's own memory in the open project's folders, so 
 
 Setup installs Acta's plugin with the agent's own command, and nothing else: it does not edit your settings files. The plugin's files are in [Acta's data folder](privacy.md#what-is-on-this-computer).
 
-Codex asks once whether you trust Acta's hooks: accept them. Hooks are what lets Acta brief it at the start, see when it waits for you, and check its [commits](files-and-commits.md#commits-by-your-agent): without them, none of this works. If you refused, type `/hooks` in Codex and approve those of Acta.
+Codex asks once whether you trust Acta's hooks: accept them. Hooks are what lets Acta brief it at the start, see when it waits for you, and check its [commits](files-and-commits.md#commits-by-your-agent): without them, none of this works, and a folder set to commit by itself is not checked. If you refused, type `/hooks` in Codex and approve those of Acta.
 
 ### Take it back
 

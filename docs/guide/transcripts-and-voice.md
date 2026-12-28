@@ -14,7 +14,7 @@ Acta does not record meetings. It takes the text that another tool made, such as
 4. Check the title, the date and the people. Acta offers what it finds in the text.
 5. Choose "Add".
 
-A transcript can have up to 20,000 lines, and its file up to 10 MB for Word, 5 MB for the others. If you only have a recording, turn it into text first: Acta does not do it.
+A transcript can have up to 20,000 lines and a million characters, and its file up to 10 MB for Word, 5 MB for the others. If you only have a recording, turn it into text first: Acta does not do it.
 
 ### Process it
 
@@ -30,7 +30,7 @@ For a written summary, ask for it afterwards: "write a one-page summary of this 
 It writes these directly, and the transcript's page lists them all: read the list, open a line to correct or delete it, and check the current state of the topic too. Your agent never changes the transcript itself.
 
 > [!NOTE]
-> Adding a transcript sends nothing. Your agent then reads it when you process it, and may read it while it works on the same topic: what it reads goes to its provider. If the people in the meeting or your client do not allow that, do not add it. Check first whether your subscription [uses your conversations for training](privacy.md#is-it-used-to-train-models). See [What leaves this computer](privacy.md#what-leaves-this-computer).
+> Adding a transcript sends nothing. Your agent then reads it when you process it, and may read it while it works on anything in the same project: what it reads goes to its provider. If the people in the meeting or your client do not allow that, do not add it. Check first whether your subscription [uses your conversations for training](privacy.md#is-it-used-to-train-models). See [What leaves this computer](privacy.md#what-leaves-this-computer).
 
 ### Process it again
 

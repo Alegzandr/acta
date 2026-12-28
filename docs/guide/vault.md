@@ -27,7 +27,7 @@ Go › Go to vault lists all entries. A project that has entries also has its ow
 
 ### From another password manager
 
-Use Tools › Import passwords… and choose the file your password manager exported. Acta reads the CSV files of Bitwarden, 1Password, KeePassXC, Chrome and Firefox, and Bitwarden's unencrypted JSON. Before it adds anything, it shows what it found and asks in which project to put it. For several clients, import one file for each.
+Use Tools › Import passwords… and choose the file your password manager exported. Acta reads the CSV files of Bitwarden, 1Password, KeePassXC, Chrome and Firefox, and Bitwarden's unencrypted JSON. One-time codes and custom fields come too, attached files do not. Before it adds anything, Acta says how many entries it found and where they go: "All projects", unless you choose one under "Into". For several clients, import one file for each, into its project.
 
 Your agent has no access to them until you give it. Keep the other manager until you have checked. The exported file still holds every password in plain text, so do not save it in a synchronised folder: move it to the trash when Acta offers it, then empty that trash.
 
@@ -43,7 +43,7 @@ The vault locks by itself:
 
 - after 30 minutes without use, which you can change in Settings › Vault;
 - when the computer sleeps;
-- on Windows and macOS, when you lock your session;
+- on Windows and macOS, when you lock your session, but not on Linux;
 - when Acta quits.
 
 Tools › Lock vault locks it at once. Do it when you step away: while the vault is open, a program running under your account could read Acta's memory.
