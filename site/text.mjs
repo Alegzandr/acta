@@ -138,6 +138,7 @@ export const TEXT = {
     guide: {
       title: "Guide",
       groups: { start: "Start", agent: "With your agent", daily: "Every day", data: "Your data" },
+      page: "Documentation",
       heading: "Acta documentation",
       description:
         "The full documentation of Acta: projects and topics, notes, working with Claude Code, Codex and Gemini, knowledge, questions, meetings, files, vault, backups and privacy.",
@@ -152,10 +153,9 @@ export const TEXT = {
       next: "Next",
       previous: "Previous",
       edit: "Edit this page on GitHub",
-      suffix: "Acta guide",
     },
     install: {
-      title: "Install Acta on Windows, macOS or Linux",
+      title: "Install on Windows, macOS or Linux",
       nav: "Install",
       description:
         "Install Acta in one command on Windows 10 and 11, macOS 13.5 or later, and Linux. No administrator rights. What to do if Windows or macOS shows a warning.",
@@ -336,6 +336,7 @@ export const TEXT = {
     guide: {
       title: "Guide",
       groups: { start: "Prise en main", agent: "Avec votre agent", daily: "Au quotidien", data: "Vos données" },
+      page: "Toute la documentation",
       heading: "Documentation d’Acta",
       description:
         "La documentation complète d’Acta : projets et sujets, notes, travail avec Claude Code, Codex ou Gemini, questions, réunions, fichiers, sauvegardes et confidentialité.",
@@ -350,10 +351,9 @@ export const TEXT = {
       next: "Suivant",
       previous: "Précédent",
       edit: "Modifier cette page sur GitHub",
-      suffix: "Guide d’Acta",
     },
     install: {
-      title: "Installer Acta sur Windows, macOS ou Linux",
+      title: "Installer sur Windows, macOS ou Linux",
       nav: "Installer",
       description:
         "Installez Acta en une commande sur Windows 10 et 11, macOS 13.5 ou plus récent, et Linux. Sans droits d’administrateur. Que faire si un avertissement s’affiche.",

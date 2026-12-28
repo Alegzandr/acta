@@ -33,7 +33,8 @@ const THEME = `<script>try{document.documentElement.className="js",document.docu
 const reader = (french) =>
   `<script>try{const l=localStorage.language||(navigator.languages.find((one)=>/^(en|fr)\\b/.test(one))||"en").slice(0,2);if(l==="fr"&&performance.getEntriesByType("navigation")[0]?.type!=="back_forward"&&!document.referrer.startsWith(location.origin+"/"))location.replace(${JSON.stringify(french)}+location.search+location.hash)}catch{}</script>`;
 
-function frame(at, { title, description, body, data = [], image, kind = "website", home: first = false }) {
+function frame(at, { title: name, description, body, data = [], image, kind = "website", home: first = false }) {
+  const title = first ? name : `${name} | Acta`;
   const { language, text, path, base, icon } = at;
   const { home, root, whole } = links(at);
   const there = other(language);
@@ -311,7 +312,7 @@ ${groups.map(([name, list]) => `<div class="group"><h2>${name}</h2><ul>${list}</
       [text.guide.title, "guide/"],
     ]),
   ];
-  return frame(at, { title: text.guide.heading, description: text.guide.description, body, data });
+  return frame(at, { title: text.guide.page, description: text.guide.description, body, data });
 }
 
 export function chapterPage(at) {
@@ -357,10 +358,10 @@ ${
       [text.guide.title, "guide/"],
       [chapter.title, `guide/${chapter.id}/`],
     ]),
-    ...(filmData(at, chapter.id, `${chapter.title}, ${text.guide.suffix}`, chapter.summary) ?? []),
+    ...(filmData(at, chapter.id, `${chapter.title} | Acta`, chapter.summary) ?? []),
   ];
   return frame(at, {
-    ...{ title: `${chapter.title} | ${text.guide.suffix}`, description: chapter.summary },
+    ...{ title: chapter.title, description: chapter.summary },
     ...{ body, data, kind: "article" },
   });
 }
@@ -420,7 +421,7 @@ export function missingPage({ base }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${TEXT.en.missing.title}, Acta</title>
+<title>${TEXT.en.missing.title} | Acta</title>
 ${THEME}
 <link rel="icon" type="image/png" href="${base}icon.png">
 <link rel="stylesheet" href="${base}style.css">

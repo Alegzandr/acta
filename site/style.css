@@ -688,12 +688,10 @@ main > .contents {
   border-radius: var(--radius);
 }
 :is(.reader aside nav, .sections) a[aria-current] {
-  /* The room its bolder letters take, so that a title does not go to the next line as one scrolls. */
-  padding-right: 2px;
-  letter-spacing: -0.005em;
   background: var(--fill-selected);
   color: var(--text);
-  font-weight: 500;
+  /* Bolder without wider letters: a title would go to the next line as one scrolls. */
+  -webkit-text-stroke: 0.35px;
 }
 .crumbs {
   color: var(--text-subtle);
