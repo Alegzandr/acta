@@ -60,6 +60,10 @@
 .a-button:disabled {
   pointer-events: none;
 }
+.a-button:is([data-variant="secondary"], [data-variant="ghost"])[aria-disabled="true"] {
+  background: none;
+  color: var(--text-disabled);
+}
 .a-button:is([data-variant="primary"], [data-variant="danger"]):is(:disabled, [aria-disabled="true"]) {
   background: var(--fill-selected);
 }

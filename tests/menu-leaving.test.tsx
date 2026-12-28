@@ -117,3 +117,48 @@ test("a press outside a menu of the right click only closes it, and one of a but
   expect(onClose).toHaveBeenCalledTimes(2);
   await act(() => root.unmount());
 });
+
+const over = (on: Element | null | undefined) =>
+  act(() => on?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, clientX: 0, clientY: 0 })));
+const key = (name: string) =>
+  act(() => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })));
+const lit = () => document.activeElement?.closest("[role=menuitem]")?.textContent ?? null;
+
+test("only the line under the pointer is lit, none on a greyed one, a separator or outside", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const items: MenuEntry[] = [
+    { id: "open", label: "Open" },
+    "line",
+    { id: "paste", label: "Paste", disabled: true },
+    { id: "status", label: "Set status", submenu: [{ id: "done", label: "Done" }] },
+    { id: "last", label: "Last" },
+  ];
+  // Opened by a click: nothing is lit, and the keys start at an end.
+  document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+  await act(() =>
+    root.render(<Menu label="Row" items={items} anchor={{ x: 0, y: 0 }} onPick={() => {}} onClose={() => {}} />),
+  );
+  const menu = document.querySelector(".a-menu");
+  expect([lit(), document.activeElement]).toEqual([null, menu]);
+  await key("ArrowUp");
+  expect(lit()).toBe("Last");
+  const line = (text: string) =>
+    [...document.querySelectorAll("[role=menuitem]")].find((one) => one.textContent === text);
+  for (const away of [line("Paste"), document.querySelector(".a-menu-line"), menu]) {
+    await over(line("Open"));
+    expect(lit()).toBe("Open");
+    await over(away);
+    expect(lit()).toBeNull();
+  }
+  // A submenu that the pointer opens leaves the keyboard on its line, and closes on a greyed one.
+  await over(line("Set status"));
+  expect([lit(), document.querySelectorAll(".a-menu").length]).toEqual(["Set status", 2]);
+  await key("ArrowRight");
+  expect(lit()).toBe("Done");
+  await key("Escape");
+  expect([lit(), document.querySelectorAll(".a-menu").length]).toEqual(["Set status", 1]);
+  await over(line("Set status"));
+  await over(line("Paste"));
+  expect([lit(), document.querySelectorAll(".a-menu").length]).toEqual([null, 1]);
+  await act(() => root.unmount());
+});

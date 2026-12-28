@@ -37,21 +37,32 @@ type MenuProps = {
   onClose: () => void;
   /** Left and right leave a menu of the menu bar for its neighbour. */
   onSide?: (step: -1 | 1) => void;
+  /** A submenu that the pointer opened on its way: it leaves the keyboard where it is. */
+  isQuiet?: boolean;
 };
 
 const EDGE = 8;
 /** On its way to a submenu, the pointer opens the line it stays on this long. */
 const REST_MS = 150;
 
+/** The last thing the person did was on the keyboard: a menu that opens then has its first line lit. */
+let byKey = true;
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", () => (byKey = true), true);
+  window.addEventListener("pointerdown", () => (byKey = false), true);
+}
+
 /** Closes on Esc, Tab, a press outside or a pick, and gives the focus back. */
-export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }: MenuProps) {
+export function Menu({ label, items, anchor, compact, onPick, onClose, onSide, isQuiet }: MenuProps) {
   const box = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", at: 0 });
-  const [open, setOpen] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  /** `quiet`: opened by the pointer, the keyboard stays on the line. */
+  const [open, setOpen] = useState<{ id: string; anchor: HTMLElement; quiet: boolean } | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   /** Where the pointer was last on a line that opens a submenu. */
   const left = useRef({ id: "", x: 0, y: 0 });
   const rest = useRef(0);
+  const quiet = useRef(isQuiet);
   useEffect(() => () => window.clearTimeout(rest.current), []);
 
   useLayoutEffect(() => {
@@ -74,9 +85,12 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
   useEffect(() => {
     const before = document.activeElement;
     const first = box.current?.querySelector<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])");
-    (first ?? box.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
+    if (byKey && !quiet.current) (first ?? box.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
+    else if (!quiet.current) box.current?.focus();
     return () => {
-      if (before instanceof HTMLElement) before.focus();
+      // Another line of the menu it hangs from may have the keyboard already.
+      const { activeElement } = document;
+      if (before instanceof HTMLElement && (!activeElement || activeElement === document.body)) before.focus();
     };
   }, []);
 
@@ -98,12 +112,18 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
     const beside = open.id === left.current.id && document.querySelector(".a-menu[data-nested]");
     return Boolean(beside && heading(left.current, to, beside.getBoundingClientRect()));
   }
+  /** No line is lit: the menu itself keeps the keyboard. */
+  const unlight = () => box.current?.focus({ preventScroll: true });
   /** On a line: it takes the keyboard, and what it opens replaces what another one did. */
   function onPointer(e: PointerEvent<HTMLElement>, item: Exclude<MenuEntry, "line">): void {
     const line = e.currentTarget;
     const take = () => {
-      if (!item.disabled) line.focus({ preventScroll: true });
-      setOpen(item.submenu && !item.disabled ? { id: item.id, anchor: line } : null);
+      if (item.disabled) unlight();
+      else line.focus({ preventScroll: true });
+      setOpen((now) => {
+        if (!item.submenu || item.disabled) return null;
+        return now?.id === item.id ? now : { id: item.id, anchor: line, quiet: true };
+      });
     };
     const crosses = crossing(e, item.id);
     const waits = rest.current !== 0;
@@ -129,13 +149,16 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
     // The disabled ones too: a menu can be read whole.
     const all = rows();
     const at = all.indexOf(document.activeElement as HTMLElement);
-    const go = (i: number) => all[(i + all.length) % all.length]?.focus();
+    const go = (i: number) => {
+      setOpen(null);
+      all[(i + all.length) % all.length]?.focus();
+    };
     switch (e.key) {
       case "ArrowDown":
         go(at + 1);
         break;
       case "ArrowUp":
-        go(at - 1);
+        go(at < 0 ? all.length - 1 : at - 1);
         break;
       case "Home":
         go(0);
@@ -144,6 +167,10 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
         go(all.length - 1);
         break;
       case "Escape":
+        // One level at a time.
+        if (open) setOpen(null);
+        else onClose();
+        break;
       case "Tab":
         onClose();
         break;
@@ -170,9 +197,10 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
           onPick(numbered.id);
           break;
         }
-        const from = text.length > 1 ? at : at + 1;
+        const from = text.length > 1 ? Math.max(at, 0) : at + 1;
         const order = [...all.slice(from), ...all.slice(0, from)];
-        order.find((row) => row.textContent?.toLowerCase().startsWith(text))?.focus();
+        const found = order.find((row) => row.textContent?.toLowerCase().startsWith(text));
+        if (found) go(all.indexOf(found));
       }
     }
     e.preventDefault();
@@ -206,7 +234,13 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
         data-nested={nested || undefined}
         data-compact={compact || undefined}
         style={place}
+        tabIndex={-1}
         onKeyDown={onKeyDown}
+        // On a separator, a heading or outside, no line is lit but the one whose submenu is open.
+        onPointerOver={(e) => {
+          if (!open && !(e.target as Element).closest("[role^=menuitem]")) unlight();
+        }}
+        onPointerLeave={() => !open && unlight()}
       >
         {items.map((item, i) =>
           item === "line" ? (
@@ -237,7 +271,7 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
               onPointerMove={(e) => onPointer(e, item)}
               onClick={(e) => {
                 if (item.disabled) return;
-                if (item.submenu) setOpen({ id: item.id, anchor: e.currentTarget });
+                if (item.submenu) setOpen({ id: item.id, anchor: e.currentTarget, quiet: e.detail > 0 });
                 else onPick(item.id);
               }}
             >
@@ -259,7 +293,8 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide }:
       </div>
       {open && submenu && submenu !== "line" && submenu.submenu && (
         <Menu
-          key={open.id}
+          key={`${open.id} ${open.quiet}`}
+          isQuiet={open.quiet}
           label={submenu.label}
           items={submenu.submenu}
           anchor={open.anchor}

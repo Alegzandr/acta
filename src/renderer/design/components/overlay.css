@@ -21,6 +21,7 @@
   max-height: calc(100vh - 16px);
   padding: var(--s1);
   border-radius: var(--radius-lg);
+  outline: 0;
   overflow-y: auto;
 }
 .a-menu-item {
@@ -43,6 +44,10 @@
 }
 .a-menu-item[aria-disabled="true"] {
   color: var(--text-disabled);
+}
+/* The keys stop on it, so that a menu can be read whole. The pointer never lights it. */
+.a-menu-item[aria-disabled="true"]:not(:focus-visible) {
+  background: none;
 }
 .a-menu-item[data-tone="danger"] {
   color: var(--danger);
