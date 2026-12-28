@@ -1,7 +1,7 @@
 {
   "name": "acta",
   "productName": "Acta",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "description": "Local-first desktop app that complements Claude Code: a project tracker for the human and a structured, scoped memory for the agent.",
   "license": "MIT",
