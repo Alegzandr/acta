@@ -13,9 +13,9 @@ GitHub release.
   line, on a separator or out of the menu, nor when a menu opens with a click.
 - An agent started from Acta, or in a linked folder, stays in its project when it runs the `acta`
   command itself, as it already did with Acta's tools: it no longer gets the title, the folders
-  or the briefing of another project by naming it or by going to its folder. It no longer links a folder to a project you already
-  have either: do that in Acta, or with `acta link` in your own terminal, not with `!` in Claude
-  Code. Your own commands see all your projects, as before.
+  or the briefing of another project by naming it or by going to its folder. It no longer links
+  a folder to a project you already have either: do that in Acta, or with `acta link` in your
+  own terminal, not with `!` in Claude Code. Your own commands see all your projects, as before.
 - In the vault, a title, a host or a site being typed is kept when you change tab with the
   keyboard or quit Acta. It was lost.
 - The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one

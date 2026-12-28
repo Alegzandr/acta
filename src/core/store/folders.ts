@@ -81,7 +81,7 @@ export const allFolders = (store: Store): Folder[] =>
   store.all<FolderRow>(`SELECT ${COLS} FROM folders WHERE deleted_at IS NULL ORDER BY project_id, id`).map(folderOf);
 
 /** Those of owners that are not in the trash, by themselves or with what holds them. */
-const reachableFolders = (store: Store): Folder[] =>
+export const reachableFolders = (store: Store): Folder[] =>
   store
     .all<FolderRow>(
       `SELECT ${COLS} FROM folders WHERE deleted_at IS NULL

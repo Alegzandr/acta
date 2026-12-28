@@ -121,7 +121,7 @@ test("a session that ended says nothing of its project: the folder may have left
   expect(await agent(["brief"], { cwd: elsewhere })).toContain("P-2");
 });
 
-test("a folder of another project stays there: inside it, and a worktree of it", async () => {
+test("a folder of another project stays there: around it, inside it, and a worktree of it", async () => {
   const { desk, store, elsewhere, agent } = await world();
   await desk.session("s1").call("brief");
   const inside = path.join(elsewhere, "inside");
@@ -131,13 +131,37 @@ test("a folder of another project stays there: inside it, and a worktree of it",
   addFolder(store, { owner: { level: "project", id: 2 }, path: storedForm(repo.dir) }, "human");
   const tree = path.join(tempDir(), "tree");
   repo.git("worktree", "add", "-q", "-b", "other", tree);
+  // One that P-2 shares with a third project, and one that it shares with P-1.
+  createProject(store, { title: "Third" }, "human");
+  const shared = tempDir();
+  const both = tempDir();
+  const share = (dir: string, id: number) =>
+    addFolder(store, { owner: { level: "project", id }, path: storedForm(dir) }, "human");
+  for (const id of [2, 3]) share(shared, id);
+  for (const id of [1, 2]) share(both, id);
+  fs.mkdirSync(path.join(shared, "inside"));
   const before = allFolders(store);
-  for (const folder of [inside, repo.dir, tree]) {
+  for (const folder of [inside, repo.dir, tree, path.dirname(repo.dir), path.join(shared, "inside"), both]) {
     expect(await agent(["link", folder]), folder).toMatch(REFUSED);
   }
   expect(allFolders(store)).toEqual(before);
   // One that nobody has goes to the session's project.
   expect(await agent(["link", tempDir(), "--add", "--keep-auto-memory"])).toMatch(/^ok linked .* to P-1/);
+});
+
+test("a worktree of its project is linked to a topic, by a session that no server registered too", async () => {
+  const { desk, agent } = await world();
+  const tree = path.join(tempDir(), "tree");
+  desk.repo.git("worktree", "add", "-q", "-b", "other", tree);
+  expect(await agent(["link", "--topic", "T-1", "--keep-auto-memory"], { cwd: tree })).toMatch(/^ok linked .* to T-1/);
+});
+
+test("Codex says its session under either name", async () => {
+  const { desk, elsewhere } = await world();
+  await desk.session("c1").call("brief");
+  for (const name of ["CODEX_THREAD_ID", "CODEX_SESSION_ID"]) {
+    expect(await desk.run(["brief"], { cwd: elsewhere, env: { [name]: "c1" } }), name).toContain("P-1");
+  }
 });
 
 test("sessions names those of its project only", async () => {

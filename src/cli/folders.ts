@@ -8,7 +8,7 @@ import { effectiveRules, foldersAt, isAutomatic, rulesOf, samePath } from "../co
 import { type FolderPlan, planFolders } from "../core/claude/launch.ts";
 import { LOCAL_SETTINGS, removeSettings, syncFolder } from "../core/claude/settings.ts";
 import { invalid, notFound, oneOf } from "../core/error.ts";
-import { canonical } from "../core/folder-path.ts";
+import { canonical, contains } from "../core/folder-path.ts";
 import { inspect } from "../core/git/info.ts";
 import {
   COMMIT_MODES,
@@ -19,10 +19,11 @@ import {
   ownerId,
   parseShortId,
 } from "../core/model.ts";
+import { currentOs } from "../core/paths.ts";
 import {
   addFolder,
   folders,
-  resolveFolder,
+  reachableFolders,
   setActiveFolder,
   setCommitSettings,
   visibleFolders,
@@ -79,14 +80,27 @@ function defaultOwner(store: Store, folder: string): Owner {
 
 const NOT_YOURS = "only the user links this folder: in Acta, or with `acta link` in their own terminal";
 
-/** Whether another project has `folder`, or the main checkout of its worktree, as a session there would find it. */
-async function isElsewhere(store: Store, folder: string, projectId: number): Promise<boolean> {
+/**
+ * Whose `folder` is for a session of project `projectId`. The deepest folders
+ * around it say so, then those around the main checkout of its worktree, as for
+ * a session there. One that holds a folder of another project is that one's too:
+ * a link above a worktree would take its sessions.
+ */
+async function whose(store: Store, folder: string, projectId: number): Promise<"own" | "other" | "free"> {
+  const all = reachableFolders(store);
+  const isOther = (f: { projectId: number }) => f.projectId !== projectId;
+  const isLinked = all.some((f) => !isOther(f) && samePath(f.path, folder));
+  if (!isLinked && all.some((f) => isOther(f) && contains(currentOs, folder, f.path) !== null)) return "other";
   for (const at of await lookupDirs(folder)) {
-    if (foldersAt(store, at).some((f) => f.projectId !== projectId)) return true;
-    const found = resolveFolder(store, at);
-    if (found) return found.projectId !== projectId;
+    const around = all.flatMap((f) => {
+      const depth = contains(currentOs, f.path, at);
+      return depth === null ? [] : [{ projectId: f.projectId, depth }];
+    });
+    const deepest = Math.max(...around.map((f) => f.depth));
+    const nearest = around.filter((f) => f.depth === deepest);
+    if (nearest.length > 0) return nearest.some(isOther) ? "other" : "own";
   }
-  return false;
+  return "free";
 }
 
 /**
@@ -105,10 +119,9 @@ async function agentsOwner(cli: Cli, folder: string, given: Owner | undefined): 
     return defaultOwner(store, folder);
   }
   const owner = checkOwner(agent, given ?? { level: "project", id: projectId });
-  if (await isElsewhere(store, folder, projectId)) throw invalid(`it is linked to another project; ${NOT_YOURS}`);
-  if (projectOfSession(store) === null && resolveFolder(store, folder)?.projectId !== projectId) {
-    throw invalid(NOT_YOURS);
-  }
+  const found = await whose(store, folder, projectId);
+  if (found === "other") throw invalid(`it is linked to another project, or holds a folder that is; ${NOT_YOURS}`);
+  if (found === "free" && projectOfSession(store) === null) throw invalid(NOT_YOURS);
   return owner;
 }
 
