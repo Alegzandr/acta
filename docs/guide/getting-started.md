@@ -38,9 +38,9 @@ Menus and buttons carry the name of the agent you use. This guide says "your age
 
 | Agent | You sign in with | Program Acta installs |
 |---|---|---|
-| Claude Code | Your Claude subscription | Claude Code |
-| Codex | Your ChatGPT account | Codex CLI |
-| Gemini | Your Google account | Antigravity CLI |
+| Claude Code | A Claude plan: Pro, Max, Ultra, Team or Enterprise | Claude Code |
+| Codex | Your ChatGPT account. A paid plan allows more: see [what each one includes](https://learn.chatgpt.com/docs/pricing.md) | Codex CLI |
+| Gemini | Your Google account. A free personal one is enough | Antigravity CLI, Google's program for working with Gemini on a computer |
 
 They do the same work in Acta. For the few differences, see [Claude Code, Codex and Gemini](agent.md#claude-code-codex-and-gemini).
 
@@ -86,14 +86,14 @@ Each missing tool has a button to install it. Acta shows the exact command first
 
 ## Connect Acta to your agent
 
-Use Tools › Set up your agent. Acta shows what will change and asks you to confirm. From then on the agent can read and write in Acta.
+Use Tools › Set up your agent. Acta shows what will change and asks you to confirm. From then on the agent can read and write in Acta. If the agent asks once whether you trust Acta's hooks, say yes: they are what tells it about your topic when it starts.
 
 You can take it all back with "Remove from your agent", in Settings › Your agent. Your projects stay. The detail of what changes is in [What setup changes](agent.md#what-setup-changes).
 
 ## First steps
 
 1. Choose "Capture a note" at the top of the left sidebar, or press `Mod+N`. Write an idea, a bug or a request, and choose "Add". The note goes to the inbox.
-2. Open the project's Inbox in the left sidebar and choose "File with your agent". It proposes topics for your notes. Say yes, or say what to change.
+2. Open the project's Inbox in the left sidebar and choose "File with your agent". It proposes topics for your notes, in the terminal that opens. Say yes, or say what to change.
 3. Open a topic and choose "Start your agent", at the top of its page. It already knows the topic, so tell it what you want in plain words. For example:
 
 > Read the topic, then ask me what you need to know before you start.

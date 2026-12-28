@@ -41,9 +41,9 @@ A name is enough. You can add a job title, a company and an e-mail address, and 
 
 A contact belongs to one project, to one epic, or to all projects. A new one goes to the project you are in, so a client's people stay out of another client's lists. Change it with "Move to…".
 
-### The same person twice
+### A person appears twice
 
-Open the one you do not want to keep and choose "Merge into…", then the other. Everything that named the first now names the second, which also takes the details it did not have. `Mod+Z` undoes it.
+Open the one you do not want to keep and choose Page › Merge contact into…, then the other. Everything that named the first now names the second, which also takes the details it did not have. Edit › Undo takes it back.
 
 ## Write to someone
 

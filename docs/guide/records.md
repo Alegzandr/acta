@@ -12,7 +12,7 @@ Each epic and topic has a short id, such as `E-2` or `T-42`. You and your agent 
 - **Knowledge** lists the documents and memories that apply here. See [Knowledge](knowledge.md).
 - **Timeline** is what happened, newest first. Each line is an **entry**: progress, a decision or a discussion. Show only the decisions to see what was settled, and why.
 
-You can correct anything your agent wrote. Right-click an entry to edit it, change its type or delete it. To add something of your own, write a note and [file it on the topic](notes.md#file-by-hand).
+You can correct anything your agent wrote. Right-click an entry to edit it, change its type or delete it. Click the pencil of the current state or the description to rewrite them. To add something of your own, write a note and [file it on the topic](notes.md#file-by-hand).
 
 ## Create, rename, delete
 
@@ -38,13 +38,13 @@ Click the status under the title of a topic, or press `S`, then `1` to `6`. Your
 
 ## Priority
 
-When some topics matter more than others, give them a priority: **Critical**, **High**, **Medium** or **Low**. It can also say how serious a finding is. Use Page › Set priority, or press `P`, then `1` to `4`, or `5` for none.
+When some topics matter more than others, give them a priority: **Critical**, **High**, **Medium** or **Low**. It can also say how serious a finding is. Use Page › Set priority and choose one, or press `P`, then `1` to `4`, or `5` for none.
 
 Click "Priority" at the top of a project's table to put the most pressing topics first. Your agent sees the priority too, and sets it when you ask.
 
 ## Due dates
 
-Use Page › Set due date…, or press `D`, on a project, an epic or a topic. You can type the date:
+Use Page › Set due date…, or press `D`, on a project, an epic or a topic. It is a deadline: choose the day in the calendar, or type it:
 
 - `fri`, `tomorrow`, `next week`
 - `in 3d`
@@ -68,7 +68,7 @@ The page of a project or an epic opens with its Overview. It shows only what nee
 - notes that have been in the inbox for a week;
 - what was done, decided and created in the last 7 days.
 
-Each line is a link that filters the table of topics below. When there is nothing to do, it says "Nothing needs attention."
+Back after a few weeks? Read what is blocked and late here, then the current state of each active topic. Each line of the Overview is a link that filters the table of topics below. When there is nothing to do, it says "Nothing needs attention."
 
 ## Find something
 

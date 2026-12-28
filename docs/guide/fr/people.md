@@ -41,9 +41,9 @@ Un nom suffit. Vous pouvez ajouter une fonction, une entreprise et une adresse e
 
 Un contact appartient à un projet, à un epic ou à tous les projets. Un nouveau contact va dans le projet où vous êtes : les personnes d’un client n’apparaissent donc pas dans les listes d’un autre. Changez-le avec « Déplacer vers… ».
 
-### Deux fois la même personne
+### Une personne en double
 
-Ouvrez le contact que vous ne voulez pas garder et choisissez « Fusionner avec… », puis l’autre. Tout ce qui citait le premier cite désormais le second, qui reprend aussi les détails qui lui manquaient. `Mod+Z` l’annule.
+Ouvrez le contact que vous ne voulez pas garder et choisissez Page › Fusionner le contact avec…, puis l’autre. Tout ce qui citait le premier cite désormais le second, qui reprend aussi les détails qui lui manquaient. Édition › Annuler revient en arrière.
 
 ## Écrire à quelqu’un
 

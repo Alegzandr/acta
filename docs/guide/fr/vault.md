@@ -8,7 +8,7 @@ Utilisez Outils › Activer les accès….
 
 **Sous Windows**, les accès s’ouvrent avec Windows Hello : votre code PIN, votre visage ou votre empreinte. Si vous n’avez pas encore de code PIN, Acta vous envoie d’abord dans les paramètres de Windows.
 
-Acta montre ensuite votre **clé de récupération** : 24 mots qui ouvrent les accès si Windows Hello est réinitialisé, ou si vous changez d’ordinateur. Ils ne s’affichent qu’une fois. Imprimez-les, ou gardez-les sur un autre appareil.
+Acta montre ensuite votre **clé de récupération** : 24 mots qui ouvrent les accès si Windows Hello est réinitialisé, ou sur un autre ordinateur, avec une [sauvegarde](#sauvegardes). Ils ne s’affichent qu’une fois. Imprimez-les, ou gardez-les sur un autre appareil.
 
 **Sous macOS et Linux**, vous choisissez un mot de passe principal. Notez-le en lieu sûr.
 
@@ -20,8 +20,8 @@ Acta montre ensuite votre **clé de récupération** : 24 mots qui ouvrent les 
 Utilisez Fichier › Nouvel accès et choisissez sa catégorie : compte, clé d’API, serveur, base de données, variables d’environnement, certificat ou note secrète.
 
 - Un accès appartient à un projet, ou à tous les projets. Un nouvel accès va dans le projet sur lequel vous travaillez.
-- « Définir… » enregistre une valeur secrète. « Générer… » en crée une solide pour vous.
-- Pour des variables d’environnement, copiez le texte de votre fichier `.env`, puis choisissez « Coller un .env ». Acta lit le presse-papiers, le vide, et montre les noms trouvés avant de les ajouter.
+- « Définir… » enregistre une valeur secrète. « Générer… » en crée une solide pour vous.
+- Pour des variables d’environnement, copiez le texte de votre fichier `.env`, puis choisissez « Coller un .env ». Acta lit le presse-papiers, le vide, et montre les noms trouvés avant de les ajouter.
 
 Aller › Aller aux accès les montre tous. Un projet qui a des accès a aussi sa propre ligne Accès dans l’arborescence.
 
@@ -33,7 +33,7 @@ Le fichier exporté contient encore tous les mots de passe en clair : mettez-le
 
 ## Utiliser une valeur
 
-Choisissez « Copier » à côté de la valeur. Acta vide le presse-papiers après 30 secondes. « Afficher » montre la valeur un court instant.
+Choisissez « Copier » à côté de la valeur. Acta vide le presse-papiers après 30 secondes. « Afficher » montre la valeur un court instant.
 
 Les titres, noms d’utilisateur, sites et hôtes ne sont pas des valeurs secrètes : ils restent lisibles quand les accès sont verrouillés. Ne mettez pas de mot de passe dans un titre.
 
@@ -41,17 +41,17 @@ Les titres, noms d’utilisateur, sites et hôtes ne sont pas des valeurs secrè
 
 Les accès se verrouillent d’eux-mêmes :
 
-- après 30 minutes sans utilisation ;
-- quand l’ordinateur se met en veille ;
-- sous Windows, quand vous verrouillez votre session ;
+- après 30 minutes sans utilisation ;
+- quand l’ordinateur se met en veille ;
+- sous Windows, quand vous verrouillez votre session ;
 - quand Acta se ferme.
 
 Outils › Verrouiller les accès les verrouille tout de suite. Faites-le quand vous vous absentez : tant que les accès sont ouverts, un programme lancé sous votre compte pourrait lire la mémoire d’Acta.
 
 ## La clé de récupération sous Windows
 
-- Si Windows Hello n’ouvre plus les accès, lancez « Déverrouiller avec la clé de récupération… » depuis la palette, puis configurez à nouveau Windows Hello.
-- « Remplacer la clé de récupération… » en crée une nouvelle. L’ancienne cesse d’ouvrir les accès, mais ouvre toujours les sauvegardes faites avant.
+- Si Windows Hello n’ouvre plus les accès, tapez « Déverrouiller avec la clé de récupération… » dans le champ de recherche de la barre de titre, puis configurez à nouveau Windows Hello.
+- « Remplacer la clé de récupération… » en crée une nouvelle. L’ancienne cesse d’ouvrir les accès, mais ouvre toujours les sauvegardes faites avant.
 
 ## Votre agent et les accès
 
@@ -67,7 +67,7 @@ Cochez ensuite ce que l’agent peut demander, sous « Utilisations autorisées
 
 « Une fois par session » dure jusqu’au verrouillage des accès. L’activité de l’accès garde chaque demande.
 
-Votre agent voit le titre, le nom d’utilisateur, les sites et le nom des champs, jamais une valeur. Une commande que vous autorisez reçoit la valeur : lisez-la avant d’accepter. Si la commande affiche la valeur, Acta la masque dans ce que lit l’agent.
+Votre agent voit le titre, le nom d’utilisateur, les sites et le nom des champs, jamais une valeur. Une commande que vous autorisez reçoit la valeur : lisez-la avant d’accepter, et refusez un script que vous ne connaissez pas. Si la commande affiche la valeur, Acta la masque dans ce que lit l’agent. C’est un filet, pas une garantie : une commande peut encore transformer la valeur, l’écrire dans un fichier ou l’envoyer ailleurs.
 
 ## Sauvegardes
 

@@ -4,9 +4,9 @@ Quelque chose n’est pas là où vous l’attendez, ou ne marche pas. Cherchez 
 
 ## Je ne retrouve pas quelque chose
 
-### J’ai écrit une note et elle n’est plus là
+### Ma note a disparu
 
-Elle est le plus souvent dans la boîte de réception d’un autre projet : une note va dans le projet où vous étiez. Appuyez sur `Mod+K` et tapez un de ses mots : cela cherche dans le texte de toutes les notes, dans tous les projets. Si la note a été classée, regardez sous « Classées » dans la boîte de réception : elle renvoie vers l’endroit où elle est allée. Si vous avez fermé la fenêtre sans enregistrer, rouvrez « Saisir une note » : votre brouillon y est encore.
+Elle est rarement perdue. Le plus souvent, elle est dans la boîte de réception d’un autre projet : une note va dans le projet où vous étiez. Cliquez sur le champ de recherche de la barre de titre et tapez un de ses mots : cela cherche dans le texte de toutes les notes, dans tous les projets. Si la note a été classée, regardez sous « Classées » dans la boîte de réception : elle renvoie vers l’endroit où elle est allée. Si vous avez fermé la fenêtre sans enregistrer, rouvrez « Saisir une note » : votre brouillon y est encore.
 
 ### Un sujet ou un projet a disparu
 
@@ -14,21 +14,31 @@ Regardez dans cet ordre :
 
 1. Sous la ligne « clos » de son projet, dans la barre latérale gauche : les sujets terminés et abandonnés y sont repliés.
 2. Dans la corbeille, en bas de la barre latérale gauche. Ce qui est supprimé y reste 30 jours : sélectionnez-le et choisissez « Restaurer ».
-3. Avec `Mod+K`, par un mot de son titre. Il a pu changer d’epic.
+3. Avec le champ de recherche de la barre de titre, par un mot de son titre. Il a pu changer d’epic.
 
 ### Tout a disparu
 
-Si seule la disposition a changé, utilisez Affichage › Réinitialiser la disposition. Si un projet est vraiment vide, regardez dans la corbeille. Si cela ne suffit pas, un [instantané](data.md#instantanés) ramène un jour antérieur.
+1. Utilisez Affichage › Réinitialiser la disposition. Cela remet seulement la fenêtre en ordre, rien ne peut être perdu.
+2. Regardez le nom du projet : vous êtes peut-être dans un autre.
+3. Regardez dans la corbeille, en bas de la barre latérale gauche.
+
+Seulement si rien de cela n’aide, voyez les [instantanés](data.md#instantanés). En restaurer un ramène **tous** vos projets à un jour antérieur, sans ce que vous avez fait depuis.
+
+Si Acta dit qu’il ne peut pas ouvrir sa base de données, voir [quoi faire](data.md#si-acta-ne-peut-pas-ouvrir-sa-base-de-données).
+
+### J’ai fermé un onglet ou une fenêtre par erreur
+
+Fichier › Rouvrir l’onglet fermé ramène un onglet. Le menu Affichage remet une vue masquée, comme le terminal. Une note que vous écriviez est encore dans « Saisir une note ».
 
 ### J’ai supprimé quelque chose par erreur
 
-`Mod+Z`, tout de suite. Plus tard, utilisez [la corbeille](data.md#la-corbeille).
+Édition › Annuler, ou `Mod+Z`, tout de suite. Plus tard, utilisez [la corbeille](data.md#la-corbeille).
 
 ## Je veux corriger quelque chose
 
-### Mon agent a écrit quelque chose de faux
+### Mon agent s’est trompé
 
-Un clic droit sur l’entrée permet de la modifier, de changer son type ou de la supprimer. Dites-le aussi à l’agent, pour qu’il ne le répète pas : « c’est faux, l’échéance est en mars ». S’il a retenu quelque chose de faux, voir [Ce qui est à vérifier](knowledge.md#ce-qui-est-à-vérifier).
+Dans le journal, un clic droit sur la ligne permet de la modifier, de changer son type ou de la supprimer. Dans l’état actuel ou la description, utilisez le crayon. Dites-le aussi à l’agent, pour qu’il ne le répète pas : « c’est faux, l’échéance est en mars ». S’il a retenu quelque chose de faux, voir [Ce qui est à vérifier](knowledge.md#ce-qui-est-à-vérifier).
 
 ### Une réunion a été mal traitée
 
@@ -40,7 +50,9 @@ Sous « Classées » dans la boîte de réception, remettez la note à traiter
 
 ## Mon agent
 
-### Il ne démarre pas, ou ne répond pas
+### Il ne démarre pas, ou ne répond plus
+
+Il vous attend peut-être : cherchez une question dans le terminal, et répondez-y. Sinon :
 
 1. Lisez le terminal : son propre message y est.
 2. Ouvrez Paramètres › Votre agent. Chaque ligne requise doit être cochée : installé et connecté.
@@ -78,7 +90,16 @@ Pas par Acta, qui ouvre seulement un brouillon. Regardez dans les messages envoy
 ### J’ai oublié un mot de passe
 
 - **La phrase secrète d’une sauvegarde** : personne ne peut la retrouver. Faites une nouvelle sauvegarde.
-- **Le mot de passe principal des accès, ou Windows Hello** : voir [les accès](vault.md#les-activer).
+- **Le mot de passe principal des accès** : personne ne peut le retrouver. Une sauvegarde faite quand les accès étaient déverrouillés contient encore les valeurs. Sinon, elles sont perdues : demandez de nouveaux mots de passe, puis recréez les accès.
+- **Windows Hello a été réinitialisé** : votre [clé de récupération](vault.md#la-clé-de-récupération-sous-windows) ouvre les accès.
+
+### Mon ordinateur est perdu ou volé
+
+1. Changez les mots de passe rangés dans les accès, en commençant par les comptes administrateur, et prévenez les clients concernés.
+2. Déconnectez l’ordinateur perdu du compte de votre agent, sur le site de son fournisseur, et des sites que vous utilisiez dans Acta.
+3. Sur un nouvel ordinateur, installez Acta et importez votre dernière sauvegarde : voir [Changer d’ordinateur](data.md#changer-dordinateur).
+
+Sans chiffrement du disque, une personne qui ouvre votre session ou copie le disque peut lire ce qui [n’est pas chiffré](privacy.md#ce-qui-nest-pas-chiffré). Sans sauvegarde, votre travail est perdu : il n’en existe aucune autre copie.
 
 ### Signaler un problème
 

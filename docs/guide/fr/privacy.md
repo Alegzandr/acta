@@ -18,9 +18,11 @@ L’endroit où se trouve la clé de la base de données dépend du système :
 - **Linux** : dans le Secret Service, qui garde les mots de passe du système. S’il n’y en avait pas quand Acta a créé sa base de données, la clé est dans le fichier `acta.key`, dans le dossier des données.
 - **macOS** : toujours dans le fichier `acta.key`, dans le dossier des données.
 
-Quand la clé n’est pas dans le dossier des données, une personne qui copie ce dossier ne peut pas lire vos données. Quand `acta.key` s’y trouve, elle le peut : activez le chiffrement du disque de votre système, et ne partagez pas de copie de ce dossier.
+Quand la clé n’est pas dans le dossier des données, une personne qui copie ce dossier ne peut pas lire vos données. Quand `acta.key` s’y trouve, elle le peut : ne partagez pas de copie de ce dossier.
 
-Dans tous les cas, cela ne protège pas vos données d’un programme lancé sous votre propre compte. Pour les mots de passe et les clés, utilisez les [accès](vault.md), qui ont leur propre verrou.
+Sur tous les systèmes, activez le chiffrement de votre disque : certaines choses ci-dessous ne sont pas chiffrées par Acta.
+
+Dans tous les cas, cela ne protège pas vos données d’un programme lancé sous votre propre compte. Votre agent en est un : les outils d’Acta le gardent dans son projet, mais une commande que vous lui permettez peut ouvrir tout fichier que vous pouvez ouvrir. Lisez ce qu’il demande. Pour les mots de passe et les clés, utilisez les [accès](vault.md), qui ont leur propre verrou.
 
 ## Ce qui n’est pas chiffré
 
@@ -28,7 +30,7 @@ Dans tous les cas, cela ne protège pas vos données d’un programme lancé sou
 - `linked-folders` : des empreintes de vos dossiers de travail, pour qu’une session de votre agent sache aussitôt si Acta connaît son dossier. Les chemins eux-mêmes n’y sont pas.
 - Les cookies et les données de site du chat et du navigateur de l’agent, dans le dossier des données, comme dans tout navigateur. Ce que garde une extension s’y trouve aussi.
 - Un fichier joint, tant que vous l’avez ouvert dans une autre application. Voir [quand la copie est supprimée](notes.md#travailler-avec-les-fichiers-joints).
-- Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
+- Les fichiers que vous enregistrez vous-même, avec « Enregistrer comme fichier… » par exemple.
 - Les dossiers qu’Acta crée dans `acta-projects`, dans votre dossier personnel, pour les projets qui n’en ont pas. Chacun porte le nom de son projet et contient ce que votre agent y écrit. Pour qu’un nom n’apparaisse pas sur le disque, choisissez d’abord un dossier vous-même.
 - Le journal technique d’Acta. Il contient des messages techniques, pas vos textes.
 - Les conversations de votre agent. C’est l’agent, et non Acta, qui les garde sur votre ordinateur, et elles comprennent ce qu’il a lu dans Acta. Claude Code les garde en clair dans `~/.claude/projects/`, pendant 30 jours par défaut : le réglage `cleanupPeriodDays` change cette durée. Voir [sa documentation](https://code.claude.com/docs/en/data-usage) (en anglais).
@@ -52,8 +54,18 @@ Cela dépend de votre abonnement, pas d’Acta. Cherchez le réglage dans votre 
 <!-- only with: codex gemini -->
 ### Avec Codex ou Gemini
 
-- **Codex** : la gestion des données de votre compte ChatGPT, dans ses paramètres.
+- **Codex** : dans ChatGPT, Paramètres, puis Gestion des données. Regardez-y avant de lui donner les documents d’un client.
 - **Gemini** : les réglages d’Antigravity, le programme que lance Acta. Voir [ses questions et réponses](https://www.antigravity.google/docs/faq) (en anglais).
+
+### Effacer les conversations de votre agent
+
+- **Claude Code** : supprimez les dossiers du client dans `~/.claude/projects/` (sous Windows, `%USERPROFILE%\.claude\projects`). Chacun porte comme nom le chemin de son dossier de travail. Pour la copie d’Anthropic, cherchez « Delete sessions stored by Anthropic » dans les paramètres de claude.ai.
+
+<!-- only with: codex gemini -->
+### Effacer celles de Codex ou de Gemini
+
+- **Codex** : ses conversations sont dans `~/.codex/sessions`, par date. Pour la copie d’OpenAI, voir la gestion des données de votre compte.
+- **Gemini** : elles sont dans `~/.gemini/antigravity-cli`, dans `conversations`. Pour la copie de Google, voir les paramètres de votre compte Google.
 
 ## Quel chiffrement
 
@@ -76,10 +88,10 @@ Acta ne charge pas les images du web présentes dans vos textes : ouvrir une no
 
 ## Tout supprimer
 
-1. Dans Paramètres › Votre agent, choisissez « Retirer de votre agent ».
-2. Dans Paramètres › Données, choisissez « Réinitialiser Acta… ». Cochez les cases pour supprimer aussi les connexions et les modèles vocaux. Vos réglages et le journal technique restent.
+1. Dans Paramètres › Votre agent, choisissez « Retirer de votre agent ».
+2. Dans Paramètres › Données, choisissez « Réinitialiser Acta… ». Cochez les cases pour supprimer aussi les connexions et les modèles vocaux. Vos réglages et le journal technique restent.
 3. Désinstallez Acta. Sous Windows, utilisez la liste des applications installées du système. Pour macOS et Linux, voir la [page d’installation](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall) (en anglais).
-4. Supprimez le dossier des données, indiqué en haut de cette page. Sous macOS, supprimez aussi le dossier du journal technique, `~/Library/Logs/Acta` ; sous Linux, `~/.local/state/acta`. Sous Windows, ce journal est dans le dossier des données.
+4. Supprimez le dossier des données, indiqué en haut de cette page. Une clé restée dans le gestionnaire de mots de passe du système n’ouvre plus rien. Sous macOS, supprimez aussi le dossier du journal technique, `~/Library/Logs/Acta` ; sous Linux, `~/.local/state/acta`. Sous Windows, ce journal est dans le dossier des données.
 
 Vos sauvegardes, les fichiers que vous avez enregistrés vous-même, les dossiers de `acta-projects` et les conversations de votre agent ne sont pas dans ces dossiers. Supprimez-les vous-même si vous le souhaitez.
 

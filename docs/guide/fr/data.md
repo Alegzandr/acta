@@ -10,15 +10,15 @@ Vos données ne sont que sur cet ordinateur. Faites une sauvegarde de temps en t
 | Changer d’ordinateur | [Changer d’ordinateur](#changer-dordinateur) |
 | Passer des sujets à un collègue qui a Acta | [Transmettre des sujets](#transmettre-des-sujets) |
 | Dire à un client où en sont les choses | [Exporter pour le client](clients.md#exporter-pour-le-client) |
-| Revenir sur une erreur d’aujourd’hui | `Mod+Z`, ou [la corbeille](#la-corbeille) |
-| Revenir à un jour antérieur | [Instantanés](#instantanés) |
+| Retrouver ce que vous avez supprimé, jusqu’à 30 jours après | [La corbeille](#la-corbeille) |
+| Remettre **tout** comme c’était un jour antérieur | [Instantanés](#instantanés) |
 
 ## Sauvegarder
 
 1. Si vous utilisez les accès, déverrouillez-les d’abord : la phrase secrète de la sauvegarde suffit alors pour tout ouvrir sur un autre ordinateur.
 2. Utilisez Fichier › Sauvegarder…, et choisissez tout ou seulement ce projet.
 3. Choisissez une phrase secrète d’au moins 8 caractères. Quelques mots sans rapport entre eux font une bonne phrase.
-4. Enregistrez le fichier sur un autre disque ou dans votre stockage en ligne : une copie sur le même ordinateur ne protège pas de grand-chose.
+4. Enregistrez le fichier sur un autre disque ou dans votre stockage en ligne : une copie sur le même ordinateur ne protège pas de grand-chose. La phrase secrète est alors sa seule protection : choisissez-la longue.
 
 Le fichier se termine par `.acta-backup` et il est chiffré avec votre phrase secrète. Gardez-la en lieu sûr : Acta ne peut pas la retrouver.
 
@@ -38,7 +38,9 @@ Vous pouvez laisser de côté les fichiers joints pour l’alléger. Vous ne dé
 
 Utilisez Fichier › Importer…, choisissez le fichier et tapez sa phrase secrète. Avant d’écrire quoi que ce soit, Acta montre combien d’éléments seront créés, mis à jour ou ignorés.
 
-Un import s’ajoute à ce que vous avez. Il ne supprime jamais rien, et quand un élément existe des deux côtés, la version la plus récente est gardée.
+Un import s’ajoute à ce que vous avez. Il ne supprime jamais rien, et quand un élément existe des deux côtés, la version la plus récente est gardée. Acta prend un instantané juste avant, au cas où vous voudriez revenir en arrière.
+
+Les mots de passe ont leur propre import, [depuis un autre gestionnaire](vault.md#depuis-un-autre-gestionnaire-de-mots-de-passe).
 
 ## Changer d’ordinateur
 
@@ -52,11 +54,12 @@ Sur l’ancien ordinateur :
 
 Sur le nouveau :
 
-1. [Installez Acta](getting-started.md#installer), et préparez votre agent. Vous vous y connectez à nouveau.
+1. [Installez Acta](getting-started.md#installer), préparez votre agent et connectez-vous-y.
 2. Sur le premier écran, choisissez « Importer une sauvegarde… », ou utilisez Fichier › Importer…. Choisissez le fichier et tapez sa phrase secrète. Si vous avez des accès, Acta demande comment ils s’ouvriront ici : Windows Hello, ou un mot de passe principal sous macOS et Linux.
 3. Copiez vous-même vos dossiers de travail, ou clonez-les à nouveau. Acta dit lesquels il n’a pas trouvés : choisissez « Localiser… » et montrez-lui chacun.
-4. Réactivez l’autorisation de votre agent sur les accès qu’il utilise. Un import la désactive toujours.
-5. Refaites vos réglages, les connexions du navigateur et ses extensions.
+4. Utilisez Outils › Configurer votre agent, comme au premier jour.
+5. Réactivez l’autorisation de votre agent sur les accès qu’il utilise. Un import la désactive toujours.
+6. Refaites vos réglages, les connexions du navigateur et ses extensions.
 
 Vérifiez que tout est là avant d’effacer l’ancien ordinateur. Ensuite, ne travaillez que sur l’un des deux : Acta ne les synchronise pas.
 
@@ -73,13 +76,13 @@ Votre collègue ouvre le fichier avec Fichier › Importer…. C’est une copie
 
 | Dans le fichier | Laissé de côté |
 |---|---|
-| Les sujets, avec leur état et leur journal | Les accès |
+| Les sujets, avec leur statut, leurs dates, leurs tâches et leur journal | Les accès |
 | Leurs questions, et les notes qui y sont classées | Les dossiers de travail et les liens du projet |
 | Leurs transcriptions et leurs fichiers joints | Les transcriptions rattachées à tout le projet |
-| Les connaissances écrites sur eux, ou qui les citent | Vos autres sujets |
-| Les contacts qu’ils nomment | La corbeille, votre nom et votre fonction |
+| Les connaissances écrites sur eux, ou qui les citent | Vos autres sujets, et les connaissances du projet |
+| Les contacts qu’ils nomment, avec leurs détails | La corbeille, votre nom et votre fonction |
 
-Un epic pris en entier apporte aussi ses propres notes, questions, connaissances et fichiers. Relisez les sujets avant l’envoi : votre collègue verra tout ce qui y est écrit.
+Un epic pris en entier apporte aussi ses propres notes, questions, connaissances et fichiers. Relisez les sujets avant l’envoi : votre collègue verra tout ce qui y est écrit. S’il lui faut les règles du projet, déplacez d’abord ces documents ou ces mémoires vers l’epic. Pour récupérer ses changements, votre collègue vous transmet les sujets de la même façon.
 
 Dans l’import, « Dans » place les sujets dans leur projet d’origine, ou dans un projet que votre collègue a déjà. Vous pouvez transmettre de nouveau les mêmes sujets plus tard : la copie de votre collègue est mise à jour là où elle se trouve, même après un déplacement.
 

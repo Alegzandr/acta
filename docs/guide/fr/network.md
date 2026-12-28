@@ -10,7 +10,7 @@ Acta fonctionne hors ligne. Il n’utilise Internet que pour quelques tâches. C
 | À chaque lancement, pour mettre à jour Claude Code, si vous l’utilisez | Les adresses que Claude Code utilise pour se mettre à jour, ou celles de winget ou de Homebrew si vous l’avez installé ainsi |
 | Quand vous téléchargez un modèle de dictée | `huggingface.co`, puis un hôte de `hf.co`, comme `us.aws.cdn.hf.co` |
 | Quand vous faites un pull, un fetch ou un push | Votre dépôt distant, par git |
-| Quand vous installez un outil depuis « Prêt pour votre agent » | L’adresse de la commande qu’Acta affiche |
+| Quand vous installez un outil depuis « Prêt pour votre agent » | L’adresse de la commande qu’Acta affiche : `claude.ai` pour Claude Code, winget, Homebrew ou les paquets de votre système Linux pour Git |
 
 GitHub et Hugging Face choisissent le second hôte, où se trouve le fichier lui-même. Ils peuvent en changer, et il peut différer d’un pays à l’autre. Ceux-ci ont été constatés en décembre 2026.
 
@@ -21,7 +21,7 @@ Sans connexion, tout le reste fonctionne : vos projets, les notes, les connaiss
 <!-- only with: codex gemini -->
 ### Avec Codex ou Gemini
 
-Codex et le chat de ChatGPT se connectent à OpenAI : `chatgpt.com` pour travailler et `auth.openai.com` pour la connexion au compte. Gemini se connecte à Google : `cloudcode-pa.googleapis.com` pour travailler et `accounts.google.com` pour la connexion au compte. Ces programmes peuvent utiliser d’autres hôtes des mêmes sociétés. Après le travail d’une session Codex, Acta demande à Codex la part de votre forfait déjà utilisée, et Codex la demande à OpenAI.
+Codex et le chat de ChatGPT se connectent à OpenAI : `chatgpt.com` pour travailler et `auth.openai.com` pour la connexion au compte. Gemini se connecte à Google : `cloudcode-pa.googleapis.com` pour travailler et `accounts.google.com` pour la connexion au compte. Ces programmes peuvent utiliser d’autres hôtes des mêmes sociétés : demandez à votre service informatique de regarder ce que le proxy a refusé après un premier essai. Pour les installer, Acta utilise `chatgpt.com` pour Codex et `antigravity.google` pour Gemini. Après le travail d’une session Codex, Acta demande à Codex la part de votre forfait déjà utilisée, et Codex la demande à OpenAI.
 
 ## Derrière un proxy
 
@@ -44,7 +44,7 @@ La ligne sous le choix dit ce qui s’applique maintenant. Un changement s’app
 
 Le mot de passe d’un proxy manuel est gardé dans [les accès](vault.md), dans un accès nommé « Proxy » que votre agent ne peut pas utiliser. Tant que les accès sont verrouillés, Acta ne s’identifie pas auprès du proxy. Acta cherche les mises à jour au lancement, avant que vous puissiez ouvrir les accès : derrière un proxy qui demande toujours un mot de passe, mettez à jour depuis la [page des versions](https://github.com/Alegzandr/acta/releases).
 
-Si l’environnement de votre compte définit déjà un proxy, dans `HTTPS_PROXY`, `HTTP_PROXY` ou `ALL_PROXY`, Acta le transmet tel quel à votre agent.
+Si l’environnement de votre compte définit déjà un proxy, dans `HTTPS_PROXY`, `HTTP_PROXY` ou `ALL_PROXY`, Acta le transmet tel quel à votre agent. N’y écrivez pas de mot de passe : tout programme que vous lancez peut le lire.
 
 Votre agent dans le terminal ne reçoit jamais ce nom d’utilisateur ni ce mot de passe. Derrière un proxy qui les demande, il ne fonctionne que si votre service informatique le laisse passer. Pour Claude Code, voir [sa documentation](https://code.claude.com/docs/en/network-config) (en anglais).
 

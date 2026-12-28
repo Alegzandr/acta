@@ -235,7 +235,7 @@ export const TEXT = {
         title: "Then, three steps",
         steps: [
           "Say which agent you use, then choose the folder you work in, or only type the name of a project.",
-          "Choose **Set up**, with the name of your agent. Acta shows what will change and asks you first. You can undo it in the settings.",
+          "Install your agent from the first screen if it is missing, and sign in to it. Then choose **Set up**, with its name. Acta shows what will change and asks you first. You can undo it in the settings.",
           "Write a first note, or start your agent and work as usual.",
         ],
         more: "Read Getting started",
@@ -436,7 +436,7 @@ export const TEXT = {
         title: "Ensuite, trois étapes",
         steps: [
           "Dites quel agent vous utilisez, puis choisissez le dossier où vous travaillez, ou tapez seulement le nom d’un projet.",
-          "Choisissez **Configurer**, suivi du nom de votre agent. Acta montre ce qui va changer et demande votre accord. Vous pourrez tout annuler dans les paramètres.",
+          "Installez votre agent depuis le premier écran s’il manque, et connectez-vous-y. Choisissez ensuite **Configurer**, suivi de son nom. Acta montre ce qui va changer et demande votre accord. Vous pourrez tout annuler dans les paramètres.",
           "Écrivez une première note, ou lancez votre agent et travaillez comme d’habitude.",
         ],
         more: "Lire Premiers pas",

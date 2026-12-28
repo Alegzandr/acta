@@ -59,6 +59,8 @@ acta kb import architecture.md
 
 ## Sauvegarder et importer
 
+`acta export` fait une [sauvegarde](data.md#sauvegarder), la même que Fichier › Sauvegarder….
+
 ```sh
 acta export mon-travail.acta-backup
 acta export client.acta-backup --project P-1 --no-files
@@ -69,13 +71,20 @@ La phrase secrète est demandée, et jamais affichée. `--no-files` laisse de c�
 
 ### Sauvegarder à heure fixe
 
-Acta ne crée pas de fichier de sauvegarde tout seul, mais votre système peut le faire, avec cron ou le Planificateur de tâches. `--passphrase-stdin` lit la phrase secrète sur la première ligne de l’entrée, pour qu’elle n’apparaisse jamais dans la commande :
+Acta ne crée pas de fichier de sauvegarde tout seul, mais votre système peut le faire. `--passphrase-stdin` lit la phrase secrète sur la première ligne de l’entrée, pour qu’elle n’apparaisse jamais dans la commande. Sous macOS et Linux, mettez ceci dans un script, `acta-sauvegarde.sh`. Remplacez la première commande par celle de votre gestionnaire de mots de passe qui affiche un mot de passe :
 
 ```sh
-votre-gestionnaire lire acta-sauvegarde | acta export "acta-$(date +%F).acta-backup" --passphrase-stdin
+#!/bin/sh
+votre-gestionnaire lire acta-sauvegarde |
+  "$HOME/.local/bin/acta" export "$HOME/sauvegardes/acta-$(date +%F).acta-backup" --passphrase-stdin
 ```
 
-Donnez à chaque fichier un nouveau nom : `acta export` refuse d’en remplacer un. Dans un script, les accès sont verrouillés : sur un autre ordinateur, il faudra donc aussi votre clé de récupération ou votre mot de passe principal pour les ouvrir.
+Faites-le ensuite lancer par cron, launchd, un timer systemd ou, avec un script à lui, le Planificateur de tâches de Windows. Acta peut être ouvert ou fermé.
+
+- Lancez-le une fois à la main, puis vérifiez le fichier avec `acta import … --dry-run`. Un échec se termine par un code de sortie autre que 0.
+- Sous Linux, la clé de la base de données est dans le gestionnaire de mots de passe du système, ouvert seulement pendant votre session : choisissez une heure où vous êtes connecté.
+- Chaque fichier demande un nouveau nom : `acta export` refuse d’en remplacer un. Supprimez les anciens vous-même.
+- Dans un script, les accès sont verrouillés : sur un autre ordinateur, il faudra aussi votre clé de récupération ou votre mot de passe principal pour les ouvrir.
 
 ## Les instantanés
 

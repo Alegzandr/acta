@@ -38,9 +38,9 @@ Les menus et les boutons portent le nom de l’agent que vous utilisez. Ce guide
 
 | Agent | Vous vous connectez avec | Programme qu’Acta installe |
 |---|---|---|
-| Claude Code | Votre abonnement Claude | Claude Code |
-| Codex | Votre compte ChatGPT | Codex CLI |
-| Gemini | Votre compte Google | Antigravity CLI |
+| Claude Code | Un forfait Claude : Pro, Max, Ultra, Team ou Enterprise | Claude Code |
+| Codex | Votre compte ChatGPT. Un forfait payant permet davantage : voir [ce que chacun comprend](https://learn.chatgpt.com/docs/pricing.md) (en anglais) | Codex CLI |
+| Gemini | Votre compte Google. Un compte personnel gratuit suffit | Antigravity CLI, le programme de Google pour travailler avec Gemini sur un ordinateur |
 
 Ils font le même travail dans Acta. Pour les quelques différences, voir [Claude Code, Codex et Gemini](agent.md#claude-code-codex-et-gemini).
 
@@ -86,14 +86,14 @@ Chaque outil manquant a un bouton pour l’installer. Acta montre d’abord la c
 
 ## Relier Acta à votre agent
 
-Utilisez Outils › Configurer votre agent. Acta montre ce qui va changer et vous demande de confirmer. L’agent peut dès lors lire et écrire dans Acta.
+Utilisez Outils › Configurer votre agent. Acta montre ce qui va changer et vous demande de confirmer. L’agent peut dès lors lire et écrire dans Acta. S’il vous demande une fois si vous faites confiance aux « hooks » d’Acta, dites oui : ce sont eux qui lui présentent votre sujet quand il démarre.
 
 Pour tout annuler, choisissez « Retirer de votre agent » dans Paramètres › Votre agent. Vos projets restent. Le détail de ce qui change est dans [Ce que change la configuration](agent.md#ce-que-change-la-configuration).
 
 ## Pour commencer
 
 1. Choisissez « Saisir une note » en haut de la barre latérale gauche, ou appuyez sur `Mod+N`. Écrivez une idée, un bug ou une demande, et choisissez « Ajouter ». La note va dans la boîte de réception.
-2. Ouvrez la boîte de réception du projet, dans la barre latérale gauche, et choisissez « Classer avec votre agent ». Il propose des sujets pour vos notes. Dites oui, ou dites ce qu’il faut changer.
+2. Ouvrez la boîte de réception du projet, dans la barre latérale gauche, et choisissez « Classer avec votre agent ». Il propose des sujets pour vos notes, dans le terminal qui s’ouvre. Dites oui, ou dites ce qu’il faut changer.
 3. Ouvrez un sujet et choisissez « Lancer votre agent », en haut de sa page. Il connaît déjà le sujet : dites-lui ce que vous voulez, avec vos mots. Par exemple :
 
 > Lis le sujet, puis demande-moi ce qu’il te faut savoir avant de commencer.

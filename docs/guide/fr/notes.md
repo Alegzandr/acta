@@ -12,6 +12,8 @@ La note va dans la boîte de réception **du projet où vous êtes**. La fenêtr
 
 Dans un terminal, appuyez sur `Mod+Shift+K` et choisissez « Saisir une note » : sous Windows et Linux, `Mod+N` y appartient au shell.
 
+Pour un e-mail ou un message Teams, collez son texte dans une note. Votre agent lit le texte, les PDF et les images joints à une note, pas les fichiers `.msg` d’Outlook.
+
 ## La boîte de réception
 
 Chaque projet a sa boîte de réception, dans la barre latérale gauche. `Mod+I` ouvre celle du projet en cours. Les notes à classer sont sous « À traiter », les autres sous « Classées ».

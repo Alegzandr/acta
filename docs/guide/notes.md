@@ -12,6 +12,8 @@ The note goes to the inbox of **the project you are in**. The window shows its n
 
 From a terminal, press `Mod+Shift+K` and choose "Capture a note": there, `Mod+N` belongs to the shell on Windows and Linux.
 
+For an e-mail or a Teams message, paste its text in a note. Your agent reads text, PDF files and images attached to a note, not Outlook's `.msg` files.
+
 ## The inbox
 
 Each project has its Inbox, in the left sidebar. `Mod+I` opens the current one. Notes to file are under "Open", and the others under "Filed".

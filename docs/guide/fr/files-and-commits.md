@@ -14,7 +14,7 @@ Un dossier de travail est l’endroit où travaille votre agent. Un projet en a 
 
 Un worktree git ne demande rien : Acta le reconnaît par son dépôt principal. Pour attribuer un worktree à un sujet, voir [Rattacher un dossier](command-line.md#rattacher-un-dossier).
 
-Si un dossier a été déplacé, Acta indique « Introuvable sur cet ordinateur ». Choisissez « Localiser… » et montrez-lui le nouvel emplacement.
+Si un dossier a été déplacé, Acta indique « Introuvable sur cet ordinateur ». Choisissez « Localiser… » et montrez-lui le nouvel emplacement.
 
 Outils › Ouvrir dans VS Code ouvre le dossier actif dans VS Code.
 
@@ -30,18 +30,29 @@ Vous décidez, pour chaque dossier, jusqu’où votre agent peut aller. Utilisez
 
 | Mode | Ce que fait l’agent |
 |---|---|
-| Manuel | Il ne commite que si vous le demandez |
+| Manuel | Il ne commite et ne pousse que si vous le demandez |
 | Commit | Il commite chaque modification terminée et testée |
 | Commit et push | Il pousse ensuite, jamais en force. Il s’arrête si un push échoue. |
 
 Le mode manuel est celui de départ. Dans les réglages du dossier, vous pouvez aussi :
 
-- autoriser les commits automatiques sur la branche par défaut, ce qui est désactivé au départ ;
-- commiter en votre nom seulement, sans créditer l’agent.
+- autoriser les commits automatiques sur la branche par défaut, ce qui est désactivé au départ ;
+- commiter en votre nom seulement. Sinon, le message du commit porte une ligne `Co-Authored-By` avec le nom de l’agent, que vos collègues voient.
 
-Dans les deux modes automatiques, Acta vérifie chaque commande git de l’agent et refuse un push en force, un push qui supprime, un commit sur la branche par défaut sauf si vous l’avez autorisé, et `--no-verify`. En mode manuel, la règle est donnée à l’agent, et ses propres autorisations s’appliquent.
+Dans les deux modes automatiques, Acta vérifie chaque commande git de l’agent avant qu’elle s’exécute, et refuse :
 
-Ces vérifications valent dans les sessions de votre agent. Elles ne protègent pas votre dépôt : gardez les règles de branche de votre serveur git.
+- un commit ou un push sur la branche par défaut, comme `main`, sauf si vous l’avez autorisé ;
+- un push en force, ou qui supprime une branche ;
+- `--no-verify`, qui sauterait vos propres hooks git.
+
+En mode manuel, Acta ne vérifie pas : l’agent a pour consigne de vous attendre, et ses propres autorisations s’appliquent.
+
+Chaque dossier a son propre mode, y compris un worktree attribué à un sujet. Ces vérifications valent aussi dans votre propre terminal, dans un dossier rattaché à Acta. Elles ne protègent pas votre dépôt : gardez les règles de branche de votre serveur git.
+
+<!-- only with: codex -->
+### Avec Codex
+
+Ces vérifications demandent que les hooks d’Acta soient approuvés : tapez `/hooks` dans Codex pour les voir. Les règles sont gardées dans Acta : rien n’est écrit dans le dossier pour Codex.
 
 <!-- only with: claude -->
 ### Où les règles sont écrites pour Claude Code
@@ -65,6 +76,6 @@ Quand une décision, une note ou un document nomme un fichier du dossier, comme 
 
 `Mod+Shift+G` montre l’historique, avec ses branches. Sélectionnez un commit pour voir son message et ses fichiers, et choisissez un fichier pour voir ce qui a changé.
 
-- La première ligne, « Modifications non commitées », montre le travail en cours.
+- La première ligne, « Modifications non commitées », montre le travail en cours.
 - Filtrez par branche, ou par message, auteur ou hash.
 - `Mod+C` copie le hash du commit sélectionné.

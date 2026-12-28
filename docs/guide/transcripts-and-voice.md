@@ -25,10 +25,12 @@ Choose "Process with your agent" on its page. The agent reads the whole text, th
 - actions, as new topics or next steps;
 - facts worth keeping, as memories.
 
+For a written summary, ask for it afterwards: "write a one-page summary of this meeting in a document".
+
 It writes these directly, and the transcript's page lists them all: read the list, and correct or delete what is wrong. Your agent never changes the transcript itself.
 
 > [!NOTE]
-> Adding a transcript sends nothing. Your agent then reads it when you process it, and may read it while it works on the same topic: what it reads goes to its provider. If the people in the meeting or your client do not allow that, do not add it. See [What leaves this computer](privacy.md#what-leaves-this-computer).
+> Adding a transcript sends nothing. Your agent then reads it when you process it, and may read it while it works on the same topic: what it reads goes to its provider. If the people in the meeting or your client do not allow that, do not add it. Check first whether your subscription [uses your conversations for training](privacy.md#is-it-used-to-train-models). See [What leaves this computer](privacy.md#what-leaves-this-computer).
 
 ### Process it again
 

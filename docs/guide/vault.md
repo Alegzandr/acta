@@ -8,7 +8,7 @@ Use Tools › Create the vault….
 
 **On Windows**, the vault opens with Windows Hello: your PIN, your face or your fingerprint. If you have no PIN yet, Acta sends you to the Windows settings first.
 
-Acta then shows your **recovery key**: 24 words that open the vault if Windows Hello is reset, or if you change computers. They are shown only once. Print them, or keep them on another device.
+Acta then shows your **recovery key**: 24 words that open the vault if Windows Hello is reset, or on another computer, with a [backup](#backups). They are shown only once. Print them, or keep them on another device.
 
 **On macOS and Linux**, you choose a master password. Write it down in a safe place.
 
@@ -50,7 +50,7 @@ Tools › Lock vault locks it at once. Do it when you step away: while the vault
 
 ## The recovery key on Windows
 
-- If Windows Hello no longer opens the vault, run "Unlock with recovery key…" from the palette, then set up Windows Hello again.
+- If Windows Hello no longer opens the vault, type "Unlock with recovery key…" in the search field of the title bar, then set up Windows Hello again.
 - "Replace recovery key…" makes a new one. The old key stops opening the vault, but still opens the backups made before.
 
 ## Your agent and the vault
@@ -67,7 +67,7 @@ Then tick what the agent may ask for, under "Allowed uses":
 
 "Once per session" lasts until the vault locks. The entry's activity keeps every request.
 
-Your agent sees the title, the username, the sites and the names of the fields, never a value. A command you allow does receive the value: read it before you accept. If the command prints the value, Acta hides it in what the agent reads.
+Your agent sees the title, the username, the sites and the names of the fields, never a value. A command you allow does receive the value: read it before you accept, and refuse a script you do not know. If the command prints the value, Acta hides it in what the agent reads. That is a safety net, not a guarantee: a command can still transform the value, write it to a file or send it elsewhere.
 
 ## Backups
 

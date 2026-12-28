@@ -4,7 +4,7 @@ Acta tient dans une fenêtre. Les pages sont au milieu, avec des vues autour : 
 
 ## La palette
 
-`Mod+K` ouvre la palette. Tapez quelques lettres pour trouver un sujet, un document ou une commande. Toutes les commandes y sont, avec leur raccourci.
+La palette est le champ de recherche de la barre de titre. `Mod+K` l’ouvre aussi. Tapez quelques lettres pour trouver un sujet, un document ou une commande. Toutes les commandes y sont, avec leur raccourci.
 
 - `Enter` ouvre le résultat, et `Mod+Enter` l’ouvre dans un nouvel onglet.
 - Si rien ne correspond, `Enter` crée un sujet avec ce que vous avez tapé.
@@ -27,7 +27,7 @@ Dans ce guide, le menu Affichage est celui que macOS nomme Présentation.
 | `Mod+W` | Fermer l’onglet |
 | `Mod+Shift+T` | Rouvrir l’onglet fermé |
 
-Aller › Précédent et Aller › Suivant parcourent les pages de l’onglet.
+À la souris : le menu Fichier ferme un onglet et rouvre un onglet fermé par erreur, et un clic droit sur un onglet donne le reste. Aller › Précédent et Aller › Suivant parcourent les pages de l’onglet.
 
 ## Vues
 
@@ -61,22 +61,22 @@ Faites glisser l’onglet d’une vue vers un autre côté de la fenêtre. Faite
 
 Sous Windows et Linux, la plupart des raccourcis en `Ctrl` vont au shell quand vous êtes dans un terminal. Ceux-ci y fonctionnent toujours :
 
-- `Mod+Shift` avec `K` (palette), `J` (terminal), `B` (barre latérale droite), `E` (fichiers), `G` (commits), `H` (chat) ou `Enter` (toute la fenêtre) ;
-- `F6`, `Shift+F6`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+1`, `Mod+2`, `Mod+3` et ``Ctrl+` `` ;
+- `Mod+Shift` avec `K` (palette), `J` (terminal), `B` (barre latérale droite), `E` (fichiers), `G` (commits), `H` (chat) ou `Enter` (toute la fenêtre) ;
+- `F6`, `Shift+F6`, `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Mod+1`, `Mod+2`, `Mod+3` et ``Ctrl+` `` ;
 - `Ctrl+Shift+C` et `Ctrl+Shift+V`, pour copier et coller.
 
 Les autres raccourcis avec `Shift`, comme `Mod+Shift+T` et `Mod+Shift+Z`, n’y fonctionnent pas.
 
 ## Annuler
 
-`Mod+Z` annule la dernière chose que vous avez faite dans Acta, même sur une autre page : une suppression, un déplacement, un statut, une note classée. `Mod+Shift+Z` la refait. Dans un texte que vous modifiez, les deux agissent sur le texte.
+Édition › Annuler, ou `Mod+Z`, annule la dernière chose que vous avez faite dans Acta, même sur une autre page : une suppression, un déplacement, un statut, une note classée. `Mod+Shift+Z` la refait. Dans un texte que vous modifiez, les deux agissent sur le texte.
 
 Acta ne demande confirmation que pour ce qui ne peut pas être annulé.
 
 ## Confort de lecture
 
 - **Thème** : Affichage › Thème, clair ou sombre, ou comme le système.
-- **Zoom** : `Mod+=` et `Mod+-` changent tout, `Mod+0` revient à 100 %.
+- **Zoom** : `Mod+=` et `Mod+-` changent tout, `Mod+0` revient à 100 %.
 - **Taille du texte**, dans Paramètres › Apparence, ne change que les journaux, les notes et les documents.
 - **Texte du terminal** : les deux derniers éléments de Affichage › Zoom.
 - **Les sections** d’une page se replient. `Mod+Shift+[` les replie toutes, et `Mod+Shift+]` les déplie.

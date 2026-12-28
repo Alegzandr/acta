@@ -18,9 +18,11 @@ Where the key of the database is depends on the system:
 - **Linux**: in the Secret Service, the system's password store. If there was none when Acta created its database, the key is in the file `acta.key`, in the data folder.
 - **macOS**: always in the file `acta.key`, in the data folder.
 
-When the key is not in the data folder, someone who copies that folder cannot read your data. When `acta.key` is in it, they can: turn on your system's disk encryption, and do not share a copy of the folder.
+When the key is not in the data folder, someone who copies that folder cannot read your data. When `acta.key` is in it, they can: do not share a copy of the folder.
 
-In no case does this protect your data from a program that runs under your own account. For passwords and keys, use the [vault](vault.md), which has its own lock.
+On every system, turn on the encryption of your disk: some things below are not encrypted by Acta.
+
+In no case does this protect your data from a program that runs under your own account. That includes your agent: Acta's tools keep it in its project, but a command you allow it to run can open any file you can. Read what it asks. For passwords and keys, use the [vault](vault.md), which has its own lock.
 
 ## What is not encrypted
 
@@ -52,8 +54,18 @@ That depends on your subscription, not on Acta. Look for the setting in your acc
 <!-- only with: codex gemini -->
 ### With Codex or Gemini
 
-- **Codex**: the data controls of your ChatGPT account, in its settings.
+- **Codex**: in ChatGPT, Settings, then Data controls. Look there before you give it a client's documents.
 - **Gemini**: the settings of Antigravity, the program Acta runs. See [its questions and answers](https://www.antigravity.google/docs/faq).
+
+### Erase your agent's conversations
+
+- **Claude Code**: delete the folders of the client in `~/.claude/projects/` (on Windows, `%USERPROFILE%\.claude\projects`). Each has the path of its working folder as its name. For Anthropic's copy, search the settings of claude.ai for "Delete sessions stored by Anthropic".
+
+<!-- only with: codex gemini -->
+### Erase those of Codex or Gemini
+
+- **Codex**: its conversations are in `~/.codex/sessions`, by date. For OpenAI's copy, see the data controls of your account.
+- **Gemini**: they are in `~/.gemini/antigravity-cli`, in `conversations`. For Google's copy, see the settings of your Google account.
 
 ## Which encryption
 
@@ -79,7 +91,7 @@ Acta does not load images from the web in your texts, so opening a note contacts
 1. In Settings › Your agent, choose "Remove from your agent".
 2. In Settings › Data, choose "Reset Acta…". Tick the boxes to remove the sign-ins and the voice models too. Your settings and the log stay.
 3. Uninstall Acta. On Windows, use the system's list of installed apps. For macOS and Linux, see the [install page](https://github.com/Alegzandr/acta/blob/main/docs/install.md#uninstall).
-4. Delete the data folder, listed at the top of this page. On macOS, also delete the log folder `~/Library/Logs/Acta`; on Linux, `~/.local/state/acta`. On Windows, the log is in the data folder.
+4. Delete the data folder, listed at the top of this page. A key left in the system's password store opens nothing any more. On macOS, also delete the log folder `~/Library/Logs/Acta`; on Linux, `~/.local/state/acta`. On Windows, the log is in the data folder.
 
 Your backups, the files you saved yourself, the folders in `acta-projects` and your agent's conversations are not in these folders. Delete them yourself if you want to.
 

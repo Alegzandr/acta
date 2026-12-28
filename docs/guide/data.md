@@ -10,15 +10,15 @@ Your data is on this computer only. Make a backup from time to time: it is your 
 | Change computers | [Move to another computer](#move-to-another-computer) |
 | Pass topics to a colleague who has Acta | [Hand over topics](#hand-over-topics) |
 | Tell a client where things stand | [Export for the client](clients.md#export-for-the-client) |
-| Take back a mistake of today | `Mod+Z`, or [the trash](#the-trash) |
-| Return to an earlier day | [Snapshots](#snapshots) |
+| Get back something you deleted, up to 30 days later | [The trash](#the-trash) |
+| Put **everything** back as it was on an earlier day | [Snapshots](#snapshots) |
 
 ## Back up
 
 1. If you use the vault, unlock it first: the backup's passphrase is then enough to open everything on another computer.
 2. Use File › Back up…, and choose everything or only this project.
 3. Choose a passphrase of at least 8 characters. A few unrelated words make a good one.
-4. Save the file, on another disk or in your cloud storage: a copy on the same computer does not protect you from much.
+4. Save the file, on another disk or in your cloud storage: a copy on the same computer does not protect you from much. The passphrase is then all that protects it, so make it long.
 
 The file ends in `.acta-backup` and is encrypted with your passphrase. Keep the passphrase somewhere safe: Acta cannot recover it.
 
@@ -38,7 +38,9 @@ You can leave attached files out to make it smaller. You do not depend on Acta t
 
 Use File › Import…, choose the file and type its passphrase. Before anything is written, Acta shows how many records will be created, updated or skipped.
 
-An import adds to what you have. It never deletes anything, and when a record exists on both sides, the most recent version is kept.
+An import adds to what you have. It never deletes anything, and when a record exists on both sides, the most recent version is kept. Acta makes a snapshot just before, in case you want to go back.
+
+Passwords have their own import, [from another password manager](vault.md#from-another-password-manager).
 
 ## Move to another computer
 
@@ -52,11 +54,12 @@ On the old computer:
 
 On the new one:
 
-1. [Install Acta](getting-started.md#install), and get your agent ready. You sign in to it again.
+1. [Install Acta](getting-started.md#install), get your agent ready and sign in to it.
 2. On the first screen, choose "Import a backup…", or use File › Import…. Choose the file and type its passphrase. If you have a vault, Acta asks how it will open here: Windows Hello, or a master password on macOS and Linux.
 3. Copy your working folders yourself, or clone them again. Acta says which ones it did not find: choose "Locate…" and show it each one.
-4. Turn on your agent's access again on the vault entries it uses. An import always turns it off.
-5. Set your preferences, the browser's sign-ins and its extensions again.
+4. Use Tools › Set up your agent, as on the first day.
+5. Turn on your agent's access again on the vault entries it uses. An import always turns it off.
+6. Set your preferences, the browser's sign-ins and its extensions again.
 
 Check that everything is there before you erase the old computer. Afterwards, work on one of the two only: Acta does not synchronise them.
 
@@ -73,13 +76,13 @@ Your colleague opens the file with File › Import…. It is a copy: nothing cha
 
 | In the file | Left out |
 |---|---|
-| The topics, with their state and timeline | The vault |
+| The topics, with their status, dates, tasks and timeline | The vault |
 | Their questions, and the notes filed on them | Working folders and the project's links |
 | Their transcripts and attached files | Transcripts on the whole project |
-| The knowledge written on them, or that they cite | Your other topics |
-| The contacts they name | The trash, your name and job title |
+| The knowledge written on them, or that cites them | Your other topics, and the knowledge of the project |
+| The contacts they name, with their details | The trash, your name and job title |
 
-An epic taken as a whole also brings its own notes, questions, knowledge and files. Read the topics before you send: your colleague will see everything written there.
+An epic taken as a whole also brings its own notes, questions, knowledge and files. Read the topics before you send: your colleague will see everything written there. If they need the rules of the project, move those documents or memories to the epic first. To get their changes back, they hand the topics over to you in the same way.
 
 In the import, “Into” puts the topics in the project they came from, or in one your colleague already has. You can hand the same topics over again later: your colleague’s copy is updated where it is, even if they moved it.
 

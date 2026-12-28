@@ -4,9 +4,9 @@ Something is not where you expect it, or does not work. Find your question here:
 
 ## I cannot find something
 
-### I wrote a note and it is gone
+### My note has disappeared
 
-It is in the inbox of another project, most likely: a note goes to the project you were in. Press `Mod+K` and type a word of it: this searches the text of every note, in all projects. If the note was filed, look under "Filed" in the Inbox: it links to where it went. If you closed the window without saving, open "Capture a note" again: your draft is still there.
+It is rarely lost. Most likely, it is in the inbox of another project: a note goes to the project you were in. Click the search field of the title bar and type a word of it: this searches the text of every note, in all projects. If the note was filed, look under "Filed" in the Inbox: it links to where it went. If you closed the window without saving, open "Capture a note" again: your draft is still there.
 
 ### A topic or a project has disappeared
 
@@ -14,21 +14,31 @@ Look in this order:
 
 1. Under the line "closed" of its project, in the left sidebar: done and dropped topics are folded away there.
 2. In the Trash, at the bottom of the left sidebar. Deleted things stay there for 30 days: select them and choose "Restore".
-3. With `Mod+K`, by a word of its title. It may have moved to another epic.
+3. With the search field of the title bar, by a word of its title. It may have moved to another epic.
 
 ### Everything has disappeared
 
-If it is only the layout, use View › Reset layout. If a project is really empty, look in the trash. If that does not help, a [snapshot](data.md#snapshots) brings back an earlier day.
+1. Use View › Reset layout. It only puts the window back in order, and nothing can be lost.
+2. Look at the name of the project: you may be in another one.
+3. Look in the Trash, at the bottom of the left sidebar.
+
+Only if none of this helps, look at [snapshots](data.md#snapshots). Restoring one puts **all** your projects back to an earlier day, without what you did since.
+
+If Acta says that it cannot open its database, see [what to do](data.md#if-acta-cannot-open-its-database).
+
+### I closed a tab or a window by mistake
+
+File › Reopen closed tab brings a tab back. The View menu shows a hidden view again, such as the terminal. A note you were writing is still in "Capture a note".
 
 ### I deleted something by mistake
 
-`Mod+Z`, at once. Later, use [the trash](data.md#the-trash).
+Edit › Undo, or `Mod+Z`, at once. Later, use [the trash](data.md#the-trash).
 
 ## I want to correct something
 
-### My agent wrote something wrong
+### My agent made a mistake
 
-Right-click the entry to edit it, change its type or delete it. Then tell the agent too, so that it does not repeat it: "this is wrong, the deadline is in March". If it learned something false, see [What needs checking](knowledge.md#what-needs-checking).
+In the timeline, right-click the line to edit it, change its type or delete it. In the current state or the description, use its pencil. Then tell the agent too, so that it does not repeat it: "this is wrong, the deadline is in March". If it learned something false, see [What needs checking](knowledge.md#what-needs-checking).
 
 ### A meeting was processed badly
 
@@ -40,7 +50,9 @@ Under "Filed" in the Inbox, put the note back, then file it again. To move a who
 
 ## My agent
 
-### It does not start, or does not answer
+### It does not start, or no longer answers
+
+It may be waiting for you: look for a question in the terminal, and answer it. Otherwise:
 
 1. Read the terminal: its own message is there.
 2. Open Settings › Your agent. Every required row must be ticked: installed and signed in.
@@ -78,7 +90,16 @@ Not by Acta, which only opens a draft. Look in the "Sent" folder of your mail ap
 ### I forgot a password
 
 - **The passphrase of a backup**: nobody can recover it. Make a new backup.
-- **The master password of the vault, or Windows Hello**: see [the vault](vault.md#create-it).
+- **The master password of the vault**: nobody can recover it. A backup made while the vault was open still has the values. Otherwise they are lost: ask for new passwords, then create the entries again.
+- **Windows Hello was reset**: your [recovery key](vault.md#the-recovery-key-on-windows) opens the vault.
+
+### My computer is lost or stolen
+
+1. Change the passwords you kept in the vault, starting with administrator accounts, and tell the clients concerned.
+2. Sign the lost computer out of your agent's account, on its provider's site, and out of the sites you used in Acta.
+3. On a new computer, install Acta and import your last backup: see [Move to another computer](data.md#move-to-another-computer).
+
+Without disk encryption, someone who opens your session or copies the disk may read what [is not encrypted](privacy.md#what-is-not-encrypted). Without a backup, your work is lost: there is no copy anywhere else.
 
 ### Report a problem
 

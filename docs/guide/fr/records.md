@@ -12,7 +12,7 @@ Chaque epic et chaque sujet a un identifiant court, comme `E-2` ou `T-42`. Vous 
 - **Connaissances** : les documents et les mémoires qui s’appliquent ici. Voir [Connaissances](knowledge.md).
 - **Journal** : ce qui s’est passé, du plus récent au plus ancien. Chaque ligne est une **entrée** : un avancement, une décision ou une discussion. Affichez seulement les décisions pour voir ce qui a été tranché, et pourquoi.
 
-Vous pouvez corriger tout ce que votre agent a écrit. Un clic droit sur une entrée permet de la modifier, de changer son type ou de la supprimer. Pour ajouter quelque chose vous-même, écrivez une note et [classez-la dans le sujet](notes.md#classer-à-la-main).
+Vous pouvez corriger tout ce que votre agent a écrit. Un clic droit sur une entrée permet de la modifier, de changer son type ou de la supprimer. Le crayon de l’état actuel et de la description permet de les réécrire. Pour ajouter quelque chose vous-même, écrivez une note et [classez-la dans le sujet](notes.md#classer-à-la-main).
 
 ## Créer, renommer, supprimer
 
@@ -38,13 +38,13 @@ Cliquez sur le statut sous le titre d’un sujet, ou appuyez sur `S`, puis sur u
 
 ## Priorité
 
-Quand des sujets comptent plus que d’autres, donnez-leur une priorité : **Critique**, **Haute**, **Moyenne** ou **Basse**. Elle peut aussi dire la gravité d’un constat. Utilisez Page › Définir la priorité, ou appuyez sur `P`, puis sur un chiffre de `1` à `4`, ou sur `5` pour n’en mettre aucune.
+Quand des sujets comptent plus que d’autres, donnez-leur une priorité : **Critique**, **Haute**, **Moyenne** ou **Basse**. Elle peut aussi dire la gravité d’un constat. Utilisez Page › Définir la priorité et choisissez-en une, ou appuyez sur `P`, puis sur un chiffre de `1` à `4`, ou sur `5` pour n’en mettre aucune.
 
 Cliquez sur « Priorité » en haut du tableau d’un projet pour voir d’abord les sujets les plus pressants. Votre agent voit aussi la priorité, et la change quand vous le demandez.
 
 ## Échéances
 
-Utilisez Page › Définir l’échéance…, ou appuyez sur `D`, sur un projet, un epic ou un sujet. Vous pouvez taper la date :
+Utilisez Page › Définir l’échéance…, ou appuyez sur `D`, sur un projet, un epic ou un sujet. C’est sa date limite : choisissez le jour dans le calendrier, ou tapez-le :
 
 - `ven.`, `demain`, `semaine prochaine`
 - `dans 3 j`
@@ -68,7 +68,7 @@ La page d’un projet ou d’un epic s’ouvre sur sa vue d’ensemble. Elle ne 
 - les notes qui attendent depuis une semaine ;
 - ce qui a été terminé, décidé et créé ces 7 derniers jours.
 
-Chaque ligne est un lien qui filtre le tableau des sujets, plus bas. Quand il n’y a rien à faire, vous lisez « Rien ne demande votre attention. »
+De retour après quelques semaines ? Lisez ici ce qui est bloqué et en retard, puis l’état actuel de chaque sujet en cours. Chaque ligne de la vue d’ensemble est un lien qui filtre le tableau des sujets, plus bas. Quand il n’y a rien à faire, vous lisez « Rien ne demande votre attention. »
 
 ## Retrouver quelque chose
 

@@ -4,7 +4,7 @@ Acta is one window. Pages are in the middle, with views around them: projects, t
 
 ## The palette
 
-`Mod+K` opens the palette. Type a few letters to find a topic, a document or a command. Every command is there, with its shortcut.
+The palette is the search field of the title bar. `Mod+K` opens it too. Type a few letters to find a topic, a document or a command. Every command is there, with its shortcut.
 
 - `Enter` opens the result, and `Mod+Enter` opens it in a new tab.
 - If nothing matches, `Enter` creates a topic with what you typed.
@@ -25,7 +25,7 @@ The **Page** menu changes with the page: it holds what you can do with the topic
 | `Mod+W` | Close the tab |
 | `Mod+Shift+T` | Reopen the closed tab |
 
-Go › Back and Go › Forward move through the pages of the tab.
+With the mouse: the File menu closes and reopens tabs, and a right click on a tab has the rest. Go › Back and Go › Forward move through the pages of the tab.
 
 ## Views
 
@@ -67,7 +67,7 @@ The other shortcuts with `Shift`, such as `Mod+Shift+T` and `Mod+Shift+Z`, do no
 
 ## Undo
 
-`Mod+Z` undoes the last thing you did in Acta, even on another page: a deletion, a move, a status, a filed note. `Mod+Shift+Z` does it again. In a text you are editing, both act on the text.
+Edit › Undo, or `Mod+Z`, undoes the last thing you did in Acta, even on another page: a deletion, a move, a status, a filed note. `Mod+Shift+Z` does it again. In a text you are editing, both act on the text.
 
 Acta asks for confirmation only for what cannot be undone.
 

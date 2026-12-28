@@ -98,7 +98,7 @@ Elle désactive aussi la mémoire propre à Claude Code dans les dossiers du pro
 
 Elle installe le plugin d’Acta avec la commande de l’agent lui-même, et rien d’autre : elle ne modifie pas vos fichiers de réglages. Les fichiers du plugin sont dans [le dossier des données d’Acta](privacy.md#ce-qui-est-sur-cet-ordinateur).
 
-Codex demande une fois si vous approuvez les hooks d’Acta : acceptez-les. Si vous avez refusé, tapez `/hooks` dans Codex pour les approuver.
+Codex demande une fois si vous approuvez les hooks d’Acta : acceptez-les. Ce sont les hooks qui permettent à Acta de l’informer au démarrage, de voir quand il vous attend et de vérifier ses [commits](files-and-commits.md#les-commits-de-votre-agent) : sans eux, rien de cela ne marche. Si vous avez refusé, tapez `/hooks` dans Codex et approuvez ceux d’Acta.
 
 ### Revenir en arrière
 
@@ -130,4 +130,7 @@ Avec plusieurs agents activés :
 
 - « Démarre par défaut » choisit celui que lancent les boutons. Le `+` du terminal lance n’importe lequel.
 - Ils partagent tout dans Acta. Lancez-en un autre sur le même sujet, et il reçoit en résumé ce que le premier a écrit.
-- Avec Codex, le même `+` propose « Relire avec Codex les changements non commités » : un second regard sur ce qu’un autre agent a fait.
+
+### Faire relire des changements par Codex
+
+Quand Codex est activé, seul ou non, Outils › Relire avec Codex les changements non commités lui fait lire ce qui n’est pas encore commité dans le dossier de la page. Il dit ce qu’il a trouvé dans le terminal, et ne change rien.

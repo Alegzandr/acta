@@ -25,10 +25,12 @@ Choisissez « Traiter avec votre agent » sur sa page. L’agent lit tout le t
 - les actions, en nouveaux sujets ou en prochaines étapes ;
 - les faits à retenir, en mémoires.
 
+Pour une synthèse rédigée, demandez-la ensuite : « écris une synthèse d’une page de cette réunion dans un document ».
+
 Il les écrit directement, et la page de la transcription les montre tous : lisez la liste, puis corrigez ou supprimez ce qui est faux. Votre agent ne modifie jamais la transcription elle-même.
 
 > [!NOTE]
-> Ajouter une transcription n’envoie rien. Votre agent la lit ensuite quand vous la traitez, et peut la lire pendant qu’il travaille sur le même sujet : ce qu’il lit va chez son fournisseur. Si les participants ou votre client ne le permettent pas, ne l’ajoutez pas. Voir [Ce qui sort de cet ordinateur](privacy.md#ce-qui-sort-de-cet-ordinateur).
+> Ajouter une transcription n’envoie rien. Votre agent la lit ensuite quand vous la traitez, et peut la lire pendant qu’il travaille sur le même sujet : ce qu’il lit va chez son fournisseur. Si les participants ou votre client ne le permettent pas, ne l’ajoutez pas. Vérifiez d’abord si votre abonnement [utilise vos conversations pour l’entraînement](privacy.md#est-ce-que-cela-sert-à-entraîner-des-modèles). Voir [Ce qui sort de cet ordinateur](privacy.md#ce-qui-sort-de-cet-ordinateur).
 
 ### La traiter à nouveau
 

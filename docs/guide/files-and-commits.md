@@ -30,18 +30,29 @@ You decide, for each folder, how far your agent may go. Use Page › Working fol
 
 | Mode | What the agent does |
 |---|---|
-| Manual | Commits only when you ask |
+| Manual | Commits and pushes only when you ask |
 | Commit | Commits each finished, tested change |
 | Commit and push | Then pushes, never by force. It stops if a push fails. |
 
 Manual is the default. In the folder's settings you can also:
 
 - allow automatic commits on the default branch, which is off at first;
-- commit in your name only, without crediting the agent.
+- commit in your name only. Otherwise the commit message carries a `Co-Authored-By` line with the agent's name, which your colleagues see.
 
-In the two automatic modes, Acta checks each git command of the agent and refuses a forced push, a push that deletes, a commit on the default branch unless you allowed it, and `--no-verify`. In Manual, the rule is given to the agent, and its own permissions apply.
+In the two automatic modes, Acta checks each git command of the agent before it runs, and refuses:
 
-These checks apply in the sessions of your agent. They are not a protection of your repository: keep the branch rules of your git server.
+- a commit or a push on the default branch, such as `main`, unless you allowed it;
+- a forced push, or one that deletes a branch;
+- `--no-verify`, which would skip your own git hooks.
+
+In Manual, Acta does not check: the agent is told to wait for you, and its own permissions apply.
+
+Each folder has its own mode, a worktree attached to a topic included. These checks also apply in your own terminal, in a folder attached to Acta. They are not a protection of your repository: keep the branch rules of your git server.
+
+<!-- only with: codex -->
+### With Codex
+
+These checks need Acta's hooks to be approved: type `/hooks` in Codex to see them. The rules are kept in Acta: nothing is written in the folder for Codex.
 
 <!-- only with: claude -->
 ### Where the rules are written for Claude Code

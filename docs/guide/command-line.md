@@ -59,6 +59,8 @@ acta kb import architecture.md
 
 ## Back up and import
 
+`acta export` makes a [backup](data.md#back-up), the same as File › Back up….
+
 ```sh
 acta export my-work.acta-backup
 acta export client.acta-backup --project P-1 --no-files
@@ -69,13 +71,20 @@ The passphrase is asked for, and never shown. `--no-files` leaves attached files
 
 ### Back up on a schedule
 
-Acta does not make backup files by itself, but your system can, with cron or the Task Scheduler. `--passphrase-stdin` reads the passphrase from the first line of the input, so that it never shows in the command:
+Acta does not make backup files by itself, but your system can. `--passphrase-stdin` reads the passphrase from the first line of the input, so that it never shows in the command. On macOS and Linux, put this in a script, `acta-backup.sh`. Replace the first command with the one your password manager gives to print a password:
 
 ```sh
-your-password-tool read acta-backup | acta export "acta-$(date +%F).acta-backup" --passphrase-stdin
+#!/bin/sh
+your-password-tool read acta-backup |
+  "$HOME/.local/bin/acta" export "$HOME/backups/acta-$(date +%F).acta-backup" --passphrase-stdin
 ```
 
-Give each file a new name: `acta export` refuses to replace one. The vault is locked in a script, so its entries will also need your recovery key or your master password on another computer.
+Then have cron, launchd, a systemd timer or, with a script of its own, the Windows Task Scheduler run it. Acta can be open or closed.
+
+- Run it once by hand, then check the file with `acta import … --dry-run`. A failure ends with an exit code other than 0.
+- On Linux, the key of the database is in the system's password store, which is open only while you are signed in: choose a time when you are.
+- Each file needs a new name: `acta export` refuses to replace one. Delete the old ones yourself.
+- The vault is locked in a script: on another computer, its entries also need your recovery key or your master password.
 
 ## Snapshots
 

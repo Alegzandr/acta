@@ -98,7 +98,7 @@ Setup also turns off Claude Code's own memory in the open project's folders, so 
 
 Setup installs Acta's plugin with the agent's own command, and nothing else: it does not edit your settings files. The plugin's files are in [Acta's data folder](privacy.md#what-is-on-this-computer).
 
-Codex asks once whether you trust Acta's hooks: accept them. If you refused, type `/hooks` in Codex to approve them.
+Codex asks once whether you trust Acta's hooks: accept them. Hooks are what lets Acta brief it at the start, see when it waits for you, and check its [commits](files-and-commits.md#commits-by-your-agent): without them, none of this works. If you refused, type `/hooks` in Codex and approve those of Acta.
 
 ### Take it back
 
@@ -130,4 +130,7 @@ With several agents on:
 
 - “Starts by default” chooses the one that the buttons start. The `+` of the terminal starts any of them.
 - They share everything in Acta. Start another one on the same topic, and it is briefed with what the first one wrote.
-- With Codex on, the same `+` offers “Review uncommitted changes with Codex”: a second look at what another agent did.
+
+### Have changes reviewed by Codex
+
+With Codex on, alone or not, Tools › Review uncommitted changes with Codex has it read what is not committed yet in the page's folder. It says what it found in the terminal, and changes nothing.

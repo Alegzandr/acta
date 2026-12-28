@@ -30,7 +30,8 @@ Un profil a ses propres connexions : deux comptes sur le même site, un accès 
 
 - C’est **vous** qui choisissez le profil, jamais votre agent. Il connaît le nom de celui qui est utilisé.
 - Changer de profil rouvre la page avec les connexions de cet autre profil.
-- Un nouveau navigateur s’ouvre dans le dernier profil utilisé par la page. Vérifiez le nom à côté de l’adresse avant de laisser votre agent travailler sur un compte administrateur.
+- Un nouveau navigateur s’ouvre dans le dernier profil utilisé. Vérifiez le nom à côté de l’adresse avant de lancer votre agent.
+- Sur un site où vous êtes connecté, votre agent peut cliquer et taper sans vous demander à chaque fois. Donnez-lui le compte normal, et gardez le profil administrateur pour un travail que vous surveillez. Revenez ensuite au profil normal.
 - « Effacer les données du navigateur… » ne concerne que le profil en cours. Pour supprimer un profil avec ses connexions, utilisez Paramètres › Navigateur.
 
 Les extensions, leurs réglages et le chat sont communs à tous les profils.
