@@ -10,6 +10,15 @@ const system = /Windows/.test(agent)
 
 if (system === "macos") for (const key of document.querySelectorAll("[data-mod]")) key.textContent = "Cmd";
 
+// A section that is now in another chapter.
+const moved = document.querySelector("[data-moved]");
+if (moved && location.hash) {
+  // The names are compared as addresses: a hash typed by hand may not decode.
+  const asked = new URL(location.href).hash;
+  for (const [old, to] of Object.entries(JSON.parse(moved.dataset.moved)))
+    if (new URL(`#${old}`, location.href).hash === asked) location.replace(to);
+}
+
 // The system of this computer comes first.
 const own = document.querySelector(`.systems > #${system || "none"}`);
 if (own && !/Android|iPhone|iPad/.test(agent) && !location.hash) own.parentElement.prepend(own);
@@ -267,6 +276,8 @@ if (innerWidth <= 860) document.querySelector(".reader aside details")?.removeAt
 
 // The search of the guide: all of it fits in one small file, read at the first letter.
 const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("’", "'");
+// Words are looked for from their first letter: "est" is not in "question".
+const spaced = (text) => ` ${plain(text).replace(/[^\p{L}\p{N}]/gu, " ")} `;
 const box = document.querySelector(".search");
 if (box) {
   box.hidden = false;
@@ -276,7 +287,7 @@ if (box) {
   const load = () => {
     entries ??= fetch(box.dataset.index)
       .then((answer) => answer.json())
-      .then((all) => all.map((one) => ({ one, title: plain(`${one[1]} ${one[2]}`), text: plain(one[3]) })))
+      .then((all) => all.map((one) => ({ one, title: spaced(`${one[1]} ${one[2]}`), text: spaced(one[3]) })))
       .catch(() => {
         // Asked again at the next letter.
         entries = null;
@@ -287,25 +298,31 @@ if (box) {
   input.addEventListener("focus", load);
   input.addEventListener("input", async () => {
     const asked = input.value;
-    const words = plain(asked).split(/\s+/).filter(Boolean);
+    const typed = spaced(asked).split(" ").filter(Boolean);
+    // "my", "le", "de" say nothing of what is looked for, unless they are all there is.
+    const long = typed.filter((word) => word.length > 2);
+    const words = (long.length ? long : typed).map((word) => ` ${word}`);
     const all = await load();
     if (input.value !== asked) return;
     if (!all) {
       status.textContent = "";
       return list.replaceChildren();
     }
-    const found = all
+    const hits = words.map((word) => all.filter(({ title, text }) => title.includes(word) || text.includes(word)));
+    const matching = all
       .map((entry) => {
-        let score = 0;
-        for (const word of words) {
-          const inTitle = entry.title.includes(word);
-          if (!inTitle && !entry.text.includes(word)) return { score: 0 };
-          score += inTitle ? 5 : 1;
-        }
-        return { score, entry };
+        const has = words.map((_, at) => hits[at].includes(entry));
+        // A rare word tells more than one found everywhere, a title more than a text.
+        const score = words.reduce((sum, word, at) => {
+          if (!has[at]) return sum;
+          return sum + Math.log(1 + all.length / hits[at].length) * (entry.title.includes(word) ? 5 : 1);
+        }, 0);
+        return { entry, score: has.every(Boolean) ? score * 2 : score };
       })
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score);
+    // A whole sentence rarely has all its words in one place: the closest answers are enough.
+    const found = matching.filter(({ score }) => score >= matching[0].score / 3);
     const { none, result, results } = box.dataset;
     const count = found.length;
     status.textContent = !words.length ? "" : count === 0 ? none : count === 1 ? result : results.replace("{n}", count);
@@ -315,7 +332,7 @@ if (box) {
         const link = Object.assign(document.createElement("a"), { href: guide + to });
         const title = Object.assign(document.createElement("strong"), { textContent: section || chapter });
         const about = document.createElement("span");
-        const at = text.indexOf(words[0]);
+        const at = text.indexOf(words.find((word) => text.includes(word)) ?? "");
         // The plain text may be shorter than the real one: near enough for an extract.
         const from = Math.max(0, whole.lastIndexOf(" ", Math.max(0, at - 30)));
         const extract = whole.slice(from, from + 110).trim();

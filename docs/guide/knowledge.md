@@ -9,11 +9,7 @@ The knowledge base is what you and your agent should not have to learn twice. Th
 
 To have something remembered, tell your agent: "remember that the staging server restarts at midnight". Or write it in a note, and file the note with it.
 
-To add a document you already have, use File › New document from file…. It takes a `.md` or `.txt` file: check the text, say in one line what it is, and save. You can also ask your agent, or use a terminal in the project's folder:
-
-```sh
-acta kb import architecture.md
-```
+To add a document you already have, use File › New document from file…. It takes a `.md` or `.txt` file: check the text, say in one line what it is, and save. For a Word or a PDF file, put it in the project's folder and ask your agent to make a document of it.
 
 ## Levels
 
@@ -23,9 +19,8 @@ If something is filed too narrowly, move it up with "Move to…" in its menu.
 
 ## Read and search
 
-- `Mod+L` opens the project's knowledge base. Filter it by level, kind or author, or search in the text.
+- Knowledge, under the project in the left sidebar, or `Mod+L`, opens the project's knowledge base. Filter it by level, kind or author, or search in the text.
 - `Mod+D` opens a document or a memory by its title.
-- In a document, `Mod+Shift+O` goes to a heading.
 - Page › Save as file… saves a copy. That file is not encrypted.
 
 ## Edit
@@ -48,15 +43,17 @@ A memory can become false. Acta marks the ones to check, and says why:
 - nobody has checked it for 90 days;
 - it may contradict another memory, or repeat it.
 
-On the knowledge page, Page › Review memories written by your agent lists what it wrote. For a memory to check, choose one:
+On the knowledge page, Page › Review memories written by your agent lists what it wrote. Open any memory, flagged or not. These actions are on its page:
 
 | Action | When |
 |---|---|
 | Mark as still true | You checked it, and it holds. Key: `V`. |
 | Edit | It is almost right. |
-| Mark as no longer true | It no longer holds. Your agent stops using it. |
+| Mark as no longer true | It no longer holds, or never did. Your agent stops using it. |
 | Merge into… | Another memory says the same thing. |
 
 A memory that is no longer true is kept, out of the way. "Make live again" brings it back.
+
+A session already open may still have the old fact in its conversation: tell it, or open a new conversation with the `+` of the terminal. Restarting the page's first session keeps its conversation.
 
 Your agent follows the same marks: it treats a memory to check as a lead, not as a fact.
