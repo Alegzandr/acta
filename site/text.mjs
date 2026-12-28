@@ -180,7 +180,7 @@ export const TEXT = {
           ],
           [
             "Are my clients kept apart?",
-            "Yes, with one project for each. Acta’s tools give your agent only the project it works in, and the contacts you chose to share with all. Two limits: a command you allow can open other folders, and the agent browser shares its sign-ins unless you make a profile for each client.",
+            "Yes, with one project for each. Acta’s tools give your agent only the project it works in, and the contacts and vault entries you chose to share with all. It never sees the passwords themselves in the vault. Two limits to know: a command you allow can open other folders, and the agent browser shares its sign-ins unless you make a profile for each client.",
           ],
           [
             "Is it useful if I do not write code?",
@@ -352,7 +352,7 @@ export const TEXT = {
           with: ["Avec Acta", "Il sait où vous en étiez et ce que vous avez décidé. Il se met au travail."],
         },
         beside:
-          "Gardez Jira, Linear ou Azure DevOps pour l’équipe, et CLAUDE.md ou AGENTS.md pour les règles du code. Acta garde le reste : où vous en êtes, pourquoi, et qui vous attendez.",
+          "Gardez Jira, Linear ou Azure DevOps pour l’équipe, et CLAUDE.md ou AGENTS.md pour les règles du code. Acta garde le reste : où vous en êtes, pourquoi, et de qui vous attendez une réponse.",
       },
       how: {
         title: "Fonctionnement",
@@ -420,7 +420,7 @@ export const TEXT = {
           ],
           [
             "Mes clients sont-ils séparés ?",
-            "Oui, avec un projet pour chacun. Les outils d’Acta ne donnent à votre agent que le projet où il travaille, et les contacts que vous avez choisi de partager avec tous. Deux limites : une commande que vous autorisez peut ouvrir d’autres dossiers, et le navigateur de l’agent partage ses connexions, sauf si vous créez un profil par client.",
+            "Oui, avec un projet pour chacun. Les outils d’Acta ne donnent à votre agent que le projet où il travaille, et les contacts et entrées du coffre que vous avez choisi de partager avec tous. Il ne voit jamais les mots de passe eux-mêmes dans le coffre. Deux limites à connaître : une commande que vous autorisez peut ouvrir d’autres dossiers, et le navigateur de l’agent partage ses connexions, sauf si vous créez un profil par client.",
           ],
           [
             "Est-ce utile si je ne code pas ?",
@@ -428,7 +428,7 @@ export const TEXT = {
           ],
           [
             "J’ai déjà Jira, Linear ou Azure DevOps. Pourquoi Acta ?",
-            "Gardez-les : ils servent à l’équipe. Acta est pour vous seul, pour ce qui n’entre pas dans un ticket : où vous en étiez, pourquoi ce choix, qui vous attendez. Les deux ne sont pas synchronisés.",
+            "Gardez-les : ils servent à l’équipe. Acta est pour vous seul, pour ce qui n’entre pas dans un ticket : où vous en étiez, pourquoi ce choix, de qui vous attendez une réponse. Les deux ne sont pas synchronisés.",
           ],
           [
             "Quelle différence avec CLAUDE.md ou AGENTS.md ?",
@@ -436,7 +436,7 @@ export const TEXT = {
           ],
           [
             "Qu’est-ce qu’Acta change sur mon ordinateur ?",
-            "Il ajoute un plugin à votre agent. Dans Claude Code, il ajoute aussi des autorisations et une ligne d’état aux réglages, et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Acta montre d’abord la liste, et vous pouvez tout annuler. Dans vos dossiers, il n’écrit qu’un fichier de réglages pour Claude Code, ignoré par git. Il tient aussi Claude Code à jour, sauf si vous le désactivez.",
+            "Il ajoute un plugin à votre agent. Dans Claude Code, il ajoute aussi des autorisations et une ligne d’état aux réglages, et désactive la mémoire propre à Claude Code dans les dossiers du projet ouvert. Acta montre d’abord la liste, et vous pouvez tout annuler. Dans vos dossiers, il n’écrit qu’un fichier de réglages pour Claude Code, ignoré par git. Il tient aussi Claude Code à jour, sauf si vous désactivez cette option.",
           ],
           [
             "Avec quels agents fonctionne-t-il ?",
