@@ -443,12 +443,14 @@
 .a-tree-add,
 .a-tree-more {
   position: absolute;
-  right: 0;
+  /* Inside the focus ring of the row, which it would cover. */
+  top: 2px;
+  right: 2px;
   display: grid;
   place-items: center;
   width: 28px;
-  height: var(--height-row-tree);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  height: calc(var(--height-row-tree) - 4px);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
   /* The colour of the row, without what is under it. */
   background: var(--surface);
   box-shadow: inset 0 0 0 var(--height-row-tree) var(--row-fill, transparent);
@@ -460,7 +462,7 @@
   color: var(--text);
 }
 .a-tree-row:has(.a-tree-add) .a-tree-more {
-  right: 28px;
+  right: 30px;
   border-radius: 0;
 }
 .a-tree-row:hover :is(.a-tree-add, .a-tree-more),

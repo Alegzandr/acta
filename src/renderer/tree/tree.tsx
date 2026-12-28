@@ -99,7 +99,12 @@ export function onPinnedKeyDown(e: KeyboardEvent<HTMLElement>): void {
 function tipOfCutTitle(e: { target: EventTarget }): void {
   const title = (e.target as Element).closest<HTMLElement>(".a-tree-title");
   if (!title) return;
-  if (title.scrollWidth > title.clientWidth) title.dataset.tip = title.textContent ?? "";
+  // Its end may be under the buttons of the row.
+  const text = document.createRange();
+  text.selectNodeContents(title);
+  const button = title.parentElement?.querySelector(".a-tree-more, .a-tree-add");
+  const isUnder = button && text.getBoundingClientRect().right > button.getBoundingClientRect().left;
+  if (isUnder || title.scrollWidth > title.clientWidth) title.dataset.tip = title.textContent ?? "";
   else delete title.dataset.tip;
 }
 
