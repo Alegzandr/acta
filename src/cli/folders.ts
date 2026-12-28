@@ -22,8 +22,8 @@ import {
 import { currentOs } from "../core/paths.ts";
 import {
   addFolder,
+  allFolders,
   folders,
-  reachableFolders,
   setActiveFolder,
   setCommitSettings,
   visibleFolders,
@@ -87,7 +87,8 @@ const NOT_YOURS = "only the user links this folder: in Acta, or with `acta link`
  * a link above a worktree would take its sessions.
  */
 async function whose(store: Store, folder: string, projectId: number): Promise<"own" | "other" | "free"> {
-  const all = reachableFolders(store);
+  // Those of what is in the trash too: put back, it finds its folder as it was.
+  const all = allFolders(store);
   const isOther = (f: { projectId: number }) => f.projectId !== projectId;
   const isLinked = all.some((f) => !isOther(f) && samePath(f.path, folder));
   if (!isLinked && all.some((f) => isOther(f) && contains(currentOs, folder, f.path) !== null)) return "other";
