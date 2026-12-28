@@ -13,13 +13,14 @@ import * as records from "../src/core/store/records.ts";
 import { Store } from "../src/core/store/store.ts";
 import { entries } from "../src/core/store/timeline.ts";
 
-const cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const action of cleanups.splice(0).reverse()) action();
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => {
+  // Waited for one by one: Windows keeps the files of a thread that has not ended yet.
+  for (const action of cleanups.splice(0).reverse()) await action();
 });
 
 /** Done after the test, the last given first: what is open in a directory closes before it goes. */
-export const later = (action: () => void) => void cleanups.push(action);
+export const later = (action: () => unknown) => void cleanups.push(action);
 
 export function tempDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acta-test-"));
