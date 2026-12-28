@@ -306,6 +306,7 @@ summary {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
+  align-items: start;
   gap: 16px 48px;
   padding: 32px var(--side) 40px;
   border-top: 1px solid var(--hair);
@@ -319,6 +320,7 @@ summary {
 .bottom p + p {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 20px;
   color: var(--text-muted);
 }
