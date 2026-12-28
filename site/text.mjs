@@ -420,7 +420,7 @@ export const TEXT = {
           ],
           [
             "Mes clients sont-ils séparés ?",
-            "Oui, avec un projet pour chacun. Les outils d’Acta ne donnent à votre agent que le projet où il travaille, et les contacts et entrées du coffre que vous avez choisi de partager avec tous. Il ne voit jamais les mots de passe eux-mêmes dans le coffre. Deux limites à connaître : une commande que vous autorisez peut ouvrir d’autres dossiers, et le navigateur de l’agent partage ses connexions, sauf si vous créez un profil par client.",
+            "Oui, avec un projet pour chacun. Les outils d’Acta ne donnent à votre agent que le projet où il travaille, et les contacts et les accès que vous avez ouverts à tous les projets. Il ne voit jamais les mots de passe gardés dans Acta. Deux limites à connaître : une commande que vous autorisez peut ouvrir d’autres dossiers, et le navigateur de l’agent partage ses connexions, sauf si vous créez un profil par client.",
           ],
           [
             "Est-ce utile si je ne code pas ?",
