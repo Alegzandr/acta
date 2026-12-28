@@ -49,6 +49,9 @@
 .f-chip:hover {
   background: var(--fill-hover);
 }
+.f-chip:active {
+  background: var(--fill-pressed);
+}
 .f-chip svg {
   flex: none;
   color: var(--text-muted);

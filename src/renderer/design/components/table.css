@@ -180,6 +180,9 @@
 .a-table-group:hover {
   background: var(--surface-muted);
 }
+.a-table-group:active {
+  background: var(--fill-pressed);
+}
 .a-table-group > :last-child {
   margin-left: auto;
   color: var(--text-subtle);

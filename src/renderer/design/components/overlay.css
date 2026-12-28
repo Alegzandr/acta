@@ -215,6 +215,12 @@
   background: var(--accent-soft);
   color: var(--text);
 }
+button.a-palette-scope:hover {
+  background: var(--fill-selected);
+}
+button.a-palette-scope:active {
+  background: var(--fill-pressed);
+}
 .a-palette-list {
   flex: 1;
   min-height: 0;
@@ -246,6 +252,9 @@
 }
 .a-palette-row:hover {
   background: var(--fill-hover);
+}
+.a-palette-row:active {
+  background: var(--fill-pressed);
 }
 .a-palette-row[aria-selected="true"] {
   background: var(--fill-selected);

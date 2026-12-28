@@ -91,7 +91,8 @@ Every screen handles all four:
 Motion: what answers the person is there on the next frame, whole. No transition and no fade on hover, press, focus, selection, a page, a menu, a tooltip or a dialog, in or out. Only what comes by itself may fade in, by colour or opacity: a toast and a late skeleton (120ms), the highlight of what an agent has just written. `tests/motion.test.ts` holds the list.
 
 Pointer: as the system does it.
-- Hover: a background, at once, and gone at once. It never moves the row, nor changes its height.
+- Hover: a background, at once, and gone at once. Nothing in the row moves: its buttons are drawn over its end.
+- Press: what has a background under the pointer darkens while it is held (`--fill-pressed`).
 - The hand cursor is for links in a text. Buttons, rows and tabs keep the arrow.
 - Under a menu opened by a right click, nothing else answers the pointer, and a press outside only closes it.
 - A tooltip waits 500ms, then no more from one button to the next.

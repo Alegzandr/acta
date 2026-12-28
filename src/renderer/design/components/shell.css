@@ -234,6 +234,9 @@
   background: var(--fill-hover);
   color: var(--text);
 }
+.a-tab:active {
+  background: var(--fill-pressed);
+}
 .a-tab[aria-selected="true"] {
   background: var(--fill-selected);
   color: var(--text);
@@ -380,14 +383,17 @@
   color: var(--text-subtle);
 }
 .a-tree-row:hover {
-  background: var(--fill-hover);
+  --row-fill: var(--fill-hover);
+  background: var(--row-fill);
   color: var(--text);
 }
 .a-tree-row:active {
-  background: var(--fill-pressed);
+  --row-fill: var(--fill-pressed);
+  background: var(--row-fill);
 }
 .a-tree-row[aria-selected="true"] {
-  background: var(--accent-soft);
+  --row-fill: var(--accent-soft);
+  background: var(--row-fill);
   color: var(--text);
   font-weight: 600;
 }
@@ -442,6 +448,10 @@
   place-items: center;
   width: 28px;
   height: var(--height-row-tree);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  /* The colour of the row, without what is under it. */
+  background: var(--surface);
+  box-shadow: inset 0 0 0 var(--height-row-tree) var(--row-fill, transparent);
   color: var(--text-muted);
   opacity: 0;
 }
@@ -450,21 +460,19 @@
   color: var(--text);
 }
 .a-tree-row:has(.a-tree-add) .a-tree-more {
-  right: 24px;
+  right: 28px;
+  border-radius: 0;
 }
 .a-tree-row:hover :is(.a-tree-add, .a-tree-more),
 .a-tree-row:focus-visible .a-tree-add {
   opacity: 1;
 }
-/* The title gives them its end, so that nothing is written under them. */
+/* What they are drawn over does not show through, and nothing in the row moves. */
 .a-tree-row:has(.a-tree-add, .a-tree-more):hover .a-tree-trail {
+  visibility: hidden;
+}
+.a-tree-row:has(.a-title-edit) :is(.a-tree-add, .a-tree-more) {
   display: none;
-}
-.a-tree-row:has(.a-tree-add, .a-tree-more):hover .a-tree-title {
-  margin-right: 24px;
-}
-.a-tree-row:has(.a-tree-add):has(.a-tree-more):hover .a-tree-title {
-  margin-right: 48px;
 }
 
 /* --- Status bar --- */
@@ -516,6 +524,9 @@
 button.a-status-item:hover {
   background: var(--fill-hover);
   color: var(--text);
+}
+button.a-status-item:active {
+  background: var(--fill-pressed);
 }
 .a-statusbar-end {
   display: flex;

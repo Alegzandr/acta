@@ -81,6 +81,9 @@
 .a-pick:hover {
   background: var(--fill-hover);
 }
+.a-pick:active {
+  background: var(--fill-pressed);
+}
 .a-picks:focus .a-pick[data-cursor],
 .a-pick[aria-selected="true"] {
   background: var(--fill-selected);

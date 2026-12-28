@@ -7,7 +7,8 @@ GitHub release.
 
 - Acta answers the pointer at once, as the system does: no more fades on hover, menus, dialogs
   or tooltips. Tooltips follow from one button to the next without waiting, and rows no longer
-  light up under a menu opened by a right click.
+  light up under a menu opened by a right click. In the left sidebar, a title no longer
+  shrinks under the pointer, and everything you press shows it.
 - The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one
   only for what is its own.
 

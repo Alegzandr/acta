@@ -58,6 +58,9 @@
   background: var(--fill-hover);
   color: var(--text);
 }
+.md-copy:active {
+  background: var(--fill-pressed);
+}
 
 /* Lists */
 .md [data-loose] > li + li,
@@ -219,6 +222,9 @@
 }
 .md-back:hover {
   background: var(--fill-hover);
+}
+.md-back:active {
+  background: var(--fill-pressed);
 }
 .md-note {
   padding: 0 1px;

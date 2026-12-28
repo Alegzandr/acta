@@ -207,6 +207,9 @@
   background: var(--fill-hover);
   color: var(--text);
 }
+.a-outline button:active {
+  background: var(--fill-pressed);
+}
 .a-outline button[aria-current] {
   color: var(--text);
   background: var(--fill-selected);
@@ -354,6 +357,9 @@
 }
 .a-field-edit:hover {
   background: var(--fill-hover);
+}
+.a-field-edit:active {
+  background: var(--fill-pressed);
 }
 .a-field-edit[data-empty] {
   color: var(--text-subtle);

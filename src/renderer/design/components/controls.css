@@ -256,6 +256,9 @@
 .a-select:hover {
   background: var(--surface-muted);
 }
+.a-select:active {
+  background: var(--fill-pressed);
+}
 .a-select > span {
   flex: 1;
 }

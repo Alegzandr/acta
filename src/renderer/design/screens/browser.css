@@ -68,6 +68,10 @@
   background: var(--fill-hover);
   color: var(--text);
 }
+.a-tool-choice:active,
+.a-tool-extension:active {
+  background: var(--fill-pressed);
+}
 .a-tool-extension[aria-pressed="true"] {
   background: var(--fill-selected);
   color: var(--text);

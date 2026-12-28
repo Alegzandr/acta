@@ -509,6 +509,9 @@ button.a-fact:active {
 button.a-figure:hover {
   background: var(--surface-muted);
 }
+button.a-figure:active {
+  background: var(--fill-pressed);
+}
 .a-figure[aria-pressed="true"] {
   border-color: var(--accent-text);
 }
