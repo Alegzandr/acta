@@ -9,6 +9,8 @@ GitHub release.
   or tooltips. Tooltips follow from one button to the next without waiting, and rows no longer
   light up under a menu opened by a right click. In the left sidebar, a title no longer
   shrinks under the pointer, and everything you press shows it.
+- Menus light their lines as the system's do: nothing stays lit when the pointer is on a greyed
+  line, on a separator or out of the menu, nor when a menu opens with a click.
 - In the vault, a title, a host or a site being typed is kept when you change tab with the
   keyboard or quit Acta. It was lost.
 - The guide speaks of your agent, whichever it is: Claude Code, Codex or Gemini. It names one

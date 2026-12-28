@@ -77,6 +77,7 @@
   color: var(--text);
 }
 .a-tool-extension[aria-disabled="true"] {
+  background: none;
   opacity: 0.4;
 }
 @container view (width < 460px) {
