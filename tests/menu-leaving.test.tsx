@@ -157,8 +157,30 @@ test("only the line under the pointer is lit, none on a greyed one, a separator 
   expect(lit()).toBe("Done");
   await key("Escape");
   expect([lit(), document.querySelectorAll(".a-menu").length]).toEqual(["Set status", 1]);
+  // In again by the key, once the pointer has touched its line.
+  await key("ArrowRight");
+  await over(line("Set status"));
+  expect(lit()).toBe("Set status");
+  await key("ArrowRight");
+  expect(lit()).toBe("Done");
+  await key("Escape");
   await over(line("Set status"));
   await over(line("Paste"));
   expect([lit(), document.querySelectorAll(".a-menu").length]).toEqual([null, 1]);
+  await act(() => root.unmount());
+});
+
+test("a menu that the pointer slides to has no line lit, whatever the last key", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(() => root.render(menu("File")));
+  await key("ArrowDown");
+  const moved = new MouseEvent("pointermove", { bubbles: true });
+  Object.defineProperty(moved, "movementX", { value: 4 });
+  document.body.dispatchEvent(moved);
+  await act(() => root.render(menu("Edit")));
+  expect(lit()).toBeNull();
+  await key("ArrowDown");
+  await act(() => root.render(menu("View")));
+  expect(lit()).toBe("Open");
   await act(() => root.unmount());
 });

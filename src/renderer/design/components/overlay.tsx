@@ -48,8 +48,13 @@ const REST_MS = 150;
 /** The last thing the person did was on the keyboard: a menu that opens then has its first line lit. */
 let byKey = true;
 if (typeof window !== "undefined") {
+  const onPointer = ({ type, movementX, movementY }: globalThis.PointerEvent) => {
+    // The browser says that a pointer at rest moves, when what is under it changes.
+    if (type === "pointerdown" || movementX || movementY) byKey = false;
+  };
   window.addEventListener("keydown", () => (byKey = true), true);
-  window.addEventListener("pointerdown", () => (byKey = false), true);
+  window.addEventListener("pointerdown", onPointer, true);
+  window.addEventListener("pointermove", onPointer, { capture: true, passive: true });
 }
 
 /** Closes on Esc, Tab, a press outside or a pick, and gives the focus back. */
@@ -122,7 +127,7 @@ export function Menu({ label, items, anchor, compact, onPick, onClose, onSide, i
       else line.focus({ preventScroll: true });
       setOpen((now) => {
         if (!item.submenu || item.disabled) return null;
-        return now?.id === item.id ? now : { id: item.id, anchor: line, quiet: true };
+        return now?.id === item.id && now.quiet ? now : { id: item.id, anchor: line, quiet: true };
       });
     };
     const crosses = crossing(e, item.id);
