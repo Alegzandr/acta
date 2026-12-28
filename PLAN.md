@@ -3,7 +3,6 @@
 What is open, one line per item: what is left, never how it was built. What is done, its build notes and what the user settled on the way are in [docs/plan-history.md](docs/plan-history.md), what each version brings in [CHANGELOG.md](CHANGELOG.md). Checks only the user can make (real input, real sign-ins, real apps, other machines) are listed once, in "By hand, with the user".
 
 ## Release
-- [ ] After the next release, `update-e2e.yml` from 0.8.0: the first real self-update of the Electron app (the workflow takes 0.8.0 or later only)
 - [ ] Before a version that needs a newer macOS than 13.5: have the updater check the system first. The feed says nothing of it, and `release.yml` refuses a feed with a field it does not know
 
 ## To build or measure

@@ -3,7 +3,7 @@
 What changes for people using Acta, by version. The full list of commits is in each
 GitHub release.
 
-## Unreleased
+## 0.8.2 (2026-12-28)
 
 - Acta answers the pointer at once, as the system does: no more fades on hover, menus, dialogs
   or tooltips. Tooltips follow from one button to the next without waiting, and rows no longer
