@@ -7,6 +7,7 @@ import { storedForm } from "../../src/core/folder-path.ts";
 import { addFolder, allFolders } from "../../src/core/store/folders.ts";
 import { create as createKb, entry } from "../../src/core/store/kb.ts";
 import { createProject, createTopic, projects } from "../../src/core/store/records.ts";
+import { TestRepo } from "../git/repo.ts";
 import { tempDir } from "../helpers.ts";
 import { aside, Desk, quietDesk } from "./desk.ts";
 
@@ -102,6 +103,43 @@ test("the page of Acta's terminal says the project, before any server does", asy
   expect(said).not.toMatch(OTHERS);
 });
 
+test("the page of the terminal wins over what a server registered", async () => {
+  const { desk, store, elsewhere, agent } = await world();
+  await desk.session("s1", {}, elsewhere).call("brief");
+  beginSession(store, { token: "0a1b", page: { level: "project", id: 1 }, folder: storedForm(tempDir()) });
+  expect(await agent(["brief"], { cwd: elsewhere, env: { ACTA_LAUNCH: "0a1b" } })).toContain("P-1");
+});
+
+test("a session that ended says nothing of its project: the folder may have left it", async () => {
+  const { desk, elsewhere, agent } = await world();
+  const { server } = desk.session("s1");
+  await server.call("brief", {});
+  await server.ended();
+  await desk.run(["link", "--remove"]);
+  expect(await agent(["brief"])).toMatch(/^exit 1\n.*not linked/);
+  // Nothing else says where such a session is: the folder does.
+  expect(await agent(["brief"], { cwd: elsewhere })).toContain("P-2");
+});
+
+test("a folder of another project stays there: inside it, and a worktree of it", async () => {
+  const { desk, store, elsewhere, agent } = await world();
+  await desk.session("s1").call("brief");
+  const inside = path.join(elsewhere, "inside");
+  fs.mkdirSync(inside);
+  const repo = new TestRepo();
+  repo.commit("a.txt", "a\n", "one");
+  addFolder(store, { owner: { level: "project", id: 2 }, path: storedForm(repo.dir) }, "human");
+  const tree = path.join(tempDir(), "tree");
+  repo.git("worktree", "add", "-q", "-b", "other", tree);
+  const before = allFolders(store);
+  for (const folder of [inside, repo.dir, tree]) {
+    expect(await agent(["link", folder]), folder).toMatch(REFUSED);
+  }
+  expect(allFolders(store)).toEqual(before);
+  // One that nobody has goes to the session's project.
+  expect(await agent(["link", tempDir(), "--add", "--keep-auto-memory"])).toMatch(/^ok linked .* to P-1/);
+});
+
 test("sessions names those of its project only", async () => {
   const { desk, elsewhere, agent } = await world();
   await desk.session("s1").call("brief");
@@ -131,6 +169,10 @@ test("an agent does not choose the project of a folder that has none", async () 
   const first = new Desk();
   expect(await first.run(["link", "--keep-auto-memory"], { env: AGENT })).toMatch(/^ok linked .* to P-1/);
   expect(projects(first.store)).toHaveLength(1);
+  // Nor by going to a folder of the project first.
+  const moved = await agent(["link", cwd], { env: { CLAUDE_CODE_SESSION_ID: "s3" } });
+  expect(moved).toMatch(/^exit 1\n.*only the user links this folder/);
+  expect(allFolders(store)).toHaveLength(2);
   // In its own project, it links as before.
   createTopic(store, { projectId: 1, title: "Water the lawn" }, "human");
   expect(await agent(["link", "--keep-auto-memory"])).toMatch(/already linked to P-1/);

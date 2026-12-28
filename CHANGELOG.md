@@ -11,9 +11,9 @@ GitHub release.
   shrinks under the pointer, and everything you press shows it.
 - Menus light their lines as the system's do: nothing stays lit when the pointer is on a greyed
   line, on a separator or out of the menu, nor when a menu opens with a click.
-- Your agent stays in its project when it runs the `acta` command itself, as it already did with
-  Acta's tools: it no longer gets the title, the folders or the briefing of another project by
-  naming it or by running in its folder. It no longer links a folder to a project you already
+- An agent started from Acta, or in a linked folder, stays in its project when it runs the `acta`
+  command itself, as it already did with Acta's tools: it no longer gets the title, the folders
+  or the briefing of another project by naming it or by going to its folder. It no longer links a folder to a project you already
   have either: do that in Acta, or with `acta link` in your own terminal, not with `!` in Claude
   Code. Your own commands see all your projects, as before.
 - In the vault, a title, a host or a site being typed is kept when you change tab with the

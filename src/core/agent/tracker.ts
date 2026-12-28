@@ -146,7 +146,9 @@ export class Tracker {
 export function sessionsText(store: Store, projectId: number | null, now = Date.now()): string {
   const all = withPresence(store, (presence) => presence.live(now));
   const live = all.filter((s) => projectId === null || s.projectId === projectId);
-  if (live.length === 0) return "no agent session is running in a linked folder";
+  if (live.length === 0) {
+    return `no agent session is running in ${projectId === null ? "a linked folder" : shortId("project", projectId)}`;
+  }
   const out = new Text(BUDGET.hard);
   out.line(`${live.length} running`);
   const read = { topic, epic, project };

@@ -129,14 +129,14 @@ export function onlyTheUser(what: string): void {
 
 /**
  * The project that Acta knows the agent's session to be in: that of the page
- * whose terminal it runs in, else the one its server registered. Null when
- * neither says: a session without Acta's server, or in no project.
+ * whose terminal it runs in, else the one its running server registered. Null
+ * when neither says: a session without Acta's server, or in no project.
  */
-function projectOfSession(store: Store, { token, sessionId }: Launch): number | null {
+export function projectOfSession(store: Store, { token, sessionId }: Launch = launchFromEnv()): number | null {
   const at = sessionPage(store, token);
   const place = at.kind === "launched" ? ifThere(() => placeOfOwner(store, at.page)) : null;
   if (place || !sessionId) return place?.projectId ?? null;
-  return askPresence(store, (presence) => presence.projectOf(sessionId));
+  return askPresence(store, (presence) => presence.projectOf(sessionId, Date.now()));
 }
 
 /**

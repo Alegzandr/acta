@@ -2,7 +2,7 @@
 import path from "node:path";
 import { type Agent, checkOwner, ifThere, inReach, NOT_LINKED, projectOf } from "../core/agent/agent.ts";
 import { Fence, plural, Text } from "../core/agent/render.ts";
-import { agentIn, parseOwner } from "../core/agent/session.ts";
+import { agentIn, lookupDirs, parseOwner } from "../core/agent/session.ts";
 import { autoMemoryOff, autoMemoryOffWhereAttached } from "../core/claude/auto-memory.ts";
 import { effectiveRules, foldersAt, isAutomatic, rulesOf, samePath } from "../core/claude/commit-rules.ts";
 import { type FolderPlan, planFolders } from "../core/claude/launch.ts";
@@ -31,7 +31,7 @@ import { placeOfOwner } from "../core/store/owners.ts";
 import { createProject, projects, reorder } from "../core/store/records.ts";
 import type { Store } from "../core/store/store.ts";
 import { moveToTrash } from "../core/store/trash.ts";
-import { agentHere, author, type Cli, type Command, command, onlyTheUser } from "./cli.ts";
+import { agentHere, author, type Cli, type Command, command, onlyTheUser, projectOfSession } from "./cli.ts";
 
 /** The one given, else the repository around the current directory, else that directory. */
 async function folderArg(given: string | undefined): Promise<string> {
@@ -77,23 +77,37 @@ function defaultOwner(store: Store, folder: string): Owner {
   throw invalid(`several projects (${names.join(", ")}); pass --project`);
 }
 
+const NOT_YOURS = "only the user links this folder: in Acta, or with `acta link` in their own terminal";
+
+/** Whether another project has `folder`, or the main checkout of its worktree, as a session there would find it. */
+async function isElsewhere(store: Store, folder: string, projectId: number): Promise<boolean> {
+  for (const at of await lookupDirs(folder)) {
+    if (foldersAt(store, at).some((f) => f.projectId !== projectId)) return true;
+    const found = resolveFolder(store, at);
+    if (found) return found.projectId !== projectId;
+  }
+  return false;
+}
+
 /**
  * What an agent may link: a folder of no other project, to its session's. A
  * folder is what gives a session its project, so an agent never picks one that
- * exists. A first project is made as for anyone.
+ * exists, nor gets one from the directory its shell is in: when that alone says
+ * the project, the folder must be in it already. A first project is made as for
+ * anyone.
  */
 async function agentsOwner(cli: Cli, folder: string, given: Owner | undefined): Promise<Owner> {
   const agent = await agentHere(cli);
   const { store, session } = agent;
-  if (session.projectId === null) {
+  const { projectId } = session;
+  if (projectId === null) {
     if (given || projects(store).length > 0) throw invalid(NOT_LINKED);
     return defaultOwner(store, folder);
   }
-  const { projectId } = session;
   const owner = checkOwner(agent, given ?? { level: "project", id: projectId });
-  const around = resolveFolder(store, folder)?.projectId ?? projectId;
-  if (around !== projectId || foldersAt(store, folder).some((f) => f.projectId !== projectId)) {
-    throw invalid("this folder is linked to another project; only the user links it to this one, in Acta");
+  if (await isElsewhere(store, folder, projectId)) throw invalid(`it is linked to another project; ${NOT_YOURS}`);
+  if (projectOfSession(store) === null && resolveFolder(store, folder)?.projectId !== projectId) {
+    throw invalid(NOT_YOURS);
   }
   return owner;
 }
