@@ -63,7 +63,7 @@ const NOISE3 = /* glsl */ `
 
 /** The clouds are painted once, in a texture: each picture then only reads it. */
 const STRIPS = 16;
-async function clouds(renderer, width) {
+async function clouds(renderer, width, left) {
   const target = new THREE.WebGLRenderTarget(width, width / 2, {
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
@@ -114,6 +114,7 @@ async function clouds(renderer, width) {
   // A strip at a time: painted at once, it would hold a slow machine for a second.
   for (let n = 0; n < STRIPS; n++) {
     await new Promise(requestAnimationFrame);
+    if (left()) break;
     target.scissor.set(0, (n * width) / 2 / STRIPS, width, width / 2 / STRIPS);
     target.texture.generateMipmaps = n === STRIPS - 1;
     renderer.setRenderTarget(target);
@@ -122,7 +123,9 @@ async function clouds(renderer, width) {
   }
   paint.geometry.dispose();
   paint.material.dispose();
-  return target.texture;
+  if (!left()) return target.texture;
+  target.dispose();
+  return null;
 }
 
 const INNER = 1.24;
@@ -170,7 +173,10 @@ function ringProfile() {
   return texture;
 }
 
-async function orbit(renderer) {
+/** `left` says that the card was lost meanwhile: nothing is made then. */
+async function orbit(renderer, left) {
+  const painted = await clouds(renderer, 4096, left);
+  if (!painted) return null;
   const scene = new THREE.Scene();
   const system = new THREE.Group();
   scene.add(system);
@@ -180,7 +186,7 @@ async function orbit(renderer) {
     uRadius: { value: 1 },
     uPole: { value: new THREE.Vector3() },
     uMoon: { value: new THREE.Vector4() },
-    uClouds: { value: await clouds(renderer, 4096) },
+    uClouds: { value: painted },
     uRing: { value: ringProfile() },
   };
   const LIGHT = /* glsl */ `
@@ -444,15 +450,23 @@ function plain() {
 let turn = 0;
 async function build() {
   const mine = ++turn;
-  const made = await orbit(renderer);
-  if (mine !== turn || renderer.getContext().isContextLost()) return;
-  world = made;
-  delete root.dataset.plain;
-  layout();
-  again();
+  const left = () => mine !== turn || renderer.getContext().isContextLost();
+  try {
+    const made = await orbit(renderer, left);
+    if (left()) return;
+    world = made;
+    delete root.dataset.plain;
+    layout();
+    again();
+  } catch {
+    // A card lost while it is drawn on: what comes next is for the listeners below.
+    if (left()) return;
+    world = null;
+    plain();
+  }
 }
 
-async function start() {
+function start() {
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, powerPreference: "low-power" });
   // The shaders write what the screen shows.
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -467,9 +481,8 @@ async function start() {
   // three.js listens first, and is ready again by now.
   canvas.addEventListener("webglcontextrestored", () => {
     clearTimeout(late);
-    build().catch(plain);
+    build();
   });
-  await build();
   // Its first call comes at once. The hero for its words, the page for its width.
   const sizes = new ResizeObserver(() => {
     if (!world) return;
@@ -485,6 +498,7 @@ async function start() {
   new MutationObserver(again).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   night.addEventListener("change", again);
   calm.addEventListener("change", again);
+  build();
 }
 // Its place follows the words: their font first.
 document.fonts.ready.then(start).catch(plain);
