@@ -20,6 +20,8 @@ acta link --project P-1
 
 To detach the folder, use `acta link --remove`.
 
+Type `acta link` in your own terminal, not through your agent: it cannot choose one of your projects for a new folder. When it runs `acta`, it only sees the project of its session. Started in a folder that is not attached, it has none, and `acta` then answers for the folder the command runs in.
+
 ### Git worktrees
 
 A worktree of an attached repository is recognised by itself. To give it to one topic or one epic, so that the agent starts there with that briefing, run this in the worktree:

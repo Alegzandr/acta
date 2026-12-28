@@ -69,7 +69,7 @@ export function launchFromEnv(
   return {
     provider,
     dir: (provider === "claude" ? value("CLAUDE_PROJECT_DIR") : null) ?? cwd,
-    sessionId: value(SESSION_ID[provider]),
+    sessionId: value(SESSION_ID[provider]) ?? (provider === "codex" ? value("CODEX_SESSION_ID") : null),
     project: value("ACTA_PROJECT"),
     epic: value("ACTA_EPIC"),
     topic: value("ACTA_TOPIC"),

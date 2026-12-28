@@ -6,14 +6,14 @@ import { qualityReport } from "../store/kb-log.ts";
 import { check, pairKindOf, pairsOf, recordPair } from "../store/kb-pairs.ts";
 import { project } from "../store/records.ts";
 import { MS_PER_DAY } from "../time.ts";
-import { type Agent, idOf, projectOf } from "./agent.ts";
+import { type Agent, idOf, inReach, projectOf } from "./agent.ts";
 import { BUDGET, finish, fitting, plural } from "./render.ts";
 
 function projectArg(agent: Agent, text: string | undefined): number {
   if (text === undefined) return projectOf(agent);
   const id = idOf("project", text);
   if (id === null) throw invalid("project must be P-n");
-  return project(agent.store, id).id;
+  return inReach(agent, { level: "project", id: project(agent.store, id).id }).id;
 }
 
 const PAGE = 100;

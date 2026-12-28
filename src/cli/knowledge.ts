@@ -1,6 +1,6 @@
 /** `acta kb`: the knowledge base, and its files in and out. */
 import path from "node:path";
-import { type Agent, idOf, projectOf } from "../core/agent/agent.ts";
+import { type Agent, checkProject, idOf, inReach, projectOf } from "../core/agent/agent.ts";
 import { ARGS, type Args } from "../core/agent/args.ts";
 import { kbJson, readKbJson, writeKbJson } from "../core/agent/json.ts";
 import { kbQuality, scanKb } from "../core/agent/kb-reports.ts";
@@ -8,10 +8,11 @@ import { writeKb } from "../core/agent/kb-write.ts";
 import { kb, readKb } from "../core/agent/knowledge.ts";
 import { parseOwner } from "../core/agent/session.ts";
 import { invalid } from "../core/error.ts";
-import { type KbKind, type Owner, ownerId, shortId } from "../core/model.ts";
+import { isAgent, type KbKind, type Owner, ownerId, shortId } from "../core/model.ts";
 import * as store from "../core/store/kb.ts";
 import {
   agentHere,
+  author,
   type Cli,
   type Command,
   command,
@@ -90,7 +91,8 @@ export const KB_COMMANDS: Record<string, Command> = {
     async run(cli, [text = "", file = ""]) {
       const id = idOf("kb", text);
       if (id === null) throw invalid("id must be K-n");
-      const { body, rev } = store.entry(cli.store(), id);
+      const { body, rev, projectId } = store.entry(cli.store(), id);
+      if (isAgent(author())) checkProject(await agentHere(cli), projectId, shortId("kb", id));
       writeNewFile(file, body);
       cli.print(`ok ${shortId("kb", id)} rev ${rev} saved`);
     },
@@ -151,7 +153,7 @@ function importOwner(agent: Agent, { level = "project", owner }: { level?: strin
   if (owner !== undefined) {
     const at = parseOwner(owner);
     if (!at) throw invalid("--owner must be T-n, E-n or P-n");
-    return at;
+    return inReach(agent, at);
   }
   if (level === "project") return { level, id: projectOf(agent) };
   if (level !== "topic" && level !== "epic") throw invalid("--level must be topic, epic or project");

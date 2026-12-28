@@ -20,7 +20,7 @@ The arguments of this command are: `$ARGUMENTS`.
 
 More than 150 records or 24,000 characters: write parts of one import. The first `fill` opens `I-n`; each later part is `fill(outline="...", batch="I-n")`, then its code, within 24 hours. A part puts records under one written before with a line `epic = [key]`. The user's yes covers the parts of the outline they agreed to.
 
-If this folder is not linked, start with the `project` line. If Acta says it is linked already but this session is in no project, the user links it themselves (in Acta, or `! acta link`); then run this again. In a linked folder there is no `project` line.
+If this folder is not linked, start with the `project` line. If Acta says it is linked already but this session is in no project, the user links it themselves (in Acta, or with `acta link` in their own terminal); then run this again. In a linked folder there is no `project` line.
 
 ## Outline format
 

@@ -22,7 +22,7 @@ Quand la clé n’est pas dans le dossier des données, une personne qui copie c
 
 Sur tous les systèmes, activez le chiffrement de votre disque : certaines choses ci-dessous ne sont pas chiffrées par Acta.
 
-Dans tous les cas, cela ne protège pas vos données d’un programme lancé sous votre propre compte. Votre agent en est un : les outils d’Acta le gardent dans son projet, mais une commande que vous lui permettez peut ouvrir tout fichier que vous pouvez ouvrir. Lisez ce qu’il demande. Pour les mots de passe et les clés, utilisez les [accès](vault.md), qui ont leur propre verrou.
+Dans tous les cas, cela ne protège pas vos données d’un programme lancé sous votre propre compte. Votre agent en est un. Les outils d’Acta et la commande `acta` le gardent dans son projet, ce qui arrête une erreur, ou un texte qui le trompe. Mais une commande que vous lui permettez a tous vos droits : elle peut ouvrir tout fichier que vous pouvez ouvrir, et contourner les limites d’Acta si elle est écrite pour cela. Lisez ce qu’il demande. Pour les mots de passe et les clés, utilisez les [accès](vault.md), qui ont leur propre verrou.
 
 ## Ce qui n’est pas chiffré
 

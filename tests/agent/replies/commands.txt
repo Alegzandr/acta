@@ -162,7 +162,7 @@ $$$ link --remove
 REPO is not linked
 $$$ brief
 exit 1
-warning: This folder is not linked to an Acta project, so Acta is off here. The user can link it with `acta link`.
+warning: This folder is not linked to an Acta project, so Acta is off here. The user can link it in Acta, or with `acta link` in their own terminal.
 $$$ link --keep-auto-memory
 ok linked REPO to P-1 (primary)
 $$$ link
