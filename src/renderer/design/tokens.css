@@ -71,9 +71,8 @@
   /* Running prose never runs wider than this, in em of its own size. */
   --measure: 46em;
 
-  /* Motion: colour and opacity only. */
+  /* Motion: only what comes by itself, in colour and opacity. */
   --motion-in: 120ms ease-out;
-  --motion-out: 60ms ease-out;
   --motion-fade: 1600ms ease-out;
 
   /* What will be printed is shown on paper, in both themes. */

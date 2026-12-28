@@ -380,7 +380,7 @@ Rename's hint is `F2` everywhere; `E` keeps working on rows (6.1), but one hint 
 
 **Accessibility.** GPUI 0.3.0 exposes no accessibility tree on Windows and Linux, so the drawn menu bar is not announced by screen readers, exactly like the rest of Acta's UI; when GPUI gains one, the roles are `menubar`, `menuitem` (with `aria-haspopup`), `menu`, `menuitemcheckbox` and `menuitemradio`, disabled as `aria-disabled`. Until then the menu bar is fully keyboard operable, every state shows by tone and focus ring and never by colour alone (checks are glyphs), and every text pair meets AA (4.10.4, 4.10.5). macOS gets the system's accessibility for free, which is one more reason to use the native bar there.
 
-**Motion** (reconciled with 6.3 at the design review of 2026-12-16; the design system audit, decided by the user the same day, made every menu fade by opacity, and this line said no fade): a menu opened from a closed menu bar follows 6.3's menu row, opacity 0 to 1 over 120 ms ease-out, closing over 60 ms, nothing moving or scaling, and it takes keys from its first frame. **Moving to another title with a menu already open, and opening or changing a submenu, swap on the next frame with no fade**: sweeping the pointer or `Left` / `Right` across seven titles would otherwise flicker seven fades, and the panel is already there to explain where the next one comes from. With "reduce motion", nothing fades.
+**Motion**: none (interaction.md 6.3, 2026-12-28). A menu, a submenu and the next menu of the bar are there on the next frame, whole, and take keys from it.
 
 #### 4.10.8 Copy rules for command names
 

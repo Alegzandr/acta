@@ -88,7 +88,14 @@ Every screen handles all four:
 - Error: plain language, no technical code, retry button.
 - Success: toast bottom right, 4s.
 
-Transitions: 120-150ms ease-out, color and opacity only.
+Motion: what answers the person is there on the next frame, whole. No transition and no fade on hover, press, focus, selection, a page, a menu, a tooltip or a dialog, in or out. Only what comes by itself may fade in, by colour or opacity: a toast and a late skeleton (120ms), the highlight of what an agent has just written. `tests/motion.test.ts` holds the list.
+
+Pointer: as the system does it.
+- Hover: a background, at once, and gone at once. Nothing in the row moves: its buttons are drawn over its end.
+- Press: what has a background under the pointer darkens while it is held (`--fill-pressed`).
+- The hand cursor is for links in a text. Buttons, rows and tabs keep the arrow.
+- Under a menu opened by a right click, nothing else answers the pointer, and a press outside only closes it.
+- A tooltip waits 500ms, then no more from one button to the next.
 
 ## Content
 - Short domain labels. Button = verb. Page title = noun of what is shown.
@@ -132,4 +139,5 @@ Kept to what the original leaves open, what its own checks ask for and what Acta
 | Table scrolls horizontally below 1280 | Its least useful columns go first | The page stands beside a terminal: the title and the due date stay in sight without scrolling sideways. |
 | 16px between cards and inside them | 20px (`--room`) | The user asked on 2026-12-25 for a little more air. The page keeps its 32px edges. |
 | Not said | A scrollbar's thumb shows under the pointer or while its list has the focus. One that goes sideways, or that a request must be read through, always shows | A page and its list side by side each drew a bar at rest. |
+| Transitions of 120-150ms | None on what the person does | The user found on 2026-12-28 that they make a fast app feel heavy: a colour took a tenth of a second to follow the pointer. |
 | Not said | Rows of a tree nest by 12px, a split page keeps its list and its reader on one card | Acta has projects, epics and topics, and lists that are read in place. |

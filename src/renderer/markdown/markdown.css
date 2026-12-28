@@ -58,6 +58,9 @@
   background: var(--fill-hover);
   color: var(--text);
 }
+.md-copy:active {
+  background: var(--fill-pressed);
+}
 
 /* Lists */
 .md [data-loose] > li + li,
@@ -220,6 +223,9 @@
 .md-back:hover {
   background: var(--fill-hover);
 }
+.md-back:active {
+  background: var(--fill-pressed);
+}
 .md-note {
   padding: 0 1px;
   color: var(--accent-text);
@@ -234,8 +240,7 @@
   font-size: calc(1em - 1px);
 }
 
-.md-popover,
-.md-popover-gone {
+.md-popover {
   position: fixed;
   z-index: 50;
   display: flex;

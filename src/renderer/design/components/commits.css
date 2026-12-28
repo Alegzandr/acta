@@ -49,6 +49,9 @@
 .a-commit:hover {
   background: var(--fill-hover);
 }
+.a-commit:active {
+  background: var(--fill-pressed);
+}
 .a-commit[aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--text-muted);

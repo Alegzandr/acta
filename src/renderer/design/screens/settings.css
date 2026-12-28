@@ -21,6 +21,9 @@
   background: var(--fill-hover);
   color: var(--text);
 }
+.a-settings-nav button:active {
+  background: var(--fill-pressed);
+}
 .a-settings-nav button[aria-current] {
   background: var(--accent-soft);
   color: var(--text);

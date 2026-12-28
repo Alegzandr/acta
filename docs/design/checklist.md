@@ -116,7 +116,7 @@ Run against every screen, in dark and in light, in English and in French. One fa
 
 **Behaviour**
 - [ ] Feedback on the next frame; nothing in the "never animates" list animates; budgets in 6.3 hold with 10,000 topics.
-- [ ] Overlays (palette, capture, menu, tooltip, dialog, due date picker, toast) fade in over 120 ms and out over 60 ms, by opacity only; nothing moves or scales.
+- [ ] Overlays (palette, capture, menu, tooltip, dialog, due date picker) come and go on the next frame. A toast alone fades in, over 120 ms, by opacity only; nothing moves or scales.
 - [ ] Boxed text inputs and editors show the 2px ring and the flat 3px `accent.subtle` halo while they hold the caret, by pointer as by keyboard; the palette, quick capture, the document editor and everything else have no halo.
 - [ ] Writes are optimistic; failure restores state and keeps the user's text.
 - [ ] Every destructive action is undoable, or is one of the confirmed cases in 6.4. No path deletes for good except the trash's confirmed "Delete permanently..." and "Empty trash..." and the typed confirmation of "Reset Acta?", none overwrites a document without a revision, or writes plaintext to disk without the warning.

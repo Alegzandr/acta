@@ -38,6 +38,8 @@ const BUDGETS = {
   "open it again": 150,
   "type in the palette, per key": 80,
   "scroll the tree, per frame": 50,
+  "pointer over a row, to its colour": 40,
+  "right click, to the menu as it stays": 60,
   "agent writing, main answers (p95)": 40,
   "agent writing, page stuck in all": 400,
   [`terminal, ${LINES} lines`]: 3_000,
@@ -306,6 +308,57 @@ try {
       return times.slice(5);
     })()`);
     report("scroll the tree, per frame", frames);
+  }
+
+  if (wanted("hover")) {
+    // From the event to the frame after which nothing changes any more.
+    await app.page(`(() => {
+      perf.settled = [];
+      const settle = async (type) => {
+        const from = performance.now();
+        await perf.until(() => (type === "pointerover" || document.querySelector(".a-menu")) && document.getAnimations().length === 0, from);
+        perf.settled.push(performance.now() - from);
+      };
+      for (const type of ["pointerover", "contextmenu"])
+        document.addEventListener(type, () => { if (perf.watch === type) settle(type); }, true);
+    })()`);
+    const places =
+      await app.page(`[".a-tree-row", ".a-page .a-item, .a-page .a-table-row, .a-page button"].flatMap((of) =>
+      [...document.querySelectorAll(of)].map((one) => one.getBoundingClientRect())
+        .filter(({ top, bottom, width }) => width > 0 && top > 60 && bottom < innerHeight - 60).slice(0, 20)
+        .map(({ left, top, width, height }) => ({ x: left + width / 2, y: top + height / 2 })))`);
+    const pointer = (type, { x, y }, more = {}) => app.send("Input.dispatchMouseEvent", { type, x, y, ...more });
+    const cost = async () => {
+      const { metrics } = await app.send("Performance.getMetrics");
+      return metrics.find(({ name }) => name === "RecalcStyleDuration").value * 1000;
+    };
+    await app.send("Performance.enable");
+    await app.page("perf.watch = 'pointerover'");
+    const before = await cost();
+    for (const at of places) {
+      await pointer("mouseMoved", at);
+      await sleep(200);
+    }
+    report(
+      "pointer over a row, styles",
+      [(await cost()) - before].map((all) => all / places.length),
+    );
+    report("pointer over a row, to its colour", await app.page("perf.settled.splice(0)"));
+    await app.page("perf.watch = 'contextmenu'");
+    const topics =
+      await app.page(`[...document.querySelectorAll('.a-tree-row[data-kind="topic"]')].map((one) => one.getBoundingClientRect())
+      .filter(({ top, bottom }) => top > 60 && bottom < innerHeight - 60).slice(0, 5)
+      .map(({ left, top, height }) => ({ x: left + 60, y: top + height / 2 }))`);
+    for (const at of topics) {
+      await pointer("mousePressed", at, { button: "right", clickCount: 1 });
+      await pointer("mouseReleased", at, { button: "right", clickCount: 1 });
+      await sleep(300);
+      if (!(await app.page("document.querySelector('.a-menu') !== null"))) throw new Error("no menu");
+      await chord(app, "Escape", 0);
+      await sleep(200);
+    }
+    report("right click, to the menu as it stays", await app.page("perf.settled.splice(0)"));
+    await app.page("perf.watch = null");
   }
 
   if (wanted("agent")) {

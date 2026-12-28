@@ -34,6 +34,9 @@
 .a-date-day:hover {
   background: var(--fill-hover);
 }
+.a-date-day:active {
+  background: var(--fill-pressed);
+}
 .a-date-day[data-outside] {
   color: var(--text-subtle);
 }

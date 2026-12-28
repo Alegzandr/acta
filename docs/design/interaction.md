@@ -123,19 +123,18 @@ Due dates: relative forms and due marks are recomputed at local midnight, on res
 
 Nothing blocks the UI thread on disk, decryption or the network. If something exceeds its budget the old content stays in place until the new content is ready; a loading indicator (one line of `type.small` `text.tertiary` text, "Opening...", or a view's own loading line) appears after 400 ms, never before, and stays until the content is ready (components.md 5, Page states).
 
-**Never animates**: hover, selection, focus ring, navigation between pages, tree expand and collapse, the tree revealing a row, the sticky project row, pane show, hide and resize, snap to hide, zoom, a page section folding or unfolding, the drag chip, the drop preview and its jumps between zones, a view landing after a drop or snapping back after a cancel, Reset layout, typing, scrolling to a keyboard target, theme switch, language switch, tab switch, status change.
+**Never animates**: hover, press, selection, focus ring, an overlay that opens or closes (palette, capture, menu, tooltip, dialog, due date picker), navigation between pages, tree expand and collapse, the tree revealing a row, the sticky project row, pane show, hide and resize, snap to hide, zoom, a page section folding or unfolding, the drag chip, the drop preview and its jumps between zones, a view landing after a drop or snapping back after a cancel, Reset layout, typing, scrolling to a keyboard target, theme switch, language switch, tab switch, status change.
 
 **Animates** (the complete list):
 
 | What | Motion | Duration, easing |
 |---|---|---|
-| Palette, capture, menu, tooltip, dialog, due date picker in (the menu bar: its first menu only; moving to another title or a submenu swaps with no fade, menus.md 4.10.7) | opacity 0 to 1, nothing else | 120 ms, ease-out |
-| Same, out | opacity only | 60 ms, linear (input is already live underneath) |
-| Toast in / out | opacity only | 120 ms ease-out / 60 ms linear |
-| Remote-change highlight | `accent.subtle` background to transparent | holds 600 ms, fades 900 ms, linear |
+| Toast in | opacity only | 120 ms, ease-out |
+| Skeleton of a page that is late | opacity only | 120 ms, ease-out, after 200 ms |
+| Remote-change highlight | `--accent-soft` background to transparent | 1600 ms, ease-out |
 | Drag reorder | none: a line shows where the row will land (electron.md) | |
 
-Overlays move by opacity only, never by position or scale (decided by the user on 2026-12-16, from the design system audit, replacing a 4px rise for the palette and dialogs and 8px for toasts): an overlay that appears is explained by fading in where it will stay. Hover, selection and focus never transition their colour (principle 5). Typing into an overlay that is still fading in works from the first frame. With the OS "reduce motion" setting, everything in the table becomes instant except the remote-change highlight, which becomes a 1.5 s static tint.
+What answers the person is never animated, only what comes by itself (2026-12-28, replacing the fades of 2026-12-16: the user found that they made a fast app feel heavy). With the OS "reduce motion" setting, everything in the table is instant.
 
 ### 6.4 Writes, undo, confirmation
 
