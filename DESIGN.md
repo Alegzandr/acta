@@ -95,6 +95,8 @@ Pointer: as the system does it.
 - Press: what has a background under the pointer darkens while it is held (`--fill-pressed`).
 - The hand cursor is for links in a text. Buttons, rows and tabs keep the arrow.
 - Under a menu opened by a right click, nothing else answers the pointer, and a press outside only closes it.
+- A menu lights the line under the pointer and no other: none on a greyed line, a separator or outside, and none as it opens, unless by a key. The line whose submenu is open stays lit.
+- What is greyed does not answer the pointer.
 - A tooltip waits 500ms, then no more from one button to the next.
 
 ## Content
