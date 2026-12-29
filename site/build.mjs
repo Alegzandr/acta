@@ -20,7 +20,7 @@ const root = path.join(import.meta.dirname, "..");
 const site = path.join(root, "site");
 const ALL_AGENTS = ["claude", "codex", "gemini"];
 
-/** The pieces of the app on the first page: React components, drawn here and never in the page. */
+/** The diagrams of the first page and the icons: React components, drawn here and never in the page. */
 async function readPieces() {
   const outfile = path.join(root, ".cache", "site", `fragments-${process.pid}.mjs`);
   esbuild.buildSync({
@@ -59,19 +59,20 @@ ${own}`,
   );
 }
 
-/** The app's own style, for what is inside `.app` and nothing else. */
-function appStyles() {
-  const { outputFiles } = esbuild.buildSync({
-    ...{ entryPoints: [path.join(root, "src", "renderer", "design", "index.css")], bundle: true, write: false },
-    ...{ external: ["*.woff2", "*.ttf"], logLevel: "error" },
-  });
-  const flat = outputFiles[0].text.replace(/@font-face\s*{[^}]*}/g, "").replace(/:root[^{]*{[^}]*}/g, "");
-  const moves = flat.match(/@keyframes[^{]*{(?:[^{}]*{[^}]*})*\s*}/g) ?? [];
-  const rest = moves.reduce((css, one) => css.replace(one, ""), flat);
-  const home = fs.readFileSync(path.join(site, "home.css"), "utf8");
-  return small(`${moves.join("\n")}\n.app {\n${rest}\n${pieces.DOC_CSS.replace(/\bh1\b/g, ".doc-title")}\n}\n${home}`, {
-    target: ["chrome111", "firefox113", "safari16.4"],
-  });
+const homeStyles = () =>
+  small(fs.readFileSync(path.join(site, "home.css"), "utf8"), { target: ["chrome111", "firefox113", "safari16.4"] });
+
+/** The pictures of the app, by file name, with their size in points: they are taken at two pixels for one. */
+function readShots() {
+  const dir = path.join(site, "media", "shots");
+  return Object.fromEntries(
+    fs.readdirSync(dir).map((file) => {
+      const head = fs.readFileSync(path.join(dir, file)).subarray(0, 30);
+      if (head.toString("latin1", 12, 16) !== "VP8 ") throw new Error(`${file}: not a lossy WebP`);
+      const [width, height] = [26, 28].map((at) => Math.round((head.readUInt16LE(at) & 0x3fff) / 2));
+      return [file.replace(/\.webp$/, ""), { width, height }];
+    }),
+  );
 }
 
 /** Films by name, with what their captions say. */
@@ -114,11 +115,13 @@ function readGuide(docs, language) {
 /** Every page as its path and its HTML. `path` is what follows the language, "" for the first page. */
 export function pages(docs = path.join(root, "docs")) {
   const all = [];
+  const shots = readShots();
   for (const language of LANGUAGES) {
     const text = TEXT[language];
     const chapters = readGuide(docs, language);
     const films = readFilms(language);
-    const at = { language, text, films, chapters, base: BASE, pieces: pieces.fragments(language), icon: pieces.icon };
+    const drawn = { pieces: pieces.fragments(language), icon: pieces.icon, shots };
+    const at = { language, text, films, chapters, base: BASE, ...drawn };
     all.push({ language, path: "", html: homePage({ ...at, path: "" }) });
     all.push({ language, path: "install/", html: installPage({ ...at, path: "install/" }) });
     all.push({ language, path: "guide/", html: guidePage({ ...at, path: "guide/" }) });
@@ -184,7 +187,7 @@ export function build({ out = path.join(site, "out"), docs = path.join(root, "do
     );
   write("404.html", missingPage({ base: BASE }));
   write("style.css", styles());
-  write("home.css", appStyles());
+  write("home.css", homeStyles());
   write("sitemap.xml", sitemap(all));
   write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${BASE}sitemap.xml\n`);
   for (const language of LANGUAGES) write(`search-${language}.json`, JSON.stringify(searchIndex(docs, language)));

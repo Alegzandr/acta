@@ -171,16 +171,36 @@ const trail = ({ base, language }, steps) => ({
 const named = ({ icon }, id, name, about) =>
   `<h3>${icon(id, 20)}<span>${escaped(name)}</span></h3><p>${escaped(about)}</p>`;
 
-/** A card: a piece of the app, then what it is. */
-const card = (at, icon, [name, about]) =>
-  `<div class="art">${at.pieces[icon]}</div><div class="what">${named(at, icon, name, about)}</div>`;
+/** A picture of the app, in the theme of the page (home.css): the browser fetches only the one that is seen. */
+function shot(at, name, alt = "") {
+  const { root } = links(at);
+  const file = (called, theme = "") => `${called}-${at.language}${theme}`;
+  const size = (id) => {
+    if (!at.shots[id]) throw new Error(`no picture ${id}`);
+    return `width="${at.shots[id].width}" height="${at.shots[id].height}"`;
+  };
+  const one = (theme, seen) => {
+    const [id, small] = [file(name, theme), file(`${name}-small`, theme)];
+    const phone = at.shots[small]
+      ? `<source media="(max-width: 760px)" srcset="${root}media/shots/${small}.webp" ${size(small)}>`
+      : "";
+    return `<picture${seen ? ` data-seen-in="${seen}"` : ""}>${phone}<img src="${root}media/shots/${id}.webp" ${size(id)} alt="${escaped(alt)}" loading="lazy" decoding="async"></picture>`;
+  };
+  // Paper has no theme.
+  if (!at.shots[file(name, "-light")]) return `<div class="shot">${one("", "")}</div>`;
+  return `<div class="shot">${one("-light", "light")}${one("", "dark")}</div>`;
+}
 
-/** One thing Acta does: its name, a sentence, and a piece of the app. */
-const feature = (at, name, piece) => {
-  const [title, about] = at.text.home.features[name];
-  return `<article class="feature" data-feature="${piece}">
+/** A card: a picture, then what it is. */
+const card = (at, icon, [name, about], picture) =>
+  `<div class="art">${picture}</div><div class="what">${named(at, icon, name, about)}</div>`;
+
+/** One thing Acta does: its name, a sentence, and the screen that does it. */
+const feature = (at, name) => {
+  const [title, about, alt] = at.text.home.features[name];
+  return `<article class="feature" data-feature="${name}">
 <div class="say"><h2>${escaped(title)}</h2><p>${escaped(about)}</p></div>
-${at.pieces[piece]}
+${shot(at, name, alt)}
 </article>`;
 };
 
@@ -212,9 +232,7 @@ ${["without", "with"].map((one) => `<li><div class="art">${at.pieces[one]}</div>
 </section>
 
 <section id="features">
-${feature(at, "session", "session")}
-${feature(at, "report", "report")}
-${feature(at, "list", "week")}
+${["session", "report", "week"].map((name) => feature(at, name)).join("\n")}
 </section>
 
 <section id="beside">
@@ -227,7 +245,7 @@ ${home.beside.items.map(([what, where]) => `<div><dt>${what}</dt><dd>${where}</d
 <section id="how">
 <h2>${home.how.title}</h2>
 <ol class="cards numbered">
-${["folder", "plug", "agent"].map((icon, n) => `<li>${card(at, icon, home.how.steps[n])}</li>`).join("\n")}
+${["folder", "plug", "agent"].map((icon, n) => `<li>${card(at, icon, home.how.steps[n], at.pieces[icon])}</li>`).join("\n")}
 </ol>
 </section>
 
@@ -235,7 +253,7 @@ ${["folder", "plug", "agent"].map((icon, n) => `<li>${card(at, icon, home.how.st
 <h2>${home.others.title}</h2>
 <ul class="cards others">
 ${Object.entries(home.others.items)
-  .map(([id, item]) => `<li><a href="guide/${id}/">${card(at, id, item)}</a></li>`)
+  .map(([id, item]) => `<li><a href="guide/${id}/">${card(at, id, item, shot(at, id))}</a></li>`)
   .join("\n")}
 </ul>
 </section>

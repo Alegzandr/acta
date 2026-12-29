@@ -1,5 +1,4 @@
-/* The first page. The pieces in `.app` are the app's own components with the app's own style (fragments.tsx): only
-   where they stand and what moves is said here. */
+/* The first page. What is in `.shot` is the real app (film/shots.mjs), what is in `.drawn` a diagram (fragments.tsx). */
 
 /* One idea at a time, and room around each. */
 main:has(> .hero) {
@@ -119,7 +118,7 @@ main:has(> .hero) h1 {
   gap: 8px;
 }
 
-/* --- Cards: a piece of the app, then its name and a sentence --- */
+/* --- Cards: a picture of the app or a diagram, then its name and a sentence --- */
 .cards {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -137,12 +136,6 @@ main:has(> .hero) h1 {
 .cards > li {
   grid-column: span 4;
 }
-.others > li {
-  grid-column: span 3;
-}
-.others > li:nth-child(-n + 2) {
-  grid-column: span 6;
-}
 .pair > li {
   grid-column: span 6;
 }
@@ -156,10 +149,6 @@ main:has(> .hero) h1 {
   grid-row: span 2;
   grid-template-rows: subgrid;
   row-gap: 0;
-}
-.pair .art {
-  height: auto;
-  align-items: stretch;
 }
 
 /* For a screen reader: the pictures beside say it to the others */
@@ -205,7 +194,7 @@ main:has(> .hero) h1 {
   border-color: color-mix(in srgb, var(--hue) 60%, transparent);
 }
 .art,
-.safe > .app {
+.safe > .drawn {
   display: grid;
   align-items: center;
   border-bottom: 1px solid var(--hair);
@@ -216,14 +205,14 @@ main:has(> .hero) h1 {
   padding: var(--inside);
   overflow: hidden;
 }
-.others > li:nth-child(-n + 2) .art {
-  height: 296px;
-  padding-inline: clamp(24px, 4vw, 56px);
+.pair .art {
+  height: 288px;
 }
-.art > .app {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+.others .art {
+  height: 356px;
+  align-content: safe center;
+  align-items: start;
+  justify-items: center;
 }
 .what {
   padding: var(--inside);
@@ -242,341 +231,183 @@ main:has(> .hero) h1 {
   content: counter(step) ". ";
 }
 
-/* What is in the pictures: panes of the app, each on its own plan */
-.pane {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+/* --- The app, as it is --- */
+.shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-lg);
+  /* Around it, as its own edge is cut at the corners */
+  outline: 1px solid var(--hair-strong);
+  outline-offset: -1px;
 }
-.art svg {
-  flex: none;
+.shot [data-seen-in="dark"] {
+  display: none;
 }
-/* The same words typed twice, and what comes back */
-.asks {
-  padding: 18px 20px 22px;
-  background: var(--terminal-bg);
-  font: var(--type-code);
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .shot [data-seen-in="light"] {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .shot [data-seen-in="dark"] {
+    display: contents;
+  }
 }
-.asks p + p {
-  margin-top: 12px;
+:root[data-theme="dark"] .shot [data-seen-in="light"] {
+  display: none;
 }
-.asks p:first-child {
-  font-weight: 700;
+:root[data-theme="dark"] .shot [data-seen-in="dark"] {
+  display: contents;
 }
-.asks p:not(:first-child) {
-  color: var(--text-muted);
-}
-.asks mark {
-  background: none;
-  color: var(--hue);
-}
-/* A folder, and the project it becomes */
-[data-piece="folder"] .path {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-muted);
-  font: var(--type-code);
-}
-[data-piece="folder"] .path svg {
-  color: var(--hue);
-}
-[data-piece="folder"] .path b {
-  margin-left: -8px;
+
+/* --- The diagrams: tiles, names and lines of one weight, in the colour of the section --- */
+.drawn {
+  --stroke: 2px;
+  min-width: 0;
   color: var(--text);
+  font: var(--type-ui);
 }
-.tree {
-  margin-bottom: -80px;
-  padding: 10px 0 80px;
-}
-.tree p {
-  display: flex;
-  align-items: center;
+.node {
+  display: grid;
+  justify-items: center;
   gap: 10px;
-  height: 34px;
-  padding: 0 16px;
+  text-align: center;
+}
+.node strong {
+  font: var(--type-ui-strong);
   white-space: nowrap;
 }
-.tree p > span:not([class]) {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.tile,
+.logo {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
 }
-.tree [data-deep] {
-  padding-left: 28px;
-}
-.tree svg {
-  color: var(--text-muted);
-}
-.tree i {
-  margin-left: auto;
-  color: var(--text-subtle);
-  font: var(--type-small);
-}
-/* One memory, three agents */
-.art > [data-piece="plug"] {
-  grid-template-columns: 72px minmax(40px, 1fr) auto;
-  align-items: center;
-  gap: 0;
+.tile {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  background: var(--surface);
 }
 .logo {
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
   background: url("icon.png") center / cover;
+  outline: 1px solid var(--hair-strong);
+  outline-offset: -1px;
+}
+.arrow {
+  position: relative;
+  height: var(--stroke);
+  background: var(--hue);
+}
+.arrow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  border: solid var(--hue);
+  border-width: var(--stroke) var(--stroke) 0 0;
+  translate: 0 -50%;
+  rotate: 45deg;
+}
+.arrow[data-back] {
+  scale: -1 1;
+}
+/* From a folder to a project, and what goes between an agent and Acta */
+.drawn:is([data-piece="folder"], [data-piece="agent"]) {
+  display: grid;
+  grid-template-columns: auto minmax(32px, 120px) auto;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.1vw, 16px);
+}
+/* On the middle of the tiles, which have a name under them */
+[data-piece="folder"] .arrow,
+.both {
+  margin-bottom: 30px;
+}
+.both {
+  display: grid;
+  gap: 8px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.both .arrow + .arrow {
+  margin-top: 6px;
+}
+/* One memory, three agents */
+.drawn[data-piece="plug"] {
+  display: grid;
+  grid-template-columns: 60px minmax(40px, 120px) auto;
+  align-items: center;
+  justify-content: center;
 }
 [data-piece="plug"] svg {
   width: 100%;
   height: 168px;
   fill: none;
   stroke: var(--hue);
-  stroke-width: 1.5;
+  stroke-width: 2;
 }
 .names {
   display: grid;
   gap: 16px;
 }
-.names .pane {
+.names p {
   padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
   font: var(--type-ui-strong);
-}
-/* The work at the back, what is kept of it in front */
-[data-piece="agent"] .shell {
-  margin-right: 28px;
-  padding: 16px 18px 56px;
-  background: var(--terminal-bg);
-  color: var(--text-muted);
-  font: var(--type-code-small);
-}
-.shell p {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.shell p + p {
-  margin-top: 6px;
-}
-.shell p:first-child {
-  color: var(--text);
-}
-.noted {
-  position: relative;
-  margin: -54px 0 0 72px;
-  padding: 14px 16px;
-  box-shadow: var(--shadow-pop);
-}
-.noted p:first-child {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--success);
-  font: var(--type-label);
-}
-.noted p + p {
-  margin-top: 4px;
-}
-/* What was said, and what comes out of it */
-.art > [data-piece="transcripts-and-voice"] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 32px;
-}
-.said p {
+/* Three sessions, and what each one starts from */
+.drawn:is([data-piece="without"], [data-piece="with"]) {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  color: var(--text-muted);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(10px, 1.4vw, 20px);
+  justify-items: center;
 }
-.said p + p {
-  margin-top: 16px;
-}
-.said time {
-  color: var(--text-subtle);
-  font: var(--type-small);
-}
-.said b {
-  display: block;
-  color: var(--text);
-  font: var(--type-label);
-}
-.said mark {
-  padding: 1px 4px;
-  margin-left: -4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--hue) 26%, transparent);
-  color: var(--text);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-.made {
-  display: grid;
-  gap: 12px;
-}
-.made .pane {
-  padding: 14px 16px;
-}
-.made p {
+.drawn > i {
+  width: var(--stroke);
+  height: 36px;
   margin-top: 8px;
-}
-/* A commit, as Acta shows it */
-.diff {
-  margin-bottom: -60px;
-  padding-bottom: 20px;
-  font: var(--type-code);
-  overflow: hidden;
-}
-.diff header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-  font: var(--type-ui);
-}
-.diff header code {
-  margin-left: auto;
-  color: var(--text-subtle);
-  font: var(--type-code-small);
-}
-.app .diff p {
-  min-height: 26px;
-  padding: 2px 16px 2px 0;
-  color: var(--text-muted);
-  text-wrap: nowrap;
-  white-space: pre;
-}
-.diff i {
-  display: inline-block;
-  width: 44px;
-  margin-right: 14px;
-  color: var(--text-subtle);
-  font-style: normal;
-  text-align: right;
-}
-.app .diff [data-line="less"] {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-.app .diff [data-line="more"] {
-  background: var(--success-soft);
-  color: var(--success);
-}
-/* A note, being written */
-.note {
-  padding: 18px 18px 14px;
-}
-.note p {
-  width: fit-content;
-  min-height: 48px;
-  font: var(--type-heading);
-}
-.note footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-.note kbd {
-  padding: 2px 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-xs);
-  color: var(--text-muted);
-  font: var(--type-badge);
-}
-.caret {
-  display: inline-block;
-  width: 1.5px;
-  height: 1.1em;
-  margin-left: 2px;
   background: var(--hue);
-  vertical-align: text-bottom;
 }
-/* A page of rules */
-.sheet {
-  margin-bottom: -64px;
-  padding: 20px 20px 64px;
+[data-piece="without"] > i {
+  background: linear-gradient(var(--border-strong) 50%, transparent 0) 0 0 / 100% 8px;
 }
-.sheet strong {
-  font: var(--type-heading);
-}
-.sheet ul {
-  list-style: disc;
-  margin-top: 8px;
-  padding-left: 18px;
-}
-.sheet li {
-  margin-top: 6px;
-}
-.sheet li::marker {
-  color: var(--hue);
-}
-.sheet code {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--code-bg);
-  font: var(--type-code-small);
-}
-/* A question, and who has to answer it */
-.ask {
-  position: relative;
-  padding: 16px 18px;
-  font: var(--type-heading);
-}
-.ask::after {
-  content: "";
-  position: absolute;
-  left: 22px;
-  bottom: -7px;
-  width: 12px;
-  height: 12px;
-  border: solid var(--border);
-  border-width: 0 1px 1px 0;
-  background: inherit;
-  rotate: 45deg;
-}
-.asked {
+:is(.lost, .memory) {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  white-space: nowrap;
+  justify-content: center;
+  gap: 14px;
+  justify-self: stretch;
+  min-height: 72px;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  text-align: center;
+  text-wrap: balance;
 }
-.asked > span:first-child {
-  display: grid;
-  place-items: center;
+.lost {
+  border: var(--stroke) dashed var(--border-strong);
+  color: var(--text-muted);
+}
+.memory {
+  grid-column: 1 / -1;
+  border: var(--stroke) solid var(--hue);
+  background: var(--surface);
+  text-align: left;
+}
+.memory .logo {
   width: 36px;
   height: 36px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--hue) 30%, var(--surface));
-  font: var(--type-label);
+  border-radius: 10px;
 }
-.asked b {
-  font: var(--type-ui-medium);
-}
-.asked > :last-child {
-  margin-left: auto;
-}
-/* An entry of the vault */
-.secret {
-  overflow: hidden;
-}
-.secret p {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-}
-.secret dl {
-  padding: 14px 18px 16px;
-}
-.secret dt {
-  color: var(--text-subtle);
-  font: var(--type-small);
-}
-.secret dd {
-  font: var(--type-code);
-}
-.secret dd + dt {
-  margin-top: 8px;
+.memory strong {
+  display: block;
+  font: var(--type-ui-strong);
 }
 
 /* --- What stays on the computer, and what leaves it --- */
@@ -584,7 +415,7 @@ main:has(> .hero) h1 {
   margin-top: var(--under);
 }
 /* The agent is in the middle, as far from Acta as from its maker */
-.safe > .app {
+.safe > .drawn {
   --place: 168px;
   --in: clamp(16px, 4vw, 56px);
   grid-template-columns: calc(50% + var(--place) / 2 + var(--in)) minmax(0, 1fr) calc(var(--place) + var(--in));
@@ -658,128 +489,6 @@ main:has(> .hero) h1 {
   border-left: 1px solid var(--hair);
 }
 
-/* --- The app, as pieces --- */
-.app {
-  min-width: 0;
-  color: var(--text);
-  font: var(--type-ui);
-  letter-spacing: 0;
-  text-align: left;
-  cursor: default;
-  user-select: none;
-}
-.app p {
-  text-wrap: wrap;
-}
-.app .a-entry,
-.app .a-region {
-  content-visibility: visible;
-}
-/* In the app a title stays in view above its list. Here it is the page that scrolls. */
-.app .a-region-header {
-  position: static;
-}
-.term {
-  padding: 18px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--terminal-bg);
-  color: var(--terminal-fg);
-  font: var(--type-code);
-}
-.term p + p,
-.term div + div {
-  margin-top: 4px;
-}
-.term [data-kind="quiet"] {
-  color: var(--text-subtle);
-}
-.term [data-kind="typed"] {
-  margin: 14px 0;
-  font-weight: 700;
-}
-.term > p:first-child {
-  margin-top: 0;
-}
-.term:has(.prompt) {
-  display: flex;
-  flex-direction: column;
-}
-.term .prompt {
-  margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-.prompt i {
-  display: inline-block;
-  width: 0.6em;
-  height: 1.15em;
-  background: currentColor;
-  vertical-align: text-bottom;
-}
-
-[data-piece="session"] {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  align-items: stretch;
-  gap: clamp(24px, 4vw, 56px);
-}
-[data-piece="session"] .facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin: 6px 0 18px;
-  color: var(--text-muted);
-}
-[data-piece="session"] .who {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-[data-piece="session"] .a-region + .a-region {
-  margin-top: var(--room);
-}
-.swap {
-  display: grid;
-}
-.app .swap > p {
-  grid-area: 1 / 1;
-  margin: 0;
-}
-.swap > [data-leaves] {
-  opacity: 0;
-}
-.kept {
-  display: grid;
-}
-.kept > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-.kept > :first-child {
-  visibility: hidden;
-}
-[data-grows] {
-  display: grid;
-  grid-template-rows: 1fr;
-}
-[data-grows] > * {
-  min-height: 0;
-  overflow: hidden;
-}
-.app .paper th:first-child {
-  width: 52%;
-}
-.paper {
-  height: 330px;
-  padding: 34px 36px 0;
-  border-radius: 6px 6px 0 0;
-  background: var(--paper);
-  box-shadow: 0 0 0 1px var(--hair);
-  overflow: hidden;
-}
-
 /* The three things it does, one under the other: a name, a sentence, a picture on the colour of the section */
 .feature {
   display: grid;
@@ -796,16 +505,15 @@ main:has(> .hero) h1 {
   color: var(--text-muted);
   text-wrap: balance;
 }
-.feature .app {
+.feature .shot {
   padding: clamp(20px, 3.4vw, 48px);
   border: 1px solid var(--hair);
   border-radius: var(--radius-lg);
   background-color: color-mix(in srgb, var(--hue) var(--tint), var(--ground));
   overflow: hidden;
 }
-.feature[data-feature="week"] .app {
-  display: grid;
-  gap: var(--room);
+.feature .shot img {
+  width: 100%;
 }
 /* From side to side, so that the eye goes down the page */
 .feature[data-feature="report"] {
@@ -814,12 +522,15 @@ main:has(> .hero) h1 {
 .feature[data-feature="report"] .say {
   order: 1;
 }
-.feature[data-feature="report"] .app {
+/* A page that goes on */
+.feature[data-feature="report"] .shot {
   padding: clamp(24px, 4vw, 48px) clamp(20px, 7vw, 96px) 0;
+}
+.feature[data-feature="report"] img {
+  border-radius: 6px 6px 0 0;
 }
 /* The one that needs the width */
 .feature[data-feature="session"] {
-  container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
 }
 .after {
@@ -906,11 +617,19 @@ main > .faq {
 }
 
 @media (max-width: 1100px) {
-  .others > li {
+  .others > li:nth-child(n) {
     grid-column: span 6;
   }
 }
 @media (max-width: 1000px) {
+  .numbered > li:nth-child(n) {
+    grid-column: 1 / -1;
+  }
+  /* The end of the terminal goes out of sight, and the words stay readable */
+  .feature[data-feature="session"] img {
+    width: 1000px;
+    max-width: none;
+  }
   .feature:nth-child(n) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -933,14 +652,9 @@ main > .faq {
     transition: none;
   }
 }
-@container (width < 760px) {
-  [data-piece="session"] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 940px) {
   /* The way out goes down */
-  .safe > .app {
+  .safe > .drawn {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     padding: 24px 20px;
@@ -983,189 +697,37 @@ main > .faq {
   .cards > li:nth-child(n) {
     grid-column: 1 / -1;
   }
-  .art > [data-piece="transcripts-and-voice"] {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-  .others > li:nth-child(n) .art,
   .art {
     height: auto;
+    min-height: 216px;
     padding: 24px 20px;
   }
   .safe li + li {
     border-top: 1px solid var(--hair);
     border-left: 0;
   }
-  .paper {
-    padding: 24px 20px 0;
+  /* The width of the screen is for the words of the app */
+  .feature:nth-child(n) .shot {
+    padding: 0;
   }
-  .feature[data-feature="report"] .app {
-    padding: 16px 16px 0;
-  }
-  .app .paper th:first-child {
-    width: 44%;
-  }
-  .app .paper :is(th, td) {
-    padding-right: 6px;
-    letter-spacing: -0.01em;
-    font-size: 12px;
+  .feature:nth-child(n) img {
+    width: 100%;
+    border-radius: 0;
+    outline: 0;
   }
 }
 
-/* --- What moves. Only what explains something: nothing comes in, rises or loops for show. The session plays on one
-   clock, once each time it comes in sight (site.js). --- */
+/* --- What moves: what an agent reads goes out, and nothing else does. Once, when it comes in sight (site.js). --- */
 @media (prefers-reduced-motion: no-preference) {
-  .js :is([data-clock], [data-piece="where"]):not([data-seen]) * {
+  .js [data-piece="where"]:not([data-seen]) * {
     animation-play-state: paused !important;
   }
-  /* What an agent reads goes out, and nothing else does */
   .js .link[data-out] {
     animation: along 1.6s linear 3;
-  }
-  /* Under the pointer, the note is written */
-  .others > li:hover .typed {
-    animation: type 1.1s steps(24);
-  }
-  .js [data-piece="session"] {
-    --clock: 16s;
-  }
-  /* First what an agent asks without Acta, then what it knows with it */
-  .js :is([data-piece="without"], [data-piece="with"]) {
-    --clock: 14s;
-  }
-  .js [data-clock] [data-step] {
-    animation: step-1 var(--clock) var(--out) -1.4s both;
-  }
-  .js [data-clock] [data-step="2"] {
-    animation-name: step-2;
-  }
-  .js [data-clock] [data-step="3"] {
-    animation-name: step-3;
-  }
-  .js [data-clock] [data-step="4"] {
-    animation-name: step-4;
-  }
-  .js [data-clock] [data-step="5"] {
-    animation-name: step-5;
-  }
-  .js [data-clock] [data-step="6"] {
-    animation-name: step-6;
-  }
-  .js [data-clock] [data-step="0"] {
-    animation: none;
-  }
-  /* One under the other, the second has not waited for the first */
-  @media (max-width: 760px) {
-    .js [data-piece="with"] [data-step="4"] {
-      animation-name: step-1;
-    }
-    .js [data-piece="with"] [data-step="5"] {
-      animation-name: step-2;
-    }
-    .js [data-piece="with"] [data-step="6"] {
-      animation-name: step-3;
-    }
-  }
-  .js [data-clock] [data-leaves] {
-    animation: leave var(--clock) var(--out) -1.4s both;
-  }
-  .js [data-clock] [data-grows] {
-    animation-name: grow;
   }
 }
 @keyframes along {
   to {
     background-position: 12px 0;
-  }
-}
-@keyframes step-1 {
-  0%,
-  8% {
-    opacity: 0;
-  }
-  10%,
-  to {
-    opacity: 1;
-  }
-}
-@keyframes step-2 {
-  0%,
-  17% {
-    opacity: 0;
-  }
-  19%,
-  to {
-    opacity: 1;
-  }
-}
-@keyframes step-3 {
-  0%,
-  25% {
-    opacity: 0;
-  }
-  27%,
-  to {
-    opacity: 1;
-  }
-}
-@keyframes step-4 {
-  0%,
-  33% {
-    opacity: 0;
-  }
-  35%,
-  to {
-    opacity: 1;
-  }
-}
-@keyframes step-5 {
-  0%,
-  41% {
-    opacity: 0;
-  }
-  43%,
-  to {
-    opacity: 1;
-  }
-}
-@keyframes step-6 {
-  0%,
-  46% {
-    opacity: 0;
-  }
-  50%,
-  to {
-    opacity: 1;
-  }
-}
-@keyframes leave {
-  0%,
-  43% {
-    opacity: 1;
-  }
-  46%,
-  to {
-    opacity: 0;
-  }
-}
-@keyframes grow {
-  0%,
-  45% {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-  51%,
-  to {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-}
-/* From the left, as it is written */
-@keyframes type {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 -4px 0 0);
   }
 }

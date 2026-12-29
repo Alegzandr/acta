@@ -44,9 +44,9 @@ const asked = (text) => ({ print: `${BOLD}> ${text}${OFF}\n`, wait: 900, state: 
 
 const DONE = ["Ready for production", "Prêt pour la production"];
 /** The session of the first topic, from the briefing to what it writes in Acta. */
-const session = (L) => [
+export const session = (L) => [
   {
-    print: `${DIM}${L("Acta: T-1, its state, 2 decisions, 1 question", "Acta : T-1, son état, ses décisions, 1 question")}${OFF}\n`,
+    print: `${DIM}${L("Acta: T-1, its state, 1 decision, 1 question", "Acta : T-1, son état, 1 décision, 1 question")}${OFF}\n`,
     wait: 900,
   },
   asked(L("Go on with the next step", "Continue avec la prochaine étape")),
@@ -69,7 +69,51 @@ const session = (L) => [
   },
 ];
 
-/** The first film's: what an agent answers to who comes back after some days. The same words are on the first page. */
+/** What was said after an incident, and what comes out of it. */
+export const talk = (L) =>
+  L(
+    "Marie Laurent: Last night the deploy cut the orders for eleven minutes.\nAlexandre: I was alone, and I looked for the right version to go back to.\nMarie Laurent: From now on, no deploy without two people online.\nTomas Berg: And we need a written rollback procedure.\nAlexandre: I write it. Who tells the partners about the incident?\nMarie Laurent: I will see with Karim.",
+    "Marie Laurent : Hier soir, le déploiement a coupé les commandes onze minutes.\nAlexandre : J’étais seul, et j’ai cherché vers quelle version revenir.\nMarie Laurent : Désormais, pas de déploiement sans deux personnes en ligne.\nTomas Berg : Et il nous faut une procédure de retour arrière écrite.\nAlexandre : Je l’écris. Qui prévient les partenaires de l’incident ?\nMarie Laurent : Je vois avec Karim.",
+  );
+export const outcome = (L) => [
+  asked("/acta:transcript R-1"),
+  { print: L("Reading 6 lines", "Lecture de 6 lignes"), wait: 800 },
+  {
+    print: L("1 decision", "1 décision"),
+    act: "log",
+    with: {
+      topicId: 1,
+      kind: "decision",
+      text: L("No deploy without two people online.", "Pas de déploiement sans deux personnes en ligne."),
+    },
+    wait: 600,
+  },
+  {
+    print: L("1 new topic", "1 nouveau sujet"),
+    act: "topic",
+    with: {
+      projectId: 1,
+      epicId: 1,
+      title: L("Write the rollback procedure", "Écrire la procédure de retour arrière"),
+      status: "planned",
+    },
+    wait: 600,
+  },
+  {
+    print: L("1 question for Marie", "1 question pour Marie"),
+    act: "ask",
+    with: {
+      owner: { level: "project", id: 1 },
+      text: L("Who tells the partners about the incident?", "Qui prévient les partenaires de l’incident ?"),
+      askedTo: 1,
+      inDays: 2,
+    },
+    wait: 600,
+  },
+  { print: L("Done.", "Terminé."), act: "processed", with: 1 },
+];
+
+/** The first film's: what an agent answers to who comes back after some days. */
 const back = (L) => [
   {
     print: `${DIM}${L("Acta passes on: state, decisions, 1 question", "Acta transmet : l’état, les décisions, 1 question")}${OFF}\n`,
@@ -383,53 +427,13 @@ export const SCENES = {
       await snap();
       await say("After the incident review, add its transcript", "Après la revue d’incident, ajoutez la transcription");
       await command(film, "transcript.add");
-      const text = L(
-        "Marie Laurent: Last night the deploy cut the orders for eleven minutes.\nAlexandre: I was alone, and I looked for the right version to go back to.\nMarie Laurent: From now on, no deploy without two people online.\nTomas Berg: And we need a written rollback procedure.\nAlexandre: I write it. Who tells the partners about the incident?\nMarie Laurent: I will see with Karim.",
-        "Marie Laurent : Hier soir, le déploiement a coupé les commandes onze minutes.\nAlexandre : J’étais seul, et j’ai cherché vers quelle version revenir.\nMarie Laurent : Désormais, pas de déploiement sans deux personnes en ligne.\nTomas Berg : Et il nous faut une procédure de retour arrière écrite.\nAlexandre : Je l’écris. Qui prévient les partenaires de l’incident ?\nMarie Laurent : Je vois avec Karim.",
-      );
-      await app.evaluate(({ clipboard }, words) => clipboard.writeText(words), text);
+      await app.evaluate(({ clipboard }, words) => clipboard.writeText(words), talk(L));
       await key("Control+v", { wait: 800 });
       await say("Paste the text: Acta finds who spoke", "Collez le texte : Acta trouve qui a parlé");
       await read(700);
       await click(page.getByRole("button", { name: t("transcript.add_button"), exact: true }).last(), { wait: 800 });
       await say("Claude Code turns the talk into work", "Claude Code transforme la discussion en travail");
-      script([
-        asked("/acta:transcript R-1"),
-        { print: L("Reading 6 lines", "Lecture de 6 lignes"), wait: 800 },
-        {
-          print: L("1 decision", "1 décision"),
-          act: "log",
-          with: {
-            topicId: 1,
-            kind: "decision",
-            text: L("No deploy without two people online.", "Pas de déploiement sans deux personnes en ligne."),
-          },
-          wait: 600,
-        },
-        {
-          print: L("1 new topic", "1 nouveau sujet"),
-          act: "topic",
-          with: {
-            projectId: 1,
-            epicId: 1,
-            title: L("Write the rollback procedure", "Écrire la procédure de retour arrière"),
-            status: "planned",
-          },
-          wait: 600,
-        },
-        {
-          print: L("1 question for Marie", "1 question pour Marie"),
-          act: "ask",
-          with: {
-            owner: { level: "project", id: 1 },
-            text: L("Who tells the partners about the incident?", "Qui prévient les partenaires de l’incident ?"),
-            askedTo: 1,
-            inDays: 2,
-          },
-          wait: 600,
-        },
-        { print: L("Done.", "Terminé."), act: "processed", with: 1 },
-      ]);
+      script(outcome(L));
       await click(page.getByRole("button", { name: t("transcript.process") }).first(), { wait: 800 });
       await live(printed(film, L("Done.", "Terminé.")));
       await settle(600);

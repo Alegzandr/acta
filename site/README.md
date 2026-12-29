@@ -22,7 +22,8 @@ until GitHub has made the certificate) and the README. With this source, GitHub 
 | Markdown to HTML | `markdown.mjs`. It stops the build at anything it cannot draw. |
 | The look | `style.css` for every page and `home.css` for the first one, on the app's own `tokens.css` ([DESIGN.md](../DESIGN.md)). Two themes: the system's, or the one chosen with the button. |
 | The planet of the first screen | `orbit.mjs`: three.js and shaders, bundled into `orbit.js` (125 KB compressed), for the first page only. The clouds are painted once, then it draws thirty pictures a second, and none out of sight, and one alone for who asked for less movement. `site.js` loads it only on a graphics card, and not for who saves data. It places itself from the words. |
-| The pieces of the app on the first page | `fragments.tsx`: the app's own components and strings, drawn when the site is built, so they follow the app without a capture |
+| The screens of the app on the first page | `media/shots`, taken from the real app by `film/shots.mjs` |
+| The diagrams on the first page, and the icons | `fragments.tsx`, drawn when the site is built |
 | The films, their pictures and captions | `media` |
 | The fonts | the app's own Schibsted Grotesk, copied from `assets/fonts` with its licence, and in `fonts` the Latin letters of its JetBrains Mono |
 
@@ -34,7 +35,8 @@ The language is chosen at the bottom of each page and kept in the browser. On a 
 
 What it follows, from the user's own reviews: few words, room, one picture for each idea and no two alike. One colour
 for each section, on its icons, and behind its pictures in light only. Only what explains something moves, and only
-links inside a text are underlined under the pointer. The agents are named together, none before the others.
+links inside a text are underlined under the pointer. What looks like a screen of Acta is one, taken from the app: an
+interface drawn for the site misleads. An idea that no screen shows is a diagram, and looks like one. The agents are named together, none before the others.
 
 The first screen is the planet's and the title's: the film waits under it, as both at once ask for the eye. The planet
 stays realistic, keeps to the side the words leave free, fades behind them, and does not answer the pointer.
@@ -52,6 +54,7 @@ npm run build                                          # the app as it is now
 npm run film -- tour,notes --only fr --stills /tmp/s   # one picture for each caption, no film: look at them first
 npm run film -- tour,notes                             # in both languages and both themes; without a name, all of them
 node site/film/card.mjs                                # the picture of shared links, after the first film
+npm run shots                                          # the screens of the first page, media/shots (four minutes)
 npm run captures                                       # the pictures of the README, docs/images
 ```
 
@@ -62,6 +65,8 @@ film before you commit it.
   a small version for phones, which ends in `-small`.
 - `scenes.mjs` says what happens. Names of buttons come from the app's strings: a scene stops when a button goes.
 - `captures.mjs` has one line for each capture.
+- `shots.mjs` goes through the app once for each language and theme. A phone gets its own pictures where a whole window
+  would be too small to read (`-small`).
 - `camera.mjs` draws the pointer, the camera and the captions over still pictures of the app. When the camera comes
   close, the window leans away in true perspective (`lean`, in degrees). The first film is `lively` (60 pictures a
   second, quick moves), those of the chapters are `gentle`. `crf` is the quality: at 19 the moves look like the

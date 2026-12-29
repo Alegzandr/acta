@@ -248,7 +248,7 @@ if (orbit) {
   else import(new URL(orbit.dataset.src, location.href).href).catch(plain);
 }
 
-// The pieces of the app that move do so when they come in sight, once: then the page is still.
+// The diagram that moves does so when it comes in sight, once: then the page is still.
 const seen = new IntersectionObserver(
   (all) => {
     for (const { target, isIntersecting } of all) {
@@ -258,7 +258,7 @@ const seen = new IntersectionObserver(
   },
   { threshold: 0.3 },
 );
-for (const piece of document.querySelectorAll('[data-clock], [data-piece="where"]')) seen.observe(piece);
+for (const piece of document.querySelectorAll('[data-piece="where"]')) seen.observe(piece);
 
 // Where one is in the chapter.
 const marks = new Map(

@@ -29,7 +29,8 @@
     "package": "node scripts/package.mjs",
     "site": "node site/build.mjs",
     "film": "xvfb-run -a -s '-screen 0 4000x2600x24' node site/film/film.mjs",
-    "captures": "xvfb-run -a -s '-screen 0 3000x1900x24' node site/film/captures.mjs"
+    "captures": "xvfb-run -a -s '-screen 0 3000x1900x24' node site/film/captures.mjs",
+    "shots": "xvfb-run -a -s '-screen 0 3000x1900x24' node site/film/shots.mjs"
   },
   "dependencies": {
     "@napi-rs/keyring": "2.1.3",
