@@ -106,16 +106,28 @@ export const TEXT = {
       tourAbout:
         "A Monday morning in Acta: an agent takes a bug up again where it was left, writes down what it did, and the week of all your projects.",
       why: {
-        title: "The same request",
+        title: "From one session to the next",
         items: {
-          without: ["Without Acta", "Your agent asks where the work stands."],
-          with: ["With Acta", "Your agent knows where the work stands, what was decided and what comes next."],
+          without: ["Without Acta", "At each session, you explain to your agent again where the work stands."],
+          with: ["With Acta", "Every session starts from the same state, decisions and questions."],
         },
       },
       features: {
-        session: ["Your agent keeps the log", "You can correct it."],
-        list: ["Your week", "All your projects, the late ones first."],
-        report: ["The client’s report", "In Word or PDF."],
+        session: [
+          "Your agent keeps the log",
+          "You can correct it.",
+          "A bug in Acta: its state, its log, and beside them the terminal where the agent works.",
+        ],
+        week: [
+          "Your week",
+          "All your projects, the late ones first.",
+          "My week in Acta: what is late, then what comes in the next 7 days, in every project.",
+        ],
+        report: [
+          "The client’s report",
+          "In Word or PDF.",
+          "The first page of a report made by Acta: the topics of the week, each with its status.",
+        ],
       },
       beside: {
         title: "Beside your tools",
@@ -309,16 +321,28 @@ export const TEXT = {
       tourAbout:
         "Un lundi matin dans Acta : un agent reprend un bug là où il en était, note ce qu’il a fait, et la semaine de tous vos projets.",
       why: {
-        title: "La même demande",
+        title: "D’une session à l’autre",
         items: {
-          without: ["Sans Acta", "Votre agent demande où en est le travail."],
-          with: ["Avec Acta", "Votre agent sait où en est le travail, ce qui est décidé et ce qui vient ensuite."],
+          without: ["Sans Acta", "À chaque session, vous réexpliquez à votre agent où en est le travail."],
+          with: ["Avec Acta", "Chaque session part du même état, des mêmes décisions et des mêmes questions."],
         },
       },
       features: {
-        session: ["Votre agent tient le journal", "Vous pouvez le corriger."],
-        list: ["Votre semaine", "Tous vos projets, les retards d’abord."],
-        report: ["Le compte rendu du client", "En Word ou en PDF."],
+        session: [
+          "Votre agent tient le journal",
+          "Vous pouvez le corriger.",
+          "Un bug dans Acta : son état, son journal, et à côté le terminal où l’agent travaille.",
+        ],
+        week: [
+          "Votre semaine",
+          "Tous vos projets, les retards d’abord.",
+          "Ma semaine dans Acta : ce qui est en retard, puis ce qui vient dans les 7 jours, dans tous les projets.",
+        ],
+        report: [
+          "Le compte rendu du client",
+          "En Word ou en PDF.",
+          "La première page d’un compte rendu fait par Acta : les sujets de la semaine, chacun avec son statut.",
+        ],
       },
       beside: {
         title: "À côté de vos outils",

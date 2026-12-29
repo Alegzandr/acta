@@ -49,9 +49,10 @@ test("no address of the site leads nowhere, films and anchors included", () => {
   const broken: string[] = [];
   for (const { name, html } of pages) {
     const data = all(html, /"(?:contentUrl|thumbnailUrl|image|screenshot)":"([^"]+)"/g);
-    for (const link of [...data, ...all(html, /(?:href|src|poster|data-index|og:image" content)="([^"]+)"/g)].map(
-      decoded,
-    )) {
+    for (const link of [
+      ...data,
+      ...all(html, /(?:href|src|srcset|poster|data-index|og:image" content)="([^"]+)"/g),
+    ].map(decoded)) {
       if (/^https:/.test(link) && !link.startsWith(BASE)) continue;
       const [to = "", anchor] = link.replace(BASE, "/").split("#");
       let file = path.join(out, to.startsWith("/") ? to : path.join(path.dirname(name), to));
@@ -132,6 +133,27 @@ test("both languages say the same things", () => {
         ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, shape(one)]))
         : typeof value;
   expect(shape(TEXT.fr)).toEqual(shape(TEXT.en));
+});
+
+test("the screens of the first page are there in both languages and both themes, and say what they show", () => {
+  const shots = fs.readdirSync(path.join(root, "site", "media", "shots"));
+  const names = (end: string) => shots.filter((name) => name.endsWith(end)).map((name) => name.slice(0, -end.length));
+  expect(names("-fr.webp")).toEqual(names("-en.webp"));
+  // A report is on paper, which has no theme.
+  const themed = names("-en.webp").filter((name) => !name.startsWith("report"));
+  for (const language of ["en", "fr"]) expect(names(`-${language}-light.webp`)).toEqual(themed);
+  for (const at of ["index.html", "fr/index.html"]) {
+    const html = pages.find(({ name }) => name === at)?.html ?? "";
+    const used = new Set(all(html, /media\/shots\/([\w-]+\.webp)/g));
+    const language = at === "index.html" ? "en" : "fr";
+    expect([...used].sort()).toEqual(shots.filter((name) => name.includes(`-${language}`)).sort());
+    // In a card, the words beside the picture are its name.
+    const said = all(html, /<article class="feature"([\s\S]+?)<\/article>/g).flatMap((one) =>
+      all(one, /alt="([^"]*)"/g),
+    );
+    expect(said.length).toBeGreaterThan(0);
+    for (const alt of said) expect(alt.length).toBeGreaterThan(30);
+  }
 });
 
 test("every chapter that has a film has it in both languages, and the films stay light", () => {

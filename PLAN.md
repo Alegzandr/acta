@@ -7,6 +7,7 @@ What is open, one line per item: what is left, never how it was built. What is d
 
 ## To build or measure
 - [ ] Website: films made again when the screens they show change (`site/README.md`)
+- [ ] Vault in French, in a page about 500 wide: the Désactivée / Activée switch is cut on both sides
 - [ ] The snapshot before an import by Claude Code is undone still runs in the main process
 - [ ] Speed on a real screen: `npm run perf` from the sources on Windows and macOS (CI measures Linux only), where the 400 ms launch target of interaction.md 6.3 is to be judged (about 520 ms in a container, ADR 0022 says why)
 - [ ] Agent browser: the blocked-sites setting, described by the design, was never read (0.7 included)
